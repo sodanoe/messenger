@@ -1,5 +1,7 @@
 # Архитектура
 
+[Принятые решения, их обоснования и ограничения (ADR)](DECISIONS.md)
+
 Статическое описание по состоянию аудита `0513137`; запуск приложения, тестов и сборки не выполнялся. Архитектура — модульный монолит: FastAPI, async SQLAlchemy, PostgreSQL 16 и Redis 7 на backend; React 19, Vite и Zustand на frontend. Разделение backend проходит по routers, services, repositories, models, schemas, crypto и ws. Docker/Nginx обслуживают сборку и доставку приложения.
 
 PostgreSQL является источником истины. Redis используется для кэша/pub-sub; realtime работает через WebSocket. Шифрование сообщений выполняется сервером AES-256-GCM и не является E2EE. Нельзя выводить гарантии защиты медиа или Redis сверх подтверждённых тестов.
