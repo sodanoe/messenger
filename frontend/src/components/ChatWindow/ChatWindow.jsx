@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { getMessages } from '../../services/contacts';
 import { getGroupMessages } from '../../services/groups';
 import { api } from '../../services/api';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
+import { subscribeToChatHistory } from '../../utils/chatHistory.js';
 import { useMediaUpload } from '../../hooks/useMediaUpload';
 import MessageList from './MessageList/MessageList';
 import MessageInput from './MessageInput/MessageInput';
@@ -65,9 +66,7 @@ export default function ChatWindow({
   const {
     currentChat,
     clearCurrentChat,
-    setMessages,
     messages,
-    me,
     chats,
     setCustomEmojis,
   } = useAppStore();
@@ -80,7 +79,6 @@ export default function ChatWindow({
   const [searchResults, setSearchResults] = useState([]);
   const [searchIndex, setSearchIndex] = useState(0);
 
-  const loadedChatId = useRef(null);
   const touchStartX = useRef(null);
   const touchStartY = useRef(null);
   const dragCounterRef = useRef(0);
@@ -98,7 +96,6 @@ export default function ChatWindow({
   }, []);
 
   useEffect(() => {
-    loadedChatId.current = null;
     setSearchOpen(false);
     setSearchQuery('');
     setSearchResults([]);
@@ -106,20 +103,9 @@ export default function ChatWindow({
     setShowGroupInfo(false);
   }, [currentChat?.type, currentChat?.id]);
 
-  useEffect(() => {
-    if (!currentChat || !me) return;
-    if (loadedChatId.current === `${currentChat.type}-${currentChat.id}`) return;
-    loadedChatId.current = `${currentChat.type}-${currentChat.id}`;
-    async function loadMessages() {
-      try {
-        const data = currentChat.type === 'direct'
-          ? await getMessages(currentChat.id)
-          : await getGroupMessages(currentChat.id);
-        setMessages([...data.messages].reverse(), data.next_cursor);
-      } catch { /* silent */ }
-    }
-    loadMessages();
-  }, [currentChat?.type, currentChat?.id, me?.id]);
+  useLayoutEffect(() => subscribeToChatHistory(useAppStore, (chat) =>
+    chat.type === 'direct' ? getMessages(chat.id) : getGroupMessages(chat.id)
+  ), []);
 
   useEffect(() => {
     if (!searchQuery.trim()) { setSearchResults([]); setSearchIndex(0); return; }
@@ -321,7 +307,7 @@ export default function ChatWindow({
         </div>
       )}
 
-      <MessageList />
+      <MessageList key={currentChat.type + '-' + currentChat.id} />
       <MessageInput />
 
       {isDragging && (

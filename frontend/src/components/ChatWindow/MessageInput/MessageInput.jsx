@@ -1,5 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
+import { addSentMessage, restoreUnsentDraft } from '../../../utils/chatHistory.js';
 import { sendDM } from '../../../services/contacts';
 import { sendGroupMessage } from '../../../services/groups';
 import { useMediaUpload } from '../../../hooks/useMediaUpload';
@@ -14,7 +15,6 @@ export default function MessageInput() {
     me,
     replyTo,
     clearReplyTo,
-    addMessage,
     updateChatLastMessage,
     customEmojis,
     setInputRef,
@@ -134,7 +134,7 @@ export default function MessageInput() {
       }
 
       if (result) {
-        addMessage({
+        addSentMessage(useAppStore.getState(), currentChat, {
           id: result.id,
           content: result.content || result.content_encrypted || content,
           content_encrypted: result.content_encrypted || null,
@@ -153,7 +153,7 @@ export default function MessageInput() {
       }
     } catch (e) {
       toast.error(e.message + ' (сообщение не доставлено)');
-      if (inputRef.current) inputRef.current.value = content;
+      restoreUnsentDraft(useAppStore.getState(), currentChat, me?.id, inputRef.current, content);
     }
   }
 
