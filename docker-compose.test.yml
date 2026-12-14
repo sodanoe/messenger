@@ -1,0 +1,137 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: messenger_test_${MESSENGER_TEST_RUN_ID:?}
+      POSTGRES_USER: messenger_test_${MESSENGER_TEST_RUN_ID:?}
+      POSTGRES_PASSWORD: ${MESSENGER_TEST_DB_PASSWORD:?}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      default:
+        aliases: ["db-${MESSENGER_TEST_RUN_ID:?}"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 1s
+      timeout: 3s
+      retries: 45
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    networks:
+      default:
+        aliases: ["redis-${MESSENGER_TEST_RUN_ID:?}"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 45
+
+  suite:
+    build:
+      context: ${MESSENGER_TEST_CONTEXT:?}
+      dockerfile_inline: |
+        FROM python:3.12-slim
+        WORKDIR /suite
+        COPY requirements.txt requirements-test.txt ./
+        RUN pip install --no-cache-dir -r requirements-test.txt
+        RUN mkdir -p /app/media && chown 10001:10001 /suite /app/media
+        COPY --chown=10001:10001 pytest.ini ./
+        COPY --chown=10001:10001 app ./app
+        COPY --chown=10001:10001 tests ./tests
+        USER 10001:10001
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    init: true
+    tmpfs:
+      - /app/media:uid=10001,gid=10001,mode=0700
+    environment:
+      MESSENGER_TEST_MODE: isolated
+      MESSENGER_TEST_RUN_ID: ${MESSENGER_TEST_RUN_ID:?}
+      MESSENGER_TEST_DB_PASSWORD: ${MESSENGER_TEST_DB_PASSWORD:?}
+      DATABASE_URL: postgresql+asyncpg://messenger_test_${MESSENGER_TEST_RUN_ID:?}:${MESSENGER_TEST_DB_PASSWORD:?}@db-${MESSENGER_TEST_RUN_ID:?}:5432/messenger_test_${MESSENGER_TEST_RUN_ID:?}
+      REDIS_URL: redis://redis-${MESSENGER_TEST_RUN_ID:?}:6379/0
+      BASE_URL: http://127.0.0.1:18000
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: ${MESSENGER_TEST_ADMIN_PASSWORD:?}
+      JWT_SECRET: ${MESSENGER_TEST_JWT_SECRET:?}
+      CRYPTO_KEY: ${MESSENGER_TEST_CRYPTO_KEY:?}
+      MEDIA_DIR: /app/media
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        python - <<'PY'
+        import asyncio
+        import os
+        from pathlib import Path
+        import subprocess
+        import sys
+        from time import monotonic, sleep
+
+        import httpx
+
+        from tests.conftest import require_isolated_environment
+
+        require_isolated_environment(os.environ)
+        if not Path("/app/media").is_mount():
+            raise SystemExit("Требуется отдельное тестовое хранилище /app/media")
+
+        from app.core.database import AsyncSessionLocal, engine
+        from app.models import Base, User
+        from app.services.auth_service import _hash_password
+
+        async def bootstrap():
+            try:
+                async with engine.begin() as conn:
+                    await conn.run_sync(Base.metadata.create_all)
+                async with AsyncSessionLocal.begin() as db:
+                    db.add(User(
+                        username=os.environ["ADMIN_USERNAME"],
+                        password_hash=_hash_password(os.environ["ADMIN_PASSWORD"]),
+                    ))
+            finally:
+                await engine.dispose()
+
+        asyncio.run(bootstrap())
+        with subprocess.Popen([
+            sys.executable, "-m", "uvicorn", "app.main:app",
+            "--host", "127.0.0.1", "--port", "18000",
+        ]) as server:
+            try:
+                deadline = monotonic() + 30
+                with httpx.Client(base_url=os.environ["BASE_URL"], timeout=1) as client:
+                    while monotonic() < deadline and server.poll() is None:
+                        try:
+                            if client.get("/docs").status_code == 200:
+                                break
+                        except httpx.TransportError:
+                            pass
+                        sleep(0.25)
+                    else:
+                        raise SystemExit("Тестовый HTTP-сервер не запустился")
+                raise SystemExit(subprocess.call([
+                    sys.executable, "-m", "pytest", "-p", "no:cacheprovider",
+                    "--ignore=tests/test_production_smoke.py", "tests/",
+                ]))
+            finally:
+                if server.poll() is None:
+                    server.terminate()
+                    try:
+                        server.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        server.kill()
+        PY
+
+networks:
+  default:
+    internal: true
+
+volumes:
+  pg_data:
+  redis_data:
