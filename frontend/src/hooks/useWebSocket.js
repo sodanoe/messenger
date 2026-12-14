@@ -1,10 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { API_BASE } from '../config';
 import { api } from '../services/api';
+import { getMessages } from '../services/contacts';
 import useAppStore from '../store/useAppStore';
-import { handleNewMessage } from '../utils/wsMessageEvents.js';
+import { createMessageEditedHandler, handleNewMessage } from '../utils/wsMessageEvents.js';
 import { useNotifications } from './useNotifications';
 import toast from 'react-hot-toast';
+
+// Both direct and group messages use the same /chats/:id/messages endpoint.
+const handleMessageEdited = createMessageEditedHandler(useAppStore, getMessages);
 
 export function useWebSocket() {
   const wsRef = useRef(null);
@@ -56,6 +60,11 @@ export function useWebSocket() {
       try {
         msg = JSON.parse(data);
       } catch {
+        return;
+      }
+
+      if (msg.type === 'message_edited') {
+        void handleMessageEdited(msg);
         return;
       }
 
