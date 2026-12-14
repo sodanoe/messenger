@@ -12,6 +12,39 @@ env -i "PATH=$PATH" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -B -m pytest -p no:
 
 Обычный `pytest` из корня также выбирает этот файл по умолчанию. Guard отклоняет явный запуск интеграционных тестов без `MESSENGER_TEST_MODE`, даже если унаследованы `BASE_URL`, `ADMIN_PASSWORD` и `REDIS_URL`. Фикстуры HTTP, входа администратора и Redis требуют проверенных настроек режима `isolated` перед подключением. Во временном каталоге дочерний pytest проверяет выбор набора и отказ на этапе подготовки фикстур, подключённых через `PYTEST_ADDOPTS`. Проверки используют синтетические значения и заглушки HTTP и Redis, без служб и сетевых обращений.
 
+## Проверка сбора без запуска интеграционных тестов
+
+Из корня в чистом виртуальном окружении установите `python -m pip install -r requirements-test.txt`. Для проверки отложенных импортов и сбора без Docker, БД и Redis выполните:
+
+```bash
+python -B - <<'PY'
+import httpx, pytest, redis, websockets.sync.client
+from PIL import Image
+import secrets
+import subprocess
+import sys
+
+run = secrets.token_hex(12)
+db = f"messenger_test_{run}"
+pw = "test_" + secrets.token_hex(24)
+cmd = [sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "--collect-only", "-q"]
+common = {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+subprocess.run(cmd + ["tests/", "--ignore=tests/test_production_smoke.py"], check=True, env={
+    **common, "MESSENGER_TEST_MODE": "isolated", "MESSENGER_TEST_RUN_ID": run,
+    "MESSENGER_TEST_DB_PASSWORD": pw, "ADMIN_USERNAME": "admin",
+    "ADMIN_PASSWORD": "test_" + secrets.token_hex(24), "JWT_SECRET": "test_" + secrets.token_hex(32),
+    "CRYPTO_KEY": secrets.token_hex(32), "MEDIA_DIR": "/app/media",
+    "DATABASE_URL": f"postgresql+asyncpg://{db}:{pw}@db-{run}:5432/{db}",
+    "REDIS_URL": f"redis://redis-{run}:6379/0", "BASE_URL": "http://127.0.0.1:18000",
+})
+subprocess.run(cmd + ["tests/test_production_smoke.py"], check=True, env={
+    **common, "MESSENGER_TEST_MODE": "production-smoke", "BASE_URL": "http://127.0.0.1:8000",
+})
+PY
+```
+
+Оба дочерних процесса получают только синтетические настройки. Не убирайте `--collect-only`: это не изолированная инфраструктура. Отдельный сбор smoke не обращается к серверу. Успешный сбор не означает прохождение тестов.
+
 ## Изолированный интеграционный запуск
 
 Необязательный кандидат для проверки владельцем на отдельной локальной машине с Linux, Python 3 и системным Docker Compose ≥ 2.17. Скрипт использует локальный сокет `/var/run/docker.sock`. Сборка тестового образа может загрузить базовые образы и зависимости из `requirements-test.txt`.
