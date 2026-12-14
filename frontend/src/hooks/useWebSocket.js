@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { API_BASE } from '../config';
 import { api } from '../services/api';
 import useAppStore from '../store/useAppStore';
+import { handleNewMessage } from '../utils/wsMessageEvents.js';
 import { useNotifications } from './useNotifications';
 import toast from 'react-hot-toast';
 
@@ -60,65 +61,8 @@ export function useWebSocket() {
 
       const store = useAppStore.getState();
       const chat = store.currentChat;
-      const myId = store.me?.id;
 
-      // ── Новое сообщение (DM) ──────────────────────────────
-      if (msg.type === 'new_message') {
-        const chatId = msg.chat_id;
-        const senderId = msg.sender_id;
-
-        if (chat?.type === 'direct' && chat?.id === chatId) {
-          if (senderId !== myId) {
-            store.addMessage({
-              id: msg.id,
-              content: msg.content || '',
-              content_encrypted: null,
-              sender_id: senderId,
-              sender_username: msg.sender_username || null,
-              created_at: msg.created_at,
-              media_url: msg.media_url || null,
-              reply_to: msg.reply_to || null,
-              reactions: [],
-            });
-          }
-        } else {
-          if (senderId !== myId) {
-            store.setChatUnread(chatId, true);
-            const targetChat = store.chats.find(c => c.id === chatId);
-            notifyUser(targetChat?.name || 'Новое сообщение', msg.content || '');
-          }
-        }
-        store.updateChatLastMessage(chatId, msg.content || 'Файл', msg.created_at);
-      }
-
-      // ── Новое сообщение в группе ──────────────────────────
-      if (msg.type === 'new_group_message') {
-        const chatId = msg.chat_id;
-        const senderId = msg.sender_id;
-
-        if (chat?.type === 'group' && chat?.id === chatId) {
-          if (senderId !== myId) {
-            store.addMessage({
-              id: msg.id,
-              content: msg.content || '',
-              content_encrypted: null,
-              sender_id: senderId,
-              sender_username: msg.sender_username || null,
-              created_at: msg.created_at,
-              media_url: msg.media_url || null,
-              reply_to: msg.reply_to || null,
-              reactions: [],
-            });
-          }
-        } else {
-          if (senderId !== myId) {
-            store.setChatUnread(chatId, true);
-            const targetChat = store.chats.find(c => c.id === chatId);
-            notifyUser(`# ${targetChat?.name || 'Группа'}`, msg.content || '');
-          }
-        }
-        store.updateChatLastMessage(chatId, msg.content || 'Файл', msg.created_at);
-      }
+      handleNewMessage(msg, store, notifyUser);
 
       // ── Реакции ──────────────────────────────────────────
       if (msg.type === 'reaction_update' || msg.type === 'group_reaction_update') {
