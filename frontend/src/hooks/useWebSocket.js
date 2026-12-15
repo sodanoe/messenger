@@ -117,6 +117,13 @@ export function useWebSocket() {
       }
 
       // ── Онлайн статус ────────────────────────────────────
+      if (msg.type === 'contacts_online' && Array.isArray(msg.user_ids)) {
+        const online = new Set(msg.user_ids.filter(Number.isSafeInteger));
+        if (!online.size) return;
+        store.setChats(store.chats.map(c =>
+          c.type === 'direct' && online.has(c.other_user_id) ? { ...c, is_online: true } : c
+        ));
+      }
       if (msg.type === 'user_online') store.updateChatOnline(msg.user_id, true);
       if (msg.type === 'user_offline') store.updateChatOnline(msg.user_id, false);
     };
