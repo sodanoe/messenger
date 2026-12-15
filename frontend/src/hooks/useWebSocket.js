@@ -7,19 +7,20 @@ import { createMessageEditedHandler, handleNewMessage } from '../utils/wsMessage
 import { useNotifications } from './useNotifications';
 import toast from 'react-hot-toast';
 
-// Both direct and group messages use the same /chats/:id/messages endpoint.
-const handleMessageEdited = createMessageEditedHandler(useAppStore, getMessages);
-
 export function useWebSocket() {
   const wsRef = useRef(null);
+  const unsubscribeEdits = useRef(null);
   const reconnectTimer = useRef(null);
   const heartbeatTimer = useRef(null);
   const reconnectDelay = useRef(3000);
+  const opened = useRef(false);
 
   const { notifyUser } = useNotifications();
   const { token } = useAppStore();
 
   function wsClose() {
+    unsubscribeEdits.current?.();
+    unsubscribeEdits.current = null;
     clearInterval(heartbeatTimer.current);
     clearTimeout(reconnectTimer.current);
     if (wsRef.current) {
@@ -48,7 +49,24 @@ export function useWebSocket() {
     const ws = new WebSocket(`${wsBase}/ws?ticket=${ticket}`);
     wsRef.current = ws;
 
+    // Scope edit watchers to this socket. Unsubscribing stops new refreshes,
+    // but an edit GET already in flight must also be fenced at the store write.
+    const handleMessageEdited = createMessageEditedHandler({
+      getState: useAppStore.getState,
+      setState(update) {
+        if (wsRef.current === ws) useAppStore.setState(update);
+      },
+      subscribe(listener) {
+        const unsubscribe = useAppStore.subscribe(listener);
+        unsubscribeEdits.current = unsubscribe;
+        return unsubscribe;
+      },
+    }, getMessages);
+
     ws.onopen = () => {
+      if (wsRef.current !== ws) return;
+      if (opened.current) void useAppStore.getState().recoverHistory?.(getMessages);
+      opened.current = true;
       reconnectDelay.current = 3000;
       heartbeatTimer.current = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) ws.send('ping');
@@ -56,6 +74,7 @@ export function useWebSocket() {
     };
 
     ws.onmessage = ({ data }) => {
+      if (wsRef.current !== ws) return;
       let msg;
       try {
         msg = JSON.parse(data);
