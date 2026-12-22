@@ -11,7 +11,8 @@ export default function MessageList() {
   const nextCursor = useAppStore((s) => s.nextCursor);
   const hasMore = useAppStore((s) => s.hasMore);
   const currentChat = useAppStore((s) => s.currentChat);
-  const prependMessages = useAppStore((s) => s.prependMessages);
+  const mergeHistory = useAppStore((s) => s.mergeHistory);
+  const chatVersion = useAppStore((s) => s.chatVersion);
   const bottomRef = useRef(null);
   const wrapRef = useRef(null);
   const isLoadingRef = useRef(false);
@@ -51,7 +52,7 @@ export default function MessageList() {
         data = await getGroupMessages(currentChat.id, nextCursor);
       }
 
-      prependMessages([...data.messages].reverse(), data.next_cursor);
+      mergeHistory(chatVersion, data.messages, data.next_cursor);
 
       requestAnimationFrame(() => {
         if (wrap) {
@@ -63,7 +64,7 @@ export default function MessageList() {
     } finally {
       isLoadingRef.current = false;
     }
-  }, [hasMore, nextCursor, currentChat, prependMessages]);
+  }, [hasMore, nextCursor, currentChat, chatVersion, mergeHistory]);
 
   useEffect(() => {
     const wrap = wrapRef.current;

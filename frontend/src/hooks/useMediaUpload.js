@@ -12,28 +12,32 @@ export function useMediaUpload() {
   const removePendingMedia = useAppStore((s) => s.removePendingMedia);
 
   async function handleFile(file) {
-    if (!file) return;
+    const state = useAppStore.getState();
+    if (!file || !state.currentChat || state.isUploading) return;
+    const isCurrent = () => useAppStore.getState().chatVersion === state.chatVersion;
     if (file.size > 20 * 1024 * 1024) {
       toast.error('Файл слишком большой (макс 20MB)');
       return;
     }
-    const previewUrl = await new Promise((res) => {
-      const r = new FileReader();
-      r.onload = (e) => res(e.target.result);
-      r.readAsDataURL(file);
-    });
-
     setIsUploading(true);
-    setPendingMedia({ id: null, url: null, previewUrl });
-
     try {
+      const previewUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
+        reader.onabort = () => reject(new Error('Чтение файла отменено'));
+        reader.readAsDataURL(file);
+      });
+      if (!isCurrent()) return;
+      setPendingMedia({ id: null, url: null, previewUrl });
       const data = await uploadMedia(file);
-      setPendingMedia({ id: data.id, url: data.url, previewUrl });
+      if (isCurrent()) setPendingMedia({ id: data.id, url: data.url, previewUrl });
     } catch (e) {
+      if (!isCurrent()) return;
       toast.error('Ошибка загрузки: ' + e.message);
       removePendingMedia();
     } finally {
-      setIsUploading(false);
+      if (isCurrent()) setIsUploading(false);
     }
   }
 

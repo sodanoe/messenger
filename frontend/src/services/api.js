@@ -1,48 +1,71 @@
 import { API_BASE } from '../config';
 import useAppStore from '../store/useAppStore';
 
-let _refreshing = null;
+const refreshes = new Map();
+let pendingLogout = null;
+const sessionEndpoints = new Set(['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']);
 
-async function _doRefresh() {
-  const r = await fetch(API_BASE() + '/auth/refresh', {
+function checkSession(version) {
+  if (useAppStore.getState().sessionVersion !== version) {
+    throw new Error('Сессия изменилась');
+  }
+}
+
+async function refresh(version) {
+  const response = await fetch(API_BASE() + '/auth/refresh', {
     method: 'POST',
     credentials: 'include',
   });
-  if (!r.ok) {
-    useAppStore.getState().logout();
-    throw new Error('Session expired');
+  checkSession(version);
+  if (!response.ok) {
+    if (response.status === 401) useAppStore.getState().logout();
+    throw new Error('Не удалось обновить сессию');
   }
-  const data = await r.json();
+  const data = await response.json();
+  checkSession(version);
   useAppStore.getState().setToken(data.access_token);
-  return data.access_token;
 }
 
-async function _refreshOnce() {
-  if (!_refreshing) {
-    _refreshing = _doRefresh().finally(() => {
-      _refreshing = null;
-    });
+function refreshOnce(version) {
+  if (!refreshes.has(version)) {
+    refreshes.set(version, refresh(version).finally(() => refreshes.delete(version)));
   }
-  return _refreshing;
+  return refreshes.get(version);
+}
+
+export async function logoutSession() {
+  // Завершить локальную сессию даже при недоступном сервере.
+  useAppStore.getState().logout();
+  pendingLogout = fetch(API_BASE() + '/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+    signal: AbortSignal.timeout(10000),
+  }).finally(() => { pendingLogout = null; });
+  const response = await pendingLogout;
+  if (!response.ok) throw new Error('Не удалось завершить сессию на сервере');
 }
 
 export async function api(path, method = 'GET', body = null, _retry = true) {
-  const token = useAppStore.getState().token;
-
+  if (pendingLogout && (path === '/auth/login' || path === '/auth/register')) {
+    await pendingLogout.catch(() => {});
+  }
+  const { token, sessionVersion } = useAppStore.getState();
+  const multipart = body instanceof FormData;
   const opts = {
     method,
     credentials: 'include',
     headers: {
-      'Content-Type': 'application/json',
+      ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   };
-  if (body) opts.body = JSON.stringify(body);
+  if (body) opts.body = multipart ? body : JSON.stringify(body);
 
   const r = await fetch(API_BASE() + path, opts);
-
-  if (r.status === 401 && _retry && path !== '/auth/refresh') {
-    await _refreshOnce();
+  checkSession(sessionVersion);
+  if (r.status === 401 && _retry && token && !sessionEndpoints.has(path)) {
+    if (useAppStore.getState().token === token) await refreshOnce(sessionVersion);
+    checkSession(sessionVersion);
     return api(path, method, body, false);
   }
 
@@ -54,51 +77,25 @@ export async function api(path, method = 'GET', body = null, _retry = true) {
     } catch {
       // intentional
     }
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), { status: r.status });
   }
 
   if (r.status === 204) return null;
-  return r.json();
+  const data = await r.json();
+  checkSession(sessionVersion);
+  return data;
 }
 
-/**
- * Загрузка медиафайла (multipart/form-data)
- * @param {File} file
- * @returns {Promise<{id: string, url: string}>}
- */
-export async function uploadMedia(file) {
-  const token = useAppStore.getState().token;
-  const fd = new FormData();
-  fd.append('file', file);
-  const resp = await fetch(API_BASE() + '/media/upload', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    body: fd,
-  });
-  if (!resp.ok) {
-    const err = await resp.json();
-    throw new Error(err.detail || 'Upload failed');
-  }
-  return resp.json();
+function uploadFile(path, file) {
+  const body = new FormData();
+  body.append('file', file);
+  return api(path, 'POST', body);
 }
 
-/**
- * Загрузка аватара пользователя (multipart/form-data)
- * @param {File} file
- * @returns {Promise<{avatar_url: string}>}
- */
-export async function uploadAvatar(file) {
-  const token = useAppStore.getState().token;
-  const fd = new FormData();
-  fd.append('avatar', file);
-  const resp = await fetch(API_BASE() + '/profile/avatar', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    body: fd,
-  });
-  if (!resp.ok) {
-    const err = await resp.json();
-    throw new Error(err.detail || 'Avatar upload failed');
-  }
-  return resp.json();
+export function uploadMedia(file) {
+  return uploadFile('/media/upload', file);
+}
+
+export function uploadAvatar(file) {
+  return uploadFile('/users/me/avatar', file);
 }

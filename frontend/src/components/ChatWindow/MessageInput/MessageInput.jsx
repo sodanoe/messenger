@@ -2,15 +2,15 @@ import { useRef, useState, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { sendDM } from '../../../services/contacts';
 import { sendGroupMessage } from '../../../services/groups';
-import { useMediaUpload } from '../../../hooks/useMediaUpload';
 import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
 import toast from 'react-hot-toast';
 import styles from './MessageInput.module.css';
 
-export default function MessageInput() {
+export default function MessageInput({ mediaUpload }) {
   const inputRef = useRef(null);
   const {
     currentChat,
+    chatVersion,
     me,
     replyTo,
     clearReplyTo,
@@ -20,7 +20,7 @@ export default function MessageInput() {
     setInputRef,
   } = useAppStore();
   const { pendingMedia, isUploading, handleFile, removePending } =
-    useMediaUpload();
+    mediaUpload;
   const [emojiBarOpen, setEmojiBarOpen] = useState(false);
   const [emojiBarPos, setEmojiBarPos] = useState({ top: 0, left: 0 });
   const [isDragOver, setIsDragOver] = useState(false); // ← фикс
@@ -99,7 +99,7 @@ export default function MessageInput() {
   }
 
   async function sendMessage() {
-    if (!currentChat) return;
+    if (!currentChat || useAppStore.getState().chatVersion !== chatVersion) return;
     if (isUploading) return;
     const content = inputRef.current?.value.trim() || '';
     if (!content && !pendingMedia) return;
@@ -117,7 +117,7 @@ export default function MessageInput() {
 
     try {
       let result;
-      if (currentChat.type === 'dm') {
+      if (currentChat.type === 'direct') {
         result = await sendDM(
           currentChat.id,
           content,
@@ -134,17 +134,17 @@ export default function MessageInput() {
       }
 
       if (result) {
-        addMessage({
-          id: result.id,
-          content: result.content || result.content_encrypted || content,
-          content_encrypted: result.content_encrypted || null,
-          sender_id: me?.id,
-          created_at: result.created_at || new Date().toISOString(),
-          media_url: result.media_url || sentMedia?.url || null,
-          reply_to: result.reply_to || null,
-          reactions: [],
-          read_at: null,
-        });
+        if (useAppStore.getState().chatVersion === chatVersion) {
+          addMessage({
+            ...result,
+            content: result.content ?? content,
+            sender_id: result.sender_id ?? me?.id,
+            created_at: result.created_at || new Date().toISOString(),
+            media_url: result.media_url || sentMedia?.url || null,
+            reply_to: result.reply_to || null,
+            reactions: result.reactions || [],
+          });
+        }
         updateChatLastMessage(
           currentChat.id,
           sentMedia && !content ? '🖼 Фотография' : content,
@@ -153,7 +153,11 @@ export default function MessageInput() {
       }
     } catch (e) {
       toast.error(e.message + ' (сообщение не доставлено)');
-      if (inputRef.current) inputRef.current.value = content;
+      const state = useAppStore.getState();
+      if (state.chatVersion !== chatVersion || !inputRef.current || inputRef.current.value) return;
+      inputRef.current.value = content;
+      if (sentMedia && !state.isUploading && !state.pendingMedia) state.setPendingMedia(sentMedia);
+      if (sentReplyTo && !state.replyTo) state.setReplyTo(sentReplyTo);
     }
   }
 
@@ -188,8 +192,7 @@ export default function MessageInput() {
   function onDrop(e) {
     e.preventDefault();
     setIsDragOver(false);
-    const f = e.dataTransfer?.files?.[0];
-    if (f && f.type.startsWith('image/')) handleFile(f);
+    // Событие всплывает до единственного обработчика файла в ChatWindow.
   }
 
   return (

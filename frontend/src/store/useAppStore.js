@@ -1,10 +1,18 @@
 import { create } from 'zustand';
 
+const emptyChat = {
+  messages: [], msgStore: {}, nextCursor: null, hasMore: false,
+  replyTo: null, pendingMedia: null, isUploading: false,
+};
+
 const useAppStore = create((set, get) => ({
   // ── Auth ──────────────────────────────────────────────
   token: localStorage.getItem('msng_token'),
   me: null,
   isAdmin: false,
+  sessionVersion: 0,
+  chatVersion: 0,
+  onlineIds: null,
 
   setToken: (token) => {
     localStorage.setItem('msng_token', token);
@@ -17,24 +25,14 @@ const useAppStore = create((set, get) => ({
   logout: () => {
     localStorage.removeItem('msng_token');
     localStorage.removeItem('msng_chat');
-    set({
-      token: null,
-      me: null,
-      isAdmin: false,
-      currentChat: null,
-      chats: [],
-      contacts: [],
-      messages: [],
-      lastInvite: null,
-      replyTo: null,
-      msgStore: {},
-      customEmojis: [],
-      nextCursor: null,
-      hasMore: false,
-      inputRef: null,
-      pendingMedia: null,
-      isUploading: false,
-    });
+    set((state) => ({
+      ...emptyChat,
+      sessionVersion: state.sessionVersion + 1,
+      chatVersion: state.chatVersion + 1,
+      token: null, me: null, isAdmin: false,
+      currentChat: null, onlineIds: null, chats: [], contacts: [],
+      lastInvite: null, customEmojis: [], inputRef: null,
+    }));
   },
 
   // ── Current Active Chat ───────────────────────────────
@@ -53,18 +51,27 @@ const useAppStore = create((set, get) => ({
       chats: state.chats.map((c) =>
         c.id === chat?.id ? { ...c, has_unread: false } : c
       ),
-      ...(!isSame && { messages: [], msgStore: {}, nextCursor: null, hasMore: false }),
+      ...(!isSame && { ...emptyChat, chatVersion: state.chatVersion + 1 }),
     }));
   },
 
-  clearCurrentChat: () => {
-    localStorage.removeItem('msng_chat');
-    set({ currentChat: null, messages: [], msgStore: {}, nextCursor: null, hasMore: false });
-  },
+  clearCurrentChat: () => get().setCurrentChat(null),
 
   // ── Chats ─────────────────────────────────────────────
   chats: [],
-  setChats: (chats) => set({ chats }),
+  setChats: (chats) => set(({ onlineIds }) => ({
+    chats: onlineIds === null ? chats : chats.map(c => c.type === 'direct'
+      ? { ...c, is_online: onlineIds.has(c.other_user_id) } : c),
+  })),
+
+  setOnlineContacts: (ids) => {
+    const onlineIds = new Set(ids);
+    set(({ chats }) => ({
+      onlineIds,
+      chats: chats.map(c => c.type === 'direct'
+        ? { ...c, is_online: onlineIds.has(c.other_user_id) } : c),
+    }));
+  },
 
   setChatUnread: (chatId, value) =>
     set((state) => ({
@@ -73,12 +80,12 @@ const useAppStore = create((set, get) => ({
       ),
     })),
 
-  updateChatOnline: (userId, isOnline) =>
-    set((state) => ({
-      chats: state.chats.map((c) =>
-        c.other_user_id === userId ? { ...c, is_online: isOnline } : c
-      ),
-    })),
+  updateChatOnline: (userId, isOnline) => {
+    const ids = new Set(get().onlineIds);
+    if (isOnline) ids.add(userId);
+    else ids.delete(userId);
+    get().setOnlineContacts(ids);
+  },
 
   updateChatLastMessage: (chatId, content, updatedAt = new Date().toISOString()) =>
     set((state) => ({
@@ -98,19 +105,20 @@ const useAppStore = create((set, get) => ({
   nextCursor: null,
   hasMore: false,
 
-  setMessages: (messages, nextCursor = null) =>
-    set({
-      messages,
-      nextCursor,
-      hasMore: nextCursor !== null,
+  // Ответ истории может прийти после нового сообщения по WebSocket.
+  mergeHistory: (version, messages, nextCursor) =>
+    set((state) => {
+      if (state.chatVersion !== version) return state;
+      const byId = new Map(state.messages.map(m => [m.id, m]));
+      for (const msg of messages) {
+        if (!byId.has(msg.id)) byId.set(msg.id, msg);
+      }
+      return {
+        messages: [...byId.values()].sort((a, b) => a.id - b.id),
+        nextCursor,
+        hasMore: nextCursor != null,
+      };
     }),
-
-  prependMessages: (newMessages, nextCursor) =>
-    set((state) => ({
-      messages: [...newMessages, ...state.messages],
-      nextCursor,
-      hasMore: nextCursor !== null,
-    })),
 
   addMessage: (msg) =>
     set((state) => {

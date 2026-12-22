@@ -10,10 +10,12 @@ export default function App() {
 
   useEffect(() => {
     if (!token) return;
+    let active = true;
     fetchMe()
-      .then((me) => setMe(me))
-      .catch(() => logout());
-  }, [token]);
+      .then((me) => { if (active) setMe(me); })
+      .catch((error) => { if (active && error.status === 401) logout(); });
+    return () => { active = false; };
+  }, [token, setMe, logout]);
 
   return (
     <>

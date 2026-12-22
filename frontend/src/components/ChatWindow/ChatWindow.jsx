@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { getMessages } from '../../services/contacts';
 import { getGroupMessages } from '../../services/groups';
+import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
@@ -65,14 +66,15 @@ export default function ChatWindow({
   const {
     currentChat,
     clearCurrentChat,
-    setMessages,
+    chatVersion,
+    mergeHistory,
     messages,
     me,
     chats,
     setCustomEmojis,
   } = useAppStore();
 
-  const { handleFile } = useMediaUpload();
+  const mediaUpload = useMediaUpload();
 
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -80,7 +82,6 @@ export default function ChatWindow({
   const [searchResults, setSearchResults] = useState([]);
   const [searchIndex, setSearchIndex] = useState(0);
 
-  const loadedChatId = useRef(null);
   const touchStartX = useRef(null);
   const touchStartY = useRef(null);
   const dragCounterRef = useRef(0);
@@ -98,7 +99,6 @@ export default function ChatWindow({
   }, []);
 
   useEffect(() => {
-    loadedChatId.current = null;
     setSearchOpen(false);
     setSearchQuery('');
     setSearchResults([]);
@@ -106,20 +106,20 @@ export default function ChatWindow({
     setShowGroupInfo(false);
   }, [currentChat?.type, currentChat?.id]);
 
+  const chatId = currentChat?.id;
+  const chatType = currentChat?.type;
+  const userId = me?.id;
   useEffect(() => {
-    if (!currentChat || !me) return;
-    if (loadedChatId.current === `${currentChat.type}-${currentChat.id}`) return;
-    loadedChatId.current = `${currentChat.type}-${currentChat.id}`;
-    async function loadMessages() {
-      try {
-        const data = currentChat.type === 'direct'
-          ? await getMessages(currentChat.id)
-          : await getGroupMessages(currentChat.id);
-        setMessages([...data.messages].reverse(), data.next_cursor);
-      } catch { /* silent */ }
-    }
-    loadMessages();
-  }, [currentChat?.type, currentChat?.id, me?.id]);
+    if (!chatId || !userId) return;
+    let active = true;
+    const load = chatType === 'direct' ? getMessages : getGroupMessages;
+    load(chatId).then(data => {
+      if (active) mergeHistory(chatVersion, data.messages, data.next_cursor);
+    }).catch(error => {
+      if (active) toast.error(error.message || 'Не удалось загрузить историю');
+    });
+    return () => { active = false; };
+  }, [chatId, chatType, chatVersion, userId, mergeHistory]);
 
   useEffect(() => {
     if (!searchQuery.trim()) { setSearchResults([]); setSearchIndex(0); return; }
@@ -216,7 +216,7 @@ export default function ChatWindow({
     setIsDragging(false);
     const f = e.dataTransfer?.files?.[0];
     if (f && (f.type.startsWith('image/') || f.name.match(/\.(heic|heif)$/i)))
-      handleFile(f);
+      mediaUpload.handleFile(f);
   }
 
   if (!currentChat) {
@@ -321,8 +321,8 @@ export default function ChatWindow({
         </div>
       )}
 
-      <MessageList />
-      <MessageInput />
+      <MessageList key={`list-${chatVersion}`} />
+      <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} />
 
       {isDragging && (
         <div className={styles.dropOverlay}>

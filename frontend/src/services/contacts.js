@@ -5,22 +5,19 @@ export async function searchUsers(q) {
 }
 
 export async function getContacts() {
-  const data = await api('/chats/');
-  const chats = data.chats || [];
-  return chats
-    .filter((c) => c.type === 'direct')
-    .map((c) => ({
-      contact_user_id: c.other_user_id,
-      username: c.other_username,
-      chat_id: c.id,
-      is_online: false,
-      has_unread: false,
-      last_message: null,
-    }));
+  return api('/contacts');
 }
 
-export async function addContact(userId) {
-  return api('/chats/direct', 'POST', { user_id: userId });
+export async function ensureContact(username) {
+  try {
+    await api('/contacts', 'POST', { username });
+  } catch (error) {
+    if (error.status !== 409) throw error;
+    const contacts = await getContacts();
+    if (!contacts.some(c => c.username === username && c.status === 'accepted')) {
+      throw new Error('Контакт недоступен');
+    }
+  }
 }
 
 export async function getMessages(chatId, cursor = null) {
@@ -28,14 +25,6 @@ export async function getMessages(chatId, cursor = null) {
     ? `/chats/${chatId}/messages?cursor=${cursor}`
     : `/chats/${chatId}/messages`;
   return api(url);
-}
-
-export async function markRead(chatId) {
-  try {
-    return await api(`/messages/${chatId}/read`, 'POST');
-  } catch {
-    return null;
-  }
 }
 
 export async function sendDM(chatId, content, mediaId = null, replyToId = null) {

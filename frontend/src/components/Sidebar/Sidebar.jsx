@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import useAppStore from '../../store/useAppStore';
-import { api, uploadAvatar } from '../../services/api';
+import { api, logoutSession, uploadAvatar } from '../../services/api';
+import { ensureContact, searchUsers } from '../../services/contacts';
+import { API_BASE } from '../../config';
 import ChatList from './ChatList/ChatList';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
@@ -52,7 +54,6 @@ export default function Sidebar() {
     setChats,
     setMe,
     setCurrentChat,
-    logout,
     lastInvite,
     setLastInvite,
   } = useAppStore();
@@ -91,20 +92,25 @@ export default function Sidebar() {
   useEffect(() => {
     if (!searchQuery.trim()) {
       setSearchResults([]);
+      setSearchLoading(false);
       return;
     }
+    let active = true;
     const t = setTimeout(async () => {
       setSearchLoading(true);
       try {
-        const data = await api(`/contacts/search?q=${encodeURIComponent(searchQuery)}`, 'GET');
-        setSearchResults(Array.isArray(data) ? data : []);
-      } catch {
-        setSearchResults([]);
+        const data = await searchUsers(searchQuery.trim());
+        if (active) setSearchResults(Array.isArray(data) ? data : []);
+      } catch (error) {
+        if (active) {
+          setSearchResults([]);
+          toast.error(error.message || 'Ошибка поиска');
+        }
       } finally {
-        setSearchLoading(false);
+        if (active) setSearchLoading(false);
       }
     }, 350);
-    return () => clearTimeout(t);
+    return () => { active = false; clearTimeout(t); };
   }, [searchQuery]);
 
   // ─── Контакты из chats стора (онлайн-статус актуальный) ──
@@ -140,7 +146,7 @@ export default function Sidebar() {
   useEffect(() => {
     api('/chats/', 'GET')
       .then((data) => setChats(data?.chats || []))
-      .catch(() => setChats([]));
+      .catch(() => toast.error('Не удалось загрузить список чатов'));
   }, [setChats]);
 
   useEffect(() => {
@@ -187,6 +193,7 @@ export default function Sidebar() {
   // ─── Начать диалог с новым пользователем ─────────────────
   async function startChatWithUser(user) {
     try {
+      await ensureContact(user.username);
       await api('/chats/direct', 'POST', { user_id: user.id });
       const data = await api('/chats/', 'GET');
       if (data?.chats) setChats(data.chats);
@@ -207,7 +214,7 @@ export default function Sidebar() {
     e.target.value = '';
     try {
       const data = await uploadAvatar(file);
-      setMe({ ...me, avatar_url: data.avatar_url });
+      setMe({ ...me, avatar_url: API_BASE() + data.url });
       toast.success('Аватар обновлён');
     } catch (err) {
       toast.error(err.message);
@@ -528,7 +535,7 @@ export default function Sidebar() {
               </div>
             )}
             <div className={styles.profileSection}>
-              <div className={`${styles.menuRow} ${styles.menuRowDanger}`} onClick={() => { logout(); setScreen('chats'); }}>
+              <div className={`${styles.menuRow} ${styles.menuRowDanger}`} onClick={() => logoutSession().catch(() => toast.error('Вы вышли на устройстве. Сервер не подтвердил выход.'))}>
                 <span className={styles.menuRowIcon}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
