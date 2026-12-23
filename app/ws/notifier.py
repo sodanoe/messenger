@@ -18,6 +18,12 @@ class ChatNotifier:
             user_id, {"type": "chat_read", "chat_id": chat_id, "message_id": message_id}
         )
 
+    async def messages_read(self, peer_id: int, chat_id: int, message_id: int) -> None:
+        await publish(
+            peer_id,
+            {"type": "messages_read", "chat_id": chat_id, "message_id": message_id},
+        )
+
     async def message_deleted(
         self,
         member_ids: list[int],

@@ -15,6 +15,7 @@ from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.contact_repo import ContactRepository
 from app.services import group_reads
 from app.services.file_cleanup import remove_files
+from app.services.presence import online_ids
 from app.ws.notifier import ChatNotifier
 
 
@@ -95,7 +96,12 @@ class ChatService:
         members_map: dict = {}
         if direct_chat_ids:
             stmt = (
-                select(ChatMember.chat_id, User.id, User.username)
+                select(
+                    ChatMember.chat_id,
+                    User.id,
+                    User.username,
+                    ChatMember.last_read_message_id,
+                )
                 .join(User, User.id == ChatMember.user_id)
                 .where(ChatMember.chat_id.in_(direct_chat_ids))
                 .where(ChatMember.user_id != current_user_id)
@@ -132,6 +138,14 @@ class ChatService:
                 statuses[row.contact_user_id] = row.status
                 unread_map[row.contact_user_id] = row.has_unread
 
+        mutual = (
+            set(await self.contacts.mutual_ids(current_user_id))
+            if other_user_ids
+            else set()
+        )
+        online = await online_ids(
+            get_redis(), list(mutual.intersection(other_user_ids))
+        )
         decrypted = await asyncio.gather(
             *[async_decrypt_safe(row.last_msg_content) for row in chats_data]
         )
@@ -148,6 +162,8 @@ class ChatService:
                 "last_message": last_msg,
                 "last_message_id": row.last_message_id,
                 "last_sender_id": row.last_sender_id,
+                "last_incoming_id": row.last_incoming_id,
+                "read_through": row.read_through,
                 "last_msg_media_id": row.last_msg_media_id,
                 "updated_at": row.last_msg_at or chat.created_at,
                 "is_online": False,
@@ -161,6 +177,9 @@ class ChatService:
                 chat_info["contact_status"] = statuses.get(m.id)
                 chat_info["status"] = profile_map.get(m.id)
                 chat_info["name"] = m.username
+                chat_info["is_online"] = m.id in online
+                if m.id in mutual:
+                    chat_info["peer_read_through"] = m.last_read_message_id
                 chat_info["other_user_id"] = m.id
                 chat_info["has_unread"] = bool(
                     row.last_incoming_id and unread_map.get(m.id)
@@ -171,6 +190,9 @@ class ChatService:
                     chat.id
                 ]
 
+            # Until the first persisted receipt, preserve the pre-upgrade state.
+            if row.read_through is not None:
+                chat_info["has_unread"] = (row.last_incoming_id or 0) > row.read_through
             result.append(chat_info)
 
         return result

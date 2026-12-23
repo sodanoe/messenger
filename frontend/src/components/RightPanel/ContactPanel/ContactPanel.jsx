@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { tr } from '../../../i18n';
+import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { api } from '../../../services/api';
 import { initials } from '../../../utils/format';
@@ -35,12 +36,46 @@ function BlockIcon() {
   );
 }
 
-export default function ContactPanel({ onClose }) {
+function MediaViewer({ media, index, select, close }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  const item = media[index];
+  function move(delta) {
+    select(media[(index + delta + media.length) % media.length].id);
+  }
+  return (
+    <dialog ref={ref} className={styles.viewer} aria-label={tr("Просмотр медиа")}
+      onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}
+      onKeyDown={e => {
+        if (e.key === 'ArrowLeft') move(-1);
+        if (e.key === 'ArrowRight') move(1);
+      }}>
+      <button className={styles.dismiss} onClick={close} aria-label={tr("Закрыть")}>✕</button>
+      <PrivateImage path={item.url} alt={tr("Фото")} />
+      {media.length > 1 && <>
+        <button className={styles.prev} onClick={() => move(-1)} aria-label={tr("Предыдущее фото")}>‹</button>
+        <button className={styles.next} onClick={() => move(1)} aria-label={tr("Следующее фото")}>›</button>
+      </>}
+      <span>{index + 1} / {media.length}</span>
+    </dialog>
+  );
+}
+
+export default function ContactPanel({ onClose, onOpenSearch, onMembers }) {
   const currentChat = useAppStore(s => s.currentChat);
   const chats = useAppStore(s => s.chats);
   const me = useAppStore(s => s.me);
   const { setChats } = useAppStore.getState();
-  const [media, setMedia] = useState([]);
+  const group = currentChat?.type === 'group';
+  const [selected, select] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [gallery, setGallery] = useState(null);
+  const media = gallery?.media || [];
+  const index = media.findIndex(item => item.id === selected);
   const galleryVersion = useAppStore(s => s.galleryVersion);
   const muteKey = 'muted:' + me?.id + ':' + currentChat?.id;
   const [muted, setMuted] = useState(() => localStorage.getItem(muteKey) === 'yes');
@@ -53,45 +88,58 @@ export default function ContactPanel({ onClose }) {
   useEffect(() => {
     if (!currentChat?.id) return;
     let active = true;
-    api(`/chats/${currentChat.id}/media`, 'GET')
-      .then(data => { if (active) setMedia(data?.media || []); })
-      .catch(() => { if (active) setMedia([]); });
+    api('/chats/' + currentChat.id + '/media', 'GET')
+      .then(data => { if (active) setGallery(data); })
+      .catch(() => { if (active) setGallery({ error: true }); });
     return () => { active = false; };
   }, [currentChat?.id, galleryVersion]);
 
+  async function loadMore() {
+    if (loadingMore || !gallery?.next_cursor) return;
+    setLoadingMore(true);
+    try {
+      const next = await api('/chats/' + currentChat.id + '/media?cursor=' + gallery.next_cursor);
+      setGallery(previous => previous === gallery ? { ...next, media: [...media, ...next.media] } : previous);
+    } catch {
+      toast.error(tr("Не удалось загрузить медиа"));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   useEffect(() => {
-    function onKey(e) { if (e.key === 'Escape') onClose(); }
+    function onKey(e) { if (e.key === 'Escape' && index < 0) onClose(); }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, index]);
 
   async function handleMute() {
     localStorage.setItem(muteKey, muted ? 'no' : 'yes');
     setMuted((v) => !v);
-    toast.success(muted ? 'Уведомления включены' : 'Уведомления отключены');
+    toast.success(muted ? tr("Уведомления включены") : tr("Уведомления отключены"));
   }
 
   // Баг 6 — тоггл блокировки/разблокировки
   async function handleBlock() {
     if (blocked) {
       // Разблокировать
-      if (!confirm(`Разблокировать ${currentChat?.name}?`)) return;
+      if (!confirm(tr("Разблокировать {}?", currentChat?.name))) return;
       try {
         await api(`/contacts/${currentChat?.other_user_id}/unblock`, 'POST');
         setBlocked(false);
         setChats((await api('/chats/')).chats);
-        toast.success(`${currentChat?.name} разблокирован`);
+        toast.success(tr("{} разблокирован", currentChat?.name));
       } catch (e) {
         toast.error(e.message);
       }
     } else {
       // Заблокировать
-      if (!confirm(`Заблокировать ${currentChat?.name}?`)) return;
+      if (!confirm(tr("Заблокировать {}?", currentChat?.name))) return;
       try {
         await api(`/contacts/${currentChat?.other_user_id}/block`, 'POST');
         setBlocked(true);
         setChats((await api('/chats/')).chats);
-        toast.success(`${currentChat?.name} заблокирован`);
+        toast.success(tr("{} заблокирован", currentChat?.name));
       } catch (e) {
         toast.error(e.message);
       }
@@ -102,7 +150,7 @@ export default function ContactPanel({ onClose }) {
 
   return (
     <div className={styles.panel}>
-      <button className={styles.closeBtn} onClick={onClose} title="Закрыть (Esc)">✕</button>
+      <button className={styles.closeBtn} onClick={onClose} title={tr("Закрыть (Esc)")}>✕</button>
 
       <div className={styles.profileCard}>
         <div
@@ -113,9 +161,9 @@ export default function ContactPanel({ onClose }) {
           {isOnline && <div className={styles.onlineDot} />}
         </div>
         <div className={styles.name}>{currentChat.name}</div>
-        <div className={styles.username}>@{currentChat.name}</div>
+        <div className={styles.username}>{group ? tr("групповой чат") : '@' + currentChat.name}</div>
         {currentChat.status && <div className={styles.username}>{currentChat.status}</div>}
-        {isOnline && <div className={styles.onlineBadge}>В сети</div>}
+        {isOnline && <div className={styles.onlineBadge}>{tr("В сети")}</div>}
       </div>
 
       <div className={styles.actions}>
@@ -124,32 +172,48 @@ export default function ContactPanel({ onClose }) {
           <div className={styles.actionIcon}>
             {muted ? <BellIcon /> : <MuteIcon />}
           </div>
-          <span className={styles.actionLabel}>{muted ? 'Включить' : 'Без звука'}</span>
+          <span className={styles.actionLabel}>{muted ? tr("Включить") : tr("Без звука")}</span>
         </button>
 
+        <button className={styles.actionItem} onClick={onOpenSearch}>
+          <div className={styles.actionIcon}>⌕</div>
+          <span className={styles.actionLabel}>{tr("Поиск")}</span>
+        </button>
+        {group ? (
+          <button className={styles.actionItem} onClick={onMembers}>
+            <div className={styles.actionIcon}>#</div>
+            <span className={styles.actionLabel}>{tr("Участники")}</span>
+          </button>
+        ) : (
         <button className={styles.actionItem} onClick={handleBlock}>
           <div className={`${styles.actionIcon} ${styles.actionDanger}`}>
             <BlockIcon />
           </div>
           <span className={`${styles.actionLabel} ${styles.actionDanger}`}>
-            {blocked ? 'Разблокировать' : 'Заблокировать'}
+            {blocked ? tr("Разблокировать") : tr("Заблокировать")}
           </span>
         </button>
+        )}
       </div>
 
       <div className={styles.mediaSection}>
-        <div className={styles.mediaSectionHeader}>Медиа</div>
-        {media.length === 0 ? (
-          <div className={styles.mediaEmpty}>Нет общих медиафайлов</div>
+        <div className={styles.mediaSectionHeader}>{tr("Медиа")}</div>
+        {!gallery ? <div className={styles.mediaEmpty}>{tr("Загрузка…")}</div>
+          : gallery.error ? <div className={styles.mediaEmpty}>{tr("Не удалось загрузить медиа")}</div>
+          : media.length === 0 ? (
+          <div className={styles.mediaEmpty}>{tr("Нет общих медиафайлов")}</div>
         ) : (
           <div className={styles.mediaGrid}>
             {media.map(item => (
-              <div key={item.id} className={styles.mediaCell}>
-                <PrivateImage path={item.url} alt="Фото" loading="lazy" />
-              </div>
+              <button key={item.id} className={styles.mediaCell} aria-label={tr("Открыть фото")}
+                onClick={() => select(item.id)}>
+                <PrivateImage path={item.url} alt={tr("Фото")} loading="lazy" />
+              </button>
             ))}
           </div>
         )}
+        {gallery?.next_cursor && <button className={styles.more} disabled={loadingMore} onClick={loadMore}>{tr("Показать ещё")}</button>}
+        {index >= 0 && <MediaViewer media={media} index={index} select={select} close={() => select(null)} />}
       </div>
     </div>
   );

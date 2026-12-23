@@ -498,3 +498,53 @@ test('Размер окна ограничен, добавление преды�
   assert.ok(view.end - view.first < 60 && view.before > 0 && view.after > 0);
   assert.equal(windowFor(next, null, 750).end, 10000);
 });
+
+test('Прочтение не откатывается после задержанного WS и старого ответа /chats/', async t => {
+  const { get, connect, direct } = await setup();
+  const socket = await connect(t);
+  const old = { ...direct, peer_read_through: 2, read_through: 3,
+    last_message_id: 24, last_incoming_id: 19, has_unread: true };
+  get().setChats([old]);
+  socket.receive({ type: 'messages_read', chat_id: direct.id, message_id: 24 });
+  socket.receive({ type: 'messages_read', chat_id: direct.id, message_id: 13 });
+  socket.receive({ type: 'chat_read', chat_id: direct.id, message_id: 19 });
+  get().setChats([old]);
+  assert.equal(get().chats[0].peer_read_through, 24);
+  assert.equal(get().readThrough[direct.id], 19);
+  assert.equal(get().chats[0].has_unread, false);
+  get().setChats([{ ...old, last_message_id: 25, last_incoming_id: 25 }]);
+  assert.equal(get().chats[0].has_unread, true);
+});
+
+test('Новый статус WS имеет приоритет над уже отправленным HTTP-запросом', async () => {
+  const { get, direct } = await setup();
+  const before = get().onlineIds;
+  get().updateChatOnline(direct.other_user_id, true);
+  get().setChats([direct], before);
+  assert.equal(get().chats[0].is_online, true);
+  get().setChats([direct], get().onlineIds);
+  assert.equal(get().chats[0].is_online, false);
+});
+
+test('Повторный выбор диалога перемещает список без сброса истории', async () => {
+  const { get, direct } = await setup();
+  get().setCurrentChat(direct);
+  get().addMessage({ id: 123, content: 'тест' });
+  const { chatVersion, tailRequest } = get();
+  get().setCurrentChat(direct);
+  assert.equal(get().chatVersion, chatVersion);
+  assert.equal(get().tailRequest, tailRequest + 1);
+  assert.equal(get().messages[0].id, 123);
+});
+
+test('Язык сохраняется и не меняет имя собеседника при подстановке', async () => {
+  const { load, storage } = await setup();
+  const { tr, languageKey, setLanguage } = await load('i18n.js');
+  assert.equal(tr('Чаты'), 'Чаты');
+  setLanguage('en');
+  assert.equal(storage.get(languageKey), 'en');
+  assert.equal(tr('Чаты'), 'Chats');
+  assert.equal(tr('Заблокировать {}?', 'Чаты'), 'Block Чаты?');
+  setLanguage('unsupported');
+  assert.equal(tr('Чаты'), 'Чаты');
+});

@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '../../../../i18n';
 import { useEffect, useRef, useState } from 'react';
 import Picker from '@emoji-mart/react';
 import emojiData from '@emoji-mart/data';
@@ -7,12 +8,13 @@ import styles from './QuickEmojiBar.module.css';
 import toast from 'react-hot-toast';
 
 export default function QuickEmojiBar({ onSelect, onClose, position }) {
+  const language = useLanguage();
   const ref = useRef(null);
   const fileInputRef = useRef(null);
   const rawEmojis = useAppStore(s => s.customEmojis);
   const customEmojis = [{
     id: 'custom',
-    name: 'Стикеры',
+    name: tr("Стикеры"),
     emojis: rawEmojis.map(e => ({
       id: e.shortcode, name: e.shortcode, keywords: [e.shortcode], skins: [{ src: e.url }],
     })),
@@ -36,10 +38,10 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
   async function handleDelete(emojiId) {
     try {
       await api(`/emojis/${emojiId}`, 'DELETE');
-      toast.success('Удалено');
+      toast.success(tr("Удалено"));
       loadEmojis();
     } catch {
-      toast.error('Ошибка удаления');
+      toast.error(tr("Ошибка удаления"));
     }
   }
 
@@ -53,7 +55,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
 
   async function handleUpload() {
     if (!pendingFile || !shortcode.trim()) {
-      toast.error('Выбери файл и введи название');
+      toast.error(tr("Выбери файл и введи название"));
       return;
     }
     const formData = new FormData();
@@ -61,7 +63,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
     formData.append('shortcode', shortcode.trim());
     try {
       await api('/emojis/', 'POST', formData);
-      toast.success('Загружено!');
+      toast.success(tr("Загружено!"));
       setPendingFile(null);
       setPendingPreview(null);
       setShortcode('');
@@ -100,14 +102,15 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
             custom={customEmojis}
             onEmojiSelect={handleSelect}
             theme="dark"
-            locale="ru"
+            key={language}
+            locale={language}
             previewPosition="none"
             skinTonePosition="none"
             maxFrequentRows={1}
           />
           <div className={styles.uploadRow}>
             <button className={styles.uploadBtn} onClick={() => setShowManager(true)}>
-              + Управление стикерами
+              {tr("+ Управление стикерами")}
             </button>
           </div>
         </>
@@ -115,12 +118,12 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
         <div className={styles.manager}>
           <div className={styles.managerHeader}>
             <button className={styles.backBtn} onClick={() => setShowManager(false)}>←</button>
-            <span>Мои стикеры</span>
+            <span>{tr("Мои стикеры")}</span>
           </div>
 
           <div className={styles.stickerGrid}>
             {rawEmojis.length === 0 && (
-              <div className={styles.empty}>Стикеров пока нет</div>
+              <div className={styles.empty}>{tr("Стикеров пока нет")}</div>
             )}
             {rawEmojis.map((e) => (
               <div key={e.shortcode} className={styles.stickerItem}>
@@ -129,7 +132,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
                 <button
                   className={styles.deleteBtn}
                   onClick={() => handleDelete(e.id)}
-                  title="Удалить"
+                  title={tr("Удалить")}
                 >
                   ✕
                 </button>
@@ -140,7 +143,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
           <div className={styles.divider} />
 
           <div className={styles.addSection}>
-            <div className={styles.addLabel}>Добавить стикер</div>
+            <div className={styles.addLabel}>{tr("Добавить стикер")}</div>
 
             <div
               className={`${styles.dropZone} ${isDragging ? styles.dragging : ''} ${pendingPreview ? styles.hasPreview : ''}`}
@@ -165,7 +168,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
                       <line x1="12" y1="3" x2="12" y2="15"/>
                     </svg>
                   </div>
-                  <div className={styles.dropText}>Нажми или перетащи файл</div>
+                  <div className={styles.dropText}>{tr("Нажми или перетащи файл")}</div>
                   <div className={styles.dropHint}>PNG, JPG, GIF, WebP</div>
                 </>
               )}
@@ -181,7 +184,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
             <input
               type="text"
               className={styles.nameInput}
-              placeholder="Название (например: cat_dance)"
+              placeholder={tr("Название (например: cat_dance)")}
               value={shortcode}
               onChange={(e) => setShortcode(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
               onKeyDown={(e) => { if (e.key === 'Enter') handleUpload(); }}
@@ -192,7 +195,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
               onClick={handleUpload}
               disabled={!pendingFile || !shortcode.trim()}
             >
-              Загрузить
+              {tr("Загрузить")}
             </button>
           </div>
         </div>

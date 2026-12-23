@@ -76,6 +76,9 @@ class Chat(Base):
 class ChatMember(Base):
     __tablename__ = "chat_members"
 
+    # A position, not a reference: deleting the message must not roll it back.
+    last_read_message_id: Mapped[int | None] = mapped_column(nullable=True)
+
     id: Mapped[int] = mapped_column(primary_key=True)
     chat_id: Mapped[int] = mapped_column(
         ForeignKey("chats.id", ondelete="CASCADE"), nullable=False

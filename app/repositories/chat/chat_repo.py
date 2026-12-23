@@ -49,6 +49,7 @@ class ChatRepo:
             select(
                 Chat,
                 incoming.label("last_incoming_id"),
+                ChatMember.last_read_message_id.label("read_through"),
                 ChatMessage.id.label("last_message_id"),
                 ChatMessage.sender_id.label("last_sender_id"),
                 ChatMessage.content_encrypted.label("last_msg_content"),

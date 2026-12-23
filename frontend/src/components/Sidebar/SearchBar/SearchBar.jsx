@@ -1,3 +1,4 @@
+import { tr } from '../../../i18n';
 import { useState, useRef } from 'react';
 import { searchUsers, ensureContact } from '../../../services/contacts';
 import { api } from '../../../services/api';
@@ -63,7 +64,7 @@ export default function SearchBar() {
     }
     try {
       const chat = await api('/chats/direct', 'POST', { user_id: user.id });
-      toast.success(`${user.username} добавлен`);
+      toast.success(tr("{} добавлен", user.username));
       const data = await api('/chats/', 'GET');
       if (data?.chats) setChats(data.chats);
       clearSearch();
@@ -80,7 +81,7 @@ export default function SearchBar() {
           className={styles.input}
           value={query}
           onChange={(e) => onInput(e.target.value)}
-          placeholder="Поиск…"
+          placeholder={tr("Поиск…")}
           autoComplete="off"
         />
         {query && (
@@ -91,7 +92,7 @@ export default function SearchBar() {
       {results !== null && (
         <div className={styles.results}>
           {results.length === 0 ? (
-            <div className={styles.empty}>Никого не найдено</div>
+            <div className={styles.empty}>{tr("Никого не найдено")}</div>
           ) : (
             results.map((u) => {
               const isContact = existingDMUserIds.has(u.id);
@@ -102,7 +103,7 @@ export default function SearchBar() {
                     {u.is_online && <div className={styles.onlineDot} />}
                   </div>
                   <div className={styles.info}>
-                    <div className={styles.name}>{u.username || 'Без имени'}</div>
+                    <div className={styles.name}>{u.username || tr("Без имени")}</div>
                     <div className={styles.status} style={{ color: u.is_online ? 'var(--green)' : undefined }}>
                       {u.is_online ? '● online' : 'offline'}
                     </div>
@@ -110,7 +111,7 @@ export default function SearchBar() {
                   <div className={styles.actions}>
                     {isContact ? (
                       <>
-                        <span className={styles.alreadyBtn}>✓ добавлен</span>
+                        <span className={styles.alreadyBtn}>{tr("✓ добавлен")}</span>
                         <button className={styles.actionBtn} onClick={() => openDM(u)}>💬</button>
                       </>
                     ) : (

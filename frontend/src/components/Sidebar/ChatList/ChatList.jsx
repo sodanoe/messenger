@@ -1,3 +1,4 @@
+import { tr } from '../../../i18n';
 import useAppStore from '../../../store/useAppStore';
 import ChatListItem from './ChatListItem/ChatListItem';
 import styles from './ChatList.module.css';
@@ -12,7 +13,7 @@ export default function ChatList({ chats }) {
     return (
       <div className={styles.list}>
         <div className={styles.empty}>
-          Чатов пока нет.<br />Найди кого-нибудь через поиск.
+          {tr("Чатов пока нет.")}<br />{tr("Найди кого-нибудь через поиск.")}
         </div>
       </div>
     );
@@ -25,7 +26,7 @@ export default function ChatList({ chats }) {
           key={`${chat.type}-${chat.id}`}
           type={chat.type}
           id={chat.id}
-          name={chat.name || (chat.type === 'group' ? 'Безымянная группа' : 'Пользователь')}
+          name={chat.name || (chat.type === 'group' ? tr("Безымянная группа") : tr("Пользователь"))}
           isOnline={chat.is_online}
           lastMessage={chat.last_message}
           hasUnread={chat.has_unread}

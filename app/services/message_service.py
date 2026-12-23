@@ -358,7 +358,8 @@ class MessageService:
         self, chat_id: int, user_id: int, message_id: int, *, legacy: bool = False
     ) -> dict:
         chat = await self.chats.lock(chat_id)
-        if not chat or not await self.members.get_single_member(chat_id, user_id):
+        member = await self.members.get_single_member(chat_id, user_id)
+        if not chat or not member:
             raise HTTPException(403, "Not a member")
 
         visible = select(ChatMessage.id).where(
@@ -374,28 +375,30 @@ class MessageService:
             .order_by(ChatMessage.id.desc())
             .limit(1)
         )
-        changed = False
-        if chat.type == ChatType.group:
-            markers = await group_reads.positions([chat_id], user_id)
-            through = markers.get(chat_id, 0)
-            if message_id > through:
-                await group_reads.record(chat_id, user_id, message_id)
-                changed = True
-            unread = (latest or 0) > max(message_id, through)
-        else:
+        # The chat lock serializes receipts from different devices with sends.
+        previous = member.last_read_message_id or 0
+        if chat.type == ChatType.group and member.last_read_message_id is None:
+            previous = (await group_reads.positions([chat_id], user_id)).get(chat_id, 0)
+        through = max(previous, message_id)
+        changed = through != member.last_read_message_id
+        member.last_read_message_id = through
+        unread = (latest or 0) > through
+        peer = None
+        if chat.type == ChatType.direct:
             members = await self.members.get_members(chat_id)
             other_id = self._other_member_id(members, user_id)
-            contact = await self.contacts.get(user_id, other_id) if other_id else None
-            unread = bool(contact and contact.has_unread)
-            if unread and (latest or 0) <= message_id:
-                await self.contacts.set_unread(user_id, other_id, False)
-                unread = False
-                changed = True
+            if other_id:
+                if not unread:
+                    await self.contacts.set_unread(user_id, other_id, False)
+                if changed and other_id in await self.contacts.mutual_ids(user_id):
+                    peer = other_id
 
         await self.db.commit()
         if changed:
-            await self.notifier.chat_read(user_id, chat_id, message_id)
-        return {"has_unread": unread}
+            await self.notifier.chat_read(user_id, chat_id, through)
+            if peer:
+                await self.notifier.messages_read(peer, chat_id, through)
+        return {"has_unread": unread, "read_through": through}
 
     async def _load_reactions_by_message(self, rows) -> dict[int, list[dict]]:
         """Грузит реакции для всех сообщений страницы + резолвит ссылки

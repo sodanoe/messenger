@@ -19,7 +19,7 @@ export function createSync() {
   async function reloadChats() {
     try {
       const run = ++refreshId;
-      const { chatVersion: opening, chats: before } = useAppStore.getState();
+      const { chatVersion: opening, chats: before, onlineIds } = useAppStore.getState();
       const data = await fetchPage('/chats/');
       const state = useAppStore.getState();
       if (cancelled || run !== refreshId || !data?.chats || !state.token) return;
@@ -31,9 +31,9 @@ export function createSync() {
         if (!current || prior.get(c.id) === current.last_message_id ||
             !(current.last_message_id > (c.last_message_id ?? 0))) return c;
         return { ...c, last_message_id: current.last_message_id, last_sender_id: current.last_sender_id,
-          last_message: current.last_message, updated_at: current.updated_at, has_unread: current.has_unread };
+          last_incoming_id: current.last_incoming_id, last_message: current.last_message, updated_at: current.updated_at, has_unread: current.has_unread };
       });
-      state.setChats(chats.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)));
+      state.setChats(chats.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)), onlineIds);
       if (opening === state.chatVersion && state.currentChat && !data.chats.some(c => c.id === state.currentChat.id)) {
         state.clearCurrentChat();
       }

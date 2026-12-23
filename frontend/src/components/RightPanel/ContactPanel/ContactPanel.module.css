@@ -115,7 +115,7 @@
 .actions {
   display: flex;
   justify-content: center;
-  gap: 48px;
+  gap: 8px;
   padding: 20px 16px;
   border-bottom: 1px solid var(--border);
 }
@@ -181,6 +181,10 @@
 }
 
 .mediaCell {
+  background: var(--bg2);
+  width: 100%;
+  border: 0;
+  padding: 0;
   aspect-ratio: 1;
   overflow: hidden;
   cursor: pointer;
@@ -202,3 +206,40 @@
   color: var(--text2);
   text-align: center;
 }
+.more {
+  display: block;
+  margin: 12px auto;
+  padding: 8px;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.viewer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  color: white;
+  background: transparent;
+}
+.viewer[open] { display: grid; place-items: center; }
+.viewer::backdrop { background: rgb(0 0 0 / 90%); }
+.viewer img { max-width: 100%; max-height: calc(100dvh - 100px); object-fit: contain; }
+.viewer button, .viewer span {
+  position: absolute;
+  border: 0;
+  border-radius: 32px;
+  background: rgb(0 0 0 / 60%);
+  color: white;
+}
+.viewer button { cursor: pointer; font-size: 26px; width: 44px; height: 44px; }
+.viewer span { bottom: 12px; padding: 6px 12px; }
+.dismiss { right: 12px; top: 12px; }
+.prev { left: 12px; }
+.next { right: 12px; }

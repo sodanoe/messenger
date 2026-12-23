@@ -26,3 +26,5 @@ app/media/
 .idea/
 pre_for_github.py
 .DS_Store
+
+.venv-tests/

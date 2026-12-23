@@ -1,3 +1,4 @@
+import { tr } from '../../../i18n';
 import { useCallback, useEffect, useState } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import {
@@ -42,11 +43,11 @@ export default function GroupInfoModal({ onClose }) {
   }, [groupId, loadMembers, setContacts]);
 
   const getName = (obj) => {
-    if (obj?.username && obj.username !== 'Неизвестный') return obj.username;
+    if (obj?.username && obj.username !== tr("Неизвестный")) return obj.username;
     const userId = obj?.contact_user_id || obj?.user_id || obj?.id;
     const foundInChats = (chats || []).find((c) => c.other_user_id === userId);
     if (foundInChats?.name) return foundInChats.name;
-    return userId ? `Юзер #${userId}` : 'Неизвестный';
+    return userId ? tr("Юзер #{}", userId) : tr("Неизвестный");
   };
 
   const getUserId = (obj) => obj?.contact_user_id || obj?.user_id || obj?.id;
@@ -67,21 +68,21 @@ export default function GroupInfoModal({ onClose }) {
     try {
       await api('/chats/' + groupId + '/avatar', 'POST', body);
       await refreshChats();
-      toast.success('Фото группы обновлено');
+      toast.success(tr("Фото группы обновлено"));
     } catch (error) {
       toast.error(error.message);
     }
   }
 
   async function deletePhoto() {
-    if (!confirm('Удалить текущее фото группы?')) return;
+    if (!confirm(tr("Удалить текущее фото группы?"))) return;
     try {
       const path = '/chats/' + groupId + '/avatar';
       const avatar = await api(path);
-      if (avatar.url !== currentChat?.avatar_url) throw new Error('Фото изменилось. Откройте группу заново');
+      if (avatar.url !== currentChat?.avatar_url) throw new Error(tr("Фото изменилось. Откройте группу заново"));
       await api(path + '/' + avatar.id, 'DELETE');
       await refreshChats();
-      toast.success('Фото группы удалено');
+      toast.success(tr("Фото группы удалено"));
     } catch (error) {
       toast.error(error.message);
     }
@@ -100,12 +101,12 @@ export default function GroupInfoModal({ onClose }) {
         if (found) {
           await inviteMember(groupId, getUserId(found));
         } else {
-          toast.error('Пользователь не найден');
+          toast.error(tr("Пользователь не найден"));
           return;
         }
       }
       setInviteInput('');
-      toast.success('Добавлен');
+      toast.success(tr("Добавлен"));
       await loadMembers();
     } catch (e) {
       toast.error(e.message);
@@ -113,10 +114,10 @@ export default function GroupInfoModal({ onClose }) {
   }
 
   async function doRemove(uId, uName) {
-    if (!confirm(`Удалить ${uName} из группы?`)) return;
+    if (!confirm(tr("Удалить {} из группы?", uName))) return;
     try {
       await removeMember(groupId, uId);
-      toast.success(`${uName} удалён`);
+      toast.success(tr("{} удалён", uName));
       await loadMembers();
     } catch (e) {
       toast.error(e.message);
@@ -124,7 +125,7 @@ export default function GroupInfoModal({ onClose }) {
   }
 
   async function doLeave() {
-    if (!confirm('Покинуть группу?')) return;
+    if (!confirm(tr("Покинуть группу?"))) return;
     try {
       await leaveGroup(groupId, me?.id);
       await refreshChats();
@@ -136,11 +137,11 @@ export default function GroupInfoModal({ onClose }) {
   }
 
   async function doDelete() {
-    if (!confirm('Удалить группу необратимо?')) return;
+    if (!confirm(tr("Удалить группу необратимо?"))) return;
     try {
       await deleteGroup(groupId);
       await refreshChats();
-      toast.success('Группа удалена');
+      toast.success(tr("Группа удалена"));
       clearCurrentChat();
       onClose();
     } catch (e) {
@@ -162,7 +163,7 @@ export default function GroupInfoModal({ onClose }) {
     >
       <div className={styles.modal}>
         <div className={styles.header}>
-          <span className={styles.title}>{currentChat?.name || 'Группа'}</span>
+          <span className={styles.title}>{currentChat?.name || tr("Группа")}</span>
           <button className={styles.closeBtn} onClick={onClose}>
             ✕
           </button>
@@ -171,15 +172,15 @@ export default function GroupInfoModal({ onClose }) {
         <div className={styles.groupPhoto}>
           <div className={styles.avatar}><Avatar path={currentChat?.avatar_url}>#</Avatar></div>
           {isAdmin && <label>
-            {currentChat?.avatar_url ? 'Сменить фото группы' : 'Добавить фото группы'}
+            {currentChat?.avatar_url ? tr("Сменить фото группы") : tr("Добавить фото группы")}
             <input type="file" accept="image/*" hidden onChange={uploadPhoto} />
           </label>}
           {isAdmin && currentChat?.avatar_url && (
-            <button type="button" className={styles.removeBtn} onClick={deletePhoto} title="Удалить фото группы">✕</button>
+            <button type="button" className={styles.removeBtn} onClick={deletePhoto} title={tr("Удалить фото группы")}>✕</button>
           )}
         </div>
         <div className={styles.sectionTitle}>
-          Участники ({safeMembers.length})
+          {tr("Участники (")}{safeMembers.length})
         </div>
         <div className={styles.memberList}>
           {safeMembers.map((m) => {
@@ -195,7 +196,7 @@ export default function GroupInfoModal({ onClose }) {
                   )}
                 </span>
                 {uId === me?.id ? (
-                  <span className={styles.youLabel}>вы</span>
+                  <span className={styles.youLabel}>{tr("вы")}</span>
                 ) : (
                   isAdmin && (
                     <button
@@ -213,7 +214,7 @@ export default function GroupInfoModal({ onClose }) {
 
         {isAdmin && available.length > 0 && (
           <>
-            <div className={styles.sectionTitle}>Добавить из контактов</div>
+            <div className={styles.sectionTitle}>{tr("Добавить из контактов")}</div>
             <div className={styles.pickerList}>
               {available.map((c) => {
                 const uName = getName(c);
@@ -225,7 +226,7 @@ export default function GroupInfoModal({ onClose }) {
                   >
                     <div className={styles.avatar}><Avatar path={c.avatar_url}>{initials(uName)}</Avatar></div>
                     <span className={styles.pickerName}>{uName}</span>
-                    <span className={styles.addLabel}>+ добавить</span>
+                    <span className={styles.addLabel}>{tr("+ добавить")}</span>
                   </button>
                 );
               })}
@@ -235,11 +236,11 @@ export default function GroupInfoModal({ onClose }) {
 
         <div className={styles.footerActions}>
           {!isAdmin && <button className={styles.leaveBtn} onClick={doLeave}>
-            Покинуть группу
+            {tr("Покинуть группу")}
           </button>}
           {isAdmin && (
             <button className={styles.deleteBtn} onClick={doDelete}>
-              🗑 Удалить
+              {tr("🗑 Удалить")}
             </button>
           )}
         </div>

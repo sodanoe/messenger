@@ -39,6 +39,25 @@ class ContactRepository:
     #     )
     #     return result.scalar_one_or_none()
 
+    async def mutual_ids(self, user_id: int) -> list[int]:
+        reverse = Contact.__table__.alias("reverse_contact")
+        query = (
+            select(Contact.contact_user_id)
+            .join(
+                reverse,
+                and_(
+                    reverse.c.user_id == Contact.contact_user_id,
+                    reverse.c.contact_user_id == Contact.user_id,
+                ),
+            )
+            .where(
+                Contact.user_id == user_id,
+                Contact.status == ContactStatus.accepted,
+                reverse.c.status == ContactStatus.accepted,
+            )
+        )
+        return list(await self.db.scalars(query))
+
     async def list_for_user(self, user_id: int) -> list[Contact]:
         result = await self.db.execute(
             select(Contact).where(Contact.user_id == user_id)

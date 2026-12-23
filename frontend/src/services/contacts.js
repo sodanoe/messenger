@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { api } from './api';
 
 export async function searchUsers(q) {
@@ -15,7 +16,7 @@ export async function ensureContact(username) {
     if (error.status !== 409) throw error;
     const contacts = await getContacts();
     if (!contacts.some(c => c.username === username && c.status === 'accepted')) {
-      throw new Error('Контакт недоступен');
+      throw new Error(tr("Контакт недоступен"));
     }
   }
 }

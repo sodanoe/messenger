@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import { useState } from 'react';
 import { login, register } from '../../services/auth';
 import useAppStore from '../../store/useAppStore';
@@ -26,7 +27,7 @@ export default function LoginPage() {
   }
 
   async function doLogin() {
-    if (!lUser || !lPass) return setError('Заполни все поля');
+    if (!lUser || !lPass) return setError(tr("Заполни все поля"));
     setError('');
     setLoading(true);
     try {
@@ -40,7 +41,7 @@ export default function LoginPage() {
   }
 
   async function doRegister() {
-    if (!rUser || !rPass || !rInvite) return setError('Заполни все поля');
+    if (!rUser || !rPass || !rInvite) return setError(tr("Заполни все поля"));
     setError('');
     setLoading(true);
     try {
@@ -62,20 +63,20 @@ export default function LoginPage() {
           className={`${styles.tab} ${tab === 'login' ? styles.active : ''}`}
           onClick={() => { setTab('login'); setError(''); }}
         >
-          Вход
+          {tr("Вход")}
         </button>
         <button
           className={`${styles.tab} ${tab === 'register' ? styles.active : ''}`}
           onClick={() => { setTab('register'); setError(''); }}
         >
-          Регистрация
+          {tr("Регистрация")}
         </button>
       </div>
 
       {tab === 'login' && (
         <div className={styles.form}>
           <div className={styles.field}>
-            <label>Username</label>
+            <label>{tr("Логин")}</label>
             <input
               value={lUser}
               onChange={(e) => setLUser(e.target.value)}
@@ -84,7 +85,7 @@ export default function LoginPage() {
             />
           </div>
           <div className={styles.field}>
-            <label>Password</label>
+            <label>{tr("Пароль")}</label>
             <input
               type="password"
               value={lPass}
@@ -95,7 +96,7 @@ export default function LoginPage() {
             />
           </div>
           <button className={styles.btn} onClick={doLogin} disabled={loading}>
-            {loading ? '…' : 'Войти'}
+            {loading ? '…' : tr("Войти")}
           </button>
         </div>
       )}
@@ -103,7 +104,7 @@ export default function LoginPage() {
       {tab === 'register' && (
         <div className={styles.form}>
           <div className={styles.field}>
-            <label>Username</label>
+            <label>{tr("Логин")}</label>
             <input
               value={rUser}
               onChange={(e) => setRUser(e.target.value)}
@@ -112,7 +113,7 @@ export default function LoginPage() {
             />
           </div>
           <div className={styles.field}>
-            <label>Password</label>
+            <label>{tr("Пароль")}</label>
             <input
               type="password"
               value={rPass}
@@ -122,17 +123,17 @@ export default function LoginPage() {
             />
           </div>
           <div className={styles.field}>
-            <label>Invite code</label>
+            <label>{tr("Код приглашения")}</label>
             <input
               value={rInvite}
               onChange={(e) => setRInvite(e.target.value)}
-              placeholder="Код от администратора"
+              placeholder={tr("Код от администратора")}
               autoComplete="off"
               onKeyDown={(e) => e.key === 'Enter' && doRegister()}
             />
           </div>
           <button className={styles.btn} onClick={doRegister} disabled={loading}>
-            {loading ? '…' : 'Зарегистрироваться'}
+            {loading ? '…' : tr("Зарегистрироваться")}
           </button>
         </div>
       )}

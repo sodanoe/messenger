@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect } from 'react';
 import { uploadMedia } from '../services/api';
 import useAppStore from '../store/useAppStore';
@@ -9,7 +10,7 @@ async function handleFile(file) {
   if (!file || !state.currentChat || state.isUploading) return;
   const isCurrent = () => useAppStore.getState().chatVersion === state.chatVersion;
   if (file.size > 20 * 1024 * 1024) {
-    toast.error('Файл слишком большой (макс 20MB)');
+    toast.error(tr("Файл слишком большой (макс 20MB)"));
     return;
   }
   setIsUploading(true);
@@ -17,8 +18,8 @@ async function handleFile(file) {
     const previewUrl = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
-      reader.onabort = () => reject(new Error('Чтение файла отменено'));
+      reader.onerror = () => reject(new Error(tr("Не удалось прочитать файл")));
+      reader.onabort = () => reject(new Error(tr("Чтение файла отменено")));
       reader.readAsDataURL(file);
     });
     if (!isCurrent()) return;
@@ -27,7 +28,7 @@ async function handleFile(file) {
     if (isCurrent()) setPendingMedia({ id: data.id, url: data.url, previewUrl });
   } catch (e) {
     if (!isCurrent()) return;
-    toast.error('Ошибка загрузки: ' + e.message);
+    toast.error("" + tr("Ошибка загрузки:") + " " + e.message);
     removePendingMedia();
   } finally {
     if (isCurrent()) setIsUploading(false);

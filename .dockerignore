@@ -124,3 +124,5 @@ package-lock.json
 # Дампы и временные файлы
 project_dump.txt
 *.tar.gz
+
+.venv-tests/

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { API_BASE } from '../config';
 import useAppStore, { sameSession } from '../store/useAppStore';
 
@@ -8,7 +9,7 @@ const sessionEndpoints = new Set(['/auth/login', '/auth/register', '/auth/refres
 function checkSession(version) {
   useAppStore.getState().syncSession();
   if (useAppStore.getState().sessionVersion !== version) {
-    throw new Error('Сессия изменилась');
+    throw new Error(tr("Сессия изменилась"));
   }
 }
 
@@ -22,13 +23,13 @@ async function refresh(version) {
   checkSession(version);
   if (!response.ok) {
     if (response.status === 401) useAppStore.getState().logout();
-    throw new Error('Не удалось обновить сессию');
+    throw new Error(tr("Не удалось обновить сессию"));
   }
   const data = await response.json();
   checkSession(version);
   if (!sameSession(original, data.access_token)) {
     useAppStore.getState().logout();
-    throw new Error('В браузере изменилась сессия. Запрос отменён.');
+    throw new Error(tr("В браузере изменилась сессия. Запрос отменён."));
   }
   useAppStore.getState().setToken(data.access_token);
 }
@@ -52,7 +53,7 @@ export async function logoutSession() {
     signal: AbortSignal.timeout(10000),
   }).finally(() => { pendingLogout = null; });
   const response = await pendingLogout;
-  if (!response.ok) throw new Error('Не удалось завершить сессию на сервере');
+  if (!response.ok) throw new Error(tr("Не удалось завершить сессию на сервере"));
 }
 
 export async function api(path, method = 'GET', body = null, _retry = true, signal = undefined) {

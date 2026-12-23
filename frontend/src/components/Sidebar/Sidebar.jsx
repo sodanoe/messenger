@@ -1,3 +1,4 @@
+import { tr, useLanguage, setLanguage } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { api, logoutSession, uploadAvatar } from '../../services/api';
@@ -38,15 +39,16 @@ function SearchIcon() {
 // ─── Индикатор статуса дружбы ─────────────────────────────
 function FriendshipBadge({ status, isMutual }) {
   if (status === 'accepted' && isMutual) {
-    return <span className={styles.badgeFriends} title="Друзья">✓ Друзья</span>;
+    return <span className={styles.badgeFriends} title={tr("Друзья")}>{tr("✓ Друзья")}</span>;
   }
   if (status === 'pending') {
-    return <span className={styles.badgePending} title="Ожидает подтверждения">⏳ Ожидает</span>;
+    return <span className={styles.badgePending} title={tr("Ожидает подтверждения")}>{tr("⏳ Ожидает")}</span>;
   }
   return null;
 }
 
 export default function Sidebar() {
+  const language = useLanguage();
   const me = useAppStore(s => s.me);
   const isAdmin = useAppStore(s => s.isAdmin);
   const chats = useAppStore(s => s.chats);
@@ -103,7 +105,7 @@ export default function Sidebar() {
       } catch (error) {
         if (active) {
           setSearchResults([]);
-          toast.error(error.message || 'Ошибка поиска');
+          toast.error(error.message || tr("Ошибка поиска"));
         }
       } finally {
         if (active) setSearchLoading(false);
@@ -144,9 +146,12 @@ export default function Sidebar() {
   const otherUsers = searchResults.filter((u) => !contactUserIds.has(u.id));
 
   useEffect(() => {
+    const { onlineIds } = useAppStore.getState();
+    let active = true;
     api('/chats/', 'GET')
-      .then((data) => setChats(data?.chats || []))
-      .catch(() => toast.error('Не удалось загрузить список чатов'));
+      .then(data => { if (active) setChats(data?.chats || [], onlineIds); })
+      .catch(() => { if (active) toast.error(tr("Не удалось загрузить список чатов")); });
+    return () => { active = false; };
   }, [setChats]);
 
   useEffect(() => {
@@ -186,7 +191,7 @@ export default function Sidebar() {
       setScreen('chats');
       setSearchQuery('');
     } else {
-      toast.error('Чат не найден');
+      toast.error(tr("Чат не найден"));
     }
   }
 
@@ -217,14 +222,14 @@ export default function Sidebar() {
     try {
       const data = await uploadAvatar(file);
       setMe({ ...me, avatar_url: data.url, avatar_id: data.id });
-      toast.success('Аватар обновлён');
+      toast.success(tr("Аватар обновлён"));
     } catch (err) {
       toast.error(err.message);
     }
   }
 
   async function deleteAvatar() {
-    if (!me?.avatar_id || !confirm('Удалить текущее фото профиля?')) return;
+    if (!me?.avatar_id || !confirm(tr("Удалить текущее фото профиля?"))) return;
     try {
       await api('/users/me/avatar/' + me.avatar_id, 'DELETE');
       setMe(await api('/users/me'));
@@ -236,7 +241,7 @@ export default function Sidebar() {
   async function saveProfile() {
     try {
       setMe(await api('/users/me', 'PATCH', { username: editName.trim(), status: editStatus }));
-      toast.success('Сохранено');
+      toast.success(tr("Сохранено"));
       setScreen('profile');
     } catch (e) {
       toast.error(e.message);
@@ -245,11 +250,11 @@ export default function Sidebar() {
 
   async function savePassword() {
     if (!oldPass || newPass.length < 6 || new TextEncoder().encode(newPass).length > 72) {
-      toast.error('Укажите старый пароль и новый от 6 символов до 72 байт');
+      toast.error(tr("Укажите старый пароль и новый от 6 символов до 72 байт"));
       return;
     }
     if (newPass !== confirmPass) {
-      toast.error('Пароли не совпадают');
+      toast.error(tr("Пароли не совпадают"));
       return;
     }
     try {
@@ -257,7 +262,7 @@ export default function Sidebar() {
         old_password: oldPass,
         new_password: newPass,
       });
-      toast.success('Пароль изменён. Войдите заново');
+      toast.success(tr("Пароль изменён. Войдите заново"));
       useAppStore.getState().logout();
       setOldPass(''); setNewPass(''); setConfirmPass('');
       setScreen('profile');
@@ -267,13 +272,13 @@ export default function Sidebar() {
   }
 
   async function handleCreateGroup() {
-    const name = prompt('Название группы:');
+    const name = prompt(tr("Название группы:"));
     if (!name?.trim()) return;
     try {
       await createGroup(name.trim());
       const data = await api('/chats/', 'GET');
       if (data?.chats) setChats(data.chats);
-      toast.success('Группа создана');
+      toast.success(tr("Группа создана"));
     } catch (e) {
       toast.error(e.message);
     }
@@ -283,14 +288,14 @@ export default function Sidebar() {
     try {
       const r = await api('/auth/invite', 'POST');
       setLastInvite(r.code);
-      toast.success('Инвайт создан');
+      toast.success(tr("Инвайт создан"));
     } catch (error) { toast.error(error.message); }
   }
 
   function copyInvite() {
     if (!lastInvite) return;
-    navigator.clipboard.writeText(lastInvite).catch(() => prompt('Скопируй код:', lastInvite));
-    toast.success('Скопировано');
+    navigator.clipboard.writeText(lastInvite).catch(() => prompt(tr("Скопируй код:"), lastInvite));
+    toast.success(tr("Скопировано"));
   }
 
   function renderAvatarInput() {
@@ -322,7 +327,7 @@ export default function Sidebar() {
         <div className={styles.header}>
           <input
             className={styles.searchHeaderInput}
-            placeholder="Поиск контактов и пользователей..."
+            placeholder={tr("Поиск контактов и пользователей...")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             autoFocus
@@ -330,7 +335,7 @@ export default function Sidebar() {
           <button
             className={styles.closeBtnMobile}
             onClick={() => { setScreen('chats'); setSearchQuery(''); }}
-            title="Закрыть"
+            title={tr("Закрыть")}
           >
             ✕
           </button>
@@ -340,18 +345,18 @@ export default function Sidebar() {
 
     return (
       <div className={styles.header}>
-        <span className={styles.title}>Чаты</span>
+        <span className={styles.title}>{tr("Чаты")}</span>
         <button
           className={`${styles.searchBtn} ${screen === 'search' ? styles.active : ''}`}
           onClick={() => setScreen('search')}
-          title="Поиск"
+          title={tr("Поиск")}
         >
           <SearchIcon />
         </button>
         <button
           className={`${styles.myAvatarBtn} ${['profile', 'editProfile', 'settings', 'privacy', 'favorites'].includes(screen) ? styles.active : ''}`}
           onClick={() => setScreen(['chats', 'search'].includes(screen) ? 'profile' : 'chats')}
-          title="Профиль"
+          title={tr("Профиль")}
         >
           <div className={styles.myAvatar} style={!me?.avatar_url ? { background: getAvatarColor(me?.username) } : {}}>
             <Avatar path={me?.avatar_url}>{initials(me?.username || '?')}</Avatar>
@@ -387,21 +392,21 @@ export default function Sidebar() {
                 <path d="M16 3.13a4 4 0 0 1 0 7.75" />
               </svg>
             </span>
-            <span className={styles.createGroupLabel}>Создать группу</span>
+            <span className={styles.createGroupLabel}>{tr("Создать группу")}</span>
             <span className={styles.createGroupChevron}><ChevronRight /></span>
           </div>
 
           {/* ─── Мои контакты ─── */}
-          <div className={styles.sectionLabel}>Контакты</div>
+          <div className={styles.sectionLabel}>{tr("Контакты")}</div>
           <div className={styles.contactsList}>
             {myContacts.length === 0 && !searchQuery && (
               <div style={{ padding: '20px 16px', color: 'var(--text2)', fontSize: 13, textAlign: 'center' }}>
-                Нет контактов
+                {tr("Нет контактов")}
               </div>
             )}
             {myContacts.length === 0 && searchQuery && otherUsers.length === 0 && !searchLoading && (
               <div style={{ padding: '20px 16px', color: 'var(--text2)', fontSize: 13, textAlign: 'center' }}>
-                Ничего не найдено
+                {tr("Ничего не найдено")}
               </div>
             )}
             {myContacts.map((c) => (
@@ -417,7 +422,7 @@ export default function Sidebar() {
                   </div>
                 </div>
                 <span className={c.is_online ? styles.contactStatusOn : styles.contactStatusOff}>
-                  {c.is_online ? 'в сети' : 'не в сети'}
+                  {c.is_online ? tr("в сети") : tr("не в сети")}
                 </span>
               </div>
             ))}
@@ -426,7 +431,7 @@ export default function Sidebar() {
           {/* ─── Другие пользователи (только при поиске) ─── */}
           {searchQuery && otherUsers.length > 0 && (
             <>
-              <div className={styles.sectionLabel}>Другие пользователи</div>
+              <div className={styles.sectionLabel}>{tr("Другие пользователи")}</div>
               <div className={styles.contactsList}>
                 {otherUsers.map((u) => (
                   <div key={u.id} className={styles.contactRow} onClick={() => startChatWithUser(u)}>
@@ -437,7 +442,7 @@ export default function Sidebar() {
                       <div className={styles.contactName}>{u.username}</div>
                       <div className={styles.contactUsername}>@{u.username}</div>
                     </div>
-                    <span className={styles.startChatHint}>Написать</span>
+                    <span className={styles.startChatHint}>{tr("Написать")}</span>
                   </div>
                 ))}
               </div>
@@ -446,7 +451,7 @@ export default function Sidebar() {
 
           {searchLoading && (
             <div style={{ padding: '12px 16px', color: 'var(--text2)', fontSize: 13, textAlign: 'center' }}>
-              Поиск...
+              {tr("Поиск...")}
             </div>
           )}
         </div>
@@ -462,13 +467,13 @@ export default function Sidebar() {
           <div className={styles.profileCard}>
             {renderProfileAvatar(true)}
             <button type="button" className={styles.photoAction} onClick={() => fileInputRef.current?.click()}>
-              {me?.avatar_url ? 'Сменить фото' : 'Добавить фото'}
+              {me?.avatar_url ? tr("Сменить фото") : tr("Добавить фото")}
             </button>
-            {me?.avatar_id && <button className={styles.photoAction} onClick={deleteAvatar}>Удалить фото</button>}
+            {me?.avatar_id && <button className={styles.photoAction} onClick={deleteAvatar}>{tr("Удалить фото")}</button>}
             <div className={styles.profileName}>{me?.username}</div>
             <div className={styles.profileUsername}>@{me?.username}</div>
             {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
-            <div className={styles.profileOnlineBadge}>В сети</div>
+            <div className={styles.profileOnlineBadge}>{tr("В сети")}</div>
           </div>
           <div className={styles.profileMenu}>
             <div className={styles.profileSection}>
@@ -479,8 +484,8 @@ export default function Sidebar() {
                   </svg>
                 </span>
                 <div className={styles.menuRowBody}>
-                  <div className={styles.menuRowLabel}>Редактировать профиль</div>
-                  <div className={styles.menuRowSub}>Имя, статус</div>
+                  <div className={styles.menuRowLabel}>{tr("Редактировать профиль")}</div>
+                  <div className={styles.menuRowSub}>{tr("Имя, статус")}</div>
                 </div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </div>
@@ -492,8 +497,8 @@ export default function Sidebar() {
                   </svg>
                 </span>
                 <div className={styles.menuRowBody}>
-                  <div className={styles.menuRowLabel}>Настройки</div>
-                  <div className={styles.menuRowSub}>Тема, уведомления, язык</div>
+                  <div className={styles.menuRowLabel}>{tr("Настройки")}</div>
+                  <div className={styles.menuRowSub}>{tr("Тема, уведомления, язык")}</div>
                 </div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </div>
@@ -504,8 +509,8 @@ export default function Sidebar() {
                   </svg>
                 </span>
                 <div className={styles.menuRowBody}>
-                  <div className={styles.menuRowLabel}>Избранное</div>
-                  <div className={styles.menuRowSub}>Сохранённые сообщения</div>
+                  <div className={styles.menuRowLabel}>{tr("Избранное")}</div>
+                  <div className={styles.menuRowSub}>{tr("Сохранённые сообщения")}</div>
                 </div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </div>
@@ -516,8 +521,8 @@ export default function Sidebar() {
                   </svg>
                 </span>
                 <div className={styles.menuRowBody}>
-                  <div className={styles.menuRowLabel}>Конфиденциальность</div>
-                  <div className={styles.menuRowSub}>Сменить пароль</div>
+                  <div className={styles.menuRowLabel}>{tr("Конфиденциальность")}</div>
+                  <div className={styles.menuRowSub}>{tr("Сменить пароль")}</div>
                 </div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </div>
@@ -531,25 +536,25 @@ export default function Sidebar() {
                     </svg>
                   </span>
                   <div className={styles.menuRowBody}>
-                    <div className={styles.menuRowLabel}>Админ-панель</div>
-                    <div className={styles.menuRowSub}>Управление пользователями</div>
+                    <div className={styles.menuRowLabel}>{tr("Админ-панель")}</div>
+                    <div className={styles.menuRowSub}>{tr("Управление пользователями")}</div>
                   </div>
                   <span className={styles.menuRowChevron}><ChevronRight /></span>
                 </div>
                 <div className={styles.menuRow} onClick={genInvite}>
                   <span className={styles.menuRowIcon}>🔗</span>
-                  <div className={styles.menuRowBody}><div className={styles.menuRowLabel}>Создать инвайт</div></div>
+                  <div className={styles.menuRowBody}><div className={styles.menuRowLabel}>{tr("Создать инвайт")}</div></div>
                 </div>
                 {lastInvite && (
                   <div className={styles.menuRow} onClick={copyInvite}>
                     <span className={styles.menuRowIcon}>📋</span>
-                    <div className={styles.menuRowBody}><div className={styles.menuRowLabel}>Скопировать: {lastInvite}</div></div>
+                    <div className={styles.menuRowBody}><div className={styles.menuRowLabel}>{tr("Скопировать:")} {lastInvite}</div></div>
                   </div>
                 )}
               </div>
             )}
             <div className={styles.profileSection}>
-              <div className={`${styles.menuRow} ${styles.menuRowDanger}`} onClick={() => logoutSession().catch(() => toast.error('Вы вышли на устройстве. Сервер не подтвердил выход.'))}>
+              <div className={`${styles.menuRow} ${styles.menuRowDanger}`} onClick={() => logoutSession().catch(() => toast.error(tr("Вы вышли на устройстве. Сервер не подтвердил выход.")))}>
                 <span className={styles.menuRowIcon}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -557,7 +562,7 @@ export default function Sidebar() {
                     <line x1="21" y1="12" x2="9" y2="12" />
                   </svg>
                 </span>
-                <div className={styles.menuRowBody}><div className={styles.menuRowLabel}>Выйти из аккаунта</div></div>
+                <div className={styles.menuRowBody}><div className={styles.menuRowLabel}>{tr("Выйти из аккаунта")}</div></div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </div>
             </div>
@@ -575,31 +580,31 @@ export default function Sidebar() {
           <div className={styles.profileCard}>
             {renderProfileAvatar(true)}
             <button type="button" className={styles.photoAction} onClick={() => fileInputRef.current?.click()}>
-              {me?.avatar_url ? 'Сменить фото' : 'Добавить фото'}
+              {me?.avatar_url ? tr("Сменить фото") : tr("Добавить фото")}
             </button>
-            {me?.avatar_id && <button className={styles.photoAction} onClick={deleteAvatar}>Удалить фото</button>}
+            {me?.avatar_id && <button className={styles.photoAction} onClick={deleteAvatar}>{tr("Удалить фото")}</button>}
             <div className={styles.profileName}>{me?.username}</div>
             <div className={styles.profileUsername}>@{me?.username}</div>
             {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
-            <div className={styles.profileOnlineBadge}>В сети</div>
+            <div className={styles.profileOnlineBadge}>{tr("В сети")}</div>
           </div>
           <div className={styles.subScreen}>
             <div className={styles.subHeader} onClick={() => setScreen('profile')}>
               <span className={styles.subHeaderBack}><ChevronLeft /></span>
-              <span className={styles.subHeaderTitle}>Редактировать профиль</span>
+              <span className={styles.subHeaderTitle}>{tr("Редактировать профиль")}</span>
             </div>
             <div className={styles.subContent}>
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Имя</label>
-                <input className={styles.fieldInput} maxLength={64} disabled={isAdmin} value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Введи имя" />
-                <span className={styles.fieldHint}>Видно собеседникам</span>
+                <label className={styles.fieldLabel}>{tr("Имя")}</label>
+                <input className={styles.fieldInput} maxLength={64} disabled={isAdmin} value={editName} onChange={(e) => setEditName(e.target.value)} placeholder={tr("Введи имя")} />
+                <span className={styles.fieldHint}>{tr("Видно собеседникам")}</span>
               </div>
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Статус</label>
-                <input className={styles.fieldInput} maxLength={160} value={editStatus} onChange={(e) => setEditStatus(e.target.value)} placeholder="Что делаешь?" />
-                <span className={styles.fieldHint}>Видно собеседникам</span>
+                <label className={styles.fieldLabel}>{tr("Статус")}</label>
+                <input className={styles.fieldInput} maxLength={160} value={editStatus} onChange={(e) => setEditStatus(e.target.value)} placeholder={tr("Что делаешь?")} />
+                <span className={styles.fieldHint}>{tr("Видно собеседникам")}</span>
               </div>
-              <button className={styles.saveBtn} onClick={saveProfile}>Сохранить</button>
+              <button className={styles.saveBtn} onClick={saveProfile}>{tr("Сохранить")}</button>
             </div>
           </div>
         </div>
@@ -609,10 +614,10 @@ export default function Sidebar() {
 
   if (screen === 'settings') {
     const themes = [
-      { id: 'system', label: 'Системная', color: '#888' },
-      { id: 'dark', label: 'Тёмная', color: '#111' },
-      { id: 'light', label: 'Светлая', color: '#fff' },
-      { id: 'purple', label: 'Пурпурная', color: '#826FBB' },
+      { id: 'system', label: tr("Системная"), color: '#888' },
+      { id: 'dark', label: tr("Тёмная"), color: '#111' },
+      { id: 'light', label: tr("Светлая"), color: '#fff' },
+      { id: 'purple', label: tr("Пурпурная"), color: '#826FBB' },
     ];
     return (
       <aside className={`${styles.sidebar} sidebar`}>
@@ -623,16 +628,16 @@ export default function Sidebar() {
             <div className={styles.profileName}>{me?.username}</div>
             <div className={styles.profileUsername}>@{me?.username}</div>
             {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
-            <div className={styles.profileOnlineBadge}>В сети</div>
+            <div className={styles.profileOnlineBadge}>{tr("В сети")}</div>
           </div>
           <div className={styles.subScreen}>
             <div className={styles.subHeader} onClick={() => setScreen('profile')}>
               <span className={styles.subHeaderBack}><ChevronLeft /></span>
-              <span className={styles.subHeaderTitle}>Настройки</span>
+              <span className={styles.subHeaderTitle}>{tr("Настройки")}</span>
             </div>
             <div className={styles.subContent}>
               <div className={styles.fieldGroup}>
-                <div className={styles.fieldLabel}>Тема</div>
+                <div className={styles.fieldLabel}>{tr("Тема")}</div>
                 <div className={styles.themeRow}>
                   {themes.map((t) => (
                     <div key={t.id} className={styles.themeOption} onClick={() => setTheme(t.id)}>
@@ -645,14 +650,14 @@ export default function Sidebar() {
                 </div>
               </div>
               <div className={styles.fieldGroup}>
-                <div className={styles.fieldLabel}>Уведомления</div>
+                <div className={styles.fieldLabel}>{tr("Уведомления")}</div>
                 <div className={styles.settingRow}>
                   <span className={styles.settingIcon}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
                     </svg>
                   </span>
-                  <span className={styles.settingLabel}>Уведомления</span>
+                  <span className={styles.settingLabel}>{tr("Уведомления")}</span>
                   <button className={`${styles.toggle} ${notifications ? styles.on : styles.off}`} onClick={() => {
                     localStorage.setItem('notifications:' + me?.id, notifications ? 'off' : 'on');
                     setNotifications(!notifications);
@@ -662,7 +667,7 @@ export default function Sidebar() {
                 </div>
               </div>
               <div className={styles.fieldGroup}>
-                <div className={styles.fieldLabel}>Язык</div>
+                <div className={styles.fieldLabel}>{tr("Язык")}</div>
                 <div className={styles.menuRow} style={{ padding: '8px 0', borderRadius: 8 }}>
                   <span className={styles.settingIcon}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -670,8 +675,11 @@ export default function Sidebar() {
                       <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                     </svg>
                   </span>
-                  <span className={styles.settingLabel}>Русский</span>
-                  <span className={styles.menuRowChevron}><ChevronRight /></span>
+                  <select className={styles.language} aria-label={tr("Язык")} value={language}
+                    onChange={event => setLanguage(event.target.value)}>
+                    <option value="ru" lang="ru">Русский</option>
+                    <option value="en" lang="en">English</option>
+                  </select>
                 </div>
               </div>
             </div>
@@ -691,37 +699,37 @@ export default function Sidebar() {
             <div className={styles.profileName}>{me?.username}</div>
             <div className={styles.profileUsername}>@{me?.username}</div>
             {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
-            <div className={styles.profileOnlineBadge}>В сети</div>
+            <div className={styles.profileOnlineBadge}>{tr("В сети")}</div>
           </div>
           <div className={styles.subScreen}>
             <div className={styles.subHeader} onClick={() => setScreen('profile')}>
               <span className={styles.subHeaderBack}><ChevronLeft /></span>
-              <span className={styles.subHeaderTitle}>Конфиденциальность</span>
+              <span className={styles.subHeaderTitle}>{tr("Конфиденциальность")}</span>
             </div>
             <div className={styles.subContent}>
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Введите старый пароль</label>
+                <label className={styles.fieldLabel}>{tr("Введите старый пароль")}</label>
                 <div className={styles.passwordWrap}>
                   <input className={styles.fieldInput} type={showOld ? 'text' : 'password'} value={oldPass} onChange={(e) => setOldPass(e.target.value)} placeholder="••••••" />
                   <button className={styles.eyeBtn} onClick={() => setShowOld((v) => !v)}>{showOld ? '🙈' : '👁'}</button>
                 </div>
               </div>
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Введите новый пароль</label>
+                <label className={styles.fieldLabel}>{tr("Введите новый пароль")}</label>
                 <div className={styles.passwordWrap}>
                   <input className={styles.fieldInput} type={showNew ? 'text' : 'password'} value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="••••••" />
                   <button className={styles.eyeBtn} onClick={() => setShowNew((v) => !v)}>{showNew ? '🙈' : '👁'}</button>
                 </div>
               </div>
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Повторите новый пароль</label>
+                <label className={styles.fieldLabel}>{tr("Повторите новый пароль")}</label>
                 <div className={styles.passwordWrap}>
                   <input className={styles.fieldInput} type={showConfirm ? 'text' : 'password'} value={confirmPass} onChange={(e) => setConfirmPass(e.target.value)} placeholder="••••••" />
                   <button className={styles.eyeBtn} onClick={() => setShowConfirm((v) => !v)}>{showConfirm ? '🙈' : '👁'}</button>
                 </div>
               </div>
-              <p className={styles.fieldHint}>После смены пароля нужно войти заново на всех устройствах.</p>
-              <button className={styles.saveBtn} onClick={savePassword}>Сохранить</button>
+              <p className={styles.fieldHint}>{tr("После смены пароля нужно войти заново на всех устройствах.")}</p>
+              <button className={styles.saveBtn} onClick={savePassword}>{tr("Сохранить")}</button>
             </div>
           </div>
         </div>
@@ -739,16 +747,16 @@ export default function Sidebar() {
             <div className={styles.profileName}>{me?.username}</div>
             <div className={styles.profileUsername}>@{me?.username}</div>
             {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
-            <div className={styles.profileOnlineBadge}>В сети</div>
+            <div className={styles.profileOnlineBadge}>{tr("В сети")}</div>
           </div>
           <div className={styles.subScreen}>
             <div className={styles.subHeader} onClick={() => setScreen('profile')}>
               <span className={styles.subHeaderBack}><ChevronLeft /></span>
-              <span className={styles.subHeaderTitle}>Избранное</span>
+              <span className={styles.subHeaderTitle}>{tr("Избранное")}</span>
             </div>
             <div className={styles.mediaGrid}>
               <div style={{ padding: '20px 16px', color: 'var(--text2)', fontSize: 13 }}>
-                Нет сохранённых сообщений
+                {tr("Нет сохранённых сообщений")}
               </div>
             </div>
           </div>

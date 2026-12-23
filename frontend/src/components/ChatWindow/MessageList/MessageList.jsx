@@ -1,3 +1,4 @@
+import { tr } from '../../../i18n';
 import { useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { api } from '../../../services/api';
@@ -8,7 +9,7 @@ import MessageItem from '../MessageItem/MessageItem';
 import { useHistoryWindow } from './useHistoryWindow';
 import styles from './MessageList.module.css';
 
-export default function MessageList({ matchId }) {
+export default function MessageList({ matchId, query }) {
   const messages = useAppStore((s) => s.messages);
   const nextCursor = useAppStore((s) => s.nextCursor);
   const hasMore = useAppStore((s) => s.hasMore);
@@ -16,8 +17,9 @@ export default function MessageList({ matchId }) {
   const mergeHistory = useAppStore((s) => s.mergeHistory);
   const chatVersion = useAppStore((s) => s.chatVersion);
   const loading = useRef(false);
+  const tailRequest = useAppStore(s => s.tailRequest);
   const { wrapRef, itemsRef, away, before, after, visibleRows, scroll, tail, jump, highlight } =
-    useHistoryWindow(messages, hasMore, matchId);
+    useHistoryWindow(messages, hasMore, matchId, tailRequest);
   const latest = messages.at(-1);
   const id = latest?.id;
   const chatId = currentChat?.id;
@@ -26,7 +28,7 @@ export default function MessageList({ matchId }) {
   const unread = useAppStore(s => s.chats.find(c => c.id === chatId)?.has_unread);
   const incoming = latest?.sender_id !== me;
   const isLive = latest?.type === 'new_message' || latest?.type === 'new_group_message';
-  const needsRead = Boolean(id > through && ((incoming && isLive) || unread));
+  const needsRead = Boolean(id > through && (incoming || unread || currentChat?.last_incoming_id > through));
 
   useEffect(() => {
     if (!needsRead || !chatId || latest?.replay) return;
@@ -43,9 +45,9 @@ export default function MessageList({ matchId }) {
       if (!visible() || sending) return;
       sending = true;
       try {
-        await api('/chats/' + chatId + '/read', 'POST', { message_id: id });
+        const receipt = await api('/chats/' + chatId + '/read', 'POST', { message_id: id });
         const state = useAppStore.getState();
-        if (state.chatVersion === chatVersion) state.markRead(chatId, id);
+        if (state.chatVersion === chatVersion) state.markRead(chatId, receipt?.read_through || id);
       } catch (error) {
         if (active && (!error.status || error.status >= 500)) timer = setTimeout(confirm, 5000);
       } finally {
@@ -55,18 +57,27 @@ export default function MessageList({ matchId }) {
     function schedule() {
       clearTimeout(timer);
       if (visible()) timer = setTimeout(confirm, 250);
-      else if (active && incoming && !unread) useAppStore.getState().setChatUnread(chatId, true);
+      else if (active && incoming && isLive && !unread) useAppStore.getState().setChatUnread(chatId, true);
     }
+    const box = wrapRef.current;
+    const observer = new ResizeObserver(schedule);
+    observer.observe(box);
+    observer.observe(itemsRef.current);
+    box.addEventListener('scroll', schedule);
+    window.addEventListener('focus', schedule);
     schedule();
     document.addEventListener('visibilitychange', schedule);
     window.addEventListener('online', schedule);
     return () => {
       active = false;
+      observer.disconnect();
+      box.removeEventListener('scroll', schedule);
+      window.removeEventListener('focus', schedule);
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', schedule);
       window.removeEventListener('online', schedule);
     };
-  }, [chatId, chatVersion, id, latest?.replay, needsRead, away, incoming, unread, wrapRef]);
+  }, [chatId, chatVersion, id, latest?.replay, needsRead, away, incoming, unread, isLive, wrapRef, itemsRef]);
 
   async function loadMore() {
     if (!hasMore || !nextCursor || !currentChat || loading.current) return;
@@ -78,7 +89,7 @@ export default function MessageList({ matchId }) {
       mergeHistory(chatVersion, data.messages, data.next_cursor);
     } catch (error) {
       if (useAppStore.getState().chatVersion === chatVersion) {
-        toast.error(error.message || 'Не удалось загрузить историю');
+        toast.error(error.message || tr("Не удалось загрузить историю"));
       }
     } finally {
       loading.current = false;
@@ -96,7 +107,7 @@ export default function MessageList({ matchId }) {
         data-message-scroll="" data-loaded={messages.length}>
         {hasMore && (
           <button type="button" className={styles.loadingMore} onClick={loadMore}>
-            Показать предыдущие сообщения
+            {tr("Показать предыдущие сообщения")}
           </button>
         )}
         <div aria-hidden="true" style={{ height: before }} />
@@ -104,7 +115,7 @@ export default function MessageList({ matchId }) {
           {visibleRows.map(({ message, day }) => (
             <div key={message.id} className={styles.item} data-row-id={message.id} data-day={day ? '1' : ''}>
               {day && <div className={styles.dayDivider}>{day}</div>}
-              <MessageItem message={message} onJump={jump} highlighted={highlight === message.id} />
+              <MessageItem message={message} query={query} selected={matchId === message.id} onJump={jump} highlighted={highlight === message.id} />
             </div>
           ))}
         </div>
@@ -112,7 +123,7 @@ export default function MessageList({ matchId }) {
       </div>
       {away && (
         <button type="button" className={styles.toLatest} onClick={tail}>
-          {needsRead ? 'Новые сообщения ↓' : 'Вниз ↓'}
+          {needsRead ? tr("Новые сообщения ↓") : tr("Вниз ↓")}
         </button>
       )}
     </div>

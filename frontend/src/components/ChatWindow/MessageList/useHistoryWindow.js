@@ -1,31 +1,52 @@
 import { useState, useRef, useMemo, useCallback, useLayoutEffect, useEffect } from 'react';
+import { useLanguage } from '../../../i18n';
 import { fmtDay, normalizeDate } from '../../../utils/format';
 import { anchorAt, layoutRows, windowFor, DIVIDER } from './historyLayout';
 
-export function useHistoryWindow(messages, hasMore, matchId) {
+export function useHistoryWindow(messages, hasMore, matchId, tailRequest) {
   const wrapRef = useRef(null);
   const itemsRef = useRef(null);
   const applied = useRef(null);
+  const pinned = useRef(true);
+  const pin = useCallback(() => {
+    const box = wrapRef.current;
+    if (!box || !pinned.current) return;
+    box.scrollTop = box.scrollHeight;
+    applied.current = box.scrollTop;
+  }, []);
   const [height, setHeight] = useState(750);
   const [heights, setHeights] = useState(() => new Map());
   const [anchor, setAnchor] = useState(null);
   const [highlight, setHighlight] = useState(null);
+  const language = useLanguage();
   const rows = useMemo(() => {
     let last = null;
     const result = [];
     for (const message of messages) {
       const current = new Date(normalizeDate(message.created_at)).toDateString();
-      const day = current !== last ? fmtDay(message.created_at) : null;
+      const day = current !== last ? fmtDay(message.created_at, language) : null;
       last = current;
       result.push({ message, day });
     }
     return result;
-  }, [messages]);
+  }, [messages, language]);
   const layout = useMemo(() => layoutRows(rows, heights, hasMore), [rows, heights, hasMore]);
   const { first, end, top, before, after } = windowFor(layout, anchor, height);
 
+  const tail = useCallback(() => {
+    pinned.current = true;
+    setAnchor(null);
+    pin();
+  }, [pin]);
+
+  useLayoutEffect(() => {
+    const frame = requestAnimationFrame(tail);
+    return () => cancelAnimationFrame(frame);
+  }, [tailRequest, tail]);
+
   const jump = useCallback(id => {
     if (!layout.byId.has(id)) return false;
+    pinned.current = false;
     setAnchor({ id, delta: -Math.round(height / 3), fallback: 0 });
     setHighlight(id);
     return true;
@@ -40,6 +61,7 @@ export function useHistoryWindow(messages, hasMore, matchId) {
   useEffect(() => {
     if (!matchId) return;
     const frame = requestAnimationFrame(() => {
+      pinned.current = false;
       setAnchor({ id: matchId, delta: -Math.round(wrapRef.current.clientHeight / 3), fallback: 0 });
       setHighlight(matchId);
     });
@@ -49,7 +71,11 @@ export function useHistoryWindow(messages, hasMore, matchId) {
   // Keep the first visible message in place as rows before it resize or are prepended.
   useLayoutEffect(() => {
     const box = wrapRef.current;
-    let target = anchor ? top : box.scrollHeight;
+    if (!anchor) {
+      pin();
+      return;
+    }
+    let target = top;
     // Use real DOM positions before ResizeObserver has reported new rows.
     if (anchor) {
       const row = box.querySelector('[data-msg-id="' + anchor.id + '"]');
@@ -61,11 +87,12 @@ export function useHistoryWindow(messages, hasMore, matchId) {
     const old = box.scrollTop;
     box.scrollTop = target;
     if (box.scrollTop !== old) applied.current = box.scrollTop;
-  }, [anchor, top, layout, height, first, end]);
+  }, [anchor, top, layout, height, first, end, pin]);
 
   useLayoutEffect(() => {
     const box = wrapRef.current;
     const observer = new ResizeObserver(entries => {
+      pin();
       const updates = [];
       for (const { target } of entries) {
         if (!target.isConnected) continue;
@@ -89,19 +116,24 @@ export function useHistoryWindow(messages, hasMore, matchId) {
       });
     });
     observer.observe(box);
+    box.addEventListener("load", pin, true);
     for (const item of itemsRef.current.children) observer.observe(item);
-    return () => observer.disconnect();
-  }, [rows, first, end]);
+    return () => {
+      observer.disconnect();
+      box.removeEventListener("load", pin, true);
+    };
+  }, [rows, first, end, pin]);
 
   function scroll(box) {
     const expected = applied.current;
     applied.current = null;
-    if (expected === box.scrollTop) return false;
+    if (expected !== null && Math.abs(expected - box.scrollTop) < 1) return false;
     const bottom = box.scrollHeight - box.clientHeight - box.scrollTop <= 48;
+    pinned.current = bottom;
     setAnchor(bottom ? null : anchorAt(layout, box.scrollTop));
     return true;
   }
 
   return { wrapRef, itemsRef, away: Boolean(anchor), before, after,
-    visibleRows: rows.slice(first, end), scroll, jump, highlight, tail: () => setAnchor(null) };
+    visibleRows: rows.slice(first, end), scroll, jump, highlight, tail };
 }

@@ -27,18 +27,25 @@ export default function ChatPage() {
 
 function Conversation({ currentChat }) {
   const [showContactPanel, setShowContactPanel] = useState(false);
+  const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
   return (
     <>
       <ChatWindow
+        showGroupInfo={showGroupInfo}
+        setShowGroupInfo={setShowGroupInfo}
         showContactPanel={showContactPanel}
         setShowContactPanel={setShowContactPanel}
         searchOpen={searchOpen}
         setSearchOpen={setSearchOpen}
       />
-      {showContactPanel && currentChat?.type === 'direct' && (
+      {showContactPanel && currentChat && (
         <ContactPanel key={currentChat.id}
+          onMembers={() => {
+            setShowContactPanel(false);
+            setShowGroupInfo(true);
+          }}
           onClose={() => setShowContactPanel(false)}
           onOpenSearch={() => {
             setShowContactPanel(false);

@@ -27,7 +27,7 @@ if "REPLACE_" in env.read_text():
     raise SystemExit("Заполните .env или сохраните его копию и запустите скрипт без .env")
 PY
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements-test.txt
 .venv/bin/python - <<'PY'
 from urllib.parse import urlparse
 from app.core.config import settings

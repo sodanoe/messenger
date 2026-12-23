@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '../../../../i18n';
 import { Avatar } from '../../../PrivateImage';
 import { initials } from '../../../../utils/format';
 import { getAvatarColor } from '../../../../utils/avatarColor';
@@ -7,6 +8,7 @@ import styles from './ChatListItem.module.css';
 export default function ChatListItem({
   type, avatarUrl, name, isOnline, lastMessage, mediaId, time, hasUnread, isActive, onClick,
 }) {
+  const language = useLanguage();
   const customEmojis = useAppStore(s => s.customEmojis);
 
   const formatLastMessage = (text) => {
@@ -28,8 +30,8 @@ export default function ChatListItem({
     if (lastMessage && lastMessage.trim() !== '') {
       return formatLastMessage(lastMessage);
     }
-    if (mediaId) return '🖼 Фотография';
-    return type === 'group' ? 'Групповой чат' : 'Напишите первым...';
+    if (mediaId) return tr("🖼 Фотография");
+    return type === 'group' ? tr("Групповой чат") : tr("Напишите первым...");
   };
 
   function formatTime(dateString) {
@@ -38,9 +40,9 @@ export default function ChatListItem({
     const now = new Date();
     const isToday = date.toDateString() === now.toDateString();
     if (isToday) {
-      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return date.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
     }
-    return date.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+    return date.toLocaleDateString(language, { day: '2-digit', month: '2-digit' });
   }
 
   return (

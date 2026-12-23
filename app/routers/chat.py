@@ -24,15 +24,21 @@ async def require_member(
 
 
 @router.get("/{chat_id}/media", dependencies=[Depends(require_member)])
-async def gallery(chat_id: int, db: AsyncSession = Depends(get_db)):
-    rows = await db.execute(
+async def gallery(
+    chat_id: int, cursor: int | None = None, db: AsyncSession = Depends(get_db)
+):
+    query = (
         select(ChatMessage.id, MediaFile.path)
         .join(MediaFile, MediaFile.id == ChatMessage.media_id)
         .where(ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False))
-        .order_by(ChatMessage.id.desc())
-        .limit(100)
     )
-    return {"media": [{"id": mid, "url": path} for mid, path in rows]}
+    if cursor is not None:
+        query = query.where(ChatMessage.id < cursor)
+    rows = (await db.execute(query.order_by(ChatMessage.id.desc()).limit(101))).all()
+    return {
+        "media": [{"id": mid, "url": path} for mid, path in rows[:100]],
+        "next_cursor": rows[99].id if len(rows) > 100 else None,
+    }
 
 
 def get_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:

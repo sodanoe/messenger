@@ -3,6 +3,7 @@ import { emptyChat } from './emptyChat';
 export const chatSlice = (set, get) => ({
   // ── Current Active Chat ───────────────────────────────
   currentChat: null,
+  tailRequest: 0,
 
   setCurrentChat: (chat) => {
     if (chat) {
@@ -14,6 +15,7 @@ export const chatSlice = (set, get) => ({
     const isSame = prev?.type === chat?.type && prev?.id === chat?.id;
     set((state) => ({
       currentChat: chat,
+      tailRequest: state.tailRequest + 1,
       ...(!isSame && { ...emptyChat, chatVersion: state.chatVersion + 1 }),
     }));
   },
@@ -24,18 +26,28 @@ export const chatSlice = (set, get) => ({
   chats: [],
   readThrough: {},
 
-  setChats: (incoming) => set(state => {
+  setChats: (incoming, presenceAtStart = undefined) => set(state => {
+    const readThrough = { ...state.readThrough };
+    const previous = new Map(state.chats.map(c => [c.id, c]));
+    const onlineIds = new Set(state.onlineIds);
+    const presenceChanged = presenceAtStart !== undefined && presenceAtStart !== state.onlineIds;
     const ids = new Set(incoming.map(c => c.id));
     const retained = entries => Object.fromEntries(
       Object.entries(entries).filter(([id]) => ids.has(Number(id)))
     );
     const chats = incoming.map(c => {
       const chat = { ...c };
-      if (c.type === 'direct' && state.onlineIds !== null) {
-        chat.is_online = state.onlineIds.has(c.other_user_id);
+      if (c.type === 'direct') {
+        if (presenceChanged) chat.is_online = onlineIds.has(c.other_user_id);
+        else if (c.is_online) onlineIds.add(c.other_user_id);
+        else onlineIds.delete(c.other_user_id);
+        if ('peer_read_through' in c) {
+          chat.peer_read_through = Math.max(c.peer_read_through || 0, previous.get(c.id)?.peer_read_through || 0);
+        }
       }
+      if (c.read_through) readThrough[c.id] = Math.max(c.read_through, readThrough[c.id] || 0);
       if (chat.last_message_id === null ||
-          chat.last_message_id <= state.readThrough[c.id]) chat.has_unread = false;
+          (chat.last_incoming_id ?? chat.last_message_id) <= readThrough[c.id]) chat.has_unread = false;
       return chat;
     });
     return {
@@ -43,16 +55,22 @@ export const chatSlice = (set, get) => ({
       drafts: retained(state.drafts),
       retries: retained(state.retries),
       failedSends: retained(state.failedSends),
-      readThrough: retained(state.readThrough),
+      onlineIds,
+      readThrough: retained(readThrough),
       currentChat: chats.find(c => c.id === state.currentChat?.id) || state.currentChat,
     };
   }),
+
+  recordPeerRead: (chatId, through) => set(state => ({
+    chats: state.chats.map(c => c.id === chatId && c.type === 'direct'
+      ? { ...c, peer_read_through: Math.max(c.peer_read_through || 0, through) } : c),
+  })),
 
   markRead: (chatId, through) => set(state => {
     if (!through || through <= state.readThrough[chatId]) return state;
     return {
       readThrough: { ...state.readThrough, [chatId]: through },
-      chats: state.chats.map(c => c.id === chatId && !(c.last_message_id > through)
+      chats: state.chats.map(c => c.id === chatId && !((c.last_incoming_id ?? c.last_message_id) > through)
         ? { ...c, has_unread: false } : c),
     };
   }),
@@ -85,7 +103,8 @@ export const chatSlice = (set, get) => ({
       chats: state.chats
         .map((c) =>
           c.id === chatId && !(c.last_message_id > id)
-            ? { ...c, last_message: content, updated_at: updatedAt, last_message_id: id, last_sender_id: senderId }
+            ? { ...c, last_message: content, updated_at: updatedAt, last_message_id: id,
+                last_incoming_id: senderId !== state.me?.id ? id : c.last_incoming_id, last_sender_id: senderId }
             : c
         )
         .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)),

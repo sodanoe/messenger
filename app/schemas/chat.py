@@ -90,6 +90,9 @@ class MediaResponse(BaseModel):
 
 
 class ChatResponse(BaseModel):
+    read_through: int | None = None
+    peer_read_through: int | None = None
+    last_incoming_id: int | None = None
     last_message_id: int | None = None
     last_sender_id: int | None = None
     id: int

@@ -725,3 +725,14 @@
   font-size: 13px;
   padding: 4px 8px;
 }
+
+.language {
+  flex: 1;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+  cursor: pointer;
+}

@@ -8,8 +8,8 @@ import uuid
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.core.database import AsyncSessionLocal
-from app.models.contact import ContactStatus
 from app.repositories.contact_repo import ContactRepository
+from app.services.presence import online_ids
 from app.services.token_service import session_active
 from app.ws.manager import manager
 from app.ws.notifier import ChatNotifier
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 HEARTBEAT_TIMEOUT = 35.0
 PRESENCE_TTL = 45
-CONTACTS_REFRESH_EVERY = 10  # ~3 минуты при таймауте 35с
+CONTACTS_REFRESH_SECONDS = 15
 
 
 async def get_accepted_contact_ids(user_id: int) -> list[int]:
@@ -28,10 +28,7 @@ async def get_accepted_contact_ids(user_id: int) -> list[int]:
     """
     async with AsyncSessionLocal() as db:
         repo = ContactRepository(db)
-        contacts = await repo.list_for_user(user_id)
-        return [
-            c.contact_user_id for c in contacts if c.status == ContactStatus.accepted
-        ]
+        return await repo.mutual_ids(user_id)
 
 
 class WsSession:
@@ -45,7 +42,7 @@ class WsSession:
         self.redis = redis
         self.notifier = ChatNotifier()
         self.contact_ids: list[int] = []
-        self.heartbeat_count = 0
+        self.last_refresh = time.monotonic()
         self.socket_id = uuid.uuid4().hex
 
     async def _presence(self, leave=False):
@@ -111,38 +108,29 @@ class WsSession:
         await manager.disconnect(self.user_id, self.ws)
 
         if await self._presence(leave=True) == 0:
-            if self.contact_ids:
-                await self.notifier.user_offline(self.contact_ids, self.user_id)
+            await self.notifier.user_offline(
+                await get_accepted_contact_ids(self.user_id), self.user_id
+            )
 
         logger.info("WS cleaned user_id=%s", self.user_id)
 
     # ── internals ────────────────────────────────────────────────────
 
-    async def _send_online_contacts(self) -> None:
-        """Один pipeline вместо N последовательных EXISTS к Redis."""
-        if not self.contact_ids:
-            return
-
-        pipe = self.redis.pipeline()
-        for cid in self.contact_ids:
-            pipe.exists(f"ws:online:{cid}")
-        presences = await pipe.execute()
-
-        online = [cid for cid, alive in zip(self.contact_ids, presences) if alive]
-        if online:
-            # Через менеджер — не блокирует, безопасно сразу после connect()
-            await manager.send_to(
-                self.user_id, {"type": "contacts_online", "user_ids": online}
+    async def _send_online_contacts(self, *, sync=False) -> None:
+        online = sorted(await online_ids(self.redis, self.contact_ids))
+        if sync or online:
+            await manager.send_socket(
+                self.user_id, self.ws, {"type": "contacts_online", "user_ids": online}
             )
 
     async def _on_heartbeat(self) -> None:
         if not await session_active(self.redis, self.user_id, self.ws.state.sid):
             raise WebSocketDisconnect()
         await self._presence()
-        self.heartbeat_count += 1
-
-        if self.heartbeat_count % CONTACTS_REFRESH_EVERY == 0:
+        if time.monotonic() - self.last_refresh >= CONTACTS_REFRESH_SECONDS:
+            self.last_refresh = time.monotonic()
             await self._refresh_contacts()
+            await self._send_online_contacts(sync=True)
 
     async def _refresh_contacts(self) -> None:
         new_contact_ids = await get_accepted_contact_ids(self.user_id)

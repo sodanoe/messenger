@@ -1,3 +1,4 @@
+import { tr } from '../../../i18n';
 import { useRef, useState, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { ensureContact } from '../../../services/contacts';
@@ -6,8 +7,12 @@ import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
 import toast from 'react-hot-toast';
 import styles from './MessageInput.module.css';
 
-export default function MessageInput({ mediaUpload }) {
+export default function MessageInput({ mediaUpload, searchOpen }) {
   const inputRef = useRef(null);
+  const tailRequest = useAppStore(s => s.tailRequest);
+  useEffect(() => {
+    if (!searchOpen) inputRef.current?.focus({ preventScroll: true });
+  }, [tailRequest, searchOpen]);
   const currentChat = useAppStore(s => s.currentChat);
   const chatVersion = useAppStore(s => s.chatVersion);
   const sessionVersion = useAppStore(s => s.sessionVersion);
@@ -108,7 +113,7 @@ export default function MessageInput({ mediaUpload }) {
     if (isUploading) return;
     const raw = inputRef.current?.value || '';
     const content = raw.trim();
-    if ([...content].length > 32768) return toast.error('В сообщении больше 32 768 символов');
+    if ([...content].length > 32768) return toast.error(tr("В сообщении больше 32 768 символов"));
     if (!content && !pendingMedia) return;
     const state = useAppStore.getState();
     const request = newRequest(content, pendingMedia?.id, replyTo?.id, state.retries[chatId]);
@@ -147,7 +152,7 @@ export default function MessageInput({ mediaUpload }) {
         }
         updateChatLastMessage(
           currentChat.id,
-          sentMedia && !content ? '🖼 Фотография' : content,
+          sentMedia && !content ? tr("🖼 Фотография") : content,
           result.created_at || new Date().toISOString(),
           result.id,
           result.sender_id ?? me?.id,
@@ -160,7 +165,7 @@ export default function MessageInput({ mediaUpload }) {
       state.queueFailed(chatId, {
         content: raw, media: sentMedia, replyId: request.reply_to_id, request,
       }, sessionVersion);
-      toast.error(e.status ? e.message : 'Нет подтверждения отправки. Проверьте историю чата.');
+      toast.error(e.status ? e.message : tr("Нет подтверждения отправки. Проверьте историю чата."));
     }
   }
 
@@ -169,7 +174,7 @@ export default function MessageInput({ mediaUpload }) {
     const state = useAppStore.getState();
     if (!failed || !input || state.chatVersion !== chatVersion) return;
     if (input.value || state.isUploading || state.pendingMedia || state.replyTo) {
-      toast.error('Сначала освободите поле сообщения');
+      toast.error(tr("Сначала освободите поле сообщения"));
       return;
     }
     state.setRetry(chatId, failed.request);
@@ -181,10 +186,10 @@ export default function MessageInput({ mediaUpload }) {
       if (original) {
         state.setReplyTo({
           id: original.id, content: original.content, mediaUrl: original.media_url,
-          senderName: original.sender_id === me?.id ? 'Вы' : original.sender_username || currentChat.name,
+          senderName: original.sender_id === me?.id ? tr("Вы") : original.sender_username || currentChat.name,
         });
       } else {
-        toast('Исходное сообщение недоступно. Цитата не добавлена.');
+        toast(tr("Исходное сообщение недоступно. Цитата не добавлена."));
       }
     }
     dismissFailed(chatId);
@@ -236,13 +241,13 @@ export default function MessageInput({ mediaUpload }) {
       {failed && (
         <div className={styles.replyPreview} role="status">
           <span className={styles.replyText}>
-            Отправка не подтверждена · {failed.content.slice(0, 100) || 'Фотография'}
+            {tr("Отправка не подтверждена ·")} {failed.content.slice(0, 100) || tr("Фотография")}
           </span>
           <button type="button" className={styles.restore} onClick={restoreFailed}>
-            Вернуть в поле
+            {tr("Вернуть в поле")}
           </button>
           <button type="button" className={styles.replyClose}
-            aria-label="Убрать из неотправленных" onClick={() => dismissFailed(chatId)}>✕</button>
+            aria-label={tr("Убрать из неотправленных")} onClick={() => dismissFailed(chatId)}>✕</button>
         </div>
       )}
       {replyTo && (
@@ -253,7 +258,7 @@ export default function MessageInput({ mediaUpload }) {
             {replyTo.content
               ? formatSnippet(replyTo.content)
               : replyTo.mediaUrl
-                ? '📷 Фото'
+                ? tr("📷 Фото")
                 : '—'}
           </span>
           <button className={styles.replyClose} onClick={clearReplyTo}>
@@ -282,7 +287,7 @@ export default function MessageInput({ mediaUpload }) {
       )}
 
       <div className={styles.row}>
-        <label className={styles.attachBtn} title="Прикрепить картинку">
+        <label className={styles.attachBtn} title={tr("Прикрепить картинку")}>
           <svg
             width="22"
             height="22"
@@ -311,14 +316,14 @@ export default function MessageInput({ mediaUpload }) {
             ref={inputRef}
             className={styles.textarea}
             rows={1}
-            placeholder="Сообщение…"
+            placeholder={tr("Сообщение…")}
             onKeyDown={handleKey}
             onInput={autoGrow}
           />
           <button
             className={styles.emojiBtn}
             onClick={handleEmojiBtn}
-            title="Эмодзи"
+            title={tr("Эмодзи")}
           >
             <svg
               width="20"

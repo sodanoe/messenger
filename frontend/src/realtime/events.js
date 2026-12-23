@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import useAppStore from '../store/useAppStore';
 import toast from 'react-hot-toast';
 
@@ -8,6 +9,10 @@ export function receive(msg, sync, notifyUser) {
 
   if (msg.type === 'resync_required') {
     sync.refresh();
+    return;
+  }
+  if (msg.type === 'messages_read') {
+    store.recordPeerRead(msg.chat_id, msg.message_id);
     return;
   }
   if (msg.type === 'chat_read') {
@@ -29,11 +34,11 @@ export function receive(msg, sync, notifyUser) {
       store.setChatUnread(chatId, true);
       if (localStorage.getItem('notifications:' + myId) !== 'off' &&
           localStorage.getItem('muted:' + myId + ':' + chatId) !== 'yes') {
-        notifyUser(target?.name || 'Новое сообщение', msg.content || '');
+        notifyUser(target?.name || tr("Новое сообщение"), msg.content || '');
       }
     }
     if (!msg.replay && newer) {
-      store.updateChatLastMessage(chatId, msg.content || 'Файл', msg.created_at, msg.id, msg.sender_id);
+      store.updateChatLastMessage(chatId, msg.content || tr("Файл"), msg.created_at, msg.id, msg.sender_id);
     }
     if (!target && !msg.replay) sync.reloadChats();
   }
@@ -62,7 +67,7 @@ export function receive(msg, sync, notifyUser) {
   if (msg.type === 'chat_deleted') {
     const targetChat = store.chats.find(c => c.id === msg.chat_id);
     if (targetChat?.type === 'group') {
-      toast(`Группа «${targetChat.name}» удалена`);
+      toast(tr("Группа «{}» удалена", targetChat.name));
     }
     sync.invalidateList();
     store.setChats(store.chats.filter(c => c.id !== msg.chat_id));
@@ -74,8 +79,8 @@ export function receive(msg, sync, notifyUser) {
   // ── Тебя удалили из группы ───────────────────────────
   if (msg.type === 'member_removed') {
     const targetChat = store.chats.find(c => c.id === msg.chat_id);
-    const name = msg.chat_name || targetChat?.name || 'Группа';
-    toast(`Вас удалили из группы «${name}»`);
+    const name = msg.chat_name || targetChat?.name || tr("Группа");
+    toast(tr("Вас удалили из группы «{}»", name));
     sync.invalidateList();
     store.setChats(store.chats.filter(c => c.id !== msg.chat_id));
     if (chat?.id === msg.chat_id) {
@@ -85,8 +90,8 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Тебя добавили в группу ───────────────────────────
   if (msg.type === 'group_member_added') {
-    const name = msg.chat_name || 'Группа';
-    toast.success(`Вас добавили в группу «${name}»`);
+    const name = msg.chat_name || tr("Группа");
+    toast.success(tr("Вас добавили в группу «{}»", name));
     // Обновляем список чатов чтобы новая группа появилась
     sync.reloadChats();
   }

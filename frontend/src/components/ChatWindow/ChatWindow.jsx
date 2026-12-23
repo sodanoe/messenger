@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { getMessages } from '../../services/contacts';
@@ -62,6 +63,8 @@ export default function ChatWindow({
   setShowContactPanel,
   searchOpen,
   setSearchOpen,
+  showGroupInfo,
+  setShowGroupInfo,
 }) {
   const currentChat = useAppStore(s => s.currentChat);
   const chatVersion = useAppStore(s => s.chatVersion);
@@ -72,7 +75,7 @@ export default function ChatWindow({
 
   const mediaUpload = useMediaUpload();
 
-  const [showGroupInfo, setShowGroupInfo] = useState(false);
+  const tailRequest = useAppStore(s => s.tailRequest);
   const [isDragging, setIsDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
@@ -97,18 +100,18 @@ export default function ChatWindow({
     load(chatId).then(data => {
       if (active) mergeHistory(chatVersion, data.messages, data.next_cursor, data.sync_cursor);
     }).catch(error => {
-      if (active) toast.error(error.message || 'Не удалось загрузить историю');
+      if (active) toast.error(error.message || tr("Не удалось загрузить историю"));
     });
     return () => { active = false; };
   }, [chatId, chatType, chatVersion, userId, mergeHistory]);
 
-  const q = searchQuery.trim().toLowerCase();
+  const q = searchOpen ? searchQuery.trim().toLowerCase() : "";
   const searchResults = q ? messages.filter(m => m.content?.toLowerCase().includes(q)) : [];
   const searchIndex = Math.max(0, searchResults.findIndex(m => m.id === selectedId));
   const matchId = searchResults[searchIndex]?.id;
 
   useEffect(() => {
-    if (searchOpen) setTimeout(() => searchInputRef.current?.focus(), 50);
+    if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
 
   const closeSearch = useCallback(() => {
@@ -124,6 +127,15 @@ export default function ChatWindow({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [searchOpen, closeSearch]);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      closeSearch();
+      setShowContactPanel(false);
+      setShowGroupInfo(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [tailRequest, closeSearch, setShowContactPanel, setShowGroupInfo]);
 
   function handleDotsClick() {
     if (showContactPanel) {
@@ -189,7 +201,7 @@ export default function ChatWindow({
       <div className={`${styles.area} chat-area`}>
         <div className={styles.placeholder}>
           <div className={styles.placeholderIcon}>💬</div>
-          <div>Выбери контакт или найди пользователя</div>
+          <div>{tr("Выбери контакт или найди пользователя")}</div>
         </div>
       </div>
     );
@@ -214,41 +226,41 @@ export default function ChatWindow({
           <Avatar path={currentChat.avatar_url}>{currentChat.type === 'group' ? '#' : initials(currentChat.name)}</Avatar>
         </div>
         <div className={styles.headerInfo}>
-          <div className={styles.chatName}>{currentChat.name}</div>
+          <button type="button" className={styles.chatName} title={tr("К последнему сообщению")}
+            onClick={() => useAppStore.getState().setCurrentChat(currentChat)}>{currentChat.name}</button>
           {currentChat.type === 'direct' && (
             <div className={`${styles.status} ${isOnline ? styles.online : ''}`}>
-              {isOnline ? 'в сети' : 'не в сети'}
+              {isOnline ? tr("в сети") : tr("не в сети")}
             </div>
           )}
           {currentChat.type === 'group' && (
-            <div className={styles.status}>групповой чат</div>
+            <div className={styles.status}>{tr("групповой чат")}</div>
           )}
         </div>
         <div className={styles.headerActions}>
           <button
             className={`${styles.headerBtn} ${searchOpen ? styles.active : ''}`}
             onClick={handleSearchClick}
-            title="Поиск по сообщениям"
+            title={tr("Поиск по сообщениям")}
           >
             <SearchIcon />
           </button>
-          {currentChat.type === 'group' ? (
+          {currentChat.type === 'group' && (
             <button
               className={`${styles.headerBtn} ${showGroupInfo ? styles.active : ''}`}
               onClick={() => setShowGroupInfo((v) => !v)}
-              title="Участники"
+              title={tr("Участники")}
             >
               <MembersIcon />
             </button>
-          ) : (
+          )}
             <button
               className={`${styles.headerBtn} ${showContactPanel ? styles.menuActive : ''}`}
               onClick={handleDotsClick}
-              title="Профиль контакта"
+              title={currentChat.type === 'group' ? tr("Профиль группы") : tr("Профиль контакта")}
             >
               <DotsIcon />
             </button>
-          )}
         </div>
       </div>
 
@@ -257,8 +269,14 @@ export default function ChatWindow({
           <input
             ref={searchInputRef}
             className={styles.searchBarInput}
-            placeholder="Поиск по сообщениям..."
+            placeholder={tr("Поиск по сообщениям...")}
             value={searchQuery}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || !searchResults.length || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              const count = searchResults.length;
+              setSelectedId(searchResults[(searchIndex + (event.shiftKey ? -1 : 1) + count) % count].id);
+            }}
             onChange={(e) => { setSearchQuery(e.target.value); setSelectedId(null); }}
           />
           {searchResults.length > 0 && (
@@ -269,6 +287,7 @@ export default function ChatWindow({
           <div className={styles.searchBarNav}>
             <button
               className={styles.searchNavBtn}
+              aria-label={tr("Предыдущее совпадение")}
               onClick={() => setSelectedId(searchResults[searchIndex - 1]?.id)}
               disabled={searchIndex === 0}
             >
@@ -276,6 +295,7 @@ export default function ChatWindow({
             </button>
             <button
               className={styles.searchNavBtn}
+              aria-label={tr("Следующее совпадение")}
               onClick={() => setSelectedId(searchResults[searchIndex + 1]?.id)}
               disabled={searchIndex >= searchResults.length - 1}
             >
@@ -286,8 +306,8 @@ export default function ChatWindow({
         </div>
       )}
 
-      <MessageList matchId={matchId} key={`list-${chatVersion}`} />
-      <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} />
+      <MessageList query={q} matchId={matchId} key={`list-${chatVersion}`} />
+      <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen} />
 
       {isDragging && (
         <div className={styles.dropOverlay}>
@@ -295,8 +315,8 @@ export default function ChatWindow({
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66L9.41 17.41a2 2 0 01-2.83-2.83l8.49-8.48" />
             </svg>
-            <div className={styles.dropTitle}>Отпустите файл</div>
-            <div className={styles.dropSub}>Изображение будет прикреплено к сообщению</div>
+            <div className={styles.dropTitle}>{tr("Отпустите файл")}</div>
+            <div className={styles.dropSub}>{tr("Изображение будет прикреплено к сообщению")}</div>
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 import os
+import sys
 import uuid
-
+from importlib.util import find_spec
 
 import httpx
 import pytest
@@ -11,6 +12,21 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+
+
+def pytest_collection_modifyitems(items):
+    local = {"test_orphan_media.py", "test_file_lifecycle.py", "test_resubscribe.py"}
+    if not any(item.path.name in local for item in items):
+        return
+    missing = [
+        name for name in ("sqlalchemy", "pydantic_settings") if not find_spec(name)
+    ]
+    if missing:
+        raise pytest.UsageError(
+            f"Missing {', '.join(missing)} in {sys.executable}. "
+            "Use python run_tests.py or install requirements-test.txt "
+            "in this interpreter and run python -m pytest."
+        )
 
 
 @pytest.fixture

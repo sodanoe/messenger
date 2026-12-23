@@ -367,3 +367,5 @@
   .bubbleWrap { max-width: 88%; }
   .media img  { max-width: 100%; }
 }
+.text mark { background-color: #ffe16a; color: #201900; border-radius: 2px; }
+.text mark[data-selected="true"] { background-color: #ff9a42; color: #201200; }

@@ -1,3 +1,4 @@
+import { tr } from '../../../../i18n';
 import { useState } from 'react';
 import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
@@ -64,7 +65,9 @@ function CopyIcon() {
   );
 }
 
-export default function CodeBlock({ lang, code }) {
+import { highlightMatches } from '../../../../utils/messageContent';
+
+export default function CodeBlock({ lang, code, query, selected }) {
   const [copied, setCopied] = useState(false);
   const normalizedLang = (lang || '').toLowerCase();
   const isSupported = SUPPORTED.has(normalizedLang);
@@ -82,20 +85,20 @@ export default function CodeBlock({ lang, code }) {
   return (
     <div className={styles.wrap} onClick={(e) => e.stopPropagation()}>
       <div className={styles.header}>
-        <span className={styles.lang}>{normalizedLang || 'код'}</span>
+        <span className={styles.lang}>{normalizedLang || tr("код")}</span>
         <button className={styles.copyBtn} onClick={handleCopy}>
           {copied ? (
-            <>✓ Скопировано</>
+            <>{tr("✓ Скопировано")}</>
           ) : (
             <>
               <CopyIcon />
-              Копировать
+              {tr("Копировать")}
             </>
           )}
         </button>
       </div>
 
-      {isSupported ? (
+      {isSupported && !(query && code.toLowerCase().includes(query)) ? (
         <SyntaxHighlighter
           language={normalizedLang}
           style={oneDark}
@@ -112,7 +115,7 @@ export default function CodeBlock({ lang, code }) {
           {code}
         </SyntaxHighlighter>
       ) : (
-        <pre className={styles.plain}><code>{code}</code></pre>
+        <pre className={styles.plain}><code>{highlightMatches(code, query, selected)}</code></pre>
       )}
     </div>
   );

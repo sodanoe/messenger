@@ -1,3 +1,4 @@
+import { tr } from '../../../../i18n';
 import { useEffect, useRef } from 'react';
 import styles from './MessageContextMenu.module.css';
 
@@ -50,12 +51,12 @@ export default function MessageContextMenu({ position, onCopy, onDelete, canCopy
       {canCopy && (
         <button className={styles.item} onClick={onCopy}>
           <CopyIcon />
-          <span>Скопировать</span>
+          <span>{tr("Скопировать")}</span>
         </button>
       )}
       {onDelete && <button className={`${styles.item} ${styles.danger}`} onClick={onDelete}>
         <TrashIcon />
-        <span>Удалить</span>
+        <span>{tr("Удалить")}</span>
       </button>}
     </div>
   );

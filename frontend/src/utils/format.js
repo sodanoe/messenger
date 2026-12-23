@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '../i18n';
 export function initials(name) {
   return name ? name[0].toUpperCase() : '?';
 }
@@ -8,18 +9,18 @@ export function normalizeDate(iso) {
 }
 
 export function fmtTime(iso) {
-  return new Date(normalizeDate(iso)).toLocaleTimeString('ru', {
+  return new Date(normalizeDate(iso)).toLocaleTimeString(useLanguage.getState(), {
     hour: '2-digit',
     minute: '2-digit',
   });
 }
 
-export function fmtDay(iso) {
+export function fmtDay(iso, language = useLanguage.getState()) {
   const d = new Date(normalizeDate(iso));
   const now = new Date();
-  if (d.toDateString() === now.toDateString()) return 'Сегодня';
+  if (d.toDateString() === now.toDateString()) return tr("Сегодня");
   const y = new Date(now);
   y.setDate(y.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'Вчера';
-  return d.toLocaleDateString('ru', { day: 'numeric', month: 'long' });
+  if (d.toDateString() === y.toDateString()) return tr("Вчера");
+  return d.toLocaleDateString(language, { day: 'numeric', month: 'long' });
 }

@@ -6,6 +6,14 @@ const URL_REGEX = /((?:https?:\/\/|www\.)[^\s<]+)/gi;
 // Хвостовая пунктуация, которую не включаем в ссылку (типа "зайди на ya.ru.")
 const TRAILING_PUNCTUATION = /[.,!?:;'"]+$/;
 
+export function highlightMatches(text, query, selected) {
+  if (!query || !text.toLowerCase().includes(query)) return text;
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.split(new RegExp('(' + escaped + ')', 'gi')).map((part, index) =>
+    index % 2 ? <mark key={index} data-selected={selected}>{part}</mark> : part
+  );
+}
+
 /**
  * Превращает текст сообщения в массив строк/React-элементов:
  * - :shortcode: заменяется на кастомный эмодзи (img), если он есть в customEmojis
@@ -19,7 +27,8 @@ const TRAILING_PUNCTUATION = /[.,!?:;'"]+$/;
 export function formatMessageContent(text, customEmojis = [], classNames = {}) {
   if (!text) return '';
 
-  const { emoji: emojiClassName, link: linkClassName } = classNames;
+  const { emoji: emojiClassName, link: linkClassName, query, selected } = classNames;
+  const highlight = chunk => highlightMatches(chunk, query, selected);
 
   // Сначала разбиваем по кастомным эмодзи :shortcode:
   const emojiParts = text.split(/(:[a-zA-Z0-9_]+:)/g);
@@ -73,13 +82,13 @@ export function formatMessageContent(text, customEmojis = [], classNames = {}) {
             className={linkClassName}
             onClick={(e) => e.stopPropagation()}
           >
-            {url}
+            {highlight(url)}
           </a>
         );
 
-        if (trailing) result.push(trailing);
+        if (trailing) result.push(highlight(trailing));
       } else {
-        result.push(chunk);
+        result.push(highlight(chunk));
       }
     });
   });

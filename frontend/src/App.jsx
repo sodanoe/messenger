@@ -1,3 +1,4 @@
+import { languageKey, setLanguage, useLanguage } from './i18n';
 import { Toaster } from 'react-hot-toast';
 import { useEffect } from 'react';
 import LoginPage from './pages/LoginPage/LoginPage';
@@ -6,11 +7,14 @@ import useAppStore from './store/useAppStore';
 import { fetchMe } from './services/auth';
 
 export default function App() {
+  const language = useLanguage();
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
   const token = useAppStore(s => s.token);
   const { setMe, logout } = useAppStore.getState();
 
   useEffect(() => {
     function onStorage(event) {
+      if (event.key === languageKey || event.key === null) setLanguage(event.newValue, false);
       if (event.key === 'msng_token' || event.key === null) useAppStore.getState().syncSession();
     }
     window.addEventListener('storage', onStorage);

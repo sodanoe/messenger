@@ -70,6 +70,10 @@ def test_preview_is_not_a_read_receipt(client, conversation):
         base + "/read", headers=reader, json={"message_id": first}
     ).raise_for_status()
     assert not _chat(client, reader, cid)["has_unread"]
+    state = _chat(client, reader, cid)
+    assert state["read_through"] == last
+    if state["type"] == "direct":
+        assert _chat(client, sender, cid)["peer_read_through"] == last
     send("third")
     client.get(base + "/messages", headers=reader).raise_for_status()
     assert not _chat(client, reader, cid)["has_unread"]

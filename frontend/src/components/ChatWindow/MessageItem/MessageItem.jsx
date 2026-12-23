@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '../../../i18n';
 import { useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { deleteDM } from '../../../services/contacts';
@@ -17,7 +18,8 @@ const CONTEXT_MENU_ITEM_HEIGHT = 40;
 const CONTEXT_MENU_PADDING = 8;
 const CONTEXT_MENU_MARGIN = 8;
 
-function MessageItem({ message, onJump, highlighted }) {
+function MessageItem({ message, onJump, highlighted, query, selected }) {
+  useLanguage();
   const me = useAppStore(s => s.me);
   const currentChat = useAppStore(s => s.currentChat);
   const customEmojis = useAppStore(s => s.customEmojis);
@@ -28,10 +30,12 @@ function MessageItem({ message, onJump, highlighted }) {
   const rowRef = useRef(null);
 
   const isMe = message.sender_id === me?.id;
+  const peerRead = useAppStore(s => s.chats.find(c => c.id === currentChat?.id)?.peer_read_through);
+  const read = isMe && currentChat?.type === 'direct' && message.id <= (peerRead || 0);
 
   const formatContent = (text) => formatMessageContent(text, customEmojis, {
     emoji: styles.inlineEmoji,
-    link: styles.link,
+    link: styles.link, query, selected,
   });
 
   const trimmed = message.content?.trim() || '';
@@ -43,7 +47,7 @@ function MessageItem({ message, onJump, highlighted }) {
     setReplyTo({
       id: message.id,
       senderId: message.sender_id,
-      senderName: isMe ? 'Вы' : message.sender_username || currentChat?.name,
+      senderName: isMe ? tr("Вы") : message.sender_username || currentChat?.name,
       content: message.content || '',
       mediaUrl: message.media_url || null,
     });
@@ -55,12 +59,12 @@ function MessageItem({ message, onJump, highlighted }) {
 
   function handleScrollToReply() {
     if (!replyTo?.id) return;
-    if (!onJump(replyTo.id)) toast('Сначала загрузите более ранние сообщения');
+    if (!onJump(replyTo.id)) toast(tr("Сначала загрузите более ранние сообщения"));
   }
 
   async function handleDelete() {
     setCtxMenuState((prev) => ({ ...prev, open: false }));
-    if (!confirm('Удалить сообщение?')) return;
+    if (!confirm(tr("Удалить сообщение?"))) return;
     try {
       if (currentChat.type === 'direct') {
         await deleteDM(currentChat.id, message.id);
@@ -77,9 +81,9 @@ function MessageItem({ message, onJump, highlighted }) {
     setCtxMenuState((prev) => ({ ...prev, open: false }));
     try {
       await navigator.clipboard.writeText(message.content || '');
-      toast.success('Скопировано');
+      toast.success(tr("Скопировано"));
     } catch {
-      toast.error('Не удалось скопировать');
+      toast.error(tr("Не удалось скопировать"));
     }
   }
 
@@ -136,7 +140,7 @@ function MessageItem({ message, onJump, highlighted }) {
   const mediaUrl = usePrivateImage(message.media_url);
   const replyTo = message.reply_to;
   const replyAuthor = replyTo
-    ? replyTo.sender_id === me?.id ? 'Вы' : replyTo.sender_username ||
+    ? replyTo.sender_id === me?.id ? tr("Вы") : replyTo.sender_username ||
       (currentChat?.type === 'direct' ? currentChat.name : '#' + replyTo.sender_id)
     : null;
   const replyThumb = usePrivateImage(replyTo?.media_url);
@@ -162,7 +166,7 @@ function MessageItem({ message, onJump, highlighted }) {
         <div className={styles.bubbleWrap}>
           <div className={styles.bubbleRow}>
             {message.id && (
-              <button className={styles.replyBtn} title="Ответить" onClick={handleReply}>↩</button>
+              <button className={styles.replyBtn} title={tr("Ответить")} onClick={handleReply}>↩</button>
             )}
 
             <div className={`${styles.bubble} ${isSingleEmoji ? styles.singleEmoji : ''} ${mediaOnly ? styles.mediaBubble : ''}`}>
@@ -177,10 +181,10 @@ function MessageItem({ message, onJump, highlighted }) {
                     <span className={styles.replyContent}>
                       {replyTo.content
                         ? formatContent(replyTo.content)
-                        : replyTo.media_url ? '📷 Фото' : '—'}
+                        : replyTo.media_url ? tr("📷 Фото") : '—'}
                     </span>
                   </div>
-                  {replyThumb && <img className={styles.replyThumb} src={replyThumb} alt="фото" />}
+                  {replyThumb && <img className={styles.replyThumb} src={replyThumb} alt={tr("фото")} />}
                 </div>
               )}
 
@@ -195,7 +199,7 @@ function MessageItem({ message, onJump, highlighted }) {
                 <div className={styles.text}>
                   {splitCodeBlocks(message.content).map((seg, i) =>
                     seg.type === 'code' ? (
-                      <CodeBlock key={i} lang={seg.lang} code={seg.content} />
+                      <CodeBlock key={i} lang={seg.lang} code={seg.content} query={query} selected={selected} />
                     ) : (
                       <span key={i}>{formatContent(seg.content)}</span>
                     ),
@@ -206,8 +210,8 @@ function MessageItem({ message, onJump, highlighted }) {
               <div className={`${styles.meta} ${mediaOnly ? styles.metaOverlay : ''}`}>
                 <span className={styles.time}>{fmtTime(message.created_at)}</span>
                 {isMe && currentChat?.type === 'direct' && (
-                  <span className={`${styles.status} ${message.read_at ? styles.read : ''}`}>
-                    {message.read_at ? '✓✓' : '✓'}
+                  <span data-read={read} title={read ? tr("Прочитано") : tr("Отправлено")} className={`${styles.status} ${read ? styles.read : ''}`}>
+                    {read ? '✓✓' : '✓'}
                   </span>
                 )}
               </div>

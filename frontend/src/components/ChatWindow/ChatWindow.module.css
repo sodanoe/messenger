@@ -83,6 +83,13 @@
 }
 
 .chatName {
+  display: block;
+  padding: 0;
+  max-width: 100%;
+  border: 0;
+  font: inherit;
+  background: none;
+  cursor: pointer;
   font-size: 15px;
   font-weight: 600;
   color: var(--text);
