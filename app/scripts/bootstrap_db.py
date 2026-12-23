@@ -1,0 +1,74 @@
+"""Инициализация пустой локальной БД. Существующую схему не перестраивает."""
+
+import asyncio
+import os
+from getpass import getpass
+
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import inspect, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.database import engine
+from app.models import Base, User
+from app.services.auth_service import _hash_password
+
+REVISION = "12_add_avatars"
+
+
+def initialize(conn):
+    ctx = MigrationContext.configure(conn)
+    tables = set(inspect(conn).get_table_names())
+    if tables:
+        if (
+            ctx.get_current_revision() != REVISION
+            or not set(Base.metadata.tables) <= tables
+        ):
+            raise RuntimeError(
+                "Непустая БД неизвестной версии. Инициализация отменена."
+            )
+        return
+    scripts = ScriptDirectory.from_config(Config("alembic.ini"))
+    if scripts.get_current_head() != REVISION:
+        raise RuntimeError("Версия локальной схемы устарела")
+    Base.metadata.create_all(conn)
+    ctx.stamp(scripts, REVISION)
+
+
+async def bootstrap():
+    if len(bytes.fromhex(settings.CRYPTO_KEY)) != 32:
+        raise ValueError("CRYPTO_KEY должен содержать 64 шестнадцатеричные цифры")
+    async with engine.begin() as conn:
+        await conn.run_sync(initialize)
+        async with AsyncSession(bind=conn) as db:
+            if await db.scalar(
+                select(User.id).where(User.username == settings.ADMIN_USERNAME)
+            ):
+                print("Администратор уже существует. Пароль сохранён.")
+                return
+            if await db.scalar(select(User.id).limit(1)):
+                raise RuntimeError(
+                    "В базе уже есть пользователи. Проверьте ADMIN_USERNAME."
+                )
+            password = os.getenv("ADMIN_PASSWORD") or getpass(
+                "Пароль локального администратора: "
+            )
+            if len(password) < 6 or len(password.encode()) > 72:
+                raise ValueError("Пароль от 6 символов до 72 байт")
+            db.add(
+                User(
+                    username=settings.ADMIN_USERNAME,
+                    password_hash=_hash_password(password),
+                )
+            )
+            await db.flush()
+            print(
+                "Локальная БД подготовлена, создан администратор",
+                settings.ADMIN_USERNAME,
+            )
+
+
+if __name__ == "__main__":
+    asyncio.run(bootstrap())
