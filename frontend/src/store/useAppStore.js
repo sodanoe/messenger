@@ -1,5 +1,22 @@
 import { create } from 'zustand';
 
+// Проверяем только совпадение сессии между вкладками.
+// Подлинность токена и права доступа проверяет сервер.
+function sessionIdentity(token) {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { sub, sid } = JSON.parse(atob(payload));
+    return sub && sid ? JSON.stringify([sub, sid]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function sameSession(previous, next) {
+  const identity = sessionIdentity(previous);
+  return Boolean(identity && identity === sessionIdentity(next));
+}
+
 const emptyChat = {
   messages: [], deletedIds: new Set(), nextCursor: null, hasMore: false,
   replyTo: null, pendingMedia: null, isUploading: false,
@@ -27,11 +44,24 @@ const useAppStore = create((set, get) => ({
   setMe: (me) => set({ me, isAdmin: Boolean(me?.is_admin) }),
   setIsAdmin: (isAdmin) => set({ isAdmin }),
 
+  syncSession: () => {
+    const { token, logout } = get();
+    if (!token) return;
+    const saved = localStorage.getItem('msng_token');
+    if (token === saved) return;
+    if (sameSession(token, saved)) set({ token: saved });
+    else logout();
+  },
+
   logout: () => {
-    localStorage.removeItem('msng_token');
-    localStorage.removeItem('msng_chat');
+    const saved = localStorage.getItem('msng_token');
+    if (!saved || saved === get().token || sameSession(saved, get().token)) {
+      localStorage.removeItem('msng_token');
+      localStorage.removeItem('msng_chat');
+    }
     set((state) => ({
       ...emptyChat,
+      drafts: {}, failedSends: {}, readThrough: {},
       sessionVersion: state.sessionVersion + 1,
       chatVersion: state.chatVersion + 1,
       token: null, me: null, isAdmin: false,
@@ -53,9 +83,6 @@ const useAppStore = create((set, get) => ({
     const isSame = prev?.type === chat?.type && prev?.id === chat?.id;
     set((state) => ({
       currentChat: chat,
-      chats: state.chats.map((c) =>
-        c.id === chat?.id ? { ...c, has_unread: false } : c
-      ),
       ...(!isSame && { ...emptyChat, chatVersion: state.chatVersion + 1 }),
     }));
   },
@@ -64,11 +91,64 @@ const useAppStore = create((set, get) => ({
 
   // ── Chats ─────────────────────────────────────────────
   chats: [],
-  setChats: (chats) => set(({ onlineIds, currentChat }) => ({
-    currentChat: chats.find(c => c.id === currentChat?.id) || currentChat,
-    chats: onlineIds === null ? chats : chats.map(c => c.type === 'direct'
-      ? { ...c, is_online: onlineIds.has(c.other_user_id) } : c),
-  })),
+  readThrough: {},
+  drafts: {},
+  failedSends: {},
+
+  // Черновики живут только в памяти текущей сессии.
+  saveDraft: (id, text, session) => set(state => {
+    if (session !== state.sessionVersion || !state.chats.some(c => c.id === id)) return state;
+    const drafts = { ...state.drafts };
+    if (text) drafts[id] = text;
+    else delete drafts[id];
+    return { drafts };
+  }),
+
+  queueFailed: (id, item, session) => set(state => {
+    if (session !== state.sessionVersion || !state.chats.some(c => c.id === id)) return state;
+    return { failedSends: {
+      ...state.failedSends, [id]: [...(state.failedSends[id] || []), item],
+    } };
+  }),
+
+  dismissFailed: id => set(state => {
+    const failedSends = { ...state.failedSends };
+    if (failedSends[id]?.length > 1) failedSends[id] = failedSends[id].slice(1);
+    else delete failedSends[id];
+    return { failedSends };
+  }),
+
+  setChats: (incoming) => set(state => {
+    const ids = new Set(incoming.map(c => c.id));
+    const retained = entries => Object.fromEntries(
+      Object.entries(entries).filter(([id]) => ids.has(Number(id)))
+    );
+    const chats = incoming.map(c => {
+      const chat = { ...c };
+      if (c.type === 'direct' && state.onlineIds !== null) {
+        chat.is_online = state.onlineIds.has(c.other_user_id);
+      }
+      if (chat.last_message_id === null ||
+          chat.last_message_id <= state.readThrough[c.id]) chat.has_unread = false;
+      return chat;
+    });
+    return {
+      chats,
+      drafts: retained(state.drafts),
+      failedSends: retained(state.failedSends),
+      readThrough: retained(state.readThrough),
+      currentChat: chats.find(c => c.id === state.currentChat?.id) || state.currentChat,
+    };
+  }),
+
+  markRead: (chatId, through) => set(state => {
+    if (!through || through <= state.readThrough[chatId]) return state;
+    return {
+      readThrough: { ...state.readThrough, [chatId]: through },
+      chats: state.chats.map(c => c.id === chatId && !(c.last_message_id > through)
+        ? { ...c, has_unread: false } : c),
+    };
+  }),
 
   setOnlineContacts: (ids) => {
     const onlineIds = new Set(ids);
@@ -93,11 +173,13 @@ const useAppStore = create((set, get) => ({
     get().setOnlineContacts(ids);
   },
 
-  updateChatLastMessage: (chatId, content, updatedAt = new Date().toISOString()) =>
+  updateChatLastMessage: (chatId, content, updatedAt = new Date().toISOString(), id, senderId) =>
     set((state) => ({
       chats: state.chats
         .map((c) =>
-          c.id === chatId ? { ...c, last_message: content, updated_at: updatedAt } : c
+          c.id === chatId && !(c.last_message_id > id)
+            ? { ...c, last_message: content, updated_at: updatedAt, last_message_id: id, last_sender_id: senderId }
+            : c
         )
         .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)),
     })),
@@ -140,8 +222,8 @@ const useAppStore = create((set, get) => ({
         .map(m => [m.id, hideDeletedQuote(m, state.deletedIds)]));
       let loadedOlder = false;
       for (const msg of state.messages) {
-        if (msg.id < before[0].id) loadedOlder = true;
-        if (!old.has(msg.id) || (byId.has(msg.id) && old.get(msg.id) !== msg && !msg.replay)) {
+        if (before.length && msg.id < before[0].id) loadedOlder = true;
+        if ((!old.has(msg.id) && !msg.replay) || (byId.has(msg.id) && old.get(msg.id) !== msg && !msg.replay)) {
           byId.set(msg.id, msg);
         }
       }

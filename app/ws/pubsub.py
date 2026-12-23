@@ -108,13 +108,10 @@ async def start_listener(ready: asyncio.Event) -> None:
             redis = get_redis()
             pubsub = redis.pubsub()
             await pubsub.subscribe(_CHANNEL)
-            await pubsub.get_message(ignore_subscribe_messages=False, timeout=2)
-            ready.set()
-            logger.info("WS pubsub listener started channel=%s", _CHANNEL)
 
             while True:
                 message = await pubsub.get_message(
-                    ignore_subscribe_messages=True,
+                    ignore_subscribe_messages=False,
                     timeout=_PING_INTERVAL,
                 )
 
@@ -126,6 +123,14 @@ async def start_listener(ready: asyncio.Event) -> None:
                     # приходит как pub/sub-сообщение и немедленно
                     # "съедается" следующим get_message(), превращая
                     # этот цикл в busy-loop ~100Hz.
+                    continue
+
+                if message["type"] == "subscribe":
+                    # Handles explicit reconnects and redis-py auto-resubscription.
+                    if ready.is_set():
+                        await manager.resync()
+                    ready.set()
+                    logger.info("WS pubsub listener started channel=%s", _CHANNEL)
                     continue
 
                 if message["type"] != "message":

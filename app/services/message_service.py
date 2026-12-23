@@ -19,6 +19,7 @@ from app.repositories.chat.message_repo import MessageRepo
 from app.repositories.chat.reaction_repo import ReactionRepo
 from app.repositories.contact_repo import ContactRepository
 from app.repositories.media_repo import MediaRepository
+from app.services import group_reads
 from app.ws.notifier import ChatNotifier
 
 PAGE_SIZE = 50
@@ -63,8 +64,8 @@ class MessageService:
         media_id: int | None = None,
         reply_to_id: int | None = None,
     ) -> dict:
+        chat = await self.chats.lock(chat_id)
         members, member_ids = await self._require_membership(chat_id, sender_id)
-        chat = await self.chats.get_by_id(chat_id)
         orig = await self._validate_reply_target(chat_id, reply_to_id)
 
         other_id = self._other_member_id(members, sender_id)
@@ -96,6 +97,8 @@ class MessageService:
 
         if chat.type == ChatType.direct and other_id:
             await self.contacts.set_unread(other_id, sender_id, True)
+        elif chat.type == ChatType.group:
+            await group_reads.start_tracking(chat_id, msg.id)
 
         await self.db.commit()
 
@@ -176,6 +179,7 @@ class MessageService:
                 detail="Chat member not found",
             )
 
+        await self.contacts.lock_pair(sender_id, other_id)
         contact = await self.contacts.get(sender_id, other_id)
         if not contact:
             raise HTTPException(
@@ -228,10 +232,10 @@ class MessageService:
 
     # ── get_history: orchestrator ───────────────────────────────────────
 
-    async def get_history(self, chat_id: int, user_id: int, cursor: int | None) -> dict:
-        chat = await self._require_history_access(chat_id, user_id)
-        if cursor is None:
-            await self._maybe_clear_unread(chat, chat_id, user_id)
+    async def get_history(
+        self, chat_id: int, user_id: int, cursor: int | None, mark_read: bool = True
+    ) -> dict:
+        await self._require_history_access(chat_id, user_id)
 
         rows = await self.messages.get_history_with_details(
             chat_id, cursor, PAGE_SIZE + 1
@@ -248,6 +252,9 @@ class MessageService:
             rows, contents, reply_contents, reactions_by_msg
         )
 
+        # Legacy clients mark only the page actually returned, never a later send.
+        if mark_read and cursor is None:
+            await self.mark_read(chat_id, user_id, messages[0]["id"], legacy=True)
         return {"messages": messages, "next_cursor": next_cursor}
 
     # ── get_history: steps ──────────────────────────────────────────────
@@ -260,22 +267,48 @@ class MessageService:
             )
         return await self.chats.get_by_id(chat_id)
 
-    async def _maybe_clear_unread(self, chat: Chat, chat_id: int, user_id: int) -> None:
-        """Сбрасывает has_unread для direct-чата при открытии истории —
-        только если флаг реально был выставлен, чтобы не плодить
-        лишний UPDATE на каждый GET /messages."""
-        if chat.type != ChatType.direct:
-            return
+    async def mark_read(
+        self, chat_id: int, user_id: int, message_id: int, *, legacy: bool = False
+    ) -> dict:
+        chat = await self.chats.lock(chat_id)
+        if not chat or not await self.members.get_single_member(chat_id, user_id):
+            raise HTTPException(403, "Not a member")
 
-        members = await self.members.get_members(chat_id)
-        other_id = self._other_member_id(members, user_id)
-        if not other_id:
-            return
+        visible = select(ChatMessage.id).where(
+            ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False)
+        )
+        if not legacy and not await self.db.scalar(
+            visible.where(ChatMessage.id == message_id)
+        ):
+            raise HTTPException(404, "Message not found")
 
-        contact = await self.contacts.get(user_id, other_id)
-        if contact and contact.has_unread:
-            await self.contacts.set_unread(user_id, other_id, False)
-            await self.db.commit()
+        latest = await self.db.scalar(
+            visible.where(ChatMessage.sender_id != user_id)
+            .order_by(ChatMessage.id.desc())
+            .limit(1)
+        )
+        changed = False
+        if chat.type == ChatType.group:
+            markers = await group_reads.positions([chat_id], user_id)
+            through = markers.get(chat_id, 0)
+            if message_id > through:
+                await group_reads.record(chat_id, user_id, message_id)
+                changed = True
+            unread = (latest or 0) > max(message_id, through)
+        else:
+            members = await self.members.get_members(chat_id)
+            other_id = self._other_member_id(members, user_id)
+            contact = await self.contacts.get(user_id, other_id) if other_id else None
+            unread = bool(contact and contact.has_unread)
+            if unread and (latest or 0) <= message_id:
+                await self.contacts.set_unread(user_id, other_id, False)
+                unread = False
+                changed = True
+
+        await self.db.commit()
+        if changed:
+            await self.notifier.chat_read(user_id, chat_id, message_id)
+        return {"has_unread": unread}
 
     async def _load_reactions_by_message(self, rows) -> dict[int, list[dict]]:
         """Грузит реакции для всех сообщений страницы + резолвит ссылки
@@ -363,6 +396,7 @@ class MessageService:
     # ── delete / edit ─────────────────────────────────────────────────────
 
     async def delete_message(self, chat_id: int, user_id: int, message_id: int) -> None:
+        await self.chats.lock(chat_id)
         msg = await self.messages.get_by_id(message_id)
         if not msg or msg.chat_id != chat_id:
             raise HTTPException(
@@ -390,6 +424,7 @@ class MessageService:
     async def edit_message(
         self, chat_id: int, user_id: int, message_id: int, new_content: str
     ) -> None:
+        await self.chats.lock(chat_id)
         msg = await self.messages.get_by_id(message_id)
         if not msg or msg.chat_id != chat_id:
             raise HTTPException(

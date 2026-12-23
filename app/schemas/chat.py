@@ -32,6 +32,10 @@ class SendMessageRequest(BaseModel):
         return self
 
 
+class ReadRequest(BaseModel):
+    message_id: int = Field(gt=0, le=2147483647)
+
+
 class EditMessageRequest(BaseModel):
     new_content: str = Field(max_length=32768, pattern=r"\S")
 
@@ -84,6 +88,8 @@ class MediaResponse(BaseModel):
 
 
 class ChatResponse(BaseModel):
+    last_message_id: int | None = None
+    last_sender_id: int | None = None
     id: int
     type: str
     name: str | None

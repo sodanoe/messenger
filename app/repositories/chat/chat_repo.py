@@ -1,4 +1,4 @@
-from sqlalchemy import desc, func, select
+from sqlalchemy import case, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.chat import Chat, ChatMember, ChatMessage, ChatType
@@ -21,28 +21,42 @@ class ChatRepo:
         result = await self.db.execute(select(Chat).where(Chat.id == chat_id))
         return result.scalar_one_or_none()
 
+    async def lock(self, chat_id: int) -> Chat | None:
+        """Serialize writes in a single conversation until commit."""
+        return await self.db.scalar(
+            select(Chat).where(Chat.id == chat_id).with_for_update()
+        )
+
     async def get_user_chats_with_details(self, user_id: int):
-        # 1. Подзапрос остается таким же
-        last_message_id_subquery = (
+        latest = (
             select(ChatMessage.id)
             .where(ChatMessage.chat_id == Chat.id)
             .where(ChatMessage.is_deleted.is_(False))
-            .order_by(desc(ChatMessage.created_at), desc(ChatMessage.id))
+            .order_by(desc(ChatMessage.id))
             .limit(1)
             .correlate(Chat)
-            .scalar_subquery()
         )
-
-        # 2. В основном запросе добавляем ChatMessage.media_id
+        # Usually the visible message is itself the latest incoming one.
+        # Only look further back if the current user sent the last message.
+        incoming = case(
+            (
+                ChatMessage.sender_id == user_id,
+                latest.where(ChatMessage.sender_id != user_id).scalar_subquery(),
+            ),
+            else_=ChatMessage.id,
+        )
         stmt = (
             select(
                 Chat,
+                incoming.label("last_incoming_id"),
+                ChatMessage.id.label("last_message_id"),
+                ChatMessage.sender_id.label("last_sender_id"),
                 ChatMessage.content_encrypted.label("last_msg_content"),
                 ChatMessage.created_at.label("last_msg_at"),
                 ChatMessage.media_id.label("last_msg_media_id"),
             )
             .join(ChatMember, ChatMember.chat_id == Chat.id)
-            .outerjoin(ChatMessage, ChatMessage.id == last_message_id_subquery)
+            .outerjoin(ChatMessage, ChatMessage.id == latest.scalar_subquery())
             .where(ChatMember.user_id == user_id)
             .order_by(desc(func.coalesce(ChatMessage.created_at, Chat.created_at)))
         )

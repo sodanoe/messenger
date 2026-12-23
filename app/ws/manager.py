@@ -192,6 +192,12 @@ class ConnectionManager:
 
         return sent
 
+    async def resync(self) -> None:
+        """A Pub/Sub gap may have affected any local connection."""
+        async with self._lock:
+            users = list(self._connections)
+        await self.send_to_many(users, {"type": "resync_required"})
+
     async def send_to_many(self, user_ids: list[int], payload: dict) -> None:
         """Отправка множеству пользователей с изоляцией ошибок."""
         if not user_ids:

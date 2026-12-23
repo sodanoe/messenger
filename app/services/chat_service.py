@@ -13,6 +13,8 @@ from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.contact_repo import ContactRepository
+from app.services import group_reads
+from app.services.file_cleanup import remove_files
 from app.ws.notifier import ChatNotifier
 
 
@@ -104,9 +106,11 @@ class ChatService:
 
         other_user_ids = [m.id for m in members_map.values()]
         user_avatars = await UserAvatarRepo(self.db).latest_paths(other_user_ids)
-        group_avatars = await ChatAvatarRepo(self.db).latest_paths(
-            [row.Chat.id for row in chats_data if row.Chat.type == ChatType.group]
-        )
+        group_ids = [
+            row.Chat.id for row in chats_data if row.Chat.type == ChatType.group
+        ]
+        group_avatars = await ChatAvatarRepo(self.db).latest_paths(group_ids)
+        read_through = await group_reads.positions(group_ids, current_user_id)
         profiles = (
             await get_redis().mget([f"profile:status:{uid}" for uid in other_user_ids])
             if other_user_ids
@@ -142,6 +146,8 @@ class ChatService:
                 "name": chat.name,
                 "avatar_url": group_avatars.get(chat.id),
                 "last_message": last_msg,
+                "last_message_id": row.last_message_id,
+                "last_sender_id": row.last_sender_id,
                 "last_msg_media_id": row.last_msg_media_id,
                 "updated_at": row.last_msg_at or chat.created_at,
                 "is_online": False,
@@ -156,7 +162,14 @@ class ChatService:
                 chat_info["status"] = profile_map.get(m.id)
                 chat_info["name"] = m.username
                 chat_info["other_user_id"] = m.id
-                chat_info["has_unread"] = unread_map.get(m.id, False)
+                chat_info["has_unread"] = bool(
+                    row.last_incoming_id and unread_map.get(m.id)
+                )
+
+            elif chat.type == ChatType.group and chat.id in read_through:
+                chat_info["has_unread"] = (row.last_incoming_id or 0) > read_through[
+                    chat.id
+                ]
 
             result.append(chat_info)
 
@@ -189,7 +202,7 @@ class ChatService:
         return chat
 
     async def delete_chat(self, chat_id: int, user_id: int) -> None:
-        chat = await self.chats.get_by_id(chat_id)
+        chat = await self.chats.lock(chat_id)
         if not chat:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Чат не найден"
@@ -205,6 +218,17 @@ class ChatService:
                 )
 
         member_ids = await self.members.get_member_ids(chat_id)
+        paths = []
+        if chat.type == ChatType.group:
+            paths = [a.path for a in await ChatAvatarRepo(self.db).get_history(chat_id)]
+        elif len(member_ids) == 2:
+            first, second = member_ids
+            await self.contacts.lock_pair(first, second)
+            await self.contacts.set_unread(first, second, False)
+            await self.contacts.set_unread(second, first, False)
         await self.db.execute(delete(Chat).where(Chat.id == chat_id))
         await self.db.commit()
         await self.notifier.chat_deleted(member_ids, chat_id)
+        if chat.type == ChatType.group:
+            await group_reads.forget(chat_id)
+        await remove_files(paths)

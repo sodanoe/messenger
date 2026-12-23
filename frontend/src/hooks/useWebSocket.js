@@ -26,34 +26,49 @@ export function useWebSocket() {
 
   const connected = useRef(false);
 
-  async function reloadChats() {
-    try {
-      const opening = useAppStore.getState().chatVersion;
-      const data = await api('/chats/');
-      const state = useAppStore.getState();
-      if (!data?.chats || !state.token) return;
-      state.setChats(data.chats);
-      if (opening === state.chatVersion && state.currentChat && !data.chats.some(c => c.id === state.currentChat.id)) {
-        state.clearCurrentChat();
-      }
-    } catch { /* Попробуем снова при восстановлении соединения. */ }
-  }
-
   useEffect(() => {
     let cancelled = false;
+    let syncId = 0;
+    let refreshId = 0;
+
+    async function reloadChats() {
+      try {
+        const run = ++refreshId;
+        const { chatVersion: opening, chats: before } = useAppStore.getState();
+        const data = await api('/chats/');
+        const state = useAppStore.getState();
+        if (cancelled || run !== refreshId || !data?.chats || !state.token) return;
+        // Пока загружался список, новое событие могло уже обновить превью.
+        const prior = new Map(before.map(c => [c.id, c.last_message_id]));
+        const live = new Map(state.chats.map(c => [c.id, c]));
+        const chats = data.chats.map(c => {
+          const current = live.get(c.id);
+          if (!current || prior.get(c.id) === current.last_message_id ||
+              !(current.last_message_id > (c.last_message_id ?? 0))) return c;
+          return { ...c, last_message_id: current.last_message_id, last_sender_id: current.last_sender_id,
+            last_message: current.last_message, updated_at: current.updated_at, has_unread: current.has_unread };
+        });
+        state.setChats(chats.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)));
+        if (opening === state.chatVersion && state.currentChat && !data.chats.some(c => c.id === state.currentChat.id)) {
+          state.clearCurrentChat();
+        }
+      } catch { /* Попробуем снова при восстановлении соединения. */ }
+    }
+
     async function restoreHistory() {
+      const run = ++syncId;
       const state = useAppStore.getState();
-      if (!state.currentChat || !state.messages.length) return;
-      const oldest = state.messages[0].id;
+      if (!state.currentChat) return;
+      const oldest = state.messages[0]?.id;
       const path = '/chats/' + state.currentChat.id + '/messages';
       const restored = [];
       let cursor = null;
       do {
-        const page = await api(cursor ? path + '?cursor=' + cursor : path);
-        if (cancelled || state.chatVersion !== useAppStore.getState().chatVersion) return;
+        const page = await api(cursor ? path + '?cursor=' + cursor : path + '?mark_read=false');
+        if (cancelled || run !== syncId || state.chatVersion !== useAppStore.getState().chatVersion) return;
         restored.push(...page.messages);
         cursor = page.next_cursor;
-      } while (cursor && cursor > oldest);
+      } while (cursor && oldest && cursor > oldest);
       state.syncHistory(state.chatVersion, state.messages, restored, cursor);
     }
 
@@ -106,25 +121,36 @@ export function useWebSocket() {
         const chat = store.currentChat;
         const myId = store.me?.id;
 
+        if (msg.type === 'resync_required') {
+          reloadChats();
+          restoreHistory().catch(() => {});
+          return;
+        }
+        if (msg.type === 'chat_read') {
+          store.markRead(msg.chat_id, msg.message_id);
+          return;
+        }
+
         // Сервер использует new_message и для диалогов, и для групп.
         if (msg.type === 'new_message' || msg.type === 'new_group_message') {
           const chatId = msg.chat_id;
           const target = store.chats.find(c => c.id === chatId);
+          if (chat?.id === chatId && store.deletedIds.has(msg.id)) return;
+          const newer = !(target?.last_message_id >= msg.id);
           if (chat?.id === chatId) {
             store.addMessage({ ...msg, content: msg.content || '', reactions: msg.reactions || [] });
-          } else if (msg.sender_id !== myId && !msg.replay) {
+          } else if (newer && msg.sender_id !== myId && !msg.replay &&
+                     !(store.readThrough[chatId] >= msg.id)) {
             store.setChatUnread(chatId, true);
             if (localStorage.getItem('notifications:' + myId) !== 'off' &&
                 localStorage.getItem('muted:' + myId + ':' + chatId) !== 'yes') {
               notifyUser(target?.name || 'Новое сообщение', msg.content || '');
             }
           }
-          if (!msg.replay) store.updateChatLastMessage(chatId, msg.content || 'Файл', msg.created_at);
-          if (!target && !msg.replay) {
-            api('/chats/').then(data => {
-              if (!stale() && data?.chats) store.setChats(data.chats);
-            }).catch(() => {});
+          if (!msg.replay && newer) {
+            store.updateChatLastMessage(chatId, msg.content || 'Файл', msg.created_at, msg.id, msg.sender_id);
           }
+          if (!target && !msg.replay) reloadChats();
         }
 
         // ── Реакции ──────────────────────────────────────────
@@ -153,6 +179,7 @@ export function useWebSocket() {
           if (targetChat?.type === 'group') {
             toast(`Группа «${targetChat.name}» удалена`);
           }
+          refreshId++;
           store.setChats(store.chats.filter(c => c.id !== msg.chat_id));
           if (chat?.id === msg.chat_id) {
             store.clearCurrentChat();
@@ -164,6 +191,7 @@ export function useWebSocket() {
           const targetChat = store.chats.find(c => c.id === msg.chat_id);
           const name = msg.chat_name || targetChat?.name || 'Группа';
           toast(`Вас удалили из группы «${name}»`);
+          refreshId++;
           store.setChats(store.chats.filter(c => c.id !== msg.chat_id));
           if (chat?.id === msg.chat_id) {
             store.clearCurrentChat();
@@ -175,9 +203,7 @@ export function useWebSocket() {
           const name = msg.chat_name || 'Группа';
           toast.success(`Вас добавили в группу «${name}»`);
           // Обновляем список чатов чтобы новая группа появилась
-          api('/chats/', 'GET').then(data => {
-            if (!stale() && data?.chats) store.setChats(data.chats);
-          }).catch(() => {});
+          reloadChats();
         }
 
         // ── Онлайн статус ────────────────────────────────────
@@ -189,6 +215,8 @@ export function useWebSocket() {
       ws.onerror = () => {};
 
       ws.onclose = () => {
+        if (stale() || wsRef.current !== ws) return;
+        syncId++;
         clearInterval(heartbeatTimer.current);
         if (useAppStore.getState().token) {
           reconnectTimer.current = setTimeout(() => connectWS(), reconnectDelay.current);

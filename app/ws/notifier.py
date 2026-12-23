@@ -13,6 +13,11 @@ class ChatNotifier:
     ) -> None:
         await publish_to_many(member_ids, payload)
 
+    async def chat_read(self, user_id: int, chat_id: int, message_id: int) -> None:
+        await publish(
+            user_id, {"type": "chat_read", "chat_id": chat_id, "message_id": message_id}
+        )
+
     async def message_deleted(
         self,
         member_ids: list[int],

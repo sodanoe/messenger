@@ -1,17 +1,19 @@
 import { API_BASE } from '../config';
-import useAppStore from '../store/useAppStore';
+import useAppStore, { sameSession } from '../store/useAppStore';
 
 const refreshes = new Map();
 let pendingLogout = null;
 const sessionEndpoints = new Set(['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']);
 
 function checkSession(version) {
+  useAppStore.getState().syncSession();
   if (useAppStore.getState().sessionVersion !== version) {
     throw new Error('Сессия изменилась');
   }
 }
 
 async function refresh(version) {
+  const original = useAppStore.getState().token;
   const response = await fetch(API_BASE() + '/auth/refresh', {
     method: 'POST',
     credentials: 'include',
@@ -23,6 +25,10 @@ async function refresh(version) {
   }
   const data = await response.json();
   checkSession(version);
+  if (!sameSession(original, data.access_token)) {
+    useAppStore.getState().logout();
+    throw new Error('В браузере изменилась сессия. Запрос отменён.');
+  }
   useAppStore.getState().setToken(data.access_token);
 }
 
@@ -34,6 +40,7 @@ function refreshOnce(version) {
 }
 
 export async function logoutSession() {
+  checkSession(useAppStore.getState().sessionVersion);
   const { token } = useAppStore.getState();
   // Завершить локальную сессию даже при недоступном сервере.
   useAppStore.getState().logout();
@@ -51,7 +58,9 @@ export async function api(path, method = 'GET', body = null, _retry = true) {
   if (pendingLogout && (path === '/auth/login' || path === '/auth/register')) {
     await pendingLogout.catch(() => {});
   }
-  const { token, sessionVersion } = useAppStore.getState();
+  const { sessionVersion } = useAppStore.getState();
+  checkSession(sessionVersion);
+  const { token } = useAppStore.getState();
   const multipart = body instanceof FormData;
   const opts = {
     method,

@@ -1,4 +1,4 @@
-from sqlalchemy import and_, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MediaFile, User
@@ -18,6 +18,7 @@ class MessageRepo:
         reply_to_id: int | None = None,
     ) -> ChatMessage:
         msg = ChatMessage(
+            created_at=func.clock_timestamp(),
             chat_id=chat_id,
             sender_id=sender_id,
             content_encrypted=content_encrypted,

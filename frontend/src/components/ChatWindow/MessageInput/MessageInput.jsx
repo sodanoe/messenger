@@ -11,6 +11,10 @@ export default function MessageInput({ mediaUpload }) {
   const {
     currentChat,
     chatVersion,
+    sessionVersion,
+    saveDraft,
+    failedSends,
+    dismissFailed,
     me,
     replyTo,
     clearReplyTo,
@@ -21,14 +25,11 @@ export default function MessageInput({ mediaUpload }) {
   } = useAppStore();
   const { pendingMedia, isUploading, handleFile, removePending } =
     mediaUpload;
+  const chatId = currentChat.id;
+  const failed = failedSends[chatId]?.[0];
   const [emojiBarOpen, setEmojiBarOpen] = useState(false);
   const [emojiBarPos, setEmojiBarPos] = useState({ top: 0, left: 0 });
   const [isDragOver, setIsDragOver] = useState(false); // ← фикс
-
-  useEffect(() => {
-    setInputRef(inputRef);
-    return () => setInputRef(null);
-  }, [setInputRef]);
 
   function autoGrow() {
     const el = inputRef.current;
@@ -36,6 +37,17 @@ export default function MessageInput({ mediaUpload }) {
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 120) + 'px';
   }
+
+  useEffect(() => {
+    const input = inputRef.current;
+    input.value = useAppStore.getState().drafts[chatId] || '';
+    autoGrow();
+    setInputRef(inputRef);
+    return () => {
+      saveDraft(chatId, input.value, sessionVersion);
+      setInputRef(null);
+    };
+  }, [chatId, sessionVersion, setInputRef, saveDraft]);
 
   const formatSnippet = (text) => {
     if (!text) return '';
@@ -101,7 +113,9 @@ export default function MessageInput({ mediaUpload }) {
   async function sendMessage() {
     if (!currentChat || useAppStore.getState().chatVersion !== chatVersion) return;
     if (isUploading) return;
-    const content = inputRef.current?.value.trim() || '';
+    const raw = inputRef.current?.value || '';
+    const content = raw.trim();
+    if ([...content].length > 32768) return toast.error('В сообщении больше 32 768 символов');
     if (!content && !pendingMedia) return;
 
     if (inputRef.current) {
@@ -121,7 +135,7 @@ export default function MessageInput({ mediaUpload }) {
         if (currentChat.contact_status === null && currentChat.other_user_id) {
           await ensureContact(currentChat.name);
           const live = useAppStore.getState();
-          if (live.chatVersion !== chatVersion) return;
+          if (live.sessionVersion !== sessionVersion) return;
           live.setChats(live.chats.map(c => c.id === currentChat.id ? { ...c, contact_status: 'accepted' } : c));
         }
         result = await sendDM(
@@ -139,7 +153,7 @@ export default function MessageInput({ mediaUpload }) {
         );
       }
 
-      if (result) {
+      if (result && useAppStore.getState().sessionVersion === sessionVersion) {
         if (useAppStore.getState().chatVersion === chatVersion) {
           addMessage({
             ...result,
@@ -155,20 +169,50 @@ export default function MessageInput({ mediaUpload }) {
           currentChat.id,
           sentMedia && !content ? '🖼 Фотография' : content,
           result.created_at || new Date().toISOString(),
+          result.id,
+          result.sender_id ?? me?.id,
         );
       }
     } catch (e) {
-      toast.error(e.message + ' (сообщение не доставлено)');
       const state = useAppStore.getState();
-      if (state.chatVersion !== chatVersion || !inputRef.current || inputRef.current.value) return;
-      inputRef.current.value = content;
-      if (sentMedia && !state.isUploading && !state.pendingMedia) state.setPendingMedia(sentMedia);
-      if (sentReplyTo && !state.replyTo) state.setReplyTo(sentReplyTo);
+      if (state.sessionVersion !== sessionVersion) return;
+      // При потере ответа сервер мог уже принять сообщение. Не повторяем автоматически.
+      state.queueFailed(chatId, {
+        content: raw, media: sentMedia, replyId: sentReplyTo?.id,
+      }, sessionVersion);
+      toast.error(e.status ? e.message : 'Нет подтверждения отправки. Проверьте историю чата.');
     }
+  }
+
+  function restoreFailed() {
+    const input = inputRef.current;
+    const state = useAppStore.getState();
+    if (!failed || !input || state.chatVersion !== chatVersion) return;
+    if (input.value || state.isUploading || state.pendingMedia || state.replyTo) {
+      toast.error('Сначала освободите поле сообщения');
+      return;
+    }
+    input.value = failed.content;
+    autoGrow();
+    if (failed.media) state.setPendingMedia(failed.media);
+    if (failed.replyId) {
+      const original = state.messages.find(m => m.id === failed.replyId);
+      if (original) {
+        state.setReplyTo({
+          id: original.id, content: original.content, mediaUrl: original.media_url,
+          senderName: original.sender_id === me?.id ? 'Вы' : original.sender_username || currentChat.name,
+        });
+      } else {
+        toast('Исходное сообщение недоступно. Цитата не добавлена.');
+      }
+    }
+    dismissFailed(chatId);
+    input.focus();
   }
 
   function handleKey(e) {
     const isMobile = window.innerWidth < 768;
+    if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter') {
       if (!isMobile && !e.shiftKey) {
         e.preventDefault();
@@ -208,6 +252,18 @@ export default function MessageInput({ mediaUpload }) {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
+      {failed && (
+        <div className={styles.replyPreview} role="status">
+          <span className={styles.replyText}>
+            Отправка не подтверждена · {failed.content.slice(0, 100) || 'Фотография'}
+          </span>
+          <button type="button" className={styles.restore} onClick={restoreFailed}>
+            Вернуть в поле
+          </button>
+          <button type="button" className={styles.replyClose}
+            aria-label="Убрать из неотправленных" onClick={() => dismissFailed(chatId)}>✕</button>
+        </div>
+      )}
       {replyTo && (
         <div className={styles.replyPreview}>
           <span className={styles.replyIcon}>↩</span>

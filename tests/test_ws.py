@@ -4,9 +4,10 @@
 Требует: pip install websockets
 """
 
-import pytest
 import json
 import time
+
+import pytest
 
 try:
     import websockets
@@ -157,10 +158,10 @@ def test_ws_presence_survives_one_device_disconnect(client, make_user):
             "ticket"
         ]
 
-        ws_a1 = ws_sync.connect(_ws_url(ticket_a1), open_timeout=5)
-        ws_a2 = ws_sync.connect(_ws_url(ticket_a2), open_timeout=5)
-
-        try:
+        with (
+            ws_sync.connect(_ws_url(ticket_a1), open_timeout=5) as ws_a1,
+            ws_sync.connect(_ws_url(ticket_a2), open_timeout=5),
+        ):
             events = _drain_ws(bob_ws, duration=2.0)
             assert any(e.get("type") == "user_online" for e in events), events
 
@@ -171,8 +172,6 @@ def test_ws_presence_survives_one_device_disconnect(client, make_user):
             assert not any(e.get("type") == "user_offline" for e in events), (
                 f"user_offline пришёл, хотя у Alice ещё активен второй сокет: {events}"
             )
-        finally:
-            ws_a2.close()
 
         # Теперь оба устройства Alice закрыты
         events = _drain_ws(bob_ws, duration=2.0)

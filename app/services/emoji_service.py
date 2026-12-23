@@ -2,6 +2,7 @@ import asyncio
 import io
 import os
 import uuid
+from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
 from PIL import Image, UnidentifiedImageError
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.repositories.emoji_repo import EmojiRepo
+from app.services.file_cleanup import remove_files
 
 EMOJI_DIR = os.path.join(settings.MEDIA_DIR, "emojis")
 MAX_SIZE = 512 * 1024  # 512 KB
@@ -115,11 +117,11 @@ class EmojiService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="Эмодзи не найден"
             )
 
-        if os.path.exists(emoji.file_location):
-            os.remove(emoji.file_location)
+        path = Path(emoji.file_location)
 
         await self.repo.delete(emoji_id)
         await self.db.commit()
+        await remove_files([path])
 
     async def get_by_shortcode(self, shortcode: str):
         return await self.repo.get_by_shortcode(shortcode)

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.avatar import ChatAvatar, UserAvatar
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
+from app.services.file_cleanup import remove_files
 from app.services.media_service import _IMAGE_EXECUTOR, MediaService
 
 logger = logging.getLogger(__name__)
@@ -68,9 +69,10 @@ class AvatarService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Not your avatar"
             )
-        await self._delete_file(avatar.path)
+        path = avatar.path
         await self.user_repo.delete(avatar_id)
         await self.db.commit()
+        await remove_files([path])
 
     async def delete_chat_avatar(self, avatar_id: int, chat_id: int) -> None:
         """Удаляет аватарку чата (проверку прав делает роутер/сервис чата)."""
@@ -83,9 +85,10 @@ class AvatarService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Wrong chat"
             )
-        await self._delete_file(avatar.path)
+        path = avatar.path
         await self.chat_repo.delete(avatar_id)
         await self.db.commit()
+        await remove_files([path])
 
     # ------------------------------------------------------------------
     # internal
@@ -142,13 +145,3 @@ class AvatarService:
             "url": relative_path,
             "size": avatar.size,
         }
-
-    async def _delete_file(self, relative_path: str) -> None:
-        """Удаляет файл с диска. Ошибки логирует, не бросает."""
-        clean = relative_path.replace("/media/", "")
-        file_path = Path(settings.MEDIA_DIR) / clean
-        try:
-            if file_path.exists():
-                file_path.unlink()
-        except Exception as e:
-            logger.error(f"Error deleting avatar file {file_path}: {e}")

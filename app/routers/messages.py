@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
-from app.schemas.chat import EditMessageRequest, SendMessageRequest
+from app.schemas.chat import EditMessageRequest, ReadRequest, SendMessageRequest
 from app.services.message_service import MessageService
 
 router = APIRouter(prefix="/chats", tags=["messages"])
@@ -17,10 +17,21 @@ def get_message_service(db: AsyncSession = Depends(get_db)) -> MessageService:
 async def get_history(
     chat_id: int,
     cursor: int | None = None,
+    mark_read: bool = True,
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
 ):
-    return await service.get_history(chat_id, current_user.id, cursor)
+    return await service.get_history(chat_id, current_user.id, cursor, mark_read)
+
+
+@router.post("/{chat_id}/read")
+async def mark_read(
+    chat_id: int,
+    body: ReadRequest,
+    current_user: User = Depends(get_current_user),
+    service: MessageService = Depends(get_message_service),
+):
+    return await service.mark_read(chat_id, current_user.id, body.message_id)
 
 
 @router.post("/{chat_id}/messages", status_code=status.HTTP_201_CREATED)

@@ -30,6 +30,15 @@
   white-space: nowrap;
 }
 
+.restore {
+  color: var(--accent);
+  border: 0;
+  background: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 4px;
+}
+
 .replyClose {
   background: none;
   border: none;

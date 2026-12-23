@@ -7,6 +7,7 @@ from app.models.user import User
 from app.repositories.avatar_repo import UserAvatarRepo
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
+from app.services import group_reads
 from app.ws.notifier import ChatNotifier
 
 
@@ -49,6 +50,7 @@ class MemberService:
         }
 
     async def add_member(self, chat_id: int, user_id: int, adder_id: int) -> None:
+        chat = await self.chats.lock(chat_id)
         adder = await self.members.get_single_member(chat_id, adder_id)
         if not adder or adder.role != ChatRole.admin:
             raise HTTPException(
@@ -70,10 +72,10 @@ class MemberService:
             await self.db.rollback()
             raise HTTPException(409, "Не удалось добавить участника")
         await self.db.commit()
-        chat = await self.chats.get_by_id(chat_id)
         await self.notifier.member_added(user_id, chat_id, chat.name if chat else None)
 
     async def remove_member(self, chat_id: int, user_id: int, remover_id: int) -> None:
+        chat = await self.chats.lock(chat_id)
         if user_id != remover_id:
             remover = await self.members.get_single_member(chat_id, remover_id)
             if not remover or remover.role != ChatRole.admin:
@@ -81,7 +83,6 @@ class MemberService:
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Only admins can remove members",
                 )
-        chat = await self.chats.get_by_id(chat_id)
         if not chat or chat.type != ChatType.group:
             raise HTTPException(400, "Можно покинуть только группу")
         member = await self.members.get_single_member(chat_id, user_id)
@@ -93,6 +94,7 @@ class MemberService:
             )
         await self.members.remove(chat_id, user_id)
         await self.db.commit()
+        await group_reads.forget(chat_id, user_id)
         await self.notifier.member_removed(
             user_id, chat_id, chat.name if chat else None
         )

@@ -10,11 +10,12 @@ import aiofiles
 from fastapi import HTTPException, UploadFile, status
 from PIL import Image, ImageOps, ImageSequence
 from pillow_heif import register_heif_opener
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models import MediaFile
 from app.repositories.media_repo import MediaRepository
+from app.services.file_cleanup import remove_files
 
 # Ограниченный пул для обработки изображений (2 потока максимум)
 _IMAGE_EXECUTOR = ThreadPoolExecutor(max_workers=2)
@@ -264,7 +265,13 @@ class MediaService:
         return "application/octet-stream"
 
     async def cleanup_old_files(self) -> int:
-        deleted_count = 0
+        # Each worker starts a scheduler. Only one may run cleanup at a time.
+        locked = await self.db.scalar(
+            select(func.pg_try_advisory_xact_lock(0x4D534743))
+        )
+        if not locked:
+            return 0
+        paths = []
         # Берём из settings (а не хардкод 2GB / 365 дней)
         max_disk_bytes = settings.MEDIA_STORAGE_LIMIT_MB * 1024 * 1024
         ttl_days = settings.MEDIA_TTL_DAYS
@@ -273,8 +280,8 @@ class MediaService:
         expired_files = await self.repo.delete_old_files(cutoff)
 
         for media in expired_files:
-            await self._remove_media_from_disk_and_db(media)
-            deleted_count += 1
+            paths.append(media.path)
+            await self.repo.delete_media(media.id)
 
         current_total_size = await self.repo.get_total_size()
 
@@ -285,22 +292,10 @@ class MediaService:
                 if current_total_size <= max_disk_bytes:
                     break
 
-                await self._remove_media_from_disk_and_db(media)
+                paths.append(media.path)
+                await self.repo.delete_media(media.id)
                 current_total_size -= media.size
-                deleted_count += 1
 
         await self.db.commit()
-        return deleted_count
-
-    async def _remove_media_from_disk_and_db(self, media: MediaFile) -> None:
-        # убираем /media/
-        relative_path = media.path.replace("/media/", "")
-        file_path = self.media_dir / relative_path
-
-        try:
-            if file_path.exists():
-                file_path.unlink()
-        except Exception as e:
-            logger.error(f"Error deleting file {file_path}: {e}")
-
-        await self.repo.delete_media(media.id)
+        await remove_files(paths)
+        return len(paths)

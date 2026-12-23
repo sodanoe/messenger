@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { api } from '../../../services/api';
 import useAppStore from '../../../store/useAppStore';
 import { getMessages } from '../../../services/contacts';
 import { getGroupMessages } from '../../../services/groups';
@@ -20,11 +21,62 @@ export default function MessageList() {
   const anchor = useRef(null);
   const followTail = useRef(true);
   const appliedScroll = useRef(null);
+  const [away, setAway] = useState(false);
+  const latest = messages.at(-1);
+  const id = latest?.id;
+  const chatId = currentChat?.id;
+  const through = useAppStore(s => s.readThrough[chatId] || 0);
+  const me = useAppStore(s => s.me?.id);
+  const unread = useAppStore(s => s.chats.find(c => c.id === chatId)?.has_unread);
+  const incoming = latest?.sender_id !== me;
+  const isLive = latest?.type === 'new_message' || latest?.type === 'new_group_message';
+  const needsRead = Boolean(id > through && ((incoming && isLive) || unread));
+
+  useEffect(() => {
+    if (!needsRead || !chatId || latest?.replay) return;
+    let active = true;
+    let sending = false;
+    let timer;
+    function visible() {
+      const wrap = wrapRef.current;
+      return active && wrap && wrap.clientHeight > 0 && !document.hidden &&
+        followTail.current && wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight <= 48 &&
+        useAppStore.getState().chatVersion === chatVersion;
+    }
+    async function confirm() {
+      if (!visible() || sending) return;
+      sending = true;
+      try {
+        await api('/chats/' + chatId + '/read', 'POST', { message_id: id });
+        const state = useAppStore.getState();
+        if (state.chatVersion === chatVersion) state.markRead(chatId, id);
+      } catch (error) {
+        if (active && (!error.status || error.status >= 500)) timer = setTimeout(confirm, 5000);
+      } finally {
+        sending = false;
+      }
+    }
+    function schedule() {
+      clearTimeout(timer);
+      if (visible()) timer = setTimeout(confirm, 250);
+      else if (active && incoming && !unread) useAppStore.getState().setChatUnread(chatId, true);
+    }
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    window.addEventListener('online', schedule);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', schedule);
+      window.removeEventListener('online', schedule);
+    };
+  }, [chatId, chatVersion, id, latest?.replay, needsRead, away, incoming, unread]);
 
   const rememberPosition = useCallback(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
     followTail.current = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight <= 48;
+    setAway(!followTail.current);
     if (followTail.current) {
       anchor.current = null;
       return;
@@ -113,21 +165,33 @@ export default function MessageList() {
   }
 
   return (
-    <div ref={wrapRef} className={styles.wrap} onScroll={onScroll}>
-      <div ref={itemsRef} className={styles.items}>
-        {hasMore && (
-          <button type="button" className={styles.loadingMore} onClick={loadMore}>Показать предыдущие сообщения</button>
-        )}
-        {grouped.map((item) =>
-          item.type === 'divider' ? (
-            <div key={item.key} className={styles.dayDivider}>
-              {item.day}
-            </div>
-          ) : (
-            <MessageItem key={item.key} message={item.msg} />
-          ),
-        )}
+    <div className={styles.viewport}>
+      <div ref={wrapRef} className={styles.wrap} onScroll={onScroll}>
+        <div ref={itemsRef} className={styles.items}>
+          {hasMore && (
+            <button type="button" className={styles.loadingMore} onClick={loadMore}>Показать предыдущие сообщения</button>
+          )}
+          {grouped.map((item) =>
+            item.type === 'divider' ? (
+              <div key={item.key} className={styles.dayDivider}>
+                {item.day}
+              </div>
+            ) : (
+              <MessageItem key={item.key} message={item.msg} />
+            ),
+          )}
+        </div>
       </div>
+      {away && (
+        <button type="button" className={styles.toLatest} onClick={() => {
+          followTail.current = true;
+          anchor.current = null;
+          setAway(false);
+          restorePosition();
+        }}>
+          {needsRead ? 'Новые сообщения ↓' : 'Вниз ↓'}
+        </button>
+      )}
     </div>
   );
 }

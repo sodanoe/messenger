@@ -10,11 +10,11 @@ export default function App() {
 
   useEffect(() => {
     function onStorage(event) {
-      if (event.key === 'msng_token' && !event.newValue && useAppStore.getState().token) logout();
+      if (event.key === 'msng_token' || event.key === null) useAppStore.getState().syncSession();
     }
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [logout]);
+  }, []);
 
   useEffect(() => {
     if (!token) return;
