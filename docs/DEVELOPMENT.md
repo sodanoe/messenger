@@ -102,7 +102,8 @@ openssl rand -hex 32   # CRYPTO_KEY (64 hex)
 openssl rand -hex 32   # JWT_SECRET (можно любую длинную случайную строку)
 ```
 
-`CRYPTO_BACKEND` из `.env.prod.example` в текущем `Settings` не читается и ни на что не влияет — это историческая переменная.
+Для production также задаётся `MEDIA_HOST_PATH` — путь на хосте, который
+монтируется в контейнер как `/app/media`.
 
 ## 5. База данных
 

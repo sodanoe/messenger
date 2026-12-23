@@ -35,6 +35,8 @@ POSTGRES_USER=messenger
 POSTGRES_PASSWORD=<сильный пароль>
 POSTGRES_DB=messenger
 
+MEDIA_HOST_PATH=/home/your_vps_user/messenger/media
+
 JWT_SECRET=<openssl rand -hex 32>
 JWT_EXPIRE_MINUTES=60
 
@@ -51,7 +53,10 @@ COOKIE_SECURE=true
 - `COOKIE_SECURE=true` при HTTPS.
 - `.env` не коммитится и не попадает в Docker-образ.
 
-`CRYPTO_BACKEND` в примере не используется текущим `Settings` и может быть удалён.
+`MEDIA_HOST_PATH` — абсолютный путь на хосте, который монтируется в контейнер
+как `/app/media`. Каталог должен существовать и быть доступен на запись
+пользователю контейнера. Если путь не задан, Compose прекратит работу
+с ошибкой `Set MEDIA_HOST_PATH in .env`.
 
 ## 4. Сборка
 
@@ -163,7 +168,7 @@ server {
 
 - замените `REMOTE_USER`, `REMOTE_HOST`, `REMOTE_DIR`, `SSH_KEY`, `DOMAIN`;
 - проверьте, что на сервере есть `docker-compose` (скрипт использует v1-команду; на новых системах может быть только `docker compose`);
-- проверьте путь медиа-тома в `docker-compose.prod.yml` — там жёстко прописан абсолютный путь вида `/home/<user>/messenger/media`;
+- проверьте `MEDIA_HOST_PATH` в `.env` — это путь на хосте, который монтируется в `/app/media`;
 - не копируйте development-`.env` на production без проверки: скрипт делает `rsync .env`.
 
 Что скрипт делает:
@@ -266,11 +271,10 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 
 ## 12. Известные ограничения deployment-assets
 
-- `docker-compose.prod.yml` содержит абсолютный путь вида `/home/<user>/messenger/media` — замените на свой.
 - `deploy.sh` использует `docker-compose` v1 и рассчитан на конкретную схему сервера.
 - `deploy/nginx_vps.conf` не раздаёт SPA.
 - Нет автоматических миграций и health-endpoint.
 - Нет CORS: frontend и API должны быть на одном origin.
 - Медиа — один локальный том; для нескольких хостов нужна общая ФС или S3.
-- `frontend/.env.production` содержит конкретный домен — перед публикацией репозитория замените или удалите.
+- `frontend/.env.production` по умолчанию пуст: клиент использует origin страницы. Для отдельного API задайте `VITE_API_URL`.
 - В корне лежат пустые `package.json`/`package-lock.json` — артефакт, не используемый проектом.
