@@ -1,0 +1,251 @@
+# Модель данных
+
+Актуально для коммита `187a833`. Источник истины — PostgreSQL 16. Redis хранит только временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox и настройки медиа.
+
+## 1. ER-диаграмма
+
+```mermaid
+erDiagram
+    users ||--o{ contacts : "user_id / contact_user_id"
+    users ||--o{ chat_members : "user_id"
+    chats ||--o{ chat_members : "chat_id"
+    chats ||--o{ chat_messages : "chat_id"
+    users ||--o{ chat_messages : "sender_id"
+    chat_messages ||--o{ chat_message_reactions : "message_id"
+    chat_messages ||--o{ chat_messages : "reply_to_id"
+    media_files ||--o{ chat_messages : "media_id"
+    users ||--o{ media_files : "uploader_id"
+    users ||--o{ user_avatars : "user_id"
+    chats ||--o{ chat_avatars : "chat_id"
+    users ||--o{ invite_codes : "created_by / used_by"
+    chats ||--o{ message_delivery : "chat_id"
+    custom_emojis ||--o{ chat_message_reactions : "custom_emoji_id"
+```
+
+## 2. Таблицы
+
+### `users`
+
+| Колонка | Тип | Ограничения | Назначение |
+|---|---|---|---|
+| `id` | integer | PK | Идентификатор |
+| `username` | varchar(64) | UNIQUE, INDEX | Логин |
+| `password_hash` | varchar(256) | NOT NULL | bcrypt |
+| `last_seen` | timestamptz | NOT NULL, default `now()`, on update | Последняя активность |
+
+При удалении пользователя CASCADE удаляет его сообщения, реакции, контакты, членство в чатах и инвайты. Сообщения не анонимизируются, а удаляются физически.
+
+### `contacts`
+
+| Колонка | Тип | Ограничения | Назначение |
+|---|---|---|---|
+| `id` | integer | PK | |
+| `user_id` | integer | FK `users.id` CASCADE, INDEX | Владелец записи |
+| `contact_user_id` | integer | FK `users.id` CASCADE, INDEX | Контакт |
+| `has_unread` | boolean | NOT NULL, default false | Флаг непрочитанного в личном чате |
+| `status` | enum `contact_status` | NOT NULL, default `pending` | `pending`, `accepted`, `blocked` |
+
+`UNIQUE (user_id, contact_user_id)` защищает от дублей при гонке. Пара хранится двумя строками; изменения пары сериализуются advisory lock.
+
+### `invite_codes`
+
+| Колонка | Тип | Ограничения | Назначение |
+|---|---|---|---|
+| `id` | integer | PK | |
+| `code` | varchar(16) | UNIQUE, INDEX, NOT NULL | Одноразовый код |
+| `created_by` | integer | FK `users.id` CASCADE | Админ |
+| `used_by` | integer | FK `users.id` CASCADE, nullable | Кто использовал |
+| `used_at` | timestamptz | nullable | Когда использован |
+
+Инвайт не имеет срока действия. Выдача и пометка использования защищены `SELECT ... FOR UPDATE`.
+
+### `chats`
+
+| Колонка | Тип | Ограничения | Назначение |
+|---|---|---|---|
+| `id` | integer | PK | |
+| `type` | enum `chat_type` | NOT NULL, default `direct` | `direct`, `group` |
+| `name` | varchar(128) | nullable | Название группы |
+| `created_at` | timestamptz | NOT NULL, default `now()` | |
+| `created_by_id` | integer | FK `users.id` SET NULL, nullable | Создатель группы |
+
+Строка `chats` используется как блокировка: `SELECT ... FOR UPDATE` сериализует запись в чате.
+
+### `chat_members`
+
+| Колонка | Тип | Ограничения | Назначение |
+|---|---|---|---|
+| `id` | integer | PK | |
+| `chat_id` | integer | FK `chats.id` CASCADE, NOT NULL | |
+| `user_id` | integer | FK `users.id` CASCADE, NOT NULL | |
+| `role` | enum `chat_role` | NOT NULL, default `member` | `admin`, `member` |
+| `last_read_message_id` | integer | nullable | Позиция прочтения (миграция 14) |
+
+`UNIQUE (chat_id, user_id)`, индекс `ix_chat_members_user_id`. Позиция прочтения — число, а не FK: удаление сообщения не должно откатывать позицию.
+
+### `chat_messages`
+
+| Колонка | Тип | Ограничения | Назначение |
+|---|---|---|---|
+| `id` | integer | PK | |
+| `chat_id` | integer | FK `chats.id` CASCADE, NOT NULL, INDEX | |
+| `sender_id` | integer | FK `users.id` CASCADE, NOT NULL | |
+| `content_encrypted` | text | NOT NULL | Base64(nonce + ciphertext + tag) |
+| `media_id` | integer | FK `media_files.id` SET NULL, nullable | Вложение |
+| `reply_to_id` | integer | FK `chat_messages.id` SET NULL, nullable | Ответ |
+| `created_at` | timestamptz | NOT NULL | `clock_timestamp()` при вставке |
+| `updated_at` | timestamptz | nullable, on update | |
+| `is_deleted` | boolean | NOT NULL, default false | Мягкое удаление |
+
+Индекс `ix_chat_messages_chat_id`. Ответ может указывать на удалённое сообщение: при рендере цитата скрывается, но `reply_to_id` сохраняется.
+
+### `chat_message_reactions`
+
+| Колонка | Тип | Ограничения | Назначение |
+|---|---|---|---|
+| `id` | integer | PK | |
+| `message_id` | integer | FK `chat_messages.id` CASCADE, NOT NULL, INDEX | |
+| `user_id` | integer | FK `users.id` CASCADE, NOT NULL | |
+| `emoji` | varchar(32) | NOT NULL | Unicode emoji или `:shortcode:` |
+| `custom_emoji_id` | integer | FK `custom_emojis.id` SET NULL, nullable | Кастомный стикер |
+| `created_at` | timestamptz | NOT NULL, default `now()` | |
+
+`UNIQUE (message_id, user_id, emoji)` делает повторную реакцию идемпотентной.
+
+### `media_files`
+
+| Колонка | Тип | Ограничения | Назначение |
+|---|---|---|---|
+| `id` | integer | PK | |
+| `uploader_id` | integer | FK `users.id` CASCADE, NOT NULL | Кто загрузил |
+| `message_id` | integer | FK `chat_messages.id` SET NULL, nullable | Привязка к сообщению |
+| `path` | varchar(512) | NOT NULL | Публичный путь `/media/YYYY/MM/DD/...` |
+| `original_name` | varchar(256) | NOT NULL | Имя файла |
+| `size` | integer | NOT NULL | Размер после обработки |
+| `created_at` | timestamptz | NOT NULL, default `now()` | |
+
+`message_id` фактически не используется при проверке прав: доступ считается через членство в чате и `ChatMessage.media_id`. Поле оставлено для совместимости.
+
+### `user_avatars`
+
+| Колонка | Тип | Ограничения |
+|---|---|---|
+| `id` | integer | PK |
+| `user_id` | integer | FK `users.id` CASCADE, INDEX |
+| `path` | varchar(512) | NOT NULL |
+| `original_name` | varchar(256) | NOT NULL |
+| `size` | integer | NOT NULL |
+| `created_at` | timestamptz | NOT NULL, default `now()` |
+
+### `chat_avatars`
+
+Аналогично `user_avatars`, но `chat_id` → `chats.id` CASCADE.
+
+### `custom_emojis`
+
+| Колонка | Тип | Ограничения |
+|---|---|---|
+| `id` | integer | PK |
+| `shortcode` | varchar(64) | UNIQUE, NOT NULL |
+| `file_location` | varchar(256) | NOT NULL |
+| `created_at` | timestamptz | NOT NULL, default `now()` |
+
+### `message_delivery`
+
+| Колонка | Тип | Ограничения | Назначение |
+|---|---|---|---|
+| `version` | bigserial | PK | Глобальная позиция изменения |
+| `chat_id` | integer | FK `chats.id` CASCADE, NOT NULL | |
+| `message_id` | integer | UNIQUE, NOT NULL | Без FK: переживает физическое удаление сообщения |
+| `sender_id` | integer | nullable | Автор идемпотентного запроса |
+| `client_id` | uuid | nullable | Ключ идемпотентности |
+
+`UNIQUE (chat_id, sender_id, client_id)` — ключ повтора отправки. Индекс `(chat_id, version)` обслуживает `/changes`.
+
+`version` — глобальная последовательность, а не счётчик внутри чата. В пределах одного чата версии монотонно возрастают, но могут идти с пропусками.
+
+## 3. Ключи Redis
+
+| Ключ | Тип | TTL | Назначение |
+|---|---|---|---|
+| `refresh:{user_id}:{jti}` | string | 30 дней | Маркер refresh-сессии, значение — версия сессии |
+| `session:version:{user_id}` | string | нет | Версия сессии; меняется при `revoke_all` |
+| `ws:ticket:{ticket}` | string | 30 секунд | Одноразовый WS-тикет, значение `user_id:sid` |
+| `ws:online:{user_id}` | ZSET | 45 секунд | Аренды устройств: `socket_id → expiry` |
+| `ws:pending:{user_id}` | LIST | 300 секунд | ID пропущенных сообщений, до 50 штук |
+| `chat:reads:{chat_id}` | HASH | нет | `start` и `user_id → message_id` для групп |
+| `profile:status:{user_id}` | string | нет | Текстовый статус профиля |
+| `admin:media:quality` | string | нет | Переопределение качества JPEG |
+| `admin:media:max_size` | string | нет | Переопределение максимальной стороны |
+| `admin:media:colors` | string | нет | Переопределение палитры |
+| `login:attempts:{ip}` | string | 60 секунд | Счётчик попыток входа |
+
+Redis не является источником истины. После flush:
+
+- все пользователи должны войти заново (маркеры refresh потеряны);
+- presence и offline-inbox сбрасываются;
+- групповые позиции прочтения возвращаются к нижней границе `start`;
+- настройки медиа возвращаются к значениям из `config.py`.
+
+## 4. Миграции
+
+Цепочка Alembic линейная, текущая head — `14_read_positions`.
+
+| Ревизия | Что делает | Примечание |
+|---|---|---|
+| `01_media_files` | Создаёт `media_files` | Историческая стартовая точка |
+| `02_reactions_and_replies` | Реакции и ответы в старой схеме | |
+| `03_group_media_reactions` | Групповые медиа и реакции | |
+| `04_message_read_at` | Прочтение сообщений | |
+| `05_unique_constraints` | Уникальные ограничения контактов и участников | |
+| `06_indexes` | Индексы сообщений | |
+| `07_add_chat_models` | `custom_emojis`, `chats`, `chat_members`, `chat_messages` | |
+| `08_drop_old_tables` | Удаляет `messages`, `groups`, `group_*` | `downgrade()` пустой — откат невозможен |
+| `09_fix_media_files_fk` | Перенацеливает FK `media_files` на `chat_messages` | |
+| `10_increase_emoji_column` | Увеличивает колонку emoji | |
+| `11_drop_nonce_tag` | Удаляет `nonce`/`tag` из `chat_messages` | Старые pre-GCM записи; удаление колонок необратимо |
+| `12_add_avatars` | `user_avatars`, `chat_avatars` | |
+| `13_delivery` | `message_delivery` | |
+| `14_read_positions` | `chat_members.last_read_message_id` | |
+
+### Чистая установка
+
+`python -m app.scripts.bootstrap_db`:
+
+1. Проверяет, что `CRYPTO_KEY` — 64 hex-символа.
+2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `14_read_positions` в одной транзакции.
+3. Если БД непустая:
+   - при ревизии `12_add_avatars` или `13_delivery` предлагает выполнить `alembic upgrade head`;
+   - при неизвестной ревизии или отсутствии ожидаемых таблиц прекращает работу.
+4. Создаёт администратора `ADMIN_USERNAME`, если пользователей нет. Пароль берётся из `ADMIN_PASSWORD` или запрашивается интерактивно.
+
+### Существующая база
+
+- На `12_add_avatars` или `13_delivery`: `python -m alembic upgrade head`.
+- На более старой ревизии: сначала обновиться по цепочке, затем `upgrade head`. Не пропускайте миграции.
+- `alembic/env.py` загружает `.env` через python-dotenv и берёт `DATABASE_URL` из окружения.
+
+### Правила изменения схемы
+
+- Новые изменения — только новой миграцией; уже применённые файлы не редактировать.
+- Автогенерацию проверять вручную: `alembic revision --autogenerate -m "..."`.
+- Миграции и откат проверять на копии production-БД.
+- Не переписывать историческую цепочку: она рассчитана на уже существовавшие таблицы.
+
+## 5. Жизненный цикл данных
+
+| Событие | Последствия |
+|---|---|
+| Регистрация | `users` + пометка инвайта |
+| Добавление контакта | Две строки `contacts` со статусом `accepted` |
+| Блокировка | Обновляется только своя строка `contacts` |
+| Отправка сообщения | `chat_messages` + `message_delivery` + обновление непрочитанного |
+| Редактирование | Новый `content_encrypted`, новая версия доставки |
+| Удаление сообщения | `is_deleted=true`, версия доставки обновляется |
+| Реакция | Вставка/удаление `chat_message_reactions`, новая версия |
+| Прочтение | `chat_members.last_read_message_id` |
+| Удаление чата | CASCADE сообщений и членов; файлы удаляются после commit |
+| Удаление аккаунта | CASCADE сообщений, реакций, контактов, членства, инвайтов; файлы удаляются после commit |
+| Очистка медиа | Удаление записей `media_files` и файлов по TTL/лимиту |
+
+Отдельной политики хранения сообщений в БД нет: удаляются только медиафайлы по TTL и лимиту хранилища.

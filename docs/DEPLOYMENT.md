@@ -1,0 +1,276 @@
+# Деплой
+
+## 1. Production-топология
+
+```text
+Internet
+   │
+   ▼
+Nginx (TLS, статика SPA, прокси)
+   │ 127.0.0.1:8000
+   ▼
+Docker Compose
+   ├── app    (FastAPI + Uvicorn, образ messenger-backend)
+   ├── db     (PostgreSQL 16, без публикации порта)
+   └── redis  (Redis 7, только 127.0.0.1)
+```
+
+Медиа — bind mount на хосте. Все сервисы, кроме `app`, не публикуют порты наружу. `app` публикуется только на `127.0.0.1:8000`, поэтому извне доступен только Nginx.
+
+## 2. Требования
+
+- Linux VPS (Ubuntu/Debian), 2+ CPU, 2+ GB RAM, диск под PostgreSQL и медиа.
+- Docker Engine и Docker Compose v2.
+- Nginx.
+- Certbot (Let's Encrypt).
+- Домен с A-записью на сервер.
+- Открытые порты 80 и 443.
+
+## 3. Подготовка `.env`
+
+Скопируйте `.env.prod.example` в `.env` и заполните:
+
+```dotenv
+POSTGRES_USER=messenger
+POSTGRES_PASSWORD=<сильный пароль>
+POSTGRES_DB=messenger
+
+JWT_SECRET=<openssl rand -hex 32>
+JWT_EXPIRE_MINUTES=60
+
+CRYPTO_KEY=<64 hex-символа: openssl rand -hex 32>
+
+ADMIN_USERNAME=admin
+COOKIE_SECURE=true
+```
+
+Обязательно:
+
+- `CRYPTO_KEY` — ровно 64 hex-символа (32 байта). Потеря ключа делает историю нечитаемой.
+- `JWT_SECRET` и `CRYPTO_KEY` — независимые значения.
+- `COOKIE_SECURE=true` при HTTPS.
+- `.env` не коммитится и не попадает в Docker-образ.
+
+`CRYPTO_BACKEND` в примере не используется текущим `Settings` и может быть удалён.
+
+## 4. Сборка
+
+### Backend
+
+```bash
+docker build -t messenger-backend:latest .
+```
+
+Dockerfile — multi-stage: зависимости ставятся в builder, в финальный образ копируются только рантайм-библиотеки и код. Контейнер работает от непривилегированного `appuser`.
+
+### Frontend
+
+```bash
+cd frontend
+npm ci --legacy-peer-deps
+npm run build
+```
+
+Результат — `frontend/dist/`. Скопируйте содержимое в каталог Nginx, например `/var/www/messenger`. Для same-origin deployment оставьте `VITE_API_URL` пустым: клиент будет использовать текущий origin.
+
+## 5. Первый запуск
+
+```bash
+# 1. Запустить БД и Redis
+docker compose -f docker-compose.prod.yml up -d db redis
+
+# 2. Запустить приложение (или весь стек)
+docker compose -f docker-compose.prod.yml up -d app
+
+# 3. Пустая БД: создать таблицы и администратора
+docker compose -f docker-compose.prod.yml exec \
+  -e ADMIN_PASSWORD='<пароль>' app python -m app.scripts.bootstrap_db
+
+# 4. Существующая БД: применить миграции
+docker compose -f docker-compose.prod.yml exec app python -m alembic upgrade head
+```
+
+Приложение не выполняет миграции автоматически. Если запустить его до инициализации БД, оно может стартовать, но запросы к БД будут падать.
+
+Проверка:
+
+```bash
+curl -sf http://127.0.0.1:8000/docs >/dev/null && echo OK
+docker compose -f docker-compose.prod.yml ps
+```
+
+## 6. Nginx
+
+Шаблон `deploy/nginx_vps.conf` проксирует **всё** на API и не раздаёт SPA. Для production нужен конфиг, который:
+
+1. терминирует TLS;
+2. раздаёт статическую сборку SPA;
+3. проксирует API, WebSocket и медиа.
+
+Пример:
+
+```nginx
+server {
+    listen 80;
+    server_name messenger.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name messenger.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/messenger.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/messenger.example.com/privkey.pem;
+
+    root /var/www/messenger;
+    index index.html;
+    client_max_body_size 25M;
+
+    # SPA
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # API, WebSocket, медиа, Swagger
+    location ~ ^/(auth|users|contacts|chats|media|admin|emojis|ws|docs|openapi.json)(/|$) {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Authorization     $http_authorization;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        "upgrade";
+
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_connect_timeout 10s;
+        proxy_cache off;
+    }
+}
+```
+
+`Authorization` обязателен: приватные медиа загружаются с Bearer. `Upgrade`/`Connection` — для WebSocket. `client_max_body_size 25M` должен быть больше `MEDIA_MAX_UPLOAD_MB`.
+
+Для `/media/emojis/*` можно отдавать напрямую из `MEDIA_DIR/emojis`, но в текущей схеме их отдаёт FastAPI StaticFiles.
+
+## 7. `deploy.sh`
+
+`deploy.sh` лежит в корне репозитория (комментарий в самом скрипте ссылается на `deploy/deploy.sh` — запускайте из корня: `bash deploy.sh`). Это **шаблон**, а не готовый универсальный деплой. Перед использованием:
+
+- замените `REMOTE_USER`, `REMOTE_HOST`, `REMOTE_DIR`, `SSH_KEY`, `DOMAIN`;
+- проверьте, что на сервере есть `docker-compose` (скрипт использует v1-команду; на новых системах может быть только `docker compose`);
+- проверьте путь медиа-тома в `docker-compose.prod.yml` — там жёстко прописан абсолютный путь вида `/home/<user>/messenger/media`;
+- не копируйте development-`.env` на production без проверки: скрипт делает `rsync .env`.
+
+Что скрипт делает:
+
+1. Собирает образ `messenger-backend` локально.
+2. `docker save` → rsync на сервер → `docker load`.
+3. Копирует `docker-compose.prod.yml`, `.env` и `nginx_vps.conf`.
+4. При первом запуске генерирует `JWT_SECRET` и `CRYPTO_KEY` на сервере и подставляет их в `.env`.
+5. Перезапускает стек и настраивает Nginx + Certbot.
+
+Чего скрипт **не** делает:
+
+- не собирает и не публикует frontend;
+- не выполняет `bootstrap_db` и `alembic upgrade head`;
+- не делает бэкап;
+- не проверяет успешность миграций.
+
+Эти шаги нужно выполнять отдельно.
+
+## 8. Обновление
+
+```bash
+# 1. Бэкап
+docker compose -f docker-compose.prod.yml exec db \
+  pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > backup-$(date +%F).sql
+tar -czf media-$(date +%F).tar.gz -C /path/to/media .
+
+# 2. Собрать и загрузить новый образ
+docker build -t messenger-backend:latest .
+# ... rsync / docker load ...
+
+# 3. Применить миграции
+docker compose -f docker-compose.prod.yml exec app python -m alembic upgrade head
+
+# 4. Перезапустить
+docker compose -f docker-compose.prod.yml up -d app
+
+# 5. Проверить
+curl -sf http://127.0.0.1:8000/docs >/dev/null && echo OK
+docker compose -f docker-compose.prod.yml logs --tail=100 app
+```
+
+Порядок «сначала миграции, потом новый код» может быть небезопасен, если миграция несовместима со старым кодом. Для zero-downtime обновлений нужна обратная совместимость миграций или blue/green-схема; в текущем проекте она не реализована.
+
+Откат образа возможен, откат миграции — не всегда: `08_drop_old_tables` имеет пустой `downgrade()`, `11_drop_nonce_tag` удаляет колонки. Проверяйте откат на копии БД.
+
+## 9. Бэкапы и восстановление
+
+### Что бэкапить
+
+| Данные | Как | Как часто |
+|---|---|---|
+| PostgreSQL | `pg_dump` | Ежедневно |
+| Медиа | `tar`/`rsync` каталога `MEDIA_DIR` | Ежедневно |
+| `.env`, `.jwt-secret`, `.crypto-key` | Защищённая копия | При изменении |
+| Redis | Не обязательно: сессии и presence эфемерны | — |
+
+Без `CRYPTO_KEY` бэкап БД не расшифровывается. Храните ключ отдельно от бэкапа, но с доступом для восстановления.
+
+### Восстановление
+
+1. Остановить `app`.
+2. Развернуть PostgreSQL из дампа.
+3. Восстановить каталог медиа.
+4. Проверить, что `CRYPTO_KEY` совпадает с ключом, которым шифровалась восстановленная история.
+5. Запустить `db`, `redis`, затем `app`.
+6. Проверить `/docs`, вход и открытие чата.
+
+## 10. Мониторинг
+
+- `docker compose -f docker-compose.prod.yml ps` — состояние сервисов.
+- `docker compose ... logs -f app` — ошибки приложения.
+- `df -h` и `du -sh <media>` — диск и медиа.
+- `docker compose ... exec db pg_isready` — PostgreSQL.
+- `docker compose ... exec redis redis-cli ping` — Redis.
+- `curl -sf http://127.0.0.1:8000/docs` — простейший health check.
+
+Метрик, алертов и `/health` в проекте нет. Рекомендуется добавить:
+
+- `/health` с проверкой PostgreSQL и Redis;
+- алерт на заполнение диска;
+- алерт на рост очереди ошибок в логах;
+- мониторинг размера медиа.
+
+## 11. Чек-лист перед публичным запуском
+
+- [ ] HTTPS и перенаправление с HTTP.
+- [ ] `COOKIE_SECURE=true`.
+- [ ] Сильные `POSTGRES_PASSWORD`, `JWT_SECRET`, `CRYPTO_KEY`.
+- [ ] `CRYPTO_KEY` сохранён в защищённом месте.
+- [ ] PostgreSQL и Redis не опубликованы наружу.
+- [ ] Nginx отдаёт SPA и проксирует API/WS/медиа.
+- [ ] `client_max_body_size` больше лимита загрузки.
+- [ ] Настроено доверие к прокси для rate limit (`FORWARDED_ALLOW_IPS`).
+- [ ] Добавлены заголовки безопасности (CSP, HSTS, X-Frame-Options, Referrer-Policy).
+- [ ] `/docs` ограничен или отключён.
+- [ ] Настроены бэкапы и проверено восстановление.
+- [ ] Проверена авторизация удаления стикеров (см. SECURITY.md).
+- [ ] Обновлены зависимости и проверена сборка.
+
+## 12. Известные ограничения deployment-assets
+
+- `docker-compose.prod.yml` содержит абсолютный путь вида `/home/<user>/messenger/media` — замените на свой.
+- `deploy.sh` использует `docker-compose` v1 и рассчитан на конкретную схему сервера.
+- `deploy/nginx_vps.conf` не раздаёт SPA.
+- Нет автоматических миграций и health-endpoint.
+- Нет CORS: frontend и API должны быть на одном origin.
+- Медиа — один локальный том; для нескольких хостов нужна общая ФС или S3.
+- `frontend/.env.production` содержит конкретный домен — перед публикацией репозитория замените или удалите.
+- В корне лежат пустые `package.json`/`package-lock.json` — артефакт, не используемый проектом.

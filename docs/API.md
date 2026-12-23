@@ -1,0 +1,533 @@
+# HTTP API и WebSocket
+
+Актуально для коммита `187a833`. Интерактивная OpenAPI-документация доступна в рантайме по адресу `/docs` (Swagger UI).
+
+## 1. Соглашения
+
+- Base URL — корень приложения, например `https://messenger.example.com`. Отдельного префикса `/api` нет.
+- Формат — JSON, кроме загрузки файлов (`multipart/form-data`) и отдачи медиа.
+- Авторизация — `Authorization: Bearer <access_token>` для всех закрытых endpoints.
+- Refresh-токен передаётся в HttpOnly cookie `refresh_token` с `Path=/auth`.
+- Ошибки — `{"detail": "..."}` или массив ошибок валидации Pydantic.
+- Даты — ISO 8601, ID — целые числа.
+- Изменяющие операции требуют членства в чате; проверка выполняется на стороне сервиса.
+
+## 2. Аутентификация
+
+### `POST /auth/register`
+
+Регистрация по одноразовому инвайту.
+
+```json
+{
+  "username": "alice",
+  "password": "secret123",
+  "invite_code": "Ab12Cd34"
+}
+```
+
+Ответ `200`:
+
+```json
+{
+  "access_token": "<jwt>",
+  "token_type": "bearer"
+}
+```
+
+Одновременно устанавливается refresh-cookie. Ошибки: `400` — неверный или использованный инвайт, `409` — имя занято, `422` — валидация.
+
+### `POST /auth/login`
+
+```json
+{
+  "username": "alice",
+  "password": "secret123"
+}
+```
+
+Ответ `200` — тот же формат. Ошибки: `401` — неверные учётные данные, `429` — превышен лимит 5 попыток за 60 секунд на IP.
+
+### `POST /auth/refresh`
+
+Тело пустое, используется cookie `refresh_token`. Ответ `200` — новый `access_token` с тем же `sid`. Ошибки: `401` — нет cookie, токен недействителен или отозван.
+
+### `POST /auth/logout`
+
+Тело пустое. Отзывает refresh-сессию, публикует `revoke` для WS и очищает cookie. Ответ `204`.
+
+### `POST /auth/change-password`
+
+```json
+{
+  "old_password": "secret123",
+  "new_password": "newsecret123"
+}
+```
+
+Ответ `204`. Отзывает все сессии пользователя. Ошибки: `400` — неверный текущий пароль, `422` — длина/кодировка.
+
+### `POST /auth/invite`
+
+Только администратор. Ответ `200`:
+
+```json
+{ "code": "Ab12Cd34" }
+```
+
+### `POST /auth/ws/ticket`
+
+Требует Bearer. Ответ `200`:
+
+```json
+{ "ticket": "<32 hex>" }
+```
+
+Тикет одноразовый, живёт 30 секунд и привязан к `sid` текущей сессии.
+
+## 3. Пользователи
+
+### `GET /users/me`
+
+```json
+{
+  "id": 1,
+  "username": "alice",
+  "last_seen": "2026-12-23T15:00:00Z",
+  "avatar_url": "/media/avatars/users/...jpg",
+  "avatar_id": 10,
+  "is_admin": false,
+  "status": "работаю"
+}
+```
+
+### `PATCH /users/me`
+
+```json
+{
+  "username": "alice",
+  "status": "новый статус"
+}
+```
+
+Ответ — объект как в `GET /users/me`. Имя администратора зарезервировано: попытка занять его или сменить имя админа возвращает `403`. `409` — имя занято.
+
+### `GET /users/search?q=<строка>`
+
+Поиск по подстроке имени (без учёта регистра), исключая себя и заблокированные связи. Ответ — массив:
+
+```json
+[
+  { "id": 2, "username": "bob", "avatar_url": null }
+]
+```
+
+### `DELETE /users/me`
+
+Ответ `204`. Удаляет аккаунт и связанные данные CASCADE; файлы удаляются после commit.
+
+### Аватары
+
+| Метод | Путь | Ответ |
+|---|---|---|
+| `POST` | `/users/me/avatar` | `201 {id, url, size}` |
+| `GET` | `/users/me/avatar` | `{id, url, created_at}` или `404` |
+| `GET` | `/users/me/avatar/history` | массив `{id, url, created_at}` |
+| `DELETE` | `/users/me/avatar/{avatar_id}` | `204` |
+| `GET` | `/users/{user_id}/avatar` | `{id, url, created_at}` или `404` |
+
+## 4. Контакты
+
+### `GET /contacts`
+
+Ответ — массив:
+
+```json
+[
+  {
+    "id": 5,
+    "contact_user_id": 2,
+    "avatar_url": null,
+    "username": "bob",
+    "status": "accepted",
+    "has_unread": false,
+    "is_online": true,
+    "last_message": null
+  }
+]
+```
+
+### `POST /contacts`
+
+```json
+{ "username": "bob" }
+```
+
+Ответ `201 {id, contact_user_id, username}`. Ошибки: `404` — пользователь не найден, `400` — добавление себя, `409` — уже контакт.
+
+### `DELETE /contacts/{contact_user_id}`
+
+Ответ `204`. Удаляет пару в обе стороны. `403`, если обратная сторона заблокировала контакт.
+
+### `POST /contacts/{contact_user_id}/block` и `/unblock`
+
+Ответ `204`. Блокировка меняет статус только своей строки.
+
+## 5. Чаты
+
+### `POST /chats/direct`
+
+```json
+{ "user_id": 2 }
+```
+
+Ответ `201 {id, type, created_at}`. Если личный чат уже существует, возвращается он.
+
+### `POST /chats/group`
+
+```json
+{
+  "name": "Команда",
+  "member_ids": [2, 3]
+}
+```
+
+Ответ `201 {id, type, name, created_at}`. Создатель становится админом. `404`, если один из участников не существует.
+
+### `GET /chats/`
+
+```json
+{
+  "chats": [
+    {
+      "id": 7,
+      "type": "direct",
+      "name": "bob",
+      "avatar_url": null,
+      "last_message": "привет",
+      "last_message_id": 100,
+      "last_sender_id": 2,
+      "last_incoming_id": 100,
+      "read_through": 99,
+      "peer_read_through": 98,
+      "last_msg_media_id": null,
+      "updated_at": "2026-12-23T15:00:00Z",
+      "is_online": true,
+      "has_unread": false,
+      "other_user_id": 2,
+      "contact_status": "accepted",
+      "status": "онлайн"
+    }
+  ]
+}
+```
+
+Для групп `other_user_id` и peer-поля отсутствуют, `has_unread` считается по `read_through`.
+
+### `DELETE /chats/{chat_id}`
+
+Ответ `204`. Группу удаляет только админ, личный чат — любой участник.
+
+### `GET /chats/{chat_id}/media?cursor=<id>`
+
+Галерея изображений чата. Ответ:
+
+```json
+{
+  "media": [{ "id": 100, "url": "/media/2026/12/23/...jpg" }],
+  "next_cursor": null
+}
+```
+
+Страница — 100 элементов.
+
+### Аватары групп
+
+| Метод | Путь | Ответ |
+|---|---|---|
+| `POST` | `/chats/{chat_id}/avatar` | `201 {id, url, size}` (только админ группы) |
+| `GET` | `/chats/{chat_id}/avatar` | `{id, url, created_at}` или `404` |
+| `GET` | `/chats/{chat_id}/avatar/history` | массив `{id, url, created_at}` |
+| `DELETE` | `/chats/{chat_id}/avatar/{avatar_id}` | `204` (только админ) |
+
+## 6. Сообщения
+
+### `GET /chats/{chat_id}/messages?cursor=<id>&mark_read=<bool>`
+
+История по 50 сообщений, начиная с новых. `cursor` — ID сообщения, старше которого нужны данные. `mark_read=true` по умолчанию помечает первую страницу прочитанной (legacy-режим); клиент обычно передаёт `false` и вызывает `/read` явно.
+
+```json
+{
+  "messages": [
+    {
+      "id": 100,
+      "change_version": 1234,
+      "sender_id": 2,
+      "sender_username": "bob",
+      "content": "привет",
+      "created_at": "2026-12-23T15:00:00Z",
+      "reactions": [{ "emoji": "👍", "user_id": 1 }],
+      "reply_to": null,
+      "media_url": null
+    }
+  ],
+  "next_cursor": 50,
+  "sync_cursor": 1234
+}
+```
+
+`sync_cursor` — последняя версия доставки на момент запроса; используется для `/changes`.
+
+### `GET /chats/{chat_id}/changes?after=<version>&through=<version>`
+
+Изменения после `after`. `through` — верхняя граница; если не задана, используется текущая голова.
+
+```json
+{
+  "messages": [],
+  "deleted_ids": [90],
+  "sync_cursor": 1240,
+  "through": 1240,
+  "has_more": false
+}
+```
+
+`409` — позиция устарела (`after` больше головы или `through` вне диапазона); клиенту нужно перечитать историю.
+
+### `POST /chats/{chat_id}/read`
+
+```json
+{ "message_id": 100 }
+```
+
+```json
+{ "has_unread": false, "read_through": 100 }
+```
+
+### `POST /chats/{chat_id}/messages`
+
+```json
+{
+  "client_id": "550e8400-e29b-41d4-a716-446655440000",
+  "content": "привет",
+  "media_id": null,
+  "reply_to_id": 90
+}
+```
+
+Хотя бы одно из `content` / `media_id` обязательно. Ответ `201`:
+
+```json
+{
+  "id": 101,
+  "chat_id": 7,
+  "client_id": "550e8400-e29b-41d4-a716-446655440000",
+  "change_version": 1235,
+  "sender_id": 1,
+  "content": "привет",
+  "created_at": "2026-12-23T15:01:00Z",
+  "reply_to_id": 90,
+  "reply_to": {
+    "id": 90,
+    "sender_id": 2,
+    "sender_username": "bob",
+    "content": "оригинал",
+    "media_url": null
+  },
+  "reactions": [],
+  "media_url": null
+}
+```
+
+Ошибки: `403` — не участник/нет контакта/блокировка, `404` — чат, медиа или reply не найдены, `409` — тот же `client_id` уже сохранён с другим содержимым, `410` — повтор после удаления сообщения. Лимит размера медиа (`413`) проверяется при загрузке файла, а не при отправке сообщения.
+
+### `DELETE /chats/{chat_id}/messages/{message_id}`
+
+Ответ `204`. Удалять может только автор; повторное удаление идемпотентно.
+
+### `PUT /chats/{chat_id}/messages/{message_id}`
+
+```json
+{ "new_content": "исправленный текст" }
+```
+
+Ответ `200 {"ok": true}`. Редактировать может только автор.
+
+## 7. Участники групп
+
+### `GET /chats/{chat_id}/members`
+
+```json
+{
+  "members": [
+    { "id": 1, "avatar_url": null, "username": "alice", "role": "admin" }
+  ]
+}
+```
+
+### `POST /chats/{chat_id}/members`
+
+```json
+{ "user_id": 3 }
+```
+
+Ответ `201`. Только админ группы. `409` — уже участник, `404` — пользователь не найден.
+
+### `DELETE /chats/{chat_id}/members/{user_id}`
+
+Ответ `204`. Админ может удалить другого участника; пользователь может покинуть группу сам. Админ не может покинуть группу (`409`). Для личного чата — `400`.
+
+## 8. Реакции
+
+### `POST /chats/{chat_id}/messages/{message_id}/reactions`
+
+```json
+{ "emoji": "👍" }
+```
+
+Ответ `201 {"ok": true}`. Для кастомного стикера передаётся `:shortcode:`. Повторная реакция идемпотентна.
+
+### `DELETE /chats/{chat_id}/messages/{message_id}/reactions/{emoji}`
+
+Ответ `204`.
+
+## 9. Медиа
+
+### `POST /media/upload`
+
+`multipart/form-data`, поле `file`. Ответ `200`:
+
+```json
+{
+  "id": 55,
+  "url": "/media/2026/12/23/abc...jpg",
+  "original_name": "photo.jpg",
+  "size": 123456
+}
+```
+
+Ошибки: `413` — превышен `MEDIA_MAX_UPLOAD_MB`, `415` — не изображение, `400` — повреждённый файл.
+
+### `GET /media/{path}`
+
+Отдаёт файл. Требует Bearer, кроме `/media/emojis/*`, которые раздаются статически и публично. Правила доступа:
+
+| Путь | Кто может получить |
+|---|---|
+| `/media/YYYY/MM/DD/...` | Участник чата, где сообщение не удалено; либо загрузчик, если файл ещё не привязан |
+| `/media/avatars/users/...` | Владелец — любую аватарку; любой авторизованный — только текущую аватарку |
+| `/media/avatars/chats/...` | Участник чата |
+| `/media/emojis/...` | Все, авторизация не требуется |
+
+Ответ защищённого файла: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`.
+
+## 10. Кастомные стикеры
+
+### `GET /emojis/`
+
+```json
+{
+  "emojis": [
+    { "id": 1, "shortcode": "cat_dance", "url": "/media/emojis/cat_dance_ab12cd34.gif" }
+  ]
+}
+```
+
+### `GET /emojis/{shortcode}.png`
+
+Отдаёт изображение. Авторизация не требуется.
+
+### `POST /emojis/`
+
+`multipart/form-data`: `shortcode`, `file`. Ответ `201 {id, shortcode, url}`. Лимит 512 КБ, формат PNG/GIF/WebP/JPEG, shortcode — буквы, цифры и `_`, до 30 символов.
+
+### `DELETE /emojis/{emoji_id}`
+
+Ответ `204`. В текущей реализации удалять может любой авторизованный пользователь (см. [SECURITY.md](SECURITY.md)).
+
+## 11. Администрирование
+
+### `GET /admin/media-settings`
+
+```json
+{
+  "quality": 55,
+  "max_size": 1024,
+  "colors": 64,
+  "ttl_days": 365,
+  "max_upload_mb": 20
+}
+```
+
+### `PATCH /admin/media-settings`
+
+```json
+{ "quality": 70, "max_size": 1280, "colors": 96 }
+```
+
+Ответ `204`. Значения сохраняются в Redis и применяются к новым загрузкам без перезапуска. Диапазоны: `quality` 1–95, `max_size` 64–4096, `colors` 8–256.
+
+## 12. WebSocket
+
+### Подключение
+
+1. `POST /auth/ws/ticket` с Bearer → `ticket`.
+2. `wss://<host>/ws?ticket=<ticket>`.
+3. Сервер атомарно забирает тикет (`GETDEL`), проверяет `session_active` и принимает соединение.
+4. При невалидном тикете или отозванной сессии соединение закрывается кодом `1008`.
+
+### Heartbeat
+
+Клиент отправляет текстовый кадр `ping:sync` каждые 20 секунд. Сервер отвечает:
+
+```json
+{ "type": "pong" }
+```
+
+Сервер разрывает соединение, если не получает кадров 35 секунд. Клиент считает соединение потерянным, если `pong` не пришёл за 10 секунд.
+
+### События сервера
+
+| `type` | Поля | Назначение |
+|---|---|---|
+| `new_message` | `change_version`, `id`, `chat_id`, `sender_id`, `sender_username`, `content`, `created_at`, `media_url`, `reply_to`, `replay?` | Новое сообщение |
+| `message_edited` | `change_version`, `chat_id`, `message_id`, `content` | Редактирование |
+| `message_deleted` | `chat_id`, `message_id` | Удаление |
+| `reaction_update` | `change_version`, `chat_id`, `message_id`, `reactions[]` | Изменение реакций |
+| `chat_read` | `chat_id`, `message_id` | Собственная позиция прочтения |
+| `messages_read` | `chat_id`, `message_id` | Собеседник прочитал до сообщения |
+| `group_member_added` | `chat_id`, `chat_name` | Добавление в группу |
+| `member_removed` | `chat_id`, `chat_name` | Удаление из группы |
+| `chat_deleted` | `chat_id` | Удаление чата |
+| `user_online` / `user_offline` | `user_id` | Presence контакта |
+| `contacts_online` | `user_ids[]` | Список онлайн-контактов при подключении |
+| `profile_updated` | `user_id` | Обновление профиля |
+| `chat_updated` | `chat_id` | Обновление аватара группы |
+| `revoke` | `sid?` | Отзыв сессии: закрыть соединения |
+| `resync_required` | — | Переподключение Pub/Sub, нужна синхронизация |
+| `pong` | — | Ответ на heartbeat |
+
+`replay: true` означает сообщение из offline-inbox, а не свежую публикацию. Клиент игнорирует replay, если уже знает `sync_cursor`, и полагается на `/changes`.
+
+### Offline-inbox
+
+Если получатель офлайн, `new_message` сохраняется в `ws:pending:{user_id}` (до 50 ID, TTL 5 минут). При подключении сервер выбирает сообщения из БД, повторно проверяет членство и удаление, затем отправляет с `replay: true`.
+
+### Повторная синхронизация
+
+При переподключении Pub/Sub слушатель рассылает `resync_required`. Клиент вызывает `sync.refresh()`: перезагружает список чатов и выполняет `/changes` от `sync_cursor`. Если позиция устарела (`409`), клиент делает полный снимок истории.
+
+## 13. Коды ошибок
+
+| Код | Когда |
+|---|---|
+| `400` | Некорректный запрос, неверный инвайт, самоконтакт |
+| `401` | Нет/неверен токен, refresh отозван |
+| `403` | Нет прав: не участник, не админ, блокировка |
+| `404` | Ресурс не найден или недоступен |
+| `409` | Конфликт: имя занято, уже участник, идемпотентность с другим содержимым |
+| `410` | Повторная отправка после удаления сообщения |
+| `413` | Файл слишком большой |
+| `415` | Неподдерживаемый тип файла |
+| `422` | Ошибка валидации Pydantic |
+| `429` | Превышен rate limit входа |

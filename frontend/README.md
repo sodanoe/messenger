@@ -1,16 +1,73 @@
-# React + Vite
+# messenger-frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React-клиент мессенджера. Общается с FastAPI по HTTP и WebSocket, работает в том же origin, что и API (или через Vite-прокси в разработке).
 
-Currently, two official plugins are available:
+## Стек
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- React 19 + Vite 8
+- Zustand 5 — состояние
+- CSS Modules — стили и темы
+- emoji-mart — emoji-пикер
+- react-syntax-highlighter — подсветка кода
+- react-hot-toast — уведомления
+- PWA: `public/manifest.json`, `public/sw.js`
 
-## React Compiler
+## Требования
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Node.js 22.12+ или 24
+- npm
+- Работающий backend на `http://127.0.0.1:8000` (или другой `VITE_PROXY_TARGET`)
 
-## Expanding the ESLint configuration
+## Разработка
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```bash
+cd frontend
+npm ci --legacy-peer-deps
+npm run dev -- --host 127.0.0.1
+```
+
+Vite проксирует `/auth`, `/users`, `/contacts`, `/chats`, `/media`, `/admin`, `/emojis` и `/ws` на `http://127.0.0.1:8000`. Другой адрес:
+
+```bash
+VITE_PROXY_TARGET=http://127.0.0.1:8001 npm run dev
+```
+
+`VITE_API_URL` при локальной разработке оставьте пустым: клиент использует `window.location.origin`.
+
+## Сборка
+
+```bash
+npm run lint
+npm run build
+```
+
+Результат — `dist/`. Для production скопируйте содержимое в каталог Nginx и настройте `try_files $uri $uri/ /index.html`. Если frontend и API на одном origin, `VITE_API_URL` можно не задавать.
+
+## Переменные
+
+| Переменная | Назначение |
+|---|---|
+| `VITE_API_URL` | Базовый URL API; пусто — использовать текущий origin |
+| `VITE_PROXY_TARGET` | Куда Vite проксирует API в разработке (по умолчанию `http://127.0.0.1:8000`) |
+
+## Структура
+
+```text
+src/
+├── App.jsx
+├── pages/          # LoginPage, ChatPage
+├── components/     # ChatWindow, Sidebar, RightPanel
+├── services/       # API-клиент и методы
+├── realtime/       # transport, events, sync
+├── store/          # Zustand-срезы
+├── hooks/          # WebSocket, медиа, уведомления
+├── utils/          # разметка сообщений
+└── i18n.js         # русский/английский
+```
+
+## Особенности
+
+- Приватные медиа загружаются через `api()` с Bearer и `Blob`, а не через `<img src>`: токен не попадает в URL.
+- Access-токен хранится в `localStorage` (`msng_token`), refresh — в HttpOnly cookie.
+- История виртуализирована; realtime-клиент восстанавливает пропущенные события через `/changes`.
+- Сервис-воркер обрабатывает клики по уведомлениям, но не кэширует приложение офлайн.
