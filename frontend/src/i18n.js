@@ -145,6 +145,7 @@ const english = {
   "Заблокировать": "Block",
   "Медиа": "Media",
   "Загрузка…": "Loading…",
+  "Не удалось загрузить эмодзи": "Could not load emoji",
   "Не удалось загрузить медиа": "Could not load media",
   "Нет общих медиафайлов": "No shared media",
   "Открыть фото": "Open photo",

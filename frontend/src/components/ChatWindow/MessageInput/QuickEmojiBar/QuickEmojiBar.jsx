@@ -1,11 +1,52 @@
 import { tr, useLanguage } from '../../../../i18n';
 import { useEffect, useRef, useState } from 'react';
-import Picker from '@emoji-mart/react';
-import emojiData from '@emoji-mart/data';
 import useAppStore from '../../../../store/useAppStore';
 import { api } from '../../../../services/api';
 import styles from './QuickEmojiBar.module.css';
 import toast from 'react-hot-toast';
+
+// Keep imports separate so the picker code and its data load in parallel.
+// Neither is needed to read a conversation or type a message.
+function EmojiPicker({ language, custom, onSelect }) {
+  const [resources, setResources] = useState(null);
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      import('@emoji-mart/react'),
+      import('@emoji-mart/data'),
+      language === 'ru' ? import('@emoji-mart/data/i18n/ru.json') : null,
+    ]).then(([picker, data, locale]) => {
+      if (active) setResources({ Picker: picker.default, data: data.default, i18n: locale?.default });
+    }).catch(() => {
+      if (active) setResources({ failed: true });
+    });
+    return () => { active = false; };
+  }, [language]);
+
+  if (!resources || resources.failed) {
+    return (
+      <div className={styles.manager} role="status">
+        <div className={styles.empty}>
+          {resources?.failed ? tr("Не удалось загрузить эмодзи") : tr("Загрузка…")}
+        </div>
+      </div>
+    );
+  }
+  const { Picker, data, i18n } = resources;
+  return (
+    <Picker
+      data={data}
+      custom={custom}
+      onEmojiSelect={onSelect}
+      theme="dark"
+      locale={language}
+      i18n={i18n}
+      previewPosition="none"
+      skinTonePosition="none"
+      maxFrequentRows={1}
+    />
+  );
+}
 
 export default function QuickEmojiBar({ onSelect, onClose, position }) {
   const language = useLanguage();
@@ -97,17 +138,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
     >
       {!showManager ? (
         <>
-          <Picker
-            data={emojiData}
-            custom={customEmojis}
-            onEmojiSelect={handleSelect}
-            theme="dark"
-            key={language}
-            locale={language}
-            previewPosition="none"
-            skinTonePosition="none"
-            maxFrequentRows={1}
-          />
+          <EmojiPicker key={language} language={language} custom={customEmojis} onSelect={handleSelect} />
           <div className={styles.uploadRow}>
             <button className={styles.uploadBtn} onClick={() => setShowManager(true)}>
               {tr("+ Управление стикерами")}
