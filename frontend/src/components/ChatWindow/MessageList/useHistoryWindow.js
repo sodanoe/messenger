@@ -1,0 +1,107 @@
+import { useState, useRef, useMemo, useCallback, useLayoutEffect, useEffect } from 'react';
+import { fmtDay, normalizeDate } from '../../../utils/format';
+import { anchorAt, layoutRows, windowFor, DIVIDER } from './historyLayout';
+
+export function useHistoryWindow(messages, hasMore, matchId) {
+  const wrapRef = useRef(null);
+  const itemsRef = useRef(null);
+  const applied = useRef(null);
+  const [height, setHeight] = useState(750);
+  const [heights, setHeights] = useState(() => new Map());
+  const [anchor, setAnchor] = useState(null);
+  const [highlight, setHighlight] = useState(null);
+  const rows = useMemo(() => {
+    let last = null;
+    const result = [];
+    for (const message of messages) {
+      const current = new Date(normalizeDate(message.created_at)).toDateString();
+      const day = current !== last ? fmtDay(message.created_at) : null;
+      last = current;
+      result.push({ message, day });
+    }
+    return result;
+  }, [messages]);
+  const layout = useMemo(() => layoutRows(rows, heights, hasMore), [rows, heights, hasMore]);
+  const { first, end, top, before, after } = windowFor(layout, anchor, height);
+
+  const jump = useCallback(id => {
+    if (!layout.byId.has(id)) return false;
+    setAnchor({ id, delta: -Math.round(height / 3), fallback: 0 });
+    setHighlight(id);
+    return true;
+  }, [height, layout.byId]);
+
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = setTimeout(() => setHighlight(null), 1200);
+    return () => clearTimeout(timer);
+  }, [highlight]);
+
+  useEffect(() => {
+    if (!matchId) return;
+    const frame = requestAnimationFrame(() => {
+      setAnchor({ id: matchId, delta: -Math.round(wrapRef.current.clientHeight / 3), fallback: 0 });
+      setHighlight(matchId);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [matchId]);
+
+  // Keep the first visible message in place as rows before it resize or are prepended.
+  useLayoutEffect(() => {
+    const box = wrapRef.current;
+    let target = anchor ? top : box.scrollHeight;
+    // Use real DOM positions before ResizeObserver has reported new rows.
+    if (anchor) {
+      const row = box.querySelector('[data-msg-id="' + anchor.id + '"]');
+      if (row && top > 0) {
+        target = box.scrollTop + row.getBoundingClientRect().top - box.getBoundingClientRect().top + anchor.delta;
+      }
+    }
+    if (Math.abs(box.scrollTop - target) < 0.5) return;
+    const old = box.scrollTop;
+    box.scrollTop = target;
+    if (box.scrollTop !== old) applied.current = box.scrollTop;
+  }, [anchor, top, layout, height, first, end]);
+
+  useLayoutEffect(() => {
+    const box = wrapRef.current;
+    const observer = new ResizeObserver(entries => {
+      const updates = [];
+      for (const { target } of entries) {
+        if (!target.isConnected) continue;
+        if (target === box) {
+          setHeight(box.clientHeight);
+          continue;
+        }
+        const id = Number(target.dataset.rowId);
+        const size = target.getBoundingClientRect().height - (target.dataset.day ? DIVIDER : 0);
+        if (size > 0) updates.push([id, size]);
+      }
+      if (!updates.length) return;
+      setHeights(previous => {
+        let next = previous;
+        for (const [id, size] of updates) {
+          if (previous.get(id) === size) continue;
+          if (next === previous) next = new Map(previous);
+          next.set(id, size);
+        }
+        return next;
+      });
+    });
+    observer.observe(box);
+    for (const item of itemsRef.current.children) observer.observe(item);
+    return () => observer.disconnect();
+  }, [rows, first, end]);
+
+  function scroll(box) {
+    const expected = applied.current;
+    applied.current = null;
+    if (expected === box.scrollTop) return false;
+    const bottom = box.scrollHeight - box.clientHeight - box.scrollTop <= 48;
+    setAnchor(bottom ? null : anchorAt(layout, box.scrollTop));
+    return true;
+  }
+
+  return { wrapRef, itemsRef, away: Boolean(anchor), before, after,
+    visibleRows: rows.slice(first, end), scroll, jump, highlight, tail: () => setAnchor(null) };
+}

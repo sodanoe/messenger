@@ -1,8 +1,5 @@
+from app.models.avatar import ChatAvatar, UserAvatar
 from app.models.base import Base
-from app.models.user import User
-from app.models.contact import Contact
-from app.models.invite_code import InviteCode
-from app.models.media_file import MediaFile
 from app.models.chat import (
     Chat,
     ChatMember,
@@ -10,10 +7,15 @@ from app.models.chat import (
     ChatMessageReaction,
     CustomEmoji,
 )
-from app.models.avatar import UserAvatar, ChatAvatar
+from app.models.contact import Contact
+from app.models.delivery import MessageDelivery
+from app.models.invite_code import InviteCode
+from app.models.media_file import MediaFile
+from app.models.user import User
 
 __all__ = [
     "Base",
+    "MessageDelivery",
     "User",
     "Contact",
     "InviteCode",

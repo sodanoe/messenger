@@ -7,7 +7,7 @@ import styles from './ChatListItem.module.css';
 export default function ChatListItem({
   type, avatarUrl, name, isOnline, lastMessage, mediaId, time, hasUnread, isActive, onClick,
 }) {
-  const { customEmojis } = useAppStore();
+  const customEmojis = useAppStore(s => s.customEmojis);
 
   const formatLastMessage = (text) => {
     if (!text || !text.trim()) return null;

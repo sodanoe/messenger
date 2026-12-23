@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
@@ -24,6 +24,17 @@ async def get_history(
     return await service.get_history(chat_id, current_user.id, cursor, mark_read)
 
 
+@router.get("/{chat_id}/changes")
+async def changes(
+    chat_id: int,
+    after: int = Query(ge=0, le=2**63 - 1),
+    through: int | None = Query(None, ge=0, le=2**63 - 1),
+    current_user: User = Depends(get_current_user),
+    service: MessageService = Depends(get_message_service),
+):
+    return await service.changes(chat_id, current_user.id, after, through)
+
+
 @router.post("/{chat_id}/read")
 async def mark_read(
     chat_id: int,
@@ -42,7 +53,12 @@ async def send_message(
     service: MessageService = Depends(get_message_service),
 ):
     return await service.send_message(
-        chat_id, current_user.id, body.content, body.media_id, body.reply_to_id
+        chat_id,
+        current_user.id,
+        body.content,
+        body.media_id,
+        body.reply_to_id,
+        body.client_id,
     )
 
 

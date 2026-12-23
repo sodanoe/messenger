@@ -27,13 +27,7 @@ export async function getMessages(chatId, cursor = null) {
   return api(url);
 }
 
-export async function sendDM(chatId, content, mediaId = null, replyToId = null) {
-  return api(`/chats/${chatId}/messages`, 'POST', {
-    content: content || '',
-    media_id: mediaId,
-    reply_to_id: replyToId,
-  });
-}
+export { postMessage as sendDM } from './sendMessage';
 
 export async function deleteDM(chatId, msgId) {
   return api(`/chats/${chatId}/messages/${msgId}`, 'DELETE');

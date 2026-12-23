@@ -23,13 +23,7 @@ export async function getGroupMessages(groupId, cursor = null) {
   return api(url);
 }
 
-export async function sendGroupMessage(groupId, content, mediaId = null, replyToId = null) {
-  return api(`/chats/${groupId}/messages`, 'POST', {
-    content: content || '',
-    media_id: mediaId,
-    reply_to_id: replyToId,
-  });
-}
+export { postMessage as sendGroupMessage } from './sendMessage';
 
 export async function deleteGroupMessage(groupId, msgId) {
   return api(`/chats/${groupId}/messages/${msgId}`, 'DELETE');

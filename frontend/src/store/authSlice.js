@@ -1,0 +1,63 @@
+import { emptyChat } from './emptyChat';
+
+// Проверяем только совпадение сессии между вкладками.
+// Подлинность токена и права доступа проверяет сервер.
+function sessionIdentity(token) {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { sub, sid } = JSON.parse(atob(payload));
+    return sub && sid ? JSON.stringify([sub, sid]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function sameSession(previous, next) {
+  const identity = sessionIdentity(previous);
+  return Boolean(identity && identity === sessionIdentity(next));
+}
+
+export const authSlice = (set, get) => ({
+  // ── Auth ──────────────────────────────────────────────
+  token: localStorage.getItem('msng_token'),
+  me: null,
+  isAdmin: false,
+  sessionVersion: 0,
+  chatVersion: 0,
+  galleryVersion: 0,
+  onlineIds: null,
+
+  setToken: (token) => {
+    localStorage.setItem('msng_token', token);
+    set({ token });
+  },
+
+  setMe: (me) => set({ me, isAdmin: Boolean(me?.is_admin) }),
+  setIsAdmin: (isAdmin) => set({ isAdmin }),
+
+  syncSession: () => {
+    const { token, logout } = get();
+    if (!token) return;
+    const saved = localStorage.getItem('msng_token');
+    if (token === saved) return;
+    if (sameSession(token, saved)) set({ token: saved });
+    else logout();
+  },
+
+  logout: () => {
+    const saved = localStorage.getItem('msng_token');
+    if (!saved || saved === get().token || sameSession(saved, get().token)) {
+      localStorage.removeItem('msng_token');
+      localStorage.removeItem('msng_chat');
+    }
+    set((state) => ({
+      ...emptyChat,
+      drafts: {}, failedSends: {}, retries: {}, readThrough: {},
+      sessionVersion: state.sessionVersion + 1,
+      chatVersion: state.chatVersion + 1,
+      token: null, me: null, isAdmin: false,
+      currentChat: null, onlineIds: null, chats: [], contacts: [],
+      lastInvite: null, customEmojis: [], inputRef: null,
+    }));
+  },
+});

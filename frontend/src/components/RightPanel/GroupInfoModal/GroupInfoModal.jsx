@@ -15,15 +15,11 @@ import toast from 'react-hot-toast';
 import styles from './GroupInfoModal.module.css';
 
 export default function GroupInfoModal({ onClose }) {
-  const {
-    currentChat,
-    me,
-    contacts,
-    setContacts,
-    chats,
-    setChats,
-    clearCurrentChat,
-  } = useAppStore();
+  const currentChat = useAppStore(s => s.currentChat);
+  const me = useAppStore(s => s.me);
+  const contacts = useAppStore(s => s.contacts);
+  const chats = useAppStore(s => s.chats);
+  const { setContacts, setChats, clearCurrentChat } = useAppStore.getState();
   const [members, setMembers] = useState([]);
   const [inviteInput, setInviteInput] = useState('');
 

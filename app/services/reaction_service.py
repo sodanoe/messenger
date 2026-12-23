@@ -6,6 +6,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.chat import CustomEmoji
+from app.repositories.chat.chat_repo import ChatRepo
+from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.chat.message_repo import MessageRepo
 from app.repositories.chat.reaction_repo import ReactionRepo
@@ -23,6 +25,7 @@ class ReactionService:
     async def add_reaction(
         self, chat_id: int, message_id: int, user_id: int, emoji: str
     ) -> None:
+        await ChatRepo(self.db).lock(chat_id)
         msg = await self.messages.get_by_id(message_id)
         if not msg or msg.chat_id != chat_id or msg.is_deleted:
             raise HTTPException(
@@ -45,6 +48,7 @@ class ReactionService:
 
         try:
             await self.reactions.add(msg.id, user_id, emoji, custom_emoji_id)
+            version = await DeliveryRepo(self.db).record(chat_id, message_id)
             await self.db.commit()
         except IntegrityError:
             await self.db.rollback()
@@ -54,12 +58,13 @@ class ReactionService:
         reactions = await self.reactions.get_by_message(msg.id)
         reactions_data = await self._build_reactions_data(reactions)
         await self.notifier.reaction_update(
-            member_ids, msg.chat_id, message_id, reactions_data
+            member_ids, msg.chat_id, message_id, reactions_data, version
         )
 
     async def remove_reaction(
         self, chat_id: int, message_id: int, user_id: int, emoji: str
     ) -> None:
+        await ChatRepo(self.db).lock(chat_id)
         msg = await self.messages.get_by_id(message_id)
         if not msg or msg.chat_id != chat_id or msg.is_deleted:
             raise HTTPException(
@@ -69,13 +74,14 @@ class ReactionService:
         if not await self.members.get_single_member(chat_id, user_id):
             raise HTTPException(403, "Not a member")
         await self.reactions.remove(msg.id, user_id, emoji)
+        version = await DeliveryRepo(self.db).record(chat_id, message_id)
         await self.db.commit()
 
         member_ids = await self.members.get_member_ids(msg.chat_id)
         reactions = await self.reactions.get_by_message(msg.id)
         reactions_data = await self._build_reactions_data(reactions)
         await self.notifier.reaction_update(
-            member_ids, msg.chat_id, message_id, reactions_data
+            member_ids, msg.chat_id, message_id, reactions_data, version
         )
 
     async def _build_reactions_data(self, reactions) -> list[dict]:

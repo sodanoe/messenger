@@ -3,7 +3,8 @@ import ChatListItem from './ChatListItem/ChatListItem';
 import styles from './ChatList.module.css';
 
 export default function ChatList({ chats }) {
-  const { setCurrentChat, currentChat } = useAppStore();
+  const currentChat = useAppStore(s => s.currentChat);
+  const { setCurrentChat } = useAppStore.getState();
 
   const items = Array.isArray(chats) ? chats : [];
 

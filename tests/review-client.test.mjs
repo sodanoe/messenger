@@ -1,0 +1,500 @@
+// Из корня репозитория, Node 24.
+// node --experimental-vm-modules --test tests/review-client.test.mjs
+// Браузер и сетевые подключения не нужны. Подменяем только зависимости.
+// Проверяется состояние приложения, рендер React эти тесты не покрывают.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { resolve, dirname } from 'node:path';
+import { setImmediate as tick } from 'node:timers/promises';
+import vm from 'node:vm';
+
+function createStore(initialize) {
+  let state;
+  const get = () => state;
+  function set(update, replace = false) {
+    const patch = typeof update === 'function' ? update(state) : update;
+    state = replace ? patch : { ...state, ...patch };
+  }
+  state = initialize(set, get);
+  return Object.assign((select = get) => select(state), { getState: get, setState: set });
+}
+
+function mockToken(sub, sid, exp = 1) {
+  return 'mock.' + Buffer.from(JSON.stringify({ sub, sid, exp })).toString('base64url') + '.test';
+}
+
+async function setup(respond) {
+  const root = resolve('frontend/src');
+  const storage = new Map();
+  const calls = [];
+  const notifications = [];
+  const sockets = [];
+  const effects = [];
+  class MockSocket {
+    constructor() { sockets.push(this); }
+    close() {}
+    receive(data) { this.onmessage({ data: JSON.stringify(data) }); }
+  }
+  class MockReader {
+    readAsDataURL() {
+      this.result = 'data:image/png;base64,AA==';
+      this.onload({ target: this });
+    }
+  }
+  const context = vm.createContext({
+    crypto, atob, AbortSignal, FileReader: MockReader,
+    console, Blob, FormData, File, Response, Headers, AbortController,
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    WebSocket: MockSocket,
+    localStorage: {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, String(value)),
+      removeItem: key => storage.delete(key),
+    },
+    fetch: async (url, opts = {}) => {
+      calls.push({ url, opts });
+      if (url === '/auth/ws/ticket') return Response.json({ ticket: 'mock' });
+      if (respond) return respond(url, opts);
+      throw new Error('Unexpected request ' + url);
+    },
+  });
+  const mocks = new Map([
+    ['zustand', { create: createStore }],
+    ['react', {
+      useRef: current => ({ current }),
+      useEffect: fn => effects.push(fn),
+    }],
+    ['react-hot-toast', { default: () => {} }],
+    [resolve(root, 'config.js'), { API_BASE: () => '' }],
+    [resolve(root, 'hooks/useNotifications.js'), {
+      useNotifications: () => ({ notifyUser: (...args) => notifications.push(args) }),
+    }],
+  ]);
+  const cache = new Map();
+  async function getModule(key) {
+    if (!cache.has(key)) {
+      cache.set(key, (async () => {
+        if (mocks.has(key)) {
+          const values = mocks.get(key);
+          return new vm.SyntheticModule(Object.keys(values), function () {
+            for (const [name, value] of Object.entries(values)) this.setExport(name, value);
+          }, { context, identifier: key });
+        }
+        if (!key.startsWith(root + '/')) throw new Error('No mock for ' + key);
+        return new vm.SourceTextModule(await readFile(key, 'utf8'), { context, identifier: key });
+      })());
+    }
+    return cache.get(key);
+  }
+  function link(name, parent) {
+    if (!name.startsWith('.')) return getModule(name);
+    return getModule(resolve(dirname(parent.identifier), name.endsWith('.js') ? name : name + '.js'));
+  }
+  async function load(name) {
+    const mod = await getModule(resolve(root, name));
+    if (mod.status === 'unlinked') await mod.link(link);
+    if (mod.status === 'linked') await mod.evaluate();
+    return mod.namespace;
+  }
+  const { default: store } = await load('store/useAppStore.js');
+  const get = store.getState;
+  const direct = { id: 11, type: 'direct', other_user_id: 2, is_online: false, name: 'Диалог', has_unread: false };
+  const group = { id: 22, type: 'group', name: 'Группа', has_unread: false };
+  get().setToken('test-token');
+  get().setMe({ id: 1 });
+  get().setChats([direct, group]);
+  async function connect(t) {
+    const { useWebSocket } = await load('hooks/useWebSocket.js');
+    useWebSocket();
+    const cleanups = effects.map(fn => fn());
+    t.after(() => cleanups.forEach(fn => fn?.()));
+    await tick();
+    assert.equal(sockets.length, 1, 'Expected one WebSocket');
+    return sockets[0];
+  }
+  return { get, direct, group, calls, notifications, load, connect, storage };
+}
+
+for (const type of ['direct', 'group']) {
+  test('Открытый чат ' + type + ' показывает new_message ровно один раз', async t => {
+    const env = await setup();
+    const chat = env[type];
+    env.get().setCurrentChat(chat);
+    const ws = await env.connect(t);
+    const msg = { type: 'new_message', id: 77, sender_id: 2, chat_id: chat.id,
+      content: 'Привет', created_at: '2026-01-11T12:00:00Z' };
+    ws.receive(msg);
+    ws.receive(msg);
+    const state = env.get();
+    assert.equal(state.messages.length, 1);
+    assert.equal(state.messages[0].id, msg.id);
+    assert.equal(state.chats.find(c => c.id === chat.id).has_unread, false);
+    assert.equal(env.notifications.length, 0);
+  });
+}
+
+test('Вложение из A не попадает в редактор B', async () => {
+  const { get, group, direct } = await setup();
+  get().setCurrentChat(group);
+  get().setPendingMedia({ id: 55, url: 'local.jpg' });
+  get().setCurrentChat(direct);
+  assert.equal(get().pendingMedia, null);
+});
+
+test('При смене чата прежний адресат цитаты сбрасывается', async () => {
+  const { get, group, direct } = await setup();
+  get().setCurrentChat(group);
+  get().setReplyTo({ id: 44, content: 'Текст из A' });
+  get().setCurrentChat(direct);
+  assert.equal(get().replyTo, null);
+});
+
+test('После 401 на логине клиент не вызывает refresh и не меняет сессию', async () => {
+  const env = await setup(url => url === '/auth/refresh'
+    ? Response.json({ access_token: 'old-session' })
+    : Response.json({ detail: 'Invalid credentials' }, { status: 401 }));
+  env.get().logout();
+  env.calls.length = 0;
+  const { login } = await env.load('services/auth.js');
+  await assert.rejects(login('test', 'invalid'));
+  assert.deepEqual(env.calls.map(c => c.url), ['/auth/login']);
+  assert.equal(env.get().token, null);
+});
+
+test('Обычный защищённый запрос один раз повторяется после успешного refresh', async () => {
+  const env = await setup((url, opts) => {
+    if (url === '/auth/refresh') return Response.json({ access_token: mockToken('1', 'a', 2) });
+    return new Headers(opts.headers).get('authorization') === 'Bearer ' + mockToken('1', 'a', 2)
+      ? Response.json({ id: 1 }) : Response.json({}, { status: 401 });
+  });
+  const { api } = await env.load('services/api.js');
+  env.get().setToken(mockToken('1', 'a'));
+  assert.equal((await api('/users/me')).id, 1);
+  assert.deepEqual(env.calls.map(c => c.url), ['/users/me', '/auth/refresh', '/users/me']);
+});
+
+test('При подключении contacts_online обновляет статус собеседника', async t => {
+  const env = await setup();
+  const ws = await env.connect(t);
+  ws.receive({ type: 'contacts_online', user_ids: [2] });
+  assert.equal(env.get().chats.find(c => c.id === env.direct.id).is_online, true);
+});
+
+test('Аватар отправляется на существующий маршрут в поле file', async () => {
+  const env = await setup(() => Response.json({ id: 1, url: '/media/avatars/users/test.jpg' }));
+  const { uploadAvatar } = await env.load('services/api.js');
+  await uploadAvatar(new File(['stub'], 'test.jpg', { type: 'image/jpeg' }));
+  assert.equal(env.calls.length, 1);
+  const { url, opts } = env.calls[0];
+  assert.equal(url, '/users/me/avatar');
+  assert.equal(opts.method, 'POST');
+  assert.equal(opts.body.get('file')?.name, 'test.jpg');
+});
+
+test('Поздний ответ истории A не меняет историю и курсор B', async () => {
+  const { get, direct, group } = await setup();
+  // Сопоставление прежней и новой сигнатур записи истории.
+  const start = chat => {
+    get().setCurrentChat(chat);
+    const { chatVersion, mergeHistory, setMessages } = get();
+    return (msg, cursor) => mergeHistory
+      ? mergeHistory(chatVersion, [msg], cursor)
+      : setMessages([msg], cursor);
+  };
+  const finishA = start(group);
+  const finishB = start(direct);
+  finishB({ id: 2, content: 'B' }, null);
+  finishA({ id: 1, content: 'A' }, 44);
+  assert.equal(get().messages[0].content, 'B');
+  assert.equal(get().nextCursor, null);
+});
+
+test('Запоздалая история не затирает сообщение из WebSocket', async () => {
+  const { get, direct } = await setup();
+  get().setCurrentChat(direct);
+  const { chatVersion, mergeHistory, setMessages } = get();
+  get().addMessage({ id: 2 });
+  if (mergeHistory) mergeHistory(chatVersion, [{ id: 1 }], null);
+  else setMessages([{ id: 1 }], null);
+  assert.deepEqual(Array.from(get().messages, m => m.id), [1, 2]);
+});
+
+test('Загрузка из A завершилась в B и не поменяла его вложение', async () => {
+  const pending = Promise.withResolvers();
+  const env = await setup(() => pending.promise);
+  env.get().setCurrentChat(env.group);
+  const { useMediaUpload } = await env.load('hooks/useMediaUpload.js');
+  const upload = useMediaUpload().handleFile(new File(['A'], 'a.png', { type: 'image/png' }));
+  await tick();
+  assert.equal(env.calls[0].url, '/media/upload');
+  env.get().setCurrentChat(env.direct);
+  env.get().setPendingMedia({ id: 22 });
+  pending.resolve(Response.json({ id: 11, url: 'a.png' }));
+  await upload;
+  assert.equal(env.get().pendingMedia.id, 22);
+});
+
+test('Завершившийся после выхода refresh не восстанавливает токен', async () => {
+  const pending = Promise.withResolvers();
+  const env = await setup(url => url === '/auth/refresh'
+    ? pending.promise : Response.json({}, { status: 401 }));
+  const { api } = await env.load('services/api.js');
+  const request = api('/users/me');
+  await tick();
+  assert.equal(env.calls[1].url, '/auth/refresh');
+  env.get().logout();
+  pending.resolve(Response.json({ access_token: 'old-session' }));
+  await assert.rejects(request);
+  assert.equal(env.get().token, null);
+});
+
+test('Явный выход вызывает POST /auth/logout с cookie', async () => {
+  const env = await setup(() => new Response(null, { status: 204 }));
+  const { logoutSession } = await env.load('services/api.js');
+  if (logoutSession) await logoutSession();
+  else env.get().logout();
+  assert.equal(env.get().token, null);
+  assert.equal(env.calls.length, 1);
+  assert.equal(env.calls[0].url, '/auth/logout');
+  assert.equal(env.calls[0].opts.method, 'POST');
+  assert.equal(env.calls[0].opts.credentials, 'include');
+});
+
+test('Удаление скрывает цитату, черновик ответа и запоздавший оригинал', async t => {
+  const env = await setup();
+  env.get().setCurrentChat(env.group);
+  const ws = await env.connect(t);
+  const original = { id: 21, content: 'скрыть', media_url: '/media/a.jpg' };
+  const reply = { id: 22, reply_to: original };
+  env.get().setReplyTo(original);
+  env.get().addMessage(original);
+  env.get().addMessage(reply);
+  ws.receive({type: 'message_deleted', chat_id: env.group.id, message_id: 21});
+  env.get().mergeHistory(env.get().chatVersion, [original, { ...reply, id: 23 }], null);
+  assert.equal(env.get().replyTo, null);
+  assert.equal(env.get().messages.length, 2);
+  assert.ok(env.get().messages.every(m => !m.reply_to && m.id !== 21));
+});
+
+test('Синхронизация после обрыва удаляет старые данные и сохраняет новые события', async () => {
+  const env = await setup();
+  env.get().setCurrentChat(env.direct);
+  env.get().addMessage({ id: 2, content: 'удалено офлайн' });
+  env.get().addMessage({ id: 3, content: 'старый текст' });
+  const state = env.get();
+  state.addMessage({ id: 4, content: 'сокет' });
+  state.syncHistory(state.chatVersion, state.messages, [{ id: 3, content: 'после правки' }], null);
+  assert.deepEqual(Array.from(env.get().messages, m => m.content), ['после правки', 'сокет']);
+});
+
+test('Медиа передаётся как Blob с заголовком Authorization', async () => {
+  const env = await setup(() => new Response(new Blob(['test'], { type: 'image/png' })));
+  const { api } = await env.load('services/api.js');
+  const data = await api('/media/test.png');
+  assert.equal(data.type, 'image/png');
+  assert.equal(env.calls[0].opts.headers.Authorization, 'Bearer test-token');
+  assert.equal(env.calls[0].url, '/media/test.png');
+});
+
+test('Собственное сообщение с другого устройства появляется один раз', async t => {
+  const env = await setup();
+  env.get().setCurrentChat(env.group);
+  const ws = await env.connect(t);
+  const msg = { type: 'new_message', sender_id: 1, chat_id: env.group.id, id: 90, content: 'привет' };
+  ws.receive(msg);
+  env.get().addMessage(msg);
+  assert.equal(env.get().messages.length, 1);
+  assert.equal(env.notifications.length, 0);
+});
+
+test('Отложенные события не затирают превью и не снимают новый индикатор', async t => {
+  const { get, group, connect, notifications } = await setup();
+  const ws = await connect(t);
+  const event = { type: 'new_message', sender_id: 2, chat_id: group.id };
+  const chat = () => get().chats.find(c => c.id === group.id);
+  ws.receive({ ...event, id: 8, content: 'свежее' });
+  ws.receive({ ...event, id: 7, content: 'старое' });
+  get().updateChatLastMessage(group.id, 'ответ HTTP', undefined, 6, 1);
+  ws.receive({ type: 'chat_read', chat_id: group.id, message_id: 7 });
+  assert.equal(chat().last_message, 'свежее');
+  assert.equal(chat().has_unread, true);
+  ws.receive({ type: 'chat_read', chat_id: group.id, message_id: 8 });
+  ws.receive({ ...event, id: 8, content: 'дубль' });
+  assert.equal(chat().has_unread, false);
+  assert.equal(notifications.length, 1);
+});
+
+test('После восстановления связи даже пустой чат догружается с цитатами', async t => {
+  const env = await setup(url => {
+    if (url === '/chats/') return Response.json({ chats: [env.group] });
+    if (url === '/chats/22/messages?mark_read=false') return Response.json({
+      messages: [{ id: 3, content: 'ответ', reply_to: { id: 1, content: 'источник' } }],
+      next_cursor: null,
+    });
+    throw new Error(url);
+  });
+  env.get().setCurrentChat(env.group);
+  const ws = await env.connect(t);
+  ws.receive({ type: 'resync_required' });
+  ws.receive({ type: 'new_message', id: 3, sender_id: 2, chat_id: 22, replay: true });
+  ws.receive({ type: 'new_message', id: 4, sender_id: 2, chat_id: 22, content: 'сокет' });
+  await tick();
+  assert.deepEqual(Array.from(env.get().messages, m => m.id), [3, 4]);
+  assert.equal(env.get().messages[0].reply_to?.content, 'источник');
+  assert.equal(env.get().messages[1].content, 'сокет');
+  assert.equal(env.get().chats.find(c => c.id === 22).last_message_id, 4);
+});
+
+test('Открытие и фоновая загрузка чата не подтверждают прочтение', async () => {
+  const env = await setup(() => Response.json({ messages: [], next_cursor: null }));
+  const state = env.get();
+  state.setChatUnread(env.group.id, true);
+  state.setCurrentChat(env.group);
+  const { getGroupMessages } = await env.load('services/groups.js');
+  const { getMessages } = await env.load('services/contacts.js');
+  await getGroupMessages(env.group.id);
+  await getMessages(env.direct.id);
+  assert.equal(env.get().chats.find(c => c.id === env.group.id).has_unread, true);
+  assert.ok(env.calls.every(c => c.url.endsWith('?mark_read=false')));
+});
+
+test('Удаление чата и выход сбрасывают черновики и очередь ошибок', async () => {
+  const { get, group, direct } = await setup();
+  const state = get();
+  for (const chat of [group, direct]) {
+    state.saveDraft(chat.id, chat.name, state.sessionVersion);
+    state.queueFailed(chat.id, { content: chat.name }, state.sessionVersion);
+  }
+  state.setChats([direct]);
+  assert.equal(get().failedSends[group.id], undefined);
+  assert.equal(get().drafts[group.id], undefined);
+  assert.equal(get().drafts[direct.id], direct.name);
+  state.logout();
+  state.setChats([direct]);
+  state.saveDraft(direct.id, 'старый текст', state.sessionVersion);
+  state.queueFailed(direct.id, { content: 'старый текст' }, state.sessionVersion);
+  assert.equal(Object.keys(get().drafts).length, 0);
+  assert.equal(Object.keys(get().failedSends).length, 0);
+});
+
+test('Refresh чужой сессии не повторяет POST под другим аккаунтом', async () => {
+  const env = await setup(url => url === '/auth/refresh'
+    ? Response.json({ access_token: mockToken('2', 'b') })
+    : Response.json({}, { status: 401 }));
+  env.get().setToken(mockToken('1', 'a'));
+  const { api } = await env.load('services/api.js');
+  await assert.rejects(api('/chats/11/messages', 'POST', { content: 'тест' }), /сессия/);
+  assert.deepEqual(env.calls.map(c => c.url), ['/chats/11/messages', '/auth/refresh']);
+  assert.equal(env.get().token, null);
+});
+
+test('Старая вкладка не удаляет новую сессию и не отправляет сообщения', async () => {
+  const env = await setup();
+  env.get().setToken(mockToken('1', 'a'));
+  const next = mockToken('2', 'b');
+  env.storage.set('msng_token', next);
+  const { api } = await env.load('services/api.js');
+  await assert.rejects(api('/chats/11/messages', 'POST', { content: 'тест' }), /Сессия/);
+  assert.equal(env.calls.length, 0);
+  assert.equal(env.get().token, null);
+  assert.equal(env.storage.get('msng_token'), next);
+});
+
+test('Обновление того же сеанса в другой вкладке сохраняет черновики', async () => {
+  const env = await setup();
+  env.get().setToken(mockToken('1', 'a'));
+  env.get().saveDraft(11, 'текст', env.get().sessionVersion);
+  env.storage.set('msng_token', mockToken('1', 'a', 2));
+  env.get().syncSession();
+  assert.equal(env.get().token, mockToken('1', 'a', 2));
+  assert.equal(env.get().drafts[11], 'текст');
+});
+
+test('Повторное нажатие после ошибки сохраняет ключ до изменения текста, вложения или цитаты', async () => {
+  const env = await setup();
+  const { newRequest } = await env.load('services/sendMessage.js');
+  const original = newRequest('hello', 7, 8);
+  assert.equal(newRequest('hello', 7, 8, original).client_id, original.client_id);
+  for (const [text, media, reply] of [['edited',7,8], ['hello',9,8], ['hello',7,10]]) {
+    assert.notEqual(newRequest(text, media, reply, original).client_id, original.client_id);
+  }
+  assert.notEqual(newRequest('hello',7,8).client_id, original.client_id);
+});
+
+test('Запрос с потерянным ответом повторяется только с исходным ключом', async () => {
+  let n = 0;
+  const env = await setup(() => ++n === 1 ? Response.json({}, {status: 504}) : Response.json({ id: 8 }));
+  const { postMessage } = await env.load('services/sendMessage.js');
+  const response = await postMessage(22, 'hello', 2, 4);
+  assert.equal(response.id, 8);
+  assert.equal(env.calls.length, 2);
+  assert.equal(env.calls[0].opts.body, env.calls[1].opts.body);
+  assert.ok(JSON.parse(env.calls[0].opts.body).client_id);
+});
+
+test('Повтор отменяется при выходе, в том числе во время паузы', async () => {
+  const env = await setup(() => Response.json({}, {status: 503}));
+  const { postMessage } = await env.load('services/sendMessage.js');
+  const operation = postMessage(22, 'hello');
+  await tick();
+  env.get().logout();
+  env.get().setToken('other-user');
+  await assert.rejects(operation);
+  assert.equal(env.calls.length, 1);
+});
+
+test('Получение пропущенных страниц с фиксированной верхней границей сохраняет события в процессе', async () => {
+  const env = await setup(url => {
+    if (url === '/chats/22/changes?after=10') {
+      env.get().addMessage({ id: 4, content: 'live', change_version: 14 });
+      return Response.json({ messages:[{ id: 2, content: 'edit', change_version: 11 }],
+        deleted_ids: [1], sync_cursor: 12, through: 13, has_more: true });
+    }
+    if (url === '/chats/22/changes?after=12&through=13') {
+      return Response.json({ messages:[{ id: 3, content: 'new', change_version: 13 }],
+        deleted_ids: [], sync_cursor: 13, through: 13, has_more: false });
+    }
+    throw new Error(url);
+  });
+  env.get().setCurrentChat(env.group);
+  const state = env.get();
+  state.mergeHistory(state.chatVersion, [{ id: 1 }, { id: 2, content: 'old' }], null, 10);
+  const { createSync } = await env.load('realtime/sync.js');
+  const sync = createSync();
+  try { await sync.restoreHistory(); } finally { sync.close(); }
+  assert.equal(env.get().syncCursor, 13);
+  assert.deepEqual(Array.from(env.get().messages, m => m.content), ['edit', 'new', 'live']);
+  assert.ok(env.get().deletedIds.has(1));
+});
+
+test('Старая порция изменений не воскрешает цитату и не переносится в другой чат', async () => {
+  const env = await setup();
+  env.get().setCurrentChat(env.group);
+  const state = env.get();
+  state.mergeHistory(state.chatVersion, [{ id: 80, reply_to: {id: 4, content:'secret'} }], 80, 9);
+  const delta = {messages:[{ id: 5, content: 'older', change_version: 10 }],deleted_ids:[4],sync_cursor:11};
+  state.applyChanges(state.chatVersion,9,delta);
+  assert.equal(env.get().messages.length,1);
+  assert.equal(env.get().messages[0].reply_to,null);
+  state.setCurrentChat(env.direct);
+  state.applyChanges(state.chatVersion,11,delta);
+  assert.equal(env.get().messages.length,0);
+  assert.equal(env.get().syncCursor,null);
+});
+
+test('Размер окна ограничен, добавление предыдущей страницы сохраняет якорь среди 10 000 строк', async () => {
+  const env = await setup();
+  const { layoutRows, anchorAt, windowFor } = await env.load('components/ChatWindow/MessageList/historyLayout.js');
+  const rows = Array.from({length:10000}, (_,i) => ({ message:{ id:i+1 }, day:i%40===0 ? 'day' : null }));
+  const heights = new Map(rows.map(({message:{id}}) => [id, 48 + id % 120]));
+  const first = layoutRows(rows.slice(50), heights, true);
+  const anchor = anchorAt(first, 41347);
+  const next = layoutRows(rows, heights, false);
+  const view = windowFor(next, anchor, 750);
+  const after = anchorAt(next, view.top);
+  assert.equal(after.id, anchor.id);
+  assert.equal(after.delta, anchor.delta);
+  assert.ok(view.end - view.first < 60 && view.before > 0 && view.after > 0);
+  assert.equal(windowFor(next, null, 750).end, 10000);
+});

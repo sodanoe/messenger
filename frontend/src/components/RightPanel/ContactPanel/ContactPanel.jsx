@@ -36,7 +36,10 @@ function BlockIcon() {
 }
 
 export default function ContactPanel({ onClose }) {
-  const { currentChat, chats, me, setChats } = useAppStore();
+  const currentChat = useAppStore(s => s.currentChat);
+  const chats = useAppStore(s => s.chats);
+  const me = useAppStore(s => s.me);
+  const { setChats } = useAppStore.getState();
   const [media, setMedia] = useState([]);
   const galleryVersion = useAppStore(s => s.galleryVersion);
   const muteKey = 'muted:' + me?.id + ':' + currentChat?.id;

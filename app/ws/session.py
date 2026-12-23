@@ -101,6 +101,8 @@ class WsSession:
 
             if message["type"] == "websocket.receive":
                 await self._on_heartbeat()
+                if message.get("text") == "ping:sync":
+                    await manager.send_socket(self.user_id, self.ws, {"type": "pong"})
 
     async def cleanup(self) -> None:
         """Снять сокет из менеджера; если это было последнее устройство

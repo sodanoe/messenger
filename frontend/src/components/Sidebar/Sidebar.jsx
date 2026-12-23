@@ -47,16 +47,11 @@ function FriendshipBadge({ status, isMutual }) {
 }
 
 export default function Sidebar() {
-  const {
-    me,
-    isAdmin,
-    chats,
-    setChats,
-    setMe,
-    setCurrentChat,
-    lastInvite,
-    setLastInvite,
-  } = useAppStore();
+  const me = useAppStore(s => s.me);
+  const isAdmin = useAppStore(s => s.isAdmin);
+  const chats = useAppStore(s => s.chats);
+  const lastInvite = useAppStore(s => s.lastInvite);
+  const { setChats, setMe, setCurrentChat, setLastInvite } = useAppStore.getState();
 
   const fileInputRef = useRef(null);
   const pendingSearch = useRef(0);

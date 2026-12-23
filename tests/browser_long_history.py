@@ -1,0 +1,126 @@
+"""Run with python -m tests.browser_long_history on an isolated local stack."""
+
+import os
+
+from playwright.sync_api import sync_playwright
+
+from tests.browser_smoke import WEB, account, api, call, user_password, users
+
+
+def exercise(page, name, peer_token, group):
+    errors = []
+    page.set_default_timeout(15000)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.add_init_script("""
+    const NativeWebSocket = window.WebSocket;
+    window.WebSocket = class extends NativeWebSocket {
+      constructor(url,...args) {
+        super(url,...args);
+        if (url.includes('/ws?ticket=')) window.chatSocket = this;
+      }
+    };
+    """)
+    page.goto(WEB)
+    page.get_by_placeholder("admin").fill(name)
+    page.locator('input[type="password"]').fill(user_password)
+    page.get_by_text("Войти", exact=True).click()
+    with page.expect_response(f"**/chats/{group}/read") as read_response:
+        page.get_by_text("Long QA", exact=True).first.click()
+    assert read_response.value.ok
+    box = page.locator("[data-message-scroll]")
+    rows = page.locator("[data-msg-id]")
+
+    def loaded(count):
+        page.wait_for_function(
+            "n=>Number(document.querySelector('[data-message-scroll]')?.dataset.loaded)===n",
+            arg=count,
+        )
+
+    loaded(50)
+    peak = 0
+    for target in range(100, 1001, 50):
+        box.evaluate("el=>el.scrollTop=25")
+        loaded(target)
+        page.wait_for_timeout(170)
+        peak = max(peak, rows.count())
+    assert 0 < peak < 70, peak
+    print("1000 loaded, maximum mounted after each prepend", peak)
+    page.get_by_title("Поиск по сообщениям", exact=True).click()
+    query = page.get_by_placeholder("Поиск по сообщениям...")
+    query.fill("line-0813-end")
+    hit = rows.get_by_text("line-0813-end", exact=True)
+    hit.wait_for()
+    page.wait_for_timeout(450)
+    assert 0 < hit.bounding_box()["y"] < 750
+    query.fill("")
+    page.keyboard.press("Escape")
+    print(
+        "down controls",
+        page.locator("[data-message-scroll] + button").all_text_contents(),
+    )
+    page.get_by_role("button", name="Вниз ↓").click()
+    rows.get_by_text("line-0999-end", exact=True).wait_for()
+    print("Search into an unmounted row and return to tail passed")
+
+    # The independent HTTP client keeps working while the app socket is closed.
+    page.wait_for_function("window.chatSocket?.readyState===1")
+    page.route("**/auth/ws/ticket", lambda r: r.abort())
+    page.evaluate("window.chatSocket.close()")
+    page.wait_for_function("window.chatSocket?.readyState===3")
+    path = f"/chats/{group}/messages"
+    for i in range(112):
+        call(path, peer_token, json={"content": f"gap-{i:04d}"})
+    page.unroute("**/auth/ws/ticket")
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    loaded(1112)
+    rows.get_by_text("gap-0111", exact=True).wait_for()
+    assert rows.count() < 70
+    page.get_by_title("Поиск по сообщениям", exact=True).click()
+    query.fill("gap-0021")
+    rows.get_by_text("gap-0021", exact=True).wait_for()
+    assert not errors, errors
+    print("112 offline messages, 1112 loaded, missing middle recovered")
+
+
+def main():
+    admin = call(
+        "/auth/login",
+        json={
+            "username": os.getenv("ADMIN_USERNAME", "admin"),
+            "password": os.environ["ADMIN_PASSWORD"],
+        },
+    )["access_token"]
+    group = None
+    try:
+        name, a, _ = account(admin)
+        _, b, peer = account(admin)
+        group = call("/chats/group", a, json={"name": "Long QA", "member_ids": [peer]})[
+            "id"
+        ]
+        for i in range(1000):
+            text = f"line-{i:04d}-end"
+            if i % 7 == 0 and i not in (813, 999):
+                text += "\n" + ("длинное сообщение " * 20)
+            call(f"/chats/{group}/messages", b, json={"content": text})
+        print("Test conversation populated")
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+            try:
+                exercise(
+                    browser.new_page(viewport={"width": 1280, "height": 800}),
+                    name,
+                    b,
+                    group,
+                )
+            finally:
+                browser.close()
+    finally:
+        if group is not None:
+            call(f"/chats/{group}", a, "DELETE")
+        for token in users:
+            api.delete("/users/me", headers={"Authorization": "Bearer " + token})
+        api.close()
+
+
+if __name__ == "__main__":
+    main()

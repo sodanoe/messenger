@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Self
+from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -18,6 +19,7 @@ class CreateGroupChatRequest(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
+    client_id: UUID | None = None
     content: str | None = Field(default=None, max_length=32768)
     media_id: int | None = None
     reply_to_id: int | None = Field(default=None, gt=0)

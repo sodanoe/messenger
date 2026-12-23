@@ -63,15 +63,12 @@ export default function ChatWindow({
   searchOpen,
   setSearchOpen,
 }) {
-  const {
-    currentChat,
-    clearCurrentChat,
-    chatVersion,
-    mergeHistory,
-    messages,
-    me,
-    chats,
-  } = useAppStore();
+  const currentChat = useAppStore(s => s.currentChat);
+  const chatVersion = useAppStore(s => s.chatVersion);
+  const messages = useAppStore(s => s.messages);
+  const me = useAppStore(s => s.me);
+  const chats = useAppStore(s => s.chats);
+  const { clearCurrentChat, mergeHistory } = useAppStore.getState();
 
   const mediaUpload = useMediaUpload();
 
@@ -98,7 +95,7 @@ export default function ChatWindow({
     let active = true;
     const load = chatType === 'direct' ? getMessages : getGroupMessages;
     load(chatId).then(data => {
-      if (active) mergeHistory(chatVersion, data.messages, data.next_cursor);
+      if (active) mergeHistory(chatVersion, data.messages, data.next_cursor, data.sync_cursor);
     }).catch(error => {
       if (active) toast.error(error.message || 'Не удалось загрузить историю');
     });
@@ -109,16 +106,6 @@ export default function ChatWindow({
   const searchResults = q ? messages.filter(m => m.content?.toLowerCase().includes(q)) : [];
   const searchIndex = Math.max(0, searchResults.findIndex(m => m.id === selectedId));
   const matchId = searchResults[searchIndex]?.id;
-
-  useEffect(() => {
-    if (!matchId) return;
-    const el = document.querySelector('[data-msg-id="' + matchId + '"]');
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    el.classList.add(styles.highlight);
-    const timer = setTimeout(() => el.classList.remove(styles.highlight), 1000);
-    return () => { clearTimeout(timer); el.classList.remove(styles.highlight); };
-  }, [matchId]);
 
   useEffect(() => {
     if (searchOpen) setTimeout(() => searchInputRef.current?.focus(), 50);
@@ -299,7 +286,7 @@ export default function ChatWindow({
         </div>
       )}
 
-      <MessageList key={`list-${chatVersion}`} />
+      <MessageList matchId={matchId} key={`list-${chatVersion}`} />
       <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} />
 
       {isDragging && (

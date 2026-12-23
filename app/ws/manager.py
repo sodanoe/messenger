@@ -151,6 +151,18 @@ class ConnectionManager:
 
     # ── send helpers ──────────────────────────────────────────────────
 
+    async def send_socket(self, user_id: int, ws: WebSocket, payload: dict) -> None:
+        # Heartbeat acknowledgements belong to exactly this connection.
+        async with self._lock:
+            wrapper = next(
+                (w for w in self._connections.get(user_id, ()) if w.ws is ws), None
+            )
+        if wrapper:
+            try:
+                wrapper.queue.put_nowait(payload)
+            except asyncio.QueueFull:
+                await self.disconnect(user_id, ws)
+
     async def send_to(self, user_id: int, payload: dict) -> bool:
         """
         Отправляет JSON во все сокеты пользователя через очереди.

@@ -6,7 +6,8 @@ import useAppStore from './store/useAppStore';
 import { fetchMe } from './services/auth';
 
 export default function App() {
-  const { token, setMe, logout } = useAppStore();
+  const token = useAppStore(s => s.token);
+  const { setMe, logout } = useAppStore.getState();
 
   useEffect(() => {
     function onStorage(event) {

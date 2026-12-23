@@ -16,7 +16,7 @@ export default function LoginPage() {
   const [rPass, setRPass] = useState('');
   const [rInvite, setRInvite] = useState('');
 
-  const { setToken } = useAppStore();
+  const { setToken } = useAppStore.getState();
   const { requestPermission } = useNotifications();
 
   async function onAuthSuccess(accessToken) {

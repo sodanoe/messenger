@@ -11,7 +11,8 @@ export default function SearchBar() {
   const [results, setResults] = useState(null);
   const timer = useRef(null);
 
-  const { setCurrentChat, setChats, chats } = useAppStore();
+  const chats = useAppStore(s => s.chats);
+  const { setCurrentChat, setChats } = useAppStore.getState();
 
   const existingDMUserIds = new Set(
     (chats || []).filter(c => c.type === 'direct').map(c => c.other_user_id)

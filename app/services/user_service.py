@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.media_file import MediaFile
 from app.repositories.avatar_repo import UserAvatarRepo
+from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.user_repo import UserRepository
 from app.services.file_cleanup import remove_files
 
@@ -40,6 +41,7 @@ class UserService:
             from app.services.token_service import revoke_all
 
             await revoke_all(get_redis(), user_id)
+            await DeliveryRepo(self.db).account_removed(user_id)
             await self.db.delete(user)
             await self.db.commit()
             await get_redis().delete(f"profile:status:{user_id}")

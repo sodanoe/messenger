@@ -15,6 +15,7 @@ function checkSession(version) {
 async function refresh(version) {
   const original = useAppStore.getState().token;
   const response = await fetch(API_BASE() + '/auth/refresh', {
+    signal: AbortSignal.timeout(15000),
     method: 'POST',
     credentials: 'include',
   });
@@ -54,7 +55,7 @@ export async function logoutSession() {
   if (!response.ok) throw new Error('Не удалось завершить сессию на сервере');
 }
 
-export async function api(path, method = 'GET', body = null, _retry = true) {
+export async function api(path, method = 'GET', body = null, _retry = true, signal = undefined) {
   if (pendingLogout && (path === '/auth/login' || path === '/auth/register')) {
     await pendingLogout.catch(() => {});
   }
@@ -63,6 +64,7 @@ export async function api(path, method = 'GET', body = null, _retry = true) {
   const { token } = useAppStore.getState();
   const multipart = body instanceof FormData;
   const opts = {
+    signal,
     method,
     credentials: 'include',
     headers: {
@@ -77,7 +79,7 @@ export async function api(path, method = 'GET', body = null, _retry = true) {
   if (r.status === 401 && _retry && token && !sessionEndpoints.has(path)) {
     if (useAppStore.getState().token === token) await refreshOnce(sessionVersion);
     checkSession(sessionVersion);
-    return api(path, method, body, false);
+    return api(path, method, body, false, signal);
   }
 
   if (!r.ok) {

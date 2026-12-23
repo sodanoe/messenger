@@ -1,0 +1,60 @@
+export const composerSlice = (set) => ({
+  drafts: {},
+  retries: {},
+  setRetry: (id, value) => set(state => {
+    const retries = { ...state.retries };
+    if (value) retries[id] = value;
+    else delete retries[id];
+    return { retries };
+  }),
+  failedSends: {},
+
+  // Черновики живут только в памяти текущей сессии.
+  saveDraft: (id, text, session) => set(state => {
+    if (session !== state.sessionVersion || (state.currentChat?.id !== id && !state.chats.some(c => c.id === id))) return state;
+    const drafts = { ...state.drafts };
+    if (text) drafts[id] = text;
+    else delete drafts[id];
+    return { drafts };
+  }),
+
+  queueFailed: (id, item, session) => set(state => {
+    if (session !== state.sessionVersion || (state.currentChat?.id !== id && !state.chats.some(c => c.id === id))) return state;
+    return { failedSends: {
+      ...state.failedSends, [id]: [...(state.failedSends[id] || []), item],
+    } };
+  }),
+
+  dismissFailed: id => set(state => {
+    const failedSends = { ...state.failedSends };
+    if (failedSends[id]?.length > 1) failedSends[id] = failedSends[id].slice(1);
+    else delete failedSends[id];
+    return { failedSends };
+  }),
+
+  // ── UI / Helpers ──────────────────────────────────────
+  activeTab: 'all',
+  setActiveTab: (activeTab) => set({ activeTab }),
+
+  lastInvite: null,
+  setLastInvite: (lastInvite) => set({ lastInvite }),
+
+  replyTo: null,
+  setReplyTo: (replyTo) => set(state => ({ replyTo: state.deletedIds.has(replyTo?.id) ? null : replyTo })),
+  clearReplyTo: () => set({ replyTo: null }),
+
+  // ── Custom Emojis ─────────────────────────────────────
+  customEmojis: [],
+  setCustomEmojis: (customEmojis) => set({ customEmojis }),
+
+  // ── Input Ref ─────────────────────────────────────────
+  inputRef: null,
+  setInputRef: (inputRef) => set({ inputRef }),
+
+  // ── Pending Media ─────────────────────────────────────
+  pendingMedia: null,
+  isUploading: false,
+  setPendingMedia: (pendingMedia) => set({ pendingMedia }),
+  setIsUploading: (isUploading) => set({ isUploading }),
+  removePendingMedia: () => set({ pendingMedia: null, isUploading: false }),
+});

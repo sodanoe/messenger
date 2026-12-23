@@ -17,7 +17,7 @@ const CONTEXT_MENU_ITEM_HEIGHT = 40;
 const CONTEXT_MENU_PADDING = 8;
 const CONTEXT_MENU_MARGIN = 8;
 
-function MessageItem({ message }) {
+function MessageItem({ message, onJump, highlighted }) {
   const me = useAppStore(s => s.me);
   const currentChat = useAppStore(s => s.currentChat);
   const customEmojis = useAppStore(s => s.customEmojis);
@@ -55,11 +55,7 @@ function MessageItem({ message }) {
 
   function handleScrollToReply() {
     if (!replyTo?.id) return;
-    const el = document.querySelector(`[data-msg-id="${replyTo.id}"]`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    el.classList.add(styles.highlight);
-    setTimeout(() => el.classList.remove(styles.highlight), 1000);
+    if (!onJump(replyTo.id)) toast('Сначала загрузите более ранние сообщения');
   }
 
   async function handleDelete() {
@@ -159,7 +155,7 @@ function MessageItem({ message }) {
     <>
       <div
         ref={rowRef}
-        className={`${styles.row} ${isMe ? styles.me : styles.other}`}
+        className={`${styles.row} ${isMe ? styles.me : styles.other} ${highlighted ? styles.highlight : ''}`}
         data-msg-id={message.id}
         onContextMenu={handleContextMenu}
       >

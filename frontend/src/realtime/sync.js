@@ -1,0 +1,119 @@
+import { api } from '../services/api';
+import useAppStore from '../store/useAppStore';
+
+const fetchPage = path => api(path, 'GET', null, true, AbortSignal.timeout(20000));
+
+export function createSync() {
+  let cancelled = false;
+  let syncId = 0;
+  let refreshId = 0;
+  let retryTimer;
+  let delay = 2000;
+
+  function retry() {
+    if (cancelled || retryTimer) return;
+    retryTimer = setTimeout(refresh, delay);
+    delay = Math.min(30000, delay * 2);
+  }
+
+  async function reloadChats() {
+    try {
+      const run = ++refreshId;
+      const { chatVersion: opening, chats: before } = useAppStore.getState();
+      const data = await fetchPage('/chats/');
+      const state = useAppStore.getState();
+      if (cancelled || run !== refreshId || !data?.chats || !state.token) return;
+      // Пока загружался список, новое событие могло уже обновить превью.
+      const prior = new Map(before.map(c => [c.id, c.last_message_id]));
+      const live = new Map(state.chats.map(c => [c.id, c]));
+      const chats = data.chats.map(c => {
+        const current = live.get(c.id);
+        if (!current || prior.get(c.id) === current.last_message_id ||
+            !(current.last_message_id > (c.last_message_id ?? 0))) return c;
+        return { ...c, last_message_id: current.last_message_id, last_sender_id: current.last_sender_id,
+          last_message: current.last_message, updated_at: current.updated_at, has_unread: current.has_unread };
+      });
+      state.setChats(chats.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)));
+      if (opening === state.chatVersion && state.currentChat && !data.chats.some(c => c.id === state.currentChat.id)) {
+        state.clearCurrentChat();
+      }
+    } catch { retry(); }
+  }
+
+  async function restoreHistory() {
+    const run = ++syncId;
+    const state = useAppStore.getState();
+    if (!state.currentChat) return;
+    const { chatVersion, currentChat, messages, syncCursor } = state;
+    const path = '/chats/' + currentChat.id;
+    const obsolete = () => cancelled || run !== syncId ||
+      chatVersion !== useAppStore.getState().chatVersion;
+
+    async function snapshot() {
+      const oldest = messages[0]?.id;
+      const restored = [];
+      let cursor = null;
+      let checkpoint = null;
+      do {
+        const page = await fetchPage(path + '/messages' + (cursor ? '?cursor=' + cursor : '?mark_read=false'));
+        if (obsolete()) return;
+        if (cursor == null) checkpoint = page.sync_cursor ?? null;
+        restored.push(...page.messages);
+        cursor = page.next_cursor;
+      } while (cursor && oldest && cursor > oldest);
+      state.syncHistory(chatVersion, messages, restored, cursor, checkpoint);
+    }
+
+    try {
+      if (syncCursor == null) {
+        await snapshot();
+      } else {
+        // Fix an upper bound so incoming traffic cannot keep this loop open.
+        let after = syncCursor;
+        let through;
+        for (;;) {
+          const suffix = through == null ? '' : '&through=' + through;
+          const page = await fetchPage(path + '/changes?after=' + after + suffix);
+          if (obsolete()) return;
+          if (page.has_more && page.sync_cursor <= after) throw Error('Invalid sync cursor');
+          state.applyChanges(chatVersion, after, page);
+          if (!page.has_more) break;
+          after = page.sync_cursor;
+          through = page.through;
+        }
+      }
+      delay = 2000;
+    } catch (error) {
+      if (obsolete()) return;
+      if ([403, 404].includes(error.status)) {
+        state.clearCurrentChat();
+        reloadChats();
+      } else if (error.status === 409) {
+        await snapshot().catch(retry);
+      } else {
+        retry();
+      }
+    }
+  }
+
+  function refresh() {
+    if (cancelled) return;
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    reloadChats();
+    restoreHistory();
+  }
+
+  function pause() {
+    syncId++;
+    refreshId++;
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+
+  return {
+    refresh, reloadChats, restoreHistory, pause,
+    invalidateList: () => { refreshId++; },
+    close() { cancelled = true; pause(); },
+  };
+}

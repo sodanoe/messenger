@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MediaFile, User
 from app.models.chat import ChatMessage
+from app.models.delivery import MessageDelivery
 
 
 class MessageRepo:
@@ -47,7 +48,12 @@ class MessageRepo:
         return list(result.scalars().all())
 
     async def get_history_with_details(
-        self, chat_id: int, cursor: int | None, limit: int = 50
+        self,
+        chat_id: int,
+        cursor: int | None,
+        limit: int = 50,
+        *,
+        ids: list[int] | None = None,
     ):
         """Получает историю сообщений со всеми связанными данными за 1 запрос (через JOIN)"""
 
@@ -59,6 +65,7 @@ class MessageRepo:
         query = (
             select(
                 ChatMessage,
+                MessageDelivery.version.label("delivery_version"),
                 User.username.label("sender_username"),
                 MediaFile.path.label("media_path"),
                 ReplyMessage.c.id.label("reply_id"),
@@ -67,6 +74,7 @@ class MessageRepo:
                 ReplyUser.c.username.label("reply_sender_username"),
                 ReplyMedia.c.path.label("reply_media_path"),
             )
+            .outerjoin(MessageDelivery, MessageDelivery.message_id == ChatMessage.id)
             .outerjoin(User, ChatMessage.sender_id == User.id)
             .outerjoin(MediaFile, ChatMessage.media_id == MediaFile.id)
             .outerjoin(
@@ -85,6 +93,8 @@ class MessageRepo:
             )
         )
 
+        if ids is not None:
+            query = query.where(ChatMessage.id.in_(ids))
         if cursor is not None:
             query = query.where(ChatMessage.id < cursor)
 

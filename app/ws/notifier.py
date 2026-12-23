@@ -39,11 +39,13 @@ class ChatNotifier:
         chat_id: int,
         message_id: int,
         content: str,
+        version: int,
     ) -> None:
         await publish_to_many(
             member_ids,
             {
                 "type": "message_edited",
+                "change_version": version,
                 "chat_id": chat_id,
                 "content": content,
                 "message_id": message_id,
@@ -56,11 +58,13 @@ class ChatNotifier:
         chat_id: int,
         message_id: int,
         reactions: list[dict],
+        version: int,
     ) -> None:
         await publish_to_many(
             member_ids,
             {
                 "type": "reaction_update",
+                "change_version": version,
                 "chat_id": chat_id,
                 "message_id": message_id,
                 "reactions": reactions,

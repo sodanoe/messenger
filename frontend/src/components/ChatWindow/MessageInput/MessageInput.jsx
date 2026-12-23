@@ -1,28 +1,21 @@
 import { useRef, useState, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
-import { sendDM, ensureContact } from '../../../services/contacts';
-import { sendGroupMessage } from '../../../services/groups';
+import { ensureContact } from '../../../services/contacts';
+import { newRequest, postMessage } from '../../../services/sendMessage';
 import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
 import toast from 'react-hot-toast';
 import styles from './MessageInput.module.css';
 
 export default function MessageInput({ mediaUpload }) {
   const inputRef = useRef(null);
-  const {
-    currentChat,
-    chatVersion,
-    sessionVersion,
-    saveDraft,
-    failedSends,
-    dismissFailed,
-    me,
-    replyTo,
-    clearReplyTo,
-    addMessage,
-    updateChatLastMessage,
-    customEmojis,
-    setInputRef,
-  } = useAppStore();
+  const currentChat = useAppStore(s => s.currentChat);
+  const chatVersion = useAppStore(s => s.chatVersion);
+  const sessionVersion = useAppStore(s => s.sessionVersion);
+  const failedSends = useAppStore(s => s.failedSends);
+  const me = useAppStore(s => s.me);
+  const replyTo = useAppStore(s => s.replyTo);
+  const customEmojis = useAppStore(s => s.customEmojis);
+  const { saveDraft, dismissFailed, clearReplyTo, addMessage, updateChatLastMessage, setInputRef } = useAppStore.getState();
   const { pendingMedia, isUploading, handleFile, removePending } =
     mediaUpload;
   const chatId = currentChat.id;
@@ -117,6 +110,9 @@ export default function MessageInput({ mediaUpload }) {
     const content = raw.trim();
     if ([...content].length > 32768) return toast.error('В сообщении больше 32 768 символов');
     if (!content && !pendingMedia) return;
+    const state = useAppStore.getState();
+    const request = newRequest(content, pendingMedia?.id, replyTo?.id, state.retries[chatId]);
+    state.setRetry(chatId, null);
 
     if (inputRef.current) {
       inputRef.current.value = '';
@@ -124,34 +120,18 @@ export default function MessageInput({ mediaUpload }) {
       inputRef.current.focus();
     }
 
-    const sentReplyTo = replyTo ? { ...replyTo } : null;
     const sentMedia = pendingMedia ? { ...pendingMedia } : null;
     clearReplyTo();
     removePending();
 
     try {
-      let result;
-      if (currentChat.type === 'direct') {
-        if (currentChat.contact_status === null && currentChat.other_user_id) {
-          await ensureContact(currentChat.name);
-          const live = useAppStore.getState();
-          if (live.sessionVersion !== sessionVersion) return;
-          live.setChats(live.chats.map(c => c.id === currentChat.id ? { ...c, contact_status: 'accepted' } : c));
-        }
-        result = await sendDM(
-          currentChat.id,
-          content,
-          sentMedia?.id || null,
-          sentReplyTo?.id || null,
-        );
-      } else {
-        result = await sendGroupMessage(
-          currentChat.id,
-          content,
-          sentMedia?.id || null,
-          sentReplyTo?.id || null,
-        );
+      if (currentChat.type === 'direct' && currentChat.contact_status === null && currentChat.other_user_id) {
+        await ensureContact(currentChat.name);
+        const live = useAppStore.getState();
+        if (live.sessionVersion !== sessionVersion) return;
+        live.setChats(live.chats.map(c => c.id === chatId ? { ...c, contact_status: 'accepted' } : c));
       }
+      const result = await postMessage(chatId, request.content, request.media_id, request.reply_to_id, request.client_id);
 
       if (result && useAppStore.getState().sessionVersion === sessionVersion) {
         if (useAppStore.getState().chatVersion === chatVersion) {
@@ -176,9 +156,9 @@ export default function MessageInput({ mediaUpload }) {
     } catch (e) {
       const state = useAppStore.getState();
       if (state.sessionVersion !== sessionVersion) return;
-      // При потере ответа сервер мог уже принять сообщение. Не повторяем автоматически.
+      // Сохраняем исходный ключ, пока пользователь не изменит сообщение.
       state.queueFailed(chatId, {
-        content: raw, media: sentMedia, replyId: sentReplyTo?.id,
+        content: raw, media: sentMedia, replyId: request.reply_to_id, request,
       }, sessionVersion);
       toast.error(e.status ? e.message : 'Нет подтверждения отправки. Проверьте историю чата.');
     }
@@ -192,6 +172,7 @@ export default function MessageInput({ mediaUpload }) {
       toast.error('Сначала освободите поле сообщения');
       return;
     }
+    state.setRetry(chatId, failed.request);
     input.value = failed.content;
     autoGrow();
     if (failed.media) state.setPendingMedia(failed.media);

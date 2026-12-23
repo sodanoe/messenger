@@ -1,5 +1,6 @@
 import asyncio
 import os
+from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -14,6 +15,7 @@ from app.models.contact import ContactStatus
 from app.models.media_file import MediaFile
 from app.models.user import User
 from app.repositories.chat.chat_repo import ChatRepo
+from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.chat.message_repo import MessageRepo
 from app.repositories.chat.reaction_repo import ReactionRepo
@@ -30,6 +32,7 @@ class MessageService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self.chats = ChatRepo(db)
+        self.delivery = DeliveryRepo(db)
         self.members = MemberRepo(db)
         self.messages = MessageRepo(db)
         self.reactions = ReactionRepo(db)
@@ -63,15 +66,29 @@ class MessageService:
         content: str,
         media_id: int | None = None,
         reply_to_id: int | None = None,
+        client_id: UUID | None = None,
     ) -> dict:
         chat = await self.chats.lock(chat_id)
         members, member_ids = await self._require_membership(chat_id, sender_id)
-        orig = await self._validate_reply_target(chat_id, reply_to_id)
 
         other_id = self._other_member_id(members, sender_id)
         if chat.type == ChatType.direct:
             await self._check_direct_chat_permissions(sender_id, other_id, members)
 
+        content = content or ""
+        if client_id is not None:
+            previous = await self.delivery.lookup(chat_id, sender_id, client_id)
+            if previous:
+                return await self._retry_response(
+                    chat_id,
+                    previous.message_id,
+                    content,
+                    media_id,
+                    reply_to_id,
+                    client_id,
+                )
+
+        orig = await self._validate_reply_target(chat_id, reply_to_id)
         if media_id is not None:
             media = await self.db.scalar(
                 select(MediaFile)
@@ -80,7 +97,6 @@ class MessageService:
             )
             if not media:
                 raise HTTPException(404, "Media not found")
-        content = content or ""
         encrypted = await async_encrypt_text(content)
         msg = await self.messages.create(
             chat_id=chat_id,
@@ -90,6 +106,7 @@ class MessageService:
             reply_to_id=reply_to_id,
         )
 
+        version = await self.delivery.record(chat_id, msg.id, sender_id, client_id)
         sender = await self.db.get(User, sender_id)
         media_map = await self._load_media_map(media_id, orig)
         reply_to_obj = await self._build_reply_payload(orig, media_map)
@@ -104,6 +121,7 @@ class MessageService:
 
         ws_payload = {
             "type": "new_message",
+            "change_version": version,
             "id": msg.id,
             "chat_id": chat_id,
             "sender_id": sender_id,
@@ -118,6 +136,8 @@ class MessageService:
         return {
             "id": msg.id,
             "chat_id": msg.chat_id,
+            "client_id": client_id,
+            "change_version": version,
             "sender_id": msg.sender_id,
             "content": content,
             "created_at": msg.created_at,
@@ -128,6 +148,36 @@ class MessageService:
         }
 
     # ── send_message: steps ─────────────────────────────────────────────
+
+    async def _retry_response(
+        self,
+        chat_id: int,
+        message_id: int,
+        content: str,
+        media_id: int | None,
+        reply_to_id: int | None,
+        client_id: UUID,
+    ) -> dict:
+        rows = await self.messages.get_history_with_details(
+            chat_id, None, 1, ids=[message_id]
+        )
+        if not rows:
+            raise HTTPException(410, "Сообщение уже удалено")
+        msg = rows[0][0]
+        item = (await self._render(rows))[0]
+        if (item["content"], msg.media_id, msg.reply_to_id) != (
+            content,
+            media_id,
+            reply_to_id,
+        ):
+            raise HTTPException(409, "Эта отправка уже сохранена с другим содержимым")
+        return {
+            **item,
+            "chat_id": chat_id,
+            "reply_to_id": reply_to_id,
+            "client_id": client_id,
+            "deduplicated": True,
+        }
 
     async def _require_membership(
         self, chat_id: int, sender_id: int
@@ -236,26 +286,63 @@ class MessageService:
         self, chat_id: int, user_id: int, cursor: int | None, mark_read: bool = True
     ) -> dict:
         await self._require_history_access(chat_id, user_id)
+        # Capture before reading messages. A racing write can only be seen twice.
+        position = await self.delivery.latest(chat_id) if cursor is None else None
 
         rows = await self.messages.get_history_with_details(
             chat_id, cursor, PAGE_SIZE + 1
         )
         if not rows:
-            return {"messages": [], "next_cursor": None}
+            return {"messages": [], "next_cursor": None, "sync_cursor": position}
 
         next_cursor = rows[PAGE_SIZE - 1][0].id if len(rows) > PAGE_SIZE else None
         rows = rows[:PAGE_SIZE]
 
-        reactions_by_msg = await self._load_reactions_by_message(rows)
-        contents, reply_contents = await self._decrypt_history_rows(rows)
-        messages = self._assemble_messages(
-            rows, contents, reply_contents, reactions_by_msg
-        )
+        messages = await self._render(rows)
 
         # Legacy clients mark only the page actually returned, never a later send.
         if mark_read and cursor is None:
             await self.mark_read(chat_id, user_id, messages[0]["id"], legacy=True)
-        return {"messages": messages, "next_cursor": next_cursor}
+        return {
+            "messages": messages,
+            "next_cursor": next_cursor,
+            "sync_cursor": position,
+        }
+
+    async def _render(self, rows) -> list[dict]:
+        if not rows:
+            return []
+        reactions = await self._load_reactions_by_message(rows)
+        contents, replies = await self._decrypt_history_rows(rows)
+        return self._assemble_messages(rows, contents, replies, reactions)
+
+    async def changes(
+        self, chat_id: int, user_id: int, after: int, through: int | None
+    ) -> dict:
+        await self._require_history_access(chat_id, user_id)
+        head = await self.delivery.latest(chat_id)
+        end = head if through is None else through
+        if not after <= end <= head:
+            raise HTTPException(409, "Позиция истории устарела")
+        page = await self.delivery.page(chat_id, after, end, PAGE_SIZE + 1)
+        more = len(page) > PAGE_SIZE
+        page = page[:PAGE_SIZE]
+        ids = [r.message_id for r in page]
+        rows = (
+            await self.messages.get_history_with_details(
+                chat_id, None, PAGE_SIZE, ids=ids
+            )
+            if ids
+            else []
+        )
+        present = {r[0].id for r in rows}
+        return {
+            "messages": await self._render(rows),
+            "deleted_ids": [mid for mid in ids if mid not in present],
+            "sync_cursor": page[-1].version if more else end,
+            "through": end,
+            "has_more": more,
+        }
 
     # ── get_history: steps ──────────────────────────────────────────────
 
@@ -381,6 +468,7 @@ class MessageService:
             messages.append(
                 {
                     "id": msg.id,
+                    "change_version": row.delivery_version or 0,
                     "sender_id": msg.sender_id,
                     "sender_username": row.sender_username,
                     "content": contents[i],
@@ -415,6 +503,7 @@ class MessageService:
             return
 
         await self.messages.soft_delete(msg.id)
+        await self.delivery.record(chat_id, msg.id)
         await self.db.commit()
 
         member_ids = await self.members.get_member_ids(msg.chat_id)
@@ -447,8 +536,11 @@ class MessageService:
         encrypted = await async_encrypt_text(new_content)
 
         await self.messages.update_content(msg.id, encrypted)
+        version = await self.delivery.record(chat_id, msg.id)
         await self.db.commit()
 
         member_ids = await self.members.get_member_ids(msg.chat_id)
 
-        await self.notifier.message_edited(member_ids, chat_id, message_id, new_content)
+        await self.notifier.message_edited(
+            member_ids, chat_id, message_id, new_content, version
+        )
