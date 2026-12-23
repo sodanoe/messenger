@@ -3,56 +3,103 @@
 import asyncio
 import json
 import logging
+
 import redis.asyncio as aioredis
 
 logger = logging.getLogger(__name__)
 
-_CHANNEL = "ws:signals"
+_CHANNEL = "ws:events:v2"
 _RECONNECT_DELAY = 5
 _INBOX_TTL = 300
 _PING_INTERVAL = 30
 
 
+# В онлайне все процессы получают полное событие. Для отсутствующего
+# получателя сохраняем только ID, чтобы при входе перепроверить права и текст.
+_QUEUE_IF_OFFLINE = """
+if redis.call("EXISTS", KEYS[1]) == 0 then
+    redis.call("RPUSH", KEYS[2], ARGV[1])
+    redis.call("LTRIM", KEYS[2], -50, -1)
+    redis.call("EXPIRE", KEYS[2], ARGV[2])
+    return 1
+end
+return 0
+"""
+
+
 async def publish(user_id: int, payload: dict) -> None:
+    await publish_to_many([user_id], payload)
+
+
+async def publish_to_many(user_ids: list[int], payload: dict) -> None:
     from app.core.redis_client import get_redis
 
-    redis = get_redis()
-    msg_json = json.dumps(payload)
+    if not user_ids:
+        return
     try:
-        pipe = redis.pipeline()
-        pipe.rpush(f"ws:inbox:{user_id}", msg_json)
-        pipe.expire(f"ws:inbox:{user_id}", _INBOX_TTL)
-        pipe.publish(_CHANNEL, str(user_id))
+        pipe = get_redis().pipeline()
+        if payload["type"] == "new_message":
+            for uid in user_ids:
+                if uid != payload["sender_id"]:
+                    pipe.eval(
+                        _QUEUE_IF_OFFLINE,
+                        2,
+                        f"ws:online:{uid}",
+                        f"ws:pending:{uid}",
+                        payload["id"],
+                        _INBOX_TTL,
+                    )
+        pipe.publish(_CHANNEL, json.dumps([user_ids, payload], ensure_ascii=False))
         await pipe.execute()
-    except Exception as exc:
-        logger.error("Failed to publish for user_id=%s: %s", user_id, exc)
+    except Exception:
+        logger.exception("WS publish failed")
 
 
 async def drain_inbox(user_id: int) -> None:
-    """Дренирует inbox юзера в его WS-очередь. Идемпотентно."""
+    from sqlalchemy import select
+
+    from app.core.database import AsyncSessionLocal
     from app.core.redis_client import get_redis
+    from app.crypto.service import async_decrypt_safe
+    from app.models import ChatMember, ChatMessage, MediaFile, User
     from app.ws.manager import manager
 
-    # Нет активного сокета — нечего дренировать прямо сейчас.
-    # Сообщения останутся в inbox (TTL=_INBOX_TTL) и будут забраны
-    # явным drain_inbox() из websocket_endpoint при подключении.
-    if not await manager.has_connection(user_id):
+    ids = await get_redis().lpop(f"ws:pending:{user_id}", 50)
+    if not ids:
         return
+    async with AsyncSessionLocal() as db:
+        rows = await db.execute(
+            select(ChatMessage, User.username, MediaFile.path)
+            .join(ChatMember, ChatMember.chat_id == ChatMessage.chat_id)
+            .join(User, User.id == ChatMessage.sender_id)
+            .outerjoin(MediaFile, MediaFile.id == ChatMessage.media_id)
+            .where(
+                ChatMessage.id.in_([int(mid) for mid in ids]),
+                ChatMessage.is_deleted.is_(False),
+                ChatMember.user_id == user_id,
+            )
+            .order_by(ChatMessage.id)
+        )
+        for msg, username, path in rows:
+            await manager.send_to(
+                user_id,
+                {
+                    "type": "new_message",
+                    "id": msg.id,
+                    "chat_id": msg.chat_id,
+                    "sender_id": msg.sender_id,
+                    "sender_username": username,
+                    "content": await async_decrypt_safe(msg.content_encrypted),
+                    "created_at": msg.created_at.isoformat(),
+                    "media_url": path,
+                    "replay": True,
+                },
+            )
 
-    redis = get_redis()
-    while True:
-        msg_json = await redis.lpop(f"ws:inbox:{user_id}")
-        if not msg_json:
-            break
-        try:
-            payload = json.loads(msg_json)
-            await manager.send_to(user_id, payload)
-        except Exception as exc:
-            logger.error("drain_inbox error user_id=%s: %s", user_id, exc)
 
-
-async def start_listener() -> None:
+async def start_listener(ready: asyncio.Event) -> None:
     from app.core.redis_client import get_redis
+    from app.ws.manager import manager
 
     while True:
         pubsub = None
@@ -61,6 +108,8 @@ async def start_listener() -> None:
             redis = get_redis()
             pubsub = redis.pubsub()
             await pubsub.subscribe(_CHANNEL)
+            await pubsub.get_message(ignore_subscribe_messages=False, timeout=2)
+            ready.set()
             logger.info("WS pubsub listener started channel=%s", _CHANNEL)
 
             while True:
@@ -83,18 +132,16 @@ async def start_listener() -> None:
                     continue
 
                 try:
-                    user_id = int(message["data"])
-                    await drain_inbox(user_id)
+                    users, payload = json.loads(message["data"])
+                    if payload["type"] == "revoke":
+                        for uid in users:
+                            await manager.revoke(uid, payload.get("sid"))
+                    else:
+                        await manager.send_to_many(users, payload)
                 except Exception as exc:
                     logger.error("pubsub delivery error: %s", exc, exc_info=True)
 
         except asyncio.CancelledError:
-            if pubsub:
-                try:
-                    await pubsub.unsubscribe(_CHANNEL)
-                    await pubsub.aclose()
-                except Exception:
-                    pass
             raise
 
         except (
@@ -120,12 +167,3 @@ async def start_listener() -> None:
                     pass
 
         await asyncio.sleep(_RECONNECT_DELAY)
-
-
-async def publish_to_many(user_ids: list[int], payload: dict) -> None:
-    if not user_ids:
-        return
-    await asyncio.gather(
-        *(publish(uid, payload) for uid in user_ids),
-        return_exceptions=True,
-    )

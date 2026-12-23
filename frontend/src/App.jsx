@@ -9,6 +9,14 @@ export default function App() {
   const { token, setMe, logout } = useAppStore();
 
   useEffect(() => {
+    function onStorage(event) {
+      if (event.key === 'msng_token' && !event.newValue && useAppStore.getState().token) logout();
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [logout]);
+
+  useEffect(() => {
     if (!token) return;
     let active = true;
     fetchMe()

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { api } from '../../services/api';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import Sidebar from '../../components/Sidebar/Sidebar';
 import ChatWindow from '../../components/ChatWindow/ChatWindow';
@@ -10,12 +11,26 @@ export default function ChatPage() {
   useWebSocket();
 
   const currentChat = useAppStore((s) => s.currentChat);
-  const [showContactPanel, setShowContactPanel] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const version = useAppStore(s => s.chatVersion);
+  const setCustomEmojis = useAppStore(s => s.setCustomEmojis);
+  useEffect(() => {
+    api('/emojis/').then(data => setCustomEmojis(data.emojis || [])).catch(() => {});
+  }, [setCustomEmojis]);
 
   return (
     <div className={`${styles.app} ${currentChat ? styles.chatOpen : ''}`}>
       <Sidebar />
+      <Conversation key={version} currentChat={currentChat} />
+    </div>
+  );
+}
+
+function Conversation({ currentChat }) {
+  const [showContactPanel, setShowContactPanel] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  return (
+    <>
       <ChatWindow
         showContactPanel={showContactPanel}
         setShowContactPanel={setShowContactPanel}
@@ -23,7 +38,7 @@ export default function ChatPage() {
         setSearchOpen={setSearchOpen}
       />
       {showContactPanel && currentChat?.type === 'direct' && (
-        <ContactPanel
+        <ContactPanel key={currentChat.id}
           onClose={() => setShowContactPanel(false)}
           onOpenSearch={() => {
             setShowContactPanel(false);
@@ -31,6 +46,6 @@ export default function ChatPage() {
           }}
         />
       )}
-    </div>
+    </>
   );
 }

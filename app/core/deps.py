@@ -5,8 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.jwt import decode_access_token
+from app.core.redis_client import get_redis
 from app.models.user import User
 from app.repositories.user_repo import UserRepository
+from app.services.token_service import session_active
 
 bearer_scheme = HTTPBearer()
 
@@ -17,7 +19,9 @@ async def get_current_user(
 ) -> User:
     token = credentials.credentials
     try:
-        user_id = decode_access_token(token)
+        user_id, sid = decode_access_token(token)
+        if not await session_active(get_redis(), user_id, sid):
+            raise JWTError("Session expired")
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"

@@ -53,10 +53,10 @@ export default function MessageContextMenu({ position, onCopy, onDelete, canCopy
           <span>Скопировать</span>
         </button>
       )}
-      <button className={`${styles.item} ${styles.danger}`} onClick={onDelete}>
+      {onDelete && <button className={`${styles.item} ${styles.danger}`} onClick={onDelete}>
         <TrashIcon />
         <span>Удалить</span>
-      </button>
+      </button>}
     </div>
   );
 }

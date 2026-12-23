@@ -4,24 +4,30 @@ import string
 
 import bcrypt
 from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.jwt import (
+    REFRESH_TOKEN_EXPIRE_DAYS,
     create_access_token,
     create_refresh_token,
     decode_refresh_token,
-    REFRESH_TOKEN_EXPIRE_DAYS,
 )
+from app.models.user import User
 from app.repositories.invite_repo import InviteRepository
 from app.repositories.user_repo import UserRepository
 
 
 def _hash_password(plain: str) -> str:
+    if len(plain.encode()) > 72:
+        raise HTTPException(422, "Пароль длиннее 72 байт")
     return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
 
 
 def _verify_password(plain: str, hashed: str) -> bool:
-    return bcrypt.checkpw(plain.encode(), hashed.encode())
+    return len(plain.encode()) <= 72 and bcrypt.checkpw(plain.encode(), hashed.encode())
 
 
 def _redis_refresh_key(user_id: int, jti: str) -> str:
@@ -36,7 +42,8 @@ class AuthService:
 
     def _make_tokens(self, user_id: int) -> tuple[str, str]:
         """Возвращает (access_token, refresh_token)."""
-        return create_access_token(user_id), create_refresh_token(user_id)
+        refresh = create_refresh_token(user_id)
+        return create_access_token(user_id, decode_refresh_token(refresh)[1]), refresh
 
     async def _store_refresh(self, redis, user_id: int, refresh_token: str) -> None:
         from jose import JWTError
@@ -46,7 +53,8 @@ class AuthService:
         except JWTError:
             return
         key = _redis_refresh_key(user_id, jti)
-        await redis.set(key, "1", ex=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
+        generation = await redis.get(f"session:version:{user_id}") or "1"
+        await redis.set(key, generation, ex=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
 
     async def check_rate_limit(self, ip: str, redis) -> None:
         """Rate limit: 5 попыток / 60 сек / IP. Бросает 429 при превышении."""
@@ -74,14 +82,20 @@ class AuthService:
                 detail="Invalid or used invite code",
             )
 
-        if await self.users.get_by_username(username):
+        if username == settings.ADMIN_USERNAME or await self.users.get_by_username(
+            username
+        ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT, detail="Username already taken"
             )
 
         loop = asyncio.get_running_loop()
         pw_hash = await loop.run_in_executor(None, _hash_password, password)
-        user = await self.users.create(username, pw_hash)
+        try:
+            user = await self.users.create(username, pw_hash)
+        except IntegrityError:
+            await self.db.rollback()
+            raise HTTPException(409, "Username already taken")
         await self.invites.mark_used(invite, user.id)
         await self.db.commit()
 
@@ -90,7 +104,9 @@ class AuthService:
         return access, refresh
 
     async def login(self, username: str, password: str, redis) -> tuple[str, str]:
-        user = await self.users.get_by_username(username)
+        user = await self.db.scalar(
+            select(User).where(User.username == username).with_for_update(read=True)
+        )
         loop = asyncio.get_running_loop()
         ok = (
             await loop.run_in_executor(
@@ -107,6 +123,25 @@ class AuthService:
         access, refresh = self._make_tokens(user.id)
         await self._store_refresh(redis, user.id, refresh)
         return access, refresh
+
+    async def change_password(self, user_id: int, old: str, new: str, redis) -> None:
+        from app.services.token_service import revoke_all
+
+        user = await self.db.scalar(
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if not user or not await asyncio.to_thread(
+            _verify_password, old, user.password_hash
+        ):
+            raise HTTPException(400, "Неверный текущий пароль")
+        user.password_hash = await asyncio.to_thread(_hash_password, new)
+        await self.db.flush()
+        # Логин берёт разделяемую блокировку этой строки до выдачи сессии.
+        await revoke_all(redis, user_id)
+        await self.db.commit()
 
     async def generate_invite(self, admin_user_id: int) -> dict:
         alphabet = string.ascii_letters + string.digits

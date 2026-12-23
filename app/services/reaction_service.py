@@ -20,9 +20,11 @@ class ReactionService:
         self.reactions = ReactionRepo(db)
         self.notifier = ChatNotifier()
 
-    async def add_reaction(self, message_id: int, user_id: int, emoji: str) -> None:
+    async def add_reaction(
+        self, chat_id: int, message_id: int, user_id: int, emoji: str
+    ) -> None:
         msg = await self.messages.get_by_id(message_id)
-        if not msg:
+        if not msg or msg.chat_id != chat_id or msg.is_deleted:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Message not found"
             )
@@ -55,13 +57,17 @@ class ReactionService:
             member_ids, msg.chat_id, message_id, reactions_data
         )
 
-    async def remove_reaction(self, message_id: int, user_id: int, emoji: str) -> None:
+    async def remove_reaction(
+        self, chat_id: int, message_id: int, user_id: int, emoji: str
+    ) -> None:
         msg = await self.messages.get_by_id(message_id)
-        if not msg:
+        if not msg or msg.chat_id != chat_id or msg.is_deleted:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Message not found"
             )
 
+        if not await self.members.get_single_member(chat_id, user_id):
+            raise HTTPException(403, "Not a member")
         await self.reactions.remove(msg.id, user_id, emoji)
         await self.db.commit()
 

@@ -45,7 +45,7 @@ async def delete_message(
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
 ):
-    await service.delete_message(current_user.id, message_id)
+    await service.delete_message(chat_id, current_user.id, message_id)
 
 
 @router.put("/{chat_id}/messages/{message_id}")
@@ -56,5 +56,5 @@ async def edit_message(
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
 ):
-    await service.edit_message(current_user.id, message_id, body.new_content)
+    await service.edit_message(chat_id, current_user.id, message_id, body.new_content)
     return {"ok": True}

@@ -2,12 +2,15 @@
 
 import asyncio
 import logging
+import time
+import uuid
 
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.core.database import AsyncSessionLocal
 from app.models.contact import ContactStatus
 from app.repositories.contact_repo import ContactRepository
+from app.services.token_service import session_active
 from app.ws.manager import manager
 from app.ws.notifier import ChatNotifier
 from app.ws.pubsub import drain_inbox
@@ -15,7 +18,7 @@ from app.ws.pubsub import drain_inbox
 logger = logging.getLogger(__name__)
 
 HEARTBEAT_TIMEOUT = 35.0
-PRESENCE_TTL = 30
+PRESENCE_TTL = 45
 CONTACTS_REFRESH_EVERY = 10  # ~3 минуты при таймауте 35с
 
 
@@ -43,6 +46,20 @@ class WsSession:
         self.notifier = ChatNotifier()
         self.contact_ids: list[int] = []
         self.heartbeat_count = 0
+        self.socket_id = uuid.uuid4().hex
+
+    async def _presence(self, leave=False):
+        key = f"ws:online:{self.user_id}"
+        now = int(time.time())
+        pipe = self.redis.pipeline()
+        pipe.zremrangebyscore(key, "-inf", now)
+        if leave:
+            pipe.zrem(key, self.socket_id)
+        else:
+            pipe.zadd(key, {self.socket_id: now + PRESENCE_TTL})
+            pipe.expire(key, PRESENCE_TTL)
+        pipe.zcard(key)
+        return (await pipe.execute())[-1]
 
     # ── lifecycle ────────────────────────────────────────────────────
 
@@ -51,10 +68,13 @@ class WsSession:
         self.contact_ids = await get_accepted_contact_ids(self.user_id)
 
         await manager.connect(self.user_id, self.ws)
-        await self.redis.set(f"user:online:{self.user_id}", "1", ex=PRESENCE_TTL)
+        if not await session_active(self.redis, self.user_id, self.ws.state.sid):
+            raise WebSocketDisconnect()
+        count = await self._presence()
 
         await drain_inbox(self.user_id)
-        await self.notifier.user_online(self.contact_ids, self.user_id)
+        if count == 1:
+            await self.notifier.user_online(self.contact_ids, self.user_id)
         await self._send_online_contacts()
 
         logger.info("WS open  user_id=%s  contacts=%s", self.user_id, self.contact_ids)
@@ -88,8 +108,7 @@ class WsSession:
         """
         await manager.disconnect(self.user_id, self.ws)
 
-        if not await manager.has_connection(self.user_id):
-            await self.redis.delete(f"user:online:{self.user_id}")
+        if await self._presence(leave=True) == 0:
             if self.contact_ids:
                 await self.notifier.user_offline(self.contact_ids, self.user_id)
 
@@ -104,7 +123,7 @@ class WsSession:
 
         pipe = self.redis.pipeline()
         for cid in self.contact_ids:
-            pipe.exists(f"user:online:{cid}")
+            pipe.exists(f"ws:online:{cid}")
         presences = await pipe.execute()
 
         online = [cid for cid, alive in zip(self.contact_ids, presences) if alive]
@@ -115,7 +134,9 @@ class WsSession:
             )
 
     async def _on_heartbeat(self) -> None:
-        await self.redis.expire(f"user:online:{self.user_id}", PRESENCE_TTL)
+        if not await session_active(self.redis, self.user_id, self.ws.state.sid):
+            raise WebSocketDisconnect()
+        await self._presence()
         self.heartbeat_count += 1
 
         if self.heartbeat_count % CONTACTS_REFRESH_EVERY == 0:

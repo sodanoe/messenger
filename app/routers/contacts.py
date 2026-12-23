@@ -49,3 +49,12 @@ async def block_contact(
     db: AsyncSession = Depends(get_db),
 ):
     await ContactService(db).block_contact(current_user.id, contact_user_id)
+
+
+@router.post("/{contact_user_id}/unblock", status_code=204)
+async def unblock_contact(
+    contact_user_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await ContactService(db).unblock_contact(current_user.id, contact_user_id)

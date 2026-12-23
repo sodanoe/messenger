@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { getMessages } from '../../services/contacts';
 import { getGroupMessages } from '../../services/groups';
 import toast from 'react-hot-toast';
-import { api } from '../../services/api';
+import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
 import { useMediaUpload } from '../../hooks/useMediaUpload';
@@ -71,7 +71,6 @@ export default function ChatWindow({
     messages,
     me,
     chats,
-    setCustomEmojis,
   } = useAppStore();
 
   const mediaUpload = useMediaUpload();
@@ -79,8 +78,7 @@ export default function ChatWindow({
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [searchIndex, setSearchIndex] = useState(0);
+  const [selectedId, setSelectedId] = useState(null);
 
   const touchStartX = useRef(null);
   const touchStartY = useRef(null);
@@ -91,20 +89,6 @@ export default function ChatWindow({
     currentChat?.type === 'direct'
       ? (chats?.find((c) => c.id === currentChat.id)?.is_online ?? currentChat.is_online)
       : false;
-
-  useEffect(() => {
-    api('/emojis/', 'GET')
-      .then((data) => setCustomEmojis(data.emojis || []))
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    setSearchOpen(false);
-    setSearchQuery('');
-    setSearchResults([]);
-    setShowContactPanel(false);
-    setShowGroupInfo(false);
-  }, [currentChat?.type, currentChat?.id]);
 
   const chatId = currentChat?.id;
   const chatType = currentChat?.type;
@@ -121,30 +105,30 @@ export default function ChatWindow({
     return () => { active = false; };
   }, [chatId, chatType, chatVersion, userId, mergeHistory]);
 
-  useEffect(() => {
-    if (!searchQuery.trim()) { setSearchResults([]); setSearchIndex(0); return; }
-    const q = searchQuery.toLowerCase();
-    const found = (messages || [])
-      .map((m, i) => ({ ...m, _idx: i }))
-      .filter((m) => m.content?.toLowerCase().includes(q));
-    setSearchResults(found);
-    setSearchIndex(0);
-  }, [searchQuery, messages]);
+  const q = searchQuery.trim().toLowerCase();
+  const searchResults = q ? messages.filter(m => m.content?.toLowerCase().includes(q)) : [];
+  const searchIndex = Math.max(0, searchResults.findIndex(m => m.id === selectedId));
+  const matchId = searchResults[searchIndex]?.id;
 
   useEffect(() => {
-    if (!searchResults.length) return;
-    const msg = searchResults[searchIndex];
-    if (!msg) return;
-    const el = document.querySelector(`[data-msg-id="${msg.id}"]`);
+    if (!matchId) return;
+    const el = document.querySelector('[data-msg-id="' + matchId + '"]');
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.classList.add(styles.highlight);
-    setTimeout(() => el.classList.remove(styles.highlight), 1000);
-  }, [searchIndex, searchResults]);
+    const timer = setTimeout(() => el.classList.remove(styles.highlight), 1000);
+    return () => { clearTimeout(timer); el.classList.remove(styles.highlight); };
+  }, [matchId]);
 
   useEffect(() => {
     if (searchOpen) setTimeout(() => searchInputRef.current?.focus(), 50);
   }, [searchOpen]);
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setSearchQuery('');
+    setSelectedId(null);
+  }, [setSearchOpen]);
 
   useEffect(() => {
     function onKey(e) {
@@ -152,13 +136,7 @@ export default function ChatWindow({
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [searchOpen]);
-
-  function closeSearch() {
-    setSearchOpen(false);
-    setSearchQuery('');
-    setSearchResults([]);
-  }
+  }, [searchOpen, closeSearch]);
 
   function handleDotsClick() {
     if (showContactPanel) {
@@ -246,7 +224,7 @@ export default function ChatWindow({
           className={`${styles.avatar} ${currentChat.type === 'group' ? styles.groupAvatar : ''}`}
           style={currentChat.type !== 'group' ? { background: getAvatarColor(currentChat.name) } : {}}
         >
-          {currentChat.type === 'group' ? '#' : initials(currentChat.name)}
+          <Avatar path={currentChat.avatar_url}>{currentChat.type === 'group' ? '#' : initials(currentChat.name)}</Avatar>
         </div>
         <div className={styles.headerInfo}>
           <div className={styles.chatName}>{currentChat.name}</div>
@@ -294,7 +272,7 @@ export default function ChatWindow({
             className={styles.searchBarInput}
             placeholder="Поиск по сообщениям..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setSelectedId(null); }}
           />
           {searchResults.length > 0 && (
             <span className={styles.searchBarCount}>
@@ -304,14 +282,14 @@ export default function ChatWindow({
           <div className={styles.searchBarNav}>
             <button
               className={styles.searchNavBtn}
-              onClick={() => setSearchIndex((i) => Math.max(0, i - 1))}
+              onClick={() => setSelectedId(searchResults[searchIndex - 1]?.id)}
               disabled={searchIndex === 0}
             >
               <ChevronUp />
             </button>
             <button
               className={styles.searchNavBtn}
-              onClick={() => setSearchIndex((i) => Math.min(searchResults.length - 1, i + 1))}
+              onClick={() => setSelectedId(searchResults[searchIndex + 1]?.id)}
               disabled={searchIndex >= searchResults.length - 1}
             >
               <ChevronDown />

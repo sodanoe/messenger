@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { login, register, fetchMe, checkAdmin } from '../../services/auth';
+import { login, register } from '../../services/auth';
 import useAppStore from '../../store/useAppStore';
 import { useNotifications } from '../../hooks/useNotifications';
 import styles from './LoginPage.module.css';
@@ -16,15 +16,11 @@ export default function LoginPage() {
   const [rPass, setRPass] = useState('');
   const [rInvite, setRInvite] = useState('');
 
-  const { setToken, setMe, setIsAdmin } = useAppStore();
+  const { setToken } = useAppStore();
   const { requestPermission } = useNotifications();
 
   async function onAuthSuccess(accessToken) {
     setToken(accessToken);
-    const profile = await fetchMe();
-    setMe({ id: profile.id, username: profile.username });
-    const admin = await checkAdmin();
-    setIsAdmin(admin);
     requestPermission();
     // Чаты загрузит Sidebar сам после монтирования
   }

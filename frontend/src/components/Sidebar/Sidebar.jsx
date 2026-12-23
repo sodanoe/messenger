@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { api, logoutSession, uploadAvatar } from '../../services/api';
 import { ensureContact, searchUsers } from '../../services/contacts';
-import { API_BASE } from '../../config';
+import { Avatar } from '../PrivateImage';
 import ChatList from './ChatList/ChatList';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
@@ -59,6 +59,7 @@ export default function Sidebar() {
   } = useAppStore();
 
   const fileInputRef = useRef(null);
+  const pendingSearch = useRef(0);
 
   const [screen, setScreen] = useState('chats');
   const [searchQuery, setSearchQuery] = useState('');
@@ -66,6 +67,9 @@ export default function Sidebar() {
   const [searchResults, setSearchResults] = useState([]); // результаты поиска других юзеров
   const [searchLoading, setSearchLoading] = useState(false);
   const [notifications, setNotifications] = useState(true);
+  useEffect(() => {
+    setNotifications(localStorage.getItem('notifications:' + me?.id) !== 'off');
+  }, [me?.id]);
   const [theme, setTheme] = useState(
     () => localStorage.getItem('theme') || 'system',
   );
@@ -120,6 +124,7 @@ export default function Sidebar() {
       id: c.other_user_id,
       username: c.name || c.other_username || '?',
       is_online: c.is_online ?? false,
+      avatar_url: c.avatar_url,
       chat: c,
     }));
 
@@ -192,13 +197,15 @@ export default function Sidebar() {
 
   // ─── Начать диалог с новым пользователем ─────────────────
   async function startChatWithUser(user) {
+    const attempt = ++pendingSearch.current;
+    const version = useAppStore.getState().chatVersion;
     try {
       await ensureContact(user.username);
       await api('/chats/direct', 'POST', { user_id: user.id });
       const data = await api('/chats/', 'GET');
       if (data?.chats) setChats(data.chats);
       const newChat = (data?.chats || []).find((c) => c.other_user_id === user.id);
-      if (newChat) {
+      if (newChat && attempt === pendingSearch.current && version === useAppStore.getState().chatVersion) {
         setCurrentChat(newChat);
         setScreen('chats');
         setSearchQuery('');
@@ -214,16 +221,26 @@ export default function Sidebar() {
     e.target.value = '';
     try {
       const data = await uploadAvatar(file);
-      setMe({ ...me, avatar_url: API_BASE() + data.url });
+      setMe({ ...me, avatar_url: data.url, avatar_id: data.id });
       toast.success('Аватар обновлён');
     } catch (err) {
       toast.error(err.message);
     }
   }
 
+  async function deleteAvatar() {
+    if (!me?.avatar_id || !confirm('Удалить текущее фото профиля?')) return;
+    try {
+      await api('/users/me/avatar/' + me.avatar_id, 'DELETE');
+      setMe(await api('/users/me'));
+    } catch (error) {
+      toast.error(error.message);
+    }
+  }
+
   async function saveProfile() {
     try {
-      await api('/profile', 'PATCH', { username: editName, status: editStatus });
+      setMe(await api('/users/me', 'PATCH', { username: editName.trim(), status: editStatus }));
       toast.success('Сохранено');
       setScreen('profile');
     } catch (e) {
@@ -232,6 +249,10 @@ export default function Sidebar() {
   }
 
   async function savePassword() {
+    if (!oldPass || newPass.length < 6 || new TextEncoder().encode(newPass).length > 72) {
+      toast.error('Укажите старый пароль и новый от 6 символов до 72 байт');
+      return;
+    }
     if (newPass !== confirmPass) {
       toast.error('Пароли не совпадают');
       return;
@@ -241,7 +262,8 @@ export default function Sidebar() {
         old_password: oldPass,
         new_password: newPass,
       });
-      toast.success('Пароль изменён');
+      toast.success('Пароль изменён. Войдите заново');
+      useAppStore.getState().logout();
       setOldPass(''); setNewPass(''); setConfirmPass('');
       setScreen('profile');
     } catch (e) {
@@ -267,7 +289,7 @@ export default function Sidebar() {
       const r = await api('/auth/invite', 'POST');
       setLastInvite(r.code);
       toast.success('Инвайт создан');
-    } catch {}
+    } catch (error) { toast.error(error.message); }
   }
 
   function copyInvite() {
@@ -289,11 +311,7 @@ export default function Sidebar() {
         style={!me?.avatar_url ? { background: getAvatarColor(me?.username) } : {}}
         onClick={withEdit ? () => fileInputRef.current?.click() : undefined}
       >
-        {me?.avatar_url ? (
-          <img src={me.avatar_url} alt="avatar" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-        ) : (
-          initials(me?.username || '?')
-        )}
+        <Avatar path={me?.avatar_url}>{initials(me?.username || '?')}</Avatar>
         {withEdit && (
           <div className={styles.profileEditBadge} onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}>✎</div>
         )}
@@ -341,11 +359,7 @@ export default function Sidebar() {
           title="Профиль"
         >
           <div className={styles.myAvatar} style={!me?.avatar_url ? { background: getAvatarColor(me?.username) } : {}}>
-            {me?.avatar_url ? (
-              <img src={me.avatar_url} alt="avatar" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-            ) : (
-              initials(me?.username || '?')
-            )}
+            <Avatar path={me?.avatar_url}>{initials(me?.username || '?')}</Avatar>
           </div>
         </button>
       </div>
@@ -398,7 +412,7 @@ export default function Sidebar() {
             {myContacts.map((c) => (
               <div key={c.id} className={styles.contactRow} onClick={() => openContactChat(c)}>
                 <div className={styles.contactAvatar} style={{ background: getAvatarColor(c.username) }}>
-                  {initials(c.username)}
+                  <Avatar path={c.avatar_url}>{initials(c.username)}</Avatar>
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className={styles.contactName}>{c.username}</div>
@@ -422,7 +436,7 @@ export default function Sidebar() {
                 {otherUsers.map((u) => (
                   <div key={u.id} className={styles.contactRow} onClick={() => startChatWithUser(u)}>
                     <div className={styles.contactAvatar} style={{ background: getAvatarColor(u.username) }}>
-                      {initials(u.username)}
+                      <Avatar path={u.avatar_url}>{initials(u.username)}</Avatar>
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className={styles.contactName}>{u.username}</div>
@@ -452,8 +466,13 @@ export default function Sidebar() {
         <div className={styles.panel}>
           <div className={styles.profileCard}>
             {renderProfileAvatar(true)}
+            <button type="button" className={styles.photoAction} onClick={() => fileInputRef.current?.click()}>
+              {me?.avatar_url ? 'Сменить фото' : 'Добавить фото'}
+            </button>
+            {me?.avatar_id && <button className={styles.photoAction} onClick={deleteAvatar}>Удалить фото</button>}
             <div className={styles.profileName}>{me?.username}</div>
             <div className={styles.profileUsername}>@{me?.username}</div>
+            {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
             <div className={styles.profileOnlineBadge}>В сети</div>
           </div>
           <div className={styles.profileMenu}>
@@ -560,8 +579,13 @@ export default function Sidebar() {
         <div className={styles.panel}>
           <div className={styles.profileCard}>
             {renderProfileAvatar(true)}
+            <button type="button" className={styles.photoAction} onClick={() => fileInputRef.current?.click()}>
+              {me?.avatar_url ? 'Сменить фото' : 'Добавить фото'}
+            </button>
+            {me?.avatar_id && <button className={styles.photoAction} onClick={deleteAvatar}>Удалить фото</button>}
             <div className={styles.profileName}>{me?.username}</div>
             <div className={styles.profileUsername}>@{me?.username}</div>
+            {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
             <div className={styles.profileOnlineBadge}>В сети</div>
           </div>
           <div className={styles.subScreen}>
@@ -572,13 +596,13 @@ export default function Sidebar() {
             <div className={styles.subContent}>
               <div className={styles.fieldGroup}>
                 <label className={styles.fieldLabel}>Имя</label>
-                <input className={styles.fieldInput} value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Введи имя" />
-                <span className={styles.fieldHint}>Видно всем пользователям</span>
+                <input className={styles.fieldInput} maxLength={64} disabled={isAdmin} value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Введи имя" />
+                <span className={styles.fieldHint}>Видно собеседникам</span>
               </div>
               <div className={styles.fieldGroup}>
                 <label className={styles.fieldLabel}>Статус</label>
-                <input className={styles.fieldInput} value={editStatus} onChange={(e) => setEditStatus(e.target.value)} placeholder="Что делаешь?" />
-                <span className={styles.fieldHint}>Видно всем пользователям</span>
+                <input className={styles.fieldInput} maxLength={160} value={editStatus} onChange={(e) => setEditStatus(e.target.value)} placeholder="Что делаешь?" />
+                <span className={styles.fieldHint}>Видно собеседникам</span>
               </div>
               <button className={styles.saveBtn} onClick={saveProfile}>Сохранить</button>
             </div>
@@ -603,6 +627,7 @@ export default function Sidebar() {
             {renderProfileAvatar(false)}
             <div className={styles.profileName}>{me?.username}</div>
             <div className={styles.profileUsername}>@{me?.username}</div>
+            {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
             <div className={styles.profileOnlineBadge}>В сети</div>
           </div>
           <div className={styles.subScreen}>
@@ -633,7 +658,10 @@ export default function Sidebar() {
                     </svg>
                   </span>
                   <span className={styles.settingLabel}>Уведомления</span>
-                  <button className={`${styles.toggle} ${notifications ? styles.on : styles.off}`} onClick={() => setNotifications((v) => !v)}>
+                  <button className={`${styles.toggle} ${notifications ? styles.on : styles.off}`} onClick={() => {
+                    localStorage.setItem('notifications:' + me?.id, notifications ? 'off' : 'on');
+                    setNotifications(!notifications);
+                  }}>
                     <div className={styles.toggleKnob} />
                   </button>
                 </div>
@@ -667,6 +695,7 @@ export default function Sidebar() {
             {renderProfileAvatar(false)}
             <div className={styles.profileName}>{me?.username}</div>
             <div className={styles.profileUsername}>@{me?.username}</div>
+            {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
             <div className={styles.profileOnlineBadge}>В сети</div>
           </div>
           <div className={styles.subScreen}>
@@ -696,6 +725,7 @@ export default function Sidebar() {
                   <button className={styles.eyeBtn} onClick={() => setShowConfirm((v) => !v)}>{showConfirm ? '🙈' : '👁'}</button>
                 </div>
               </div>
+              <p className={styles.fieldHint}>После смены пароля нужно войти заново на всех устройствах.</p>
               <button className={styles.saveBtn} onClick={savePassword}>Сохранить</button>
             </div>
           </div>
@@ -713,6 +743,7 @@ export default function Sidebar() {
             {renderProfileAvatar(false)}
             <div className={styles.profileName}>{me?.username}</div>
             <div className={styles.profileUsername}>@{me?.username}</div>
+            {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
             <div className={styles.profileOnlineBadge}>В сети</div>
           </div>
           <div className={styles.subScreen}>

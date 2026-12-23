@@ -1,14 +1,31 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.redis_client import get_redis
+from app.models import ChatMember
 from app.models.user import User
 from app.services.avatar_service import AvatarService
 from app.services.contact_service import ContactService
 from app.services.user_service import UserService
+from app.ws.pubsub import publish_to_many
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+async def notify_profile(db: AsyncSession, user_id: int) -> None:
+    own = select(ChatMember.chat_id).where(ChatMember.user_id == user_id)
+    recipients = await db.scalars(
+        select(ChatMember.user_id).where(ChatMember.chat_id.in_(own)).distinct()
+    )
+    await publish_to_many(
+        list(recipients), {"type": "profile_updated", "user_id": user_id}
+    )
 
 
 def get_avatar_service(db: AsyncSession = Depends(get_db)) -> AvatarService:
@@ -20,12 +37,48 @@ def get_user_service(db: AsyncSession = Depends(get_db)) -> UserService:
 
 
 @router.get("/me")
-async def get_me(current_user: User = Depends(get_current_user)):
+async def get_me(
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    avatar = await AvatarService(db).get_current_user_avatar(current_user.id)
     return {
         "id": current_user.id,
         "username": current_user.username,
         "last_seen": current_user.last_seen,
+        "avatar_url": avatar.path if avatar else None,
+        "avatar_id": avatar.id if avatar else None,
+        "is_admin": current_user.username == settings.ADMIN_USERNAME,
+        "status": await get_redis().get(f"profile:status:{current_user.id}") or "",
     }
+
+
+class ProfileUpdate(BaseModel):
+    username: str = Field(min_length=3, max_length=64)
+    status: str = Field(default="", max_length=160)
+
+
+@router.patch("/me")
+async def update_profile(
+    body: ProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    name = body.username.strip()
+    if len(name) < 3:
+        raise HTTPException(422, "Слишком короткое имя")
+    if current_user.username != name:
+        if settings.ADMIN_USERNAME in (current_user.username, name):
+            raise HTTPException(403, "Имя администратора зарезервировано")
+        current_user.username = name
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(409, "Имя уже занято")
+        await db.refresh(current_user)
+    await get_redis().set(f"profile:status:{current_user.id}", body.status.strip())
+    await notify_profile(db, current_user.id)
+    return await get_me(current_user, db)
 
 
 @router.get("/search")
@@ -56,7 +109,9 @@ async def upload_my_avatar(
     current_user: User = Depends(get_current_user),
     service: AvatarService = Depends(get_avatar_service),
 ):
-    return await service.upload_user_avatar(current_user.id, file)
+    avatar = await service.upload_user_avatar(current_user.id, file)
+    await notify_profile(service.db, current_user.id)
+    return avatar
 
 
 @router.get("/me/avatar")
@@ -86,11 +141,13 @@ async def delete_my_avatar(
     service: AvatarService = Depends(get_avatar_service),
 ):
     await service.delete_user_avatar(avatar_id, current_user.id)
+    await notify_profile(service.db, current_user.id)
 
 
 @router.get("/{user_id}/avatar")
 async def get_user_avatar(
     user_id: int,
+    current_user: User = Depends(get_current_user),
     service: AvatarService = Depends(get_avatar_service),
 ):
     avatar = await service.get_current_user_avatar(user_id)

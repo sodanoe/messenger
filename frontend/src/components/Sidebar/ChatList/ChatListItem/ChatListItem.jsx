@@ -1,10 +1,11 @@
+import { Avatar } from '../../../PrivateImage';
 import { initials } from '../../../../utils/format';
 import { getAvatarColor } from '../../../../utils/avatarColor';
 import useAppStore from '../../../../store/useAppStore';
 import styles from './ChatListItem.module.css';
 
 export default function ChatListItem({
-  type, name, isOnline, lastMessage, mediaId, time, hasUnread, isActive, onClick,
+  type, avatarUrl, name, isOnline, lastMessage, mediaId, time, hasUnread, isActive, onClick,
 }) {
   const { customEmojis } = useAppStore();
 
@@ -52,7 +53,7 @@ export default function ChatListItem({
           className={`${styles.avatar} ${type === 'group' ? styles.group : ''}`}
           style={type !== 'group' ? { background: getAvatarColor(name) } : {}}
         >
-          {type === 'group' ? '#' : initials(name)}
+          <Avatar path={avatarUrl}>{type === 'group' ? '#' : initials(name)}</Avatar>
         </div>
         {isOnline && <div className={styles.onlineDot} />}
       </div>

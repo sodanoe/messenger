@@ -1,13 +1,38 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
+from app.models import ChatMessage, MediaFile
 from app.models.user import User
+from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import CreateDirectChatRequest, CreateGroupChatRequest
 from app.services.avatar_service import AvatarService
 from app.services.chat_service import ChatService
+from app.ws.pubsub import publish_to_many
 
 router = APIRouter(prefix="/chats", tags=["chats"])
+
+
+async def require_member(
+    chat_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if not await MemberRepo(db).get_single_member(chat_id, current_user.id):
+        raise HTTPException(403, "Not a member")
+
+
+@router.get("/{chat_id}/media", dependencies=[Depends(require_member)])
+async def gallery(chat_id: int, db: AsyncSession = Depends(get_db)):
+    rows = await db.execute(
+        select(ChatMessage.id, MediaFile.path)
+        .join(MediaFile, MediaFile.id == ChatMessage.media_id)
+        .where(ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False))
+        .order_by(ChatMessage.id.desc())
+        .limit(100)
+    )
+    return {"media": [{"id": mid, "url": path} for mid, path in rows]}
 
 
 def get_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:
@@ -76,10 +101,15 @@ async def upload_chat_avatar(
 ):
     await chat_service.require_group(chat_id)
     await chat_service.require_admin(chat_id, current_user.id)
-    return await avatar_service.upload_chat_avatar(chat_id, file)
+    avatar = await avatar_service.upload_chat_avatar(chat_id, file)
+    await publish_to_many(
+        await chat_service.members.get_member_ids(chat_id),
+        {"type": "chat_updated", "chat_id": chat_id},
+    )
+    return avatar
 
 
-@router.get("/{chat_id}/avatar")
+@router.get("/{chat_id}/avatar", dependencies=[Depends(require_member)])
 async def get_chat_avatar(
     chat_id: int,
     avatar_service: AvatarService = Depends(get_avatar_service),
@@ -90,7 +120,7 @@ async def get_chat_avatar(
     return {"id": avatar.id, "url": avatar.path, "created_at": avatar.created_at}
 
 
-@router.get("/{chat_id}/avatar/history")
+@router.get("/{chat_id}/avatar/history", dependencies=[Depends(require_member)])
 async def get_chat_avatar_history(
     chat_id: int,
     avatar_service: AvatarService = Depends(get_avatar_service),
@@ -110,3 +140,7 @@ async def delete_chat_avatar(
     await chat_service.require_group(chat_id)
     await chat_service.require_admin(chat_id, current_user.id)
     await avatar_service.delete_chat_avatar(avatar_id, chat_id)
+    await publish_to_many(
+        await chat_service.members.get_member_ids(chat_id),
+        {"type": "chat_updated", "chat_id": chat_id},
+    )

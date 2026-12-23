@@ -1,22 +1,21 @@
 import enum
 from datetime import datetime
-
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
-    from app.models.user import User
     from app.models.media_file import MediaFile
+    from app.models.user import User
 
 
 from sqlalchemy import (
     DateTime,
-    ForeignKey,
     Enum,
+    ForeignKey,
     Index,
-    Text,
-    func,
     String,
+    Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -113,7 +112,7 @@ class ChatMessage(Base):
     content_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
 
     media_id: Mapped[int | None] = mapped_column(
-        ForeignKey("media_files.id"),
+        ForeignKey("media_files.id", ondelete="SET NULL"),
         nullable=True,
     )
 

@@ -1,10 +1,10 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { deleteDM } from '../../../services/contacts';
 import { deleteGroupMessage } from '../../../services/groups';
 import { api } from '../../../services/api';
 import { fmtTime } from '../../../utils/format';
-import { API_BASE } from '../../../config';
+import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
 import ReactionPicker from './ReactionPicker/ReactionPicker';
 import MessageContextMenu from './MessageContextMenu/MessageContextMenu';
@@ -17,25 +17,17 @@ const CONTEXT_MENU_ITEM_HEIGHT = 40;
 const CONTEXT_MENU_PADDING = 8;
 const CONTEXT_MENU_MARGIN = 8;
 
-export default function MessageItem({ message }) {
-  const { me, currentChat, setReplyTo, addToMsgStore, removeMessage, updateChatLastMessage, customEmojis } = useAppStore();
+function MessageItem({ message }) {
+  const me = useAppStore(s => s.me);
+  const currentChat = useAppStore(s => s.currentChat);
+  const customEmojis = useAppStore(s => s.customEmojis);
+  const { setReplyTo, removeMessage } = useAppStore.getState();
   const [pickerState, setPickerState] = useState({ open: false, top: 0, left: 0 });
   const [ctxMenuState, setCtxMenuState] = useState({ open: false, top: 0, left: 0 });
   const [lightboxUrl, setLightboxUrl] = useState(null);
   const rowRef = useRef(null);
 
   const isMe = message.sender_id === me?.id;
-
-  useEffect(() => {
-    if (message.id) {
-      addToMsgStore(message.id, {
-        id: message.id,
-        senderName: isMe ? 'Вы' : message.sender_username || currentChat?.name || `#${message.sender_id}`,
-        content: message.content || '',
-        mediaUrl: message.media_url || null,
-      });
-    }
-  }, [message.id, isMe, currentChat, addToMsgStore]);
 
   const formatContent = (text) => formatMessageContent(text, customEmojis, {
     emoji: styles.inlineEmoji,
@@ -79,14 +71,7 @@ export default function MessageItem({ message }) {
       } else {
         await deleteGroupMessage(currentChat.id, message.id);
       }
-      removeMessage(message.id);
-      const remaining = useAppStore.getState().messages.filter((m) => m.id !== message.id);
-      const lastMsg = remaining[remaining.length - 1];
-      updateChatLastMessage(
-        currentChat.id,
-        lastMsg ? (lastMsg.media_url && !lastMsg.content ? '🖼 Фотография' : lastMsg.content || '') : '',
-        lastMsg?.created_at || new Date().toISOString(),
-      );
+      if (currentChat.id === useAppStore.getState().currentChat?.id) removeMessage(message.id);
     } catch (e) {
       toast.error(e.message);
     }
@@ -149,23 +134,19 @@ export default function MessageItem({ message }) {
     if (left < CONTEXT_MENU_MARGIN) left = CONTEXT_MENU_MARGIN;
     if (top < CONTEXT_MENU_MARGIN) top = CONTEXT_MENU_MARGIN;
 
-    setCtxMenuState({ open: true, top, left });
+    if (isMe || message.content) setCtxMenuState({ open: true, top, left });
   }
 
-  const mediaUrl = message.media_url
-    ? message.media_url.startsWith('http') ? message.media_url : API_BASE() + message.media_url
-    : null;
-
+  const mediaUrl = usePrivateImage(message.media_url);
   const replyTo = message.reply_to;
   const replyAuthor = replyTo
-    ? replyTo.sender_id === me?.id ? 'Вы' : currentChat?.name || `#${replyTo.sender_id}`
+    ? replyTo.sender_id === me?.id ? 'Вы' : replyTo.sender_username ||
+      (currentChat?.type === 'direct' ? currentChat.name : '#' + replyTo.sender_id)
     : null;
-  const replyThumb = replyTo?.media_url
-    ? replyTo.media_url.startsWith('http') ? replyTo.media_url : API_BASE() + replyTo.media_url
-    : null;
+  const replyThumb = usePrivateImage(replyTo?.media_url);
 
   const reactions = message.reactions || [];
-  const grouped = {};
+  const grouped = Object.create(null);
   reactions.forEach((r) => {
     if (!grouped[r.emoji]) grouped[r.emoji] = { count: 0, mine: false };
     grouped[r.emoji].count++;
@@ -274,7 +255,7 @@ export default function MessageItem({ message }) {
           position={{ top: ctxMenuState.top, left: ctxMenuState.left }}
           canCopy={!!message.content}
           onCopy={handleCopy}
-          onDelete={handleDelete}
+          onDelete={isMe ? handleDelete : null}
           onClose={() => setCtxMenuState((prev) => ({ ...prev, open: false }))}
         />
       )}
@@ -288,3 +269,5 @@ export default function MessageItem({ message }) {
     </>
   );
 }
+
+export default memo(MessageItem);

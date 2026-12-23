@@ -717,3 +717,11 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
+.photoAction {
+  background: none;
+  border: 0;
+  color: var(--accent, #3884db);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 4px 8px;
+}

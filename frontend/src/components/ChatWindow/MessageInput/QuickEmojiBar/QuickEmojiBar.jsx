@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Picker from '@emoji-mart/react';
 import emojiData from '@emoji-mart/data';
+import useAppStore from '../../../../store/useAppStore';
 import { api } from '../../../../services/api';
 import styles from './QuickEmojiBar.module.css';
 import toast from 'react-hot-toast';
@@ -8,33 +9,27 @@ import toast from 'react-hot-toast';
 export default function QuickEmojiBar({ onSelect, onClose, position }) {
   const ref = useRef(null);
   const fileInputRef = useRef(null);
-  const [rawEmojis, setRawEmojis] = useState([]);
-  const [customEmojis, setCustomEmojis] = useState([]);
+  const rawEmojis = useAppStore(s => s.customEmojis);
+  const customEmojis = [{
+    id: 'custom',
+    name: 'Стикеры',
+    emojis: rawEmojis.map(e => ({
+      id: e.shortcode, name: e.shortcode, keywords: [e.shortcode], skins: [{ src: e.url }],
+    })),
+  }];
   const [showManager, setShowManager] = useState(false);
   const [shortcode, setShortcode] = useState('');
   const [pendingFile, setPendingFile] = useState(null);
   const [pendingPreview, setPendingPreview] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  useEffect(() => { loadEmojis(); }, []);
 
   async function loadEmojis() {
     try {
-      const data = await api('/emojis/', 'GET');
-      const emojis = data.emojis || [];
-      setRawEmojis(emojis);
-      setCustomEmojis([{
-        id: 'custom',
-        name: 'Стикеры',
-        emojis: emojis.map((e) => ({
-          id: e.shortcode,
-          name: e.shortcode,
-          keywords: [e.shortcode],
-          skins: [{ src: e.url }],
-        })),
-      }]);
+      const data = await api('/emojis/');
+      useAppStore.getState().setCustomEmojis(data.emojis || []);
     } catch (e) {
-      console.error(e);
+      toast.error(e.message);
     }
   }
 
@@ -65,22 +60,14 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
     formData.append('file', pendingFile);
     formData.append('shortcode', shortcode.trim());
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/emojis/`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${localStorage.getItem('msng_token')}` },
-        body: formData,
-      });
-      if (res.ok) {
-        toast.success('Загружено!');
-        setPendingFile(null);
-        setPendingPreview(null);
-        setShortcode('');
-        loadEmojis();
-      } else {
-        toast.error('Ошибка загрузки');
-      }
-    } catch {
-      toast.error('Ошибка сети');
+      await api('/emojis/', 'POST', formData);
+      toast.success('Загружено!');
+      setPendingFile(null);
+      setPendingPreview(null);
+      setShortcode('');
+      loadEmojis();
+    } catch (error) {
+      toast.error(error.message);
     }
   }
 

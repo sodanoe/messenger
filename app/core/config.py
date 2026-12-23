@@ -10,10 +10,11 @@ class Settings(BaseSettings):
 
     # JWT
     JWT_SECRET: str
-    JWT_EXPIRE_MINUTES: int = 60
+    JWT_EXPIRE_MINUTES: int = 15
+    COOKIE_SECURE: bool = True
 
     # Crypto
-    CRYPTO_KEY: str  # 32-byte hex or base64 secret
+    CRYPTO_KEY: str  # 32 bytes, hex encoded
 
     # Admin
     ADMIN_USERNAME: str = "admin"

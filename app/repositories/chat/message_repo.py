@@ -1,7 +1,7 @@
-from sqlalchemy import select, update
+from sqlalchemy import and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import User, MediaFile
+from app.models import MediaFile, User
 from app.models.chat import ChatMessage
 
 
@@ -45,19 +45,6 @@ class MessageRepo:
         )
         return list(result.scalars().all())
 
-    # TODO: remove
-    # async def get_history(
-    #     self, chat_id: int, cursor: int | None, limit: int = 50
-    # ) -> list[ChatMessage]:
-    #     q = select(ChatMessage).where(
-    #         ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False)
-    #     )
-    #     if cursor is not None:
-    #         q = q.where(ChatMessage.id < cursor)
-    #     q = q.order_by(ChatMessage.id.desc()).limit(limit)
-    #     result = await self.db.execute(q)
-    #     return list(result.scalars().all())
-
     async def get_history_with_details(
         self, chat_id: int, cursor: int | None, limit: int = 50
     ):
@@ -81,7 +68,14 @@ class MessageRepo:
             )
             .outerjoin(User, ChatMessage.sender_id == User.id)
             .outerjoin(MediaFile, ChatMessage.media_id == MediaFile.id)
-            .outerjoin(ReplyMessage, ChatMessage.reply_to_id == ReplyMessage.c.id)
+            .outerjoin(
+                ReplyMessage,
+                and_(
+                    ChatMessage.reply_to_id == ReplyMessage.c.id,
+                    ReplyMessage.c.chat_id == ChatMessage.chat_id,
+                    ReplyMessage.c.is_deleted.is_(False),
+                ),
+            )
             .outerjoin(ReplyUser, ReplyMessage.c.sender_id == ReplyUser.c.id)
             .outerjoin(ReplyMedia, ReplyMessage.c.media_id == ReplyMedia.c.id)
             .where(

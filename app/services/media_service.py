@@ -1,21 +1,20 @@
 import asyncio
-import uuid
-from datetime import datetime, timezone, timedelta
-from pathlib import Path
+import io
 import logging
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import aiofiles
-from fastapi import UploadFile, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import HTTPException, UploadFile, status
 from PIL import Image, ImageOps, ImageSequence
-import io
-
 from pillow_heif import register_heif_opener
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models import MediaFile
 from app.repositories.media_repo import MediaRepository
-from concurrent.futures import ThreadPoolExecutor
 
 # Ограниченный пул для обработки изображений (2 потока максимум)
 _IMAGE_EXECUTOR = ThreadPoolExecutor(max_workers=2)
@@ -70,23 +69,28 @@ class MediaService:
             logger.warning(f"Redis unavailable for bulk settings: {e}")
             return dict(keys_defaults)
 
-    async def upload(self, user_id: int, file: UploadFile) -> dict:
-        content = await file.read()
+    @classmethod
+    async def read_image(cls, file: UploadFile) -> tuple[bytes, str]:
+        content = await file.read(settings.MEDIA_MAX_UPLOAD_MB * 1024 * 1024 + 1)
 
         if len(content) > settings.MEDIA_MAX_UPLOAD_MB * 1024 * 1024:
             raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                status_code=413,
                 detail=f"File too large. Max {settings.MEDIA_MAX_UPLOAD_MB}MB",
             )
 
-        mime_type = file.content_type or self._guess_mime(content[:1024])
+        mime_type = cls._guess_mime(content[:1024])
 
-        if mime_type not in self.ALLOWED_MIMES:
+        if mime_type not in cls.ALLOWED_MIMES:
             raise HTTPException(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                 detail="Only images (JPEG, PNG, GIF, WebP, HEIC) are allowed",
             )
 
+        return content, mime_type
+
+    async def upload(self, user_id: int, file: UploadFile) -> dict:
+        content, mime_type = await self.read_image(file)
         # Один mget вместо 3 последовательных get
         _s = await self._get_settings_bulk(
             {
@@ -133,7 +137,7 @@ class MediaService:
         media = await self.repo.create(
             uploader_id=user_id,
             path=relative_path,
-            original_name=file.filename or "unknown",
+            original_name=(file.filename or "unknown")[:256],
             size=len(processed_content),
         )
 
@@ -154,7 +158,11 @@ class MediaService:
         colors: int,
         quality: int,
     ) -> tuple[bytes, str]:
-        img = Image.open(io.BytesIO(content))
+        img = Image.open(
+            io.BytesIO(content), formats=("JPEG", "PNG", "WEBP", "GIF", "HEIF")
+        )
+        if img.width * img.height > 50_000_000:
+            raise ValueError("Image too large")
 
         # 1. ОБРАБОТКА GIF (отдельная логика для сохранения анимации)
         if mime_type == "image/gif":
@@ -164,12 +172,20 @@ class MediaService:
 
             for frame in ImageSequence.Iterator(img):
                 # Копируем кадр, так как Iterator меняет состояние объекта img
+                if (
+                    len(frames) >= 500
+                    or (len(frames) + 1) * img.width * img.height > 50_000_000
+                ):
+                    raise ValueError("Animation too large")
                 curr = frame.copy()
 
                 # Ресайз кадра, если он превышает лимит
                 if max_size and max(curr.size) > max_size:
                     ratio = max_size / max(curr.size)
-                    new_size = (int(curr.size[0] * ratio), int(curr.size[1] * ratio))
+                    new_size = (
+                        max(1, int(curr.size[0] * ratio)),
+                        max(1, int(curr.size[1] * ratio)),
+                    )
                     curr = curr.resize(new_size, Image.Resampling.LANCZOS)
 
                 frames.append(curr)
@@ -210,7 +226,10 @@ class MediaService:
         # Ресайз статики
         if max_size and max(img.size) > max_size:
             ratio = max_size / max(img.size)
-            new_size = (int(img.size[0] * ratio), int(img.size[1] * ratio))
+            new_size = (
+                max(1, int(img.size[0] * ratio)),
+                max(1, int(img.size[1] * ratio)),
+            )
             img = img.resize(new_size, Image.Resampling.LANCZOS)
 
         output = io.BytesIO()
@@ -225,7 +244,8 @@ class MediaService:
 
         return output.getvalue(), ".jpg"
 
-    def _guess_mime(self, header: bytes) -> str:
+    @staticmethod
+    def _guess_mime(header: bytes) -> str:
         if header.startswith(b"\xff\xd8\xff"):
             return "image/jpeg"
         if header.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -234,7 +254,12 @@ class MediaService:
             return "image/gif"
         if header.startswith(b"RIFF") and b"WEBP" in header[:12]:
             return "image/webp"
-        if b"ftypheic" in header or b"ftypheif" in header:
+        if header[4:8] == b"ftyp" and header[8:12] in (
+            b"heic",
+            b"heif",
+            b"heix",
+            b"mif1",
+        ):
             return "image/heic"
         return "application/octet-stream"
 

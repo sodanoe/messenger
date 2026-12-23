@@ -1,9 +1,13 @@
 import { create } from 'zustand';
 
 const emptyChat = {
-  messages: [], msgStore: {}, nextCursor: null, hasMore: false,
+  messages: [], deletedIds: new Set(), nextCursor: null, hasMore: false,
   replyTo: null, pendingMedia: null, isUploading: false,
 };
+
+function hideDeletedQuote(msg, deletedIds) {
+  return deletedIds.has(msg.reply_to?.id) ? { ...msg, reply_to: null } : msg;
+}
 
 const useAppStore = create((set, get) => ({
   // ── Auth ──────────────────────────────────────────────
@@ -12,6 +16,7 @@ const useAppStore = create((set, get) => ({
   isAdmin: false,
   sessionVersion: 0,
   chatVersion: 0,
+  galleryVersion: 0,
   onlineIds: null,
 
   setToken: (token) => {
@@ -19,7 +24,7 @@ const useAppStore = create((set, get) => ({
     set({ token });
   },
 
-  setMe: (me) => set({ me }),
+  setMe: (me) => set({ me, isAdmin: Boolean(me?.is_admin) }),
   setIsAdmin: (isAdmin) => set({ isAdmin }),
 
   logout: () => {
@@ -40,7 +45,7 @@ const useAppStore = create((set, get) => ({
 
   setCurrentChat: (chat) => {
     if (chat) {
-      localStorage.setItem('msng_chat', JSON.stringify(chat));
+      localStorage.setItem("msng_chat", JSON.stringify({ id: chat.id, type: chat.type }));
     } else {
       localStorage.removeItem('msng_chat');
     }
@@ -59,7 +64,8 @@ const useAppStore = create((set, get) => ({
 
   // ── Chats ─────────────────────────────────────────────
   chats: [],
-  setChats: (chats) => set(({ onlineIds }) => ({
+  setChats: (chats) => set(({ onlineIds, currentChat }) => ({
+    currentChat: chats.find(c => c.id === currentChat?.id) || currentChat,
     chats: onlineIds === null ? chats : chats.map(c => c.type === 'direct'
       ? { ...c, is_online: onlineIds.has(c.other_user_id) } : c),
   })),
@@ -102,6 +108,7 @@ const useAppStore = create((set, get) => ({
 
   // ── Messages ──────────────────────────────────────────
   messages: [],
+  deletedIds: new Set(),
   nextCursor: null,
   hasMore: false,
 
@@ -111,7 +118,10 @@ const useAppStore = create((set, get) => ({
       if (state.chatVersion !== version) return state;
       const byId = new Map(state.messages.map(m => [m.id, m]));
       for (const msg of messages) {
-        if (!byId.has(msg.id)) byId.set(msg.id, msg);
+        if (state.deletedIds.has(msg.id)) continue;
+        if (!byId.has(msg.id) || byId.get(msg.id).replay) {
+          byId.set(msg.id, hideDeletedQuote(msg, state.deletedIds));
+        }
       }
       return {
         messages: [...byId.values()].sort((a, b) => a.id - b.id),
@@ -120,16 +130,58 @@ const useAppStore = create((set, get) => ({
       };
     }),
 
+  // После разрыва сверяем загруженный диапазон с сервером. Сохраняем
+  // события, которые пришли по сокету уже во время синхронизации.
+  syncHistory: (version, before, restored, cursor) =>
+    set(state => {
+      if (version !== state.chatVersion) return state;
+      const old = new Map(before.map(m => [m.id, m]));
+      const byId = new Map(restored.filter(m => !state.deletedIds.has(m.id))
+        .map(m => [m.id, hideDeletedQuote(m, state.deletedIds)]));
+      let loadedOlder = false;
+      for (const msg of state.messages) {
+        if (msg.id < before[0].id) loadedOlder = true;
+        if (!old.has(msg.id) || (byId.has(msg.id) && old.get(msg.id) !== msg && !msg.replay)) {
+          byId.set(msg.id, msg);
+        }
+      }
+      const nextCursor = loadedOlder ? state.nextCursor : cursor;
+      return {
+        messages: [...byId.values()].sort((a,b) => a.id - b.id),
+        nextCursor, hasMore: nextCursor != null,
+        galleryVersion: state.galleryVersion + 1,
+        replyTo: byId.has(state.replyTo?.id) ? state.replyTo : null,
+      };
+    }),
+
   addMessage: (msg) =>
     set((state) => {
-      if (msg.id && state.messages.some((m) => m.id === msg.id)) return state;
-      return { messages: [...state.messages, msg] };
+      if (state.deletedIds.has(msg.id) || state.messages.some((m) => m.id === msg.id)) return state;
+      const messages = [...state.messages, hideDeletedQuote(msg, state.deletedIds)];
+      if (messages.at(-2)?.id > msg.id) messages.sort((a, b) => a.id - b.id);
+      return { messages, galleryVersion: state.galleryVersion + (msg.media_url ? 1 : 0) };
     }),
 
   removeMessage: (msgId) =>
-    set((state) => ({
-      messages: state.messages.filter((m) => m.id !== msgId),
-    })),
+    set((state) => {
+      const deletedIds = new Set(state.deletedIds).add(msgId);
+      return {
+        deletedIds,
+        galleryVersion: state.galleryVersion + 1,
+        replyTo: state.replyTo?.id === msgId ? null : state.replyTo,
+        messages: state.messages.filter(m => m.id !== msgId)
+          .map(m => hideDeletedQuote(m, deletedIds)),
+      };
+    }),
+
+  editMessage: (id, content) => set(state => ({
+    messages: state.messages.map(m => {
+      if (m.id === id) return { ...m, content };
+      if (m.reply_to?.id === id) return { ...m, reply_to: { ...m.reply_to, content: content.slice(0, 120) } };
+      return m;
+    }),
+    replyTo: state.replyTo?.id === id ? { ...state.replyTo, content } : state.replyTo,
+  })),
 
   updateMessageReactions: (msgId, reactions) =>
     set((state) => ({
@@ -139,12 +191,6 @@ const useAppStore = create((set, get) => ({
     })),
 
   // ── UI / Helpers ──────────────────────────────────────
-  msgStore: {},
-  addToMsgStore: (id, data) =>
-    set((state) => ({
-      msgStore: { ...state.msgStore, [id]: data },
-    })),
-
   activeTab: 'all',
   setActiveTab: (activeTab) => set({ activeTab }),
 
@@ -152,7 +198,7 @@ const useAppStore = create((set, get) => ({
   setLastInvite: (lastInvite) => set({ lastInvite }),
 
   replyTo: null,
-  setReplyTo: (replyTo) => set({ replyTo }),
+  setReplyTo: (replyTo) => set(state => ({ replyTo: state.deletedIds.has(replyTo?.id) ? null : replyTo })),
   clearReplyTo: () => set({ replyTo: null }),
 
   // ── Custom Emojis ─────────────────────────────────────

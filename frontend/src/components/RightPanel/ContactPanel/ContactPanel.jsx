@@ -3,7 +3,7 @@ import useAppStore from '../../../store/useAppStore';
 import { api } from '../../../services/api';
 import { initials } from '../../../utils/format';
 import { getAvatarColor } from '../../../utils/avatarColor';
-import { API_BASE } from '../../../config';
+import PrivateImage, { Avatar } from '../../PrivateImage';
 import toast from 'react-hot-toast';
 import styles from './ContactPanel.module.css';
 
@@ -36,10 +36,12 @@ function BlockIcon() {
 }
 
 export default function ContactPanel({ onClose }) {
-  const { currentChat, chats } = useAppStore();
+  const { currentChat, chats, me, setChats } = useAppStore();
   const [media, setMedia] = useState([]);
-  const [muted, setMuted] = useState(false);
-  const [blocked, setBlocked] = useState(false); // баг 6
+  const galleryVersion = useAppStore(s => s.galleryVersion);
+  const muteKey = 'muted:' + me?.id + ':' + currentChat?.id;
+  const [muted, setMuted] = useState(() => localStorage.getItem(muteKey) === 'yes');
+  const [blocked, setBlocked] = useState(currentChat?.contact_status === 'blocked');
 
   const isOnline = chats?.find((c) => c.id === currentChat?.id)?.is_online
     ?? currentChat?.is_online
@@ -47,10 +49,12 @@ export default function ContactPanel({ onClose }) {
 
   useEffect(() => {
     if (!currentChat?.id) return;
+    let active = true;
     api(`/chats/${currentChat.id}/media`, 'GET')
-      .then((data) => setMedia(data?.media || []))
-      .catch(() => setMedia([]));
-  }, [currentChat?.id]);
+      .then(data => { if (active) setMedia(data?.media || []); })
+      .catch(() => { if (active) setMedia([]); });
+    return () => { active = false; };
+  }, [currentChat?.id, galleryVersion]);
 
   useEffect(() => {
     function onKey(e) { if (e.key === 'Escape') onClose(); }
@@ -59,6 +63,7 @@ export default function ContactPanel({ onClose }) {
   }, [onClose]);
 
   async function handleMute() {
+    localStorage.setItem(muteKey, muted ? 'no' : 'yes');
     setMuted((v) => !v);
     toast.success(muted ? 'Уведомления включены' : 'Уведомления отключены');
   }
@@ -71,6 +76,7 @@ export default function ContactPanel({ onClose }) {
       try {
         await api(`/contacts/${currentChat?.other_user_id}/unblock`, 'POST');
         setBlocked(false);
+        setChats((await api('/chats/')).chats);
         toast.success(`${currentChat?.name} разблокирован`);
       } catch (e) {
         toast.error(e.message);
@@ -81,6 +87,7 @@ export default function ContactPanel({ onClose }) {
       try {
         await api(`/contacts/${currentChat?.other_user_id}/block`, 'POST');
         setBlocked(true);
+        setChats((await api('/chats/')).chats);
         toast.success(`${currentChat?.name} заблокирован`);
       } catch (e) {
         toast.error(e.message);
@@ -99,11 +106,12 @@ export default function ContactPanel({ onClose }) {
           className={styles.avatar}
           style={{ background: getAvatarColor(currentChat.name) }}
         >
-          {initials(currentChat.name)}
+          <Avatar path={currentChat.avatar_url}>{initials(currentChat.name)}</Avatar>
           {isOnline && <div className={styles.onlineDot} />}
         </div>
         <div className={styles.name}>{currentChat.name}</div>
         <div className={styles.username}>@{currentChat.name}</div>
+        {currentChat.status && <div className={styles.username}>{currentChat.status}</div>}
         {isOnline && <div className={styles.onlineBadge}>В сети</div>}
       </div>
 
@@ -132,14 +140,11 @@ export default function ContactPanel({ onClose }) {
           <div className={styles.mediaEmpty}>Нет общих медиафайлов</div>
         ) : (
           <div className={styles.mediaGrid}>
-            {media.map((item, i) => {
-              const url = item.url?.startsWith('http') ? item.url : API_BASE() + item.url;
-              return (
-                <div key={i} className={styles.mediaCell}>
-                  <img src={url} alt="" loading="lazy" />
-                </div>
-              );
-            })}
+            {media.map(item => (
+              <div key={item.id} className={styles.mediaCell}>
+                <PrivateImage path={item.url} alt="Фото" loading="lazy" />
+              </div>
+            ))}
           </div>
         )}
       </div>

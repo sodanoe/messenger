@@ -20,6 +20,7 @@ from app.routers import (
     users,
     ws,
 )
+from app.services.emoji_service import EMOJI_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +46,13 @@ async def _media_cleanup_loop() -> None:
 async def lifespan(app: FastAPI):
     from app.ws.pubsub import start_listener
 
-    pubsub_task = asyncio.create_task(start_listener())
+    ready = asyncio.Event()
+    pubsub_task = asyncio.create_task(start_listener(ready))
+    try:
+        await asyncio.wait_for(ready.wait(), timeout=10)
+    except BaseException:
+        pubsub_task.cancel()
+        raise
     cleanup_task = asyncio.create_task(_media_cleanup_loop())
 
     yield
@@ -66,6 +73,8 @@ app.include_router(auth.router)
 app.include_router(contacts.router)
 app.include_router(users.router)
 app.include_router(ws.router)
+os.makedirs(EMOJI_DIR, exist_ok=True)
+app.mount("/media/emojis", StaticFiles(directory=EMOJI_DIR), name="emojis")
 app.include_router(media.router)
 app.include_router(admin.router)
 app.include_router(emojis.router)
@@ -74,10 +83,3 @@ app.include_router(chat.router)
 app.include_router(messages.router)
 app.include_router(members.router)
 app.include_router(reactions.router)
-
-# ── Static media ──────────────────────────────
-os.makedirs("/app/media/emojis", exist_ok=True)
-os.makedirs("/app/media", exist_ok=True)
-os.makedirs("/app/media/avatars/users", exist_ok=True)
-os.makedirs("/app/media/avatars/chats", exist_ok=True)
-app.mount("/media", StaticFiles(directory="/app/media"), name="media")

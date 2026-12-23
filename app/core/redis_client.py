@@ -1,4 +1,5 @@
 import redis.asyncio as aioredis
+
 from app.core.config import settings
 
 _redis: aioredis.Redis | None = None
@@ -16,7 +17,6 @@ def get_redis() -> aioredis.Redis:
             socket_connect_timeout=2,
             socket_keepalive=True,  # ← вернули, единственное, что держит
             #   pubsub-соединение живым при простое
-            retry_on_timeout=False,
             retry_on_error=[],
         )
     return _redis
@@ -26,5 +26,5 @@ async def close_redis() -> None:
     """Gracefully close Redis connection pool."""
     global _redis
     if _redis is not None:
-        await _redis.close()
+        await _redis.aclose()
         _redis = None

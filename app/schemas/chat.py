@@ -1,8 +1,7 @@
 from datetime import datetime
 from typing import Self
 
-from pydantic import BaseModel, model_validator
-
+from pydantic import BaseModel, Field, model_validator
 
 # ---------------------------------------------------------------------------
 # Requests
@@ -14,14 +13,14 @@ class CreateDirectChatRequest(BaseModel):
 
 
 class CreateGroupChatRequest(BaseModel):
-    name: str
-    member_ids: list[int]
+    name: str = Field(max_length=128, pattern=r"\S")
+    member_ids: list[int] = Field(default_factory=list)
 
 
 class SendMessageRequest(BaseModel):
-    content: str | None = None
+    content: str | None = Field(default=None, max_length=32768)
     media_id: int | None = None
-    reply_to_id: int | None = None
+    reply_to_id: int | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def check_content_or_media(self) -> Self:
@@ -34,7 +33,7 @@ class SendMessageRequest(BaseModel):
 
 
 class EditMessageRequest(BaseModel):
-    new_content: str
+    new_content: str = Field(max_length=32768, pattern=r"\S")
 
 
 class AddMemberRequest(BaseModel):
@@ -42,7 +41,7 @@ class AddMemberRequest(BaseModel):
 
 
 class AddReactionRequest(BaseModel):
-    emoji: str
+    emoji: str = Field(max_length=32, pattern=r"\S")
 
 
 # ---------------------------------------------------------------------------
@@ -123,7 +122,7 @@ class MessageResponse(BaseModel):
     created_at: datetime
     reactions: list[ReactionResponse] = []
     reply_to: ReplyResponse | None = None
-    reply_to_id: int | None = None
+    reply_to_id: int | None = Field(default=None, gt=0)
     media_url: str | None = None
 
 

@@ -254,3 +254,5 @@
 }
 
 .deleteBtn:hover { background: var(--red-muted); }
+.groupPhoto { display: flex; align-items: center; gap: 12px; padding: 12px 20px; }
+.groupPhoto label { cursor: pointer; color: var(--accent, #3884db); }

@@ -12,9 +12,13 @@ class InviteRepository:
 
     async def get_unused(self, code: str) -> InviteCode | None:
         result = await self.db.execute(
-            select(InviteCode).where(
-                InviteCode.code == code, InviteCode.used_by.is_(None)
+            select(InviteCode)
+            .where(
+                InviteCode.code == code,
+                InviteCode.used_by.is_(None),
+                InviteCode.used_at.is_(None),
             )
+            .with_for_update()
         )
         return result.scalar_one_or_none()
 

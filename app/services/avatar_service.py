@@ -1,7 +1,7 @@
 import asyncio
+import logging
 import uuid
 from pathlib import Path
-import logging
 
 import aiofiles
 from fastapi import HTTPException, UploadFile, status
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.avatar import ChatAvatar, UserAvatar
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
-from app.services.media_service import MediaService
+from app.services.media_service import _IMAGE_EXECUTOR, MediaService
 
 logger = logging.getLogger(__name__)
 
@@ -98,23 +98,13 @@ class AvatarService:
         file: UploadFile,
         subfolder: str,
     ) -> dict:
-        content = await file.read()
-
-        # Валидация MIME — переиспользуем логику из MediaService
-        mime_type = file.content_type or MediaService._guess_mime(
-            MediaService, content[:1024]
-        )
-        if mime_type not in MediaService.ALLOWED_MIMES:
-            raise HTTPException(
-                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                detail="Only images (JPEG, PNG, GIF, WebP, HEIC) are allowed",
-            )
+        content, mime_type = await MediaService.read_image(file)
 
         # Сжатие через тот же _process_image_sync из MediaService
         try:
             loop = asyncio.get_running_loop()
             processed_content, ext = await loop.run_in_executor(
-                None,
+                _IMAGE_EXECUTOR,
                 MediaService._process_image_sync,
                 content,
                 mime_type,
@@ -142,7 +132,7 @@ class AvatarService:
         avatar = await repo.add(
             owner_id=owner_id,
             path=relative_path,
-            original_name=file.filename or "avatar",
+            original_name=(file.filename or "avatar")[:256],
             size=len(processed_content),
         )
         await self.db.commit()

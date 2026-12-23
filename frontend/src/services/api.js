@@ -34,11 +34,13 @@ function refreshOnce(version) {
 }
 
 export async function logoutSession() {
+  const { token } = useAppStore.getState();
   // Завершить локальную сессию даже при недоступном сервере.
   useAppStore.getState().logout();
   pendingLogout = fetch(API_BASE() + '/auth/logout', {
     method: 'POST',
     credentials: 'include',
+    headers: token ? { Authorization: "Bearer " + token } : {},
     signal: AbortSignal.timeout(10000),
   }).finally(() => { pendingLogout = null; });
   const response = await pendingLogout;
@@ -73,7 +75,9 @@ export async function api(path, method = 'GET', body = null, _retry = true) {
     let msg = `HTTP ${r.status}`;
     try {
       const j = await r.json();
-      msg = j.detail || msg;
+      msg = Array.isArray(j.detail)
+        ? j.detail.map(item => item.msg).join(', ')
+        : j.detail || msg;
     } catch {
       // intentional
     }
@@ -81,7 +85,8 @@ export async function api(path, method = 'GET', body = null, _retry = true) {
   }
 
   if (r.status === 204) return null;
-  const data = await r.json();
+  const data = path.startsWith('/media/') && method === 'GET'
+    ? await r.blob() : await r.json();
   checkSession(sessionVersion);
   return data;
 }

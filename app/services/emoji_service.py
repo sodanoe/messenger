@@ -7,9 +7,10 @@ from fastapi import HTTPException, UploadFile, status
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.repositories.emoji_repo import EmojiRepo
 
-EMOJI_DIR = "/app/media/emojis"
+EMOJI_DIR = os.path.join(settings.MEDIA_DIR, "emojis")
 MAX_SIZE = 512 * 1024  # 512 KB
 
 # Расширение ВСЕГДА берётся отсюда по провалидированному content_type,
@@ -48,7 +49,11 @@ class EmojiService:
 
     async def upload(self, shortcode: str, file: UploadFile) -> dict:
         shortcode = shortcode.strip().strip(":")
-        if not shortcode or not shortcode.replace("_", "").isalnum():
+        if (
+            not shortcode
+            or len(shortcode) > 30
+            or not shortcode.replace("_", "").isalnum()
+        ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Shortcode может содержать только буквы, цифры и _",
@@ -60,10 +65,10 @@ class EmojiService:
                 detail="Разрешены: png, gif, webp, jpeg",
             )
 
-        data = await file.read()
+        data = await file.read(MAX_SIZE + 1)
         if len(data) > MAX_SIZE:
             raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                status_code=413,
                 detail="Файл слишком большой (макс 512KB)",
             )
 
@@ -72,6 +77,8 @@ class EmojiService:
         # Content-Type (PIL не умеет декодировать SVG/HTML).
         try:
             img = Image.open(io.BytesIO(data))
+            if Image.MIME.get(img.format) != file.content_type:
+                raise ValueError("Unexpected image format")
             img.verify()
         except (UnidentifiedImageError, Exception):
             raise HTTPException(

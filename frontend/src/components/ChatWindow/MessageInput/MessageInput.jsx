@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
-import { sendDM } from '../../../services/contacts';
+import { sendDM, ensureContact } from '../../../services/contacts';
 import { sendGroupMessage } from '../../../services/groups';
 import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
 import toast from 'react-hot-toast';
@@ -28,7 +28,7 @@ export default function MessageInput({ mediaUpload }) {
   useEffect(() => {
     setInputRef(inputRef);
     return () => setInputRef(null);
-  }, []);
+  }, [setInputRef]);
 
   function autoGrow() {
     const el = inputRef.current;
@@ -118,6 +118,12 @@ export default function MessageInput({ mediaUpload }) {
     try {
       let result;
       if (currentChat.type === 'direct') {
+        if (currentChat.contact_status === null && currentChat.other_user_id) {
+          await ensureContact(currentChat.name);
+          const live = useAppStore.getState();
+          if (live.chatVersion !== chatVersion) return;
+          live.setChats(live.chats.map(c => c.id === currentChat.id ? { ...c, contact_status: 'accepted' } : c));
+        }
         result = await sendDM(
           currentChat.id,
           content,

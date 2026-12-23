@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { searchUsers } from '../../../services/contacts';
+import { searchUsers, ensureContact } from '../../../services/contacts';
 import { api } from '../../../services/api';
 import useAppStore from '../../../store/useAppStore';
 import { initials } from '../../../utils/format';
@@ -40,20 +40,12 @@ export default function SearchBar() {
     clearTimeout(timer.current);
   }
 
-  async function ensureContact(user) {
-    try {
-      await api('/contacts', 'POST', { username: user.username });
-    } catch (e) {
-      if (!e.message.includes('409') && !e.message.includes('already')) throw e;
-    }
-  }
-
   async function openDM(user) {
     clearSearch();
     try {
-      await ensureContact(user);
+      await ensureContact(user.username);
       const chat = await api('/chats/direct', 'POST', { user_id: user.id });
-      setCurrentChat({ type: 'direct', id: chat.id, name: user.username, is_online: user.is_online });
+      setCurrentChat({ type: 'direct', id: chat.id, name: user.username, is_online: user.is_online, other_user_id: user.id, avatar_url: user.avatar_url });
       const data = await api('/chats/', 'GET');
       if (data?.chats) setChats(data.chats);
     } catch (e) {
@@ -63,7 +55,7 @@ export default function SearchBar() {
 
   async function addAndChat(user) {
     try {
-      await ensureContact(user);
+      await ensureContact(user.username);
     } catch (e) {
       toast.error(e.message);
       return;
@@ -74,7 +66,7 @@ export default function SearchBar() {
       const data = await api('/chats/', 'GET');
       if (data?.chats) setChats(data.chats);
       clearSearch();
-      setCurrentChat({ type: 'direct', id: chat.id, name: user.username, is_online: user.is_online });
+      setCurrentChat({ type: 'direct', id: chat.id, name: user.username, is_online: user.is_online, other_user_id: user.id, avatar_url: user.avatar_url });
     } catch (e) {
       toast.error(e.message);
     }

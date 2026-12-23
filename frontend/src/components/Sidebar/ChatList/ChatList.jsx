@@ -31,13 +31,8 @@ export default function ChatList({ chats }) {
           time={chat.updated_at}
           mediaId={chat.last_msg_media_id}
           isActive={current_chat_is_active(currentChat, chat)}
-          onClick={() => setCurrentChat({
-            type: chat.type,
-            id: chat.id,
-            name: chat.name,
-            is_online: chat.is_online,
-            other_user_id: chat.other_user_id,
-          })}
+          avatarUrl={chat.avatar_url}
+          onClick={() => setCurrentChat(chat)}
         />
       ))}
     </div>

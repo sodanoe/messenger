@@ -1,7 +1,10 @@
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.chat import ChatRole
+from app.models.chat import ChatRole, ChatType
+from app.models.user import User
+from app.repositories.avatar_repo import UserAvatarRepo
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.ws.notifier import ChatNotifier
@@ -30,10 +33,14 @@ class MemberService:
                 status_code=status.HTTP_403_FORBIDDEN, detail="Not a member"
             )
         members = await self.members.get_members_with_usernames(chat_id)
+        avatars = await UserAvatarRepo(self.db).latest_paths(
+            [m.user_id for m in members]
+        )
         return {
             "members": [
                 {
                     "id": m.user_id,
+                    "avatar_url": avatars.get(m.user_id),
                     "username": m.username,
                     "role": m.role,
                 }
@@ -55,7 +62,13 @@ class MemberService:
                 detail="User is already a member",
             )
 
-        await self.members.add(chat_id, user_id, ChatRole.member)
+        if not await self.db.get(User, user_id):
+            raise HTTPException(404, "User not found")
+        try:
+            await self.members.add(chat_id, user_id, ChatRole.member)
+        except IntegrityError:
+            await self.db.rollback()
+            raise HTTPException(409, "Не удалось добавить участника")
         await self.db.commit()
         chat = await self.chats.get_by_id(chat_id)
         await self.notifier.member_added(user_id, chat_id, chat.name if chat else None)
@@ -69,6 +82,15 @@ class MemberService:
                     detail="Only admins can remove members",
                 )
         chat = await self.chats.get_by_id(chat_id)
+        if not chat or chat.type != ChatType.group:
+            raise HTTPException(400, "Можно покинуть только группу")
+        member = await self.members.get_single_member(chat_id, user_id)
+        if not member:
+            raise HTTPException(404, "Not a member")
+        if member.role == ChatRole.admin:
+            raise HTTPException(
+                409, "Администратор не может оставить группу без управления"
+            )
         await self.members.remove(chat_id, user_id)
         await self.db.commit()
         await self.notifier.member_removed(

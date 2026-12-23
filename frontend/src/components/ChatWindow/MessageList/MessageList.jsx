@@ -1,4 +1,5 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
+import toast from 'react-hot-toast';
 import useAppStore from '../../../store/useAppStore';
 import { getMessages } from '../../../services/contacts';
 import { getGroupMessages } from '../../../services/groups';
@@ -13,70 +14,88 @@ export default function MessageList() {
   const currentChat = useAppStore((s) => s.currentChat);
   const mergeHistory = useAppStore((s) => s.mergeHistory);
   const chatVersion = useAppStore((s) => s.chatVersion);
-  const bottomRef = useRef(null);
   const wrapRef = useRef(null);
-  const isLoadingRef = useRef(false);
-  const prevLengthRef = useRef(0);
+  const itemsRef = useRef(null);
+  const loading = useRef(false);
+  const anchor = useRef(null);
+  const followTail = useRef(true);
+  const appliedScroll = useRef(null);
 
-  // Сброс prevLength при смене чата
-  useEffect(() => {
-    prevLengthRef.current = 0;
-  }, [currentChat?.id]);
-
-  // Скролл вниз только при новых сообщениях в конце (не при prepend)
-  useEffect(() => {
-    const prevLength = prevLengthRef.current;
-    prevLengthRef.current = messages.length;
-    if (messages.length > prevLength && !isLoadingRef.current) {
-      requestAnimationFrame(() => {
-        bottomRef.current?.scrollIntoView({ behavior: 'instant' });
-        setTimeout(() => {
-          bottomRef.current?.scrollIntoView({ behavior: 'instant' });
-        }, 100);
-      });
-    }
-  }, [messages.length]);
-
-  const loadMore = useCallback(async () => {
-    if (!hasMore || !nextCursor || !currentChat || isLoadingRef.current) return;
-    isLoadingRef.current = true;
-
-    const wrap = wrapRef.current;
-    const prevScrollHeight = wrap?.scrollHeight ?? 0;
-
-    try {
-      let data;
-      if (currentChat.type === 'direct') {
-        data = await getMessages(currentChat.id, nextCursor);
-      } else {
-        data = await getGroupMessages(currentChat.id, nextCursor);
-      }
-
-      mergeHistory(chatVersion, data.messages, data.next_cursor);
-
-      requestAnimationFrame(() => {
-        if (wrap) {
-          wrap.scrollTop = wrap.scrollHeight - prevScrollHeight;
-        }
-      });
-    } catch {
-      // silent
-    } finally {
-      isLoadingRef.current = false;
-    }
-  }, [hasMore, nextCursor, currentChat, chatVersion, mergeHistory]);
-
-  useEffect(() => {
+  const rememberPosition = useCallback(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const onScroll = () => {
-      if (wrap.scrollTop < 80) {
-        loadMore();
+    followTail.current = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight <= 48;
+    if (followTail.current) {
+      anchor.current = null;
+      return;
+    }
+    const top = wrap.getBoundingClientRect().top;
+    // Ищем первое видимое сообщение даже при переменной высоте строк.
+    const rows = itemsRef.current.children;
+    let left = 0, right = rows.length;
+    while (left < right) {
+      const mid = (left + right) >> 1;
+      if (rows[mid].getBoundingClientRect().bottom <= top) left = mid + 1;
+      else right = mid;
+    }
+    while (rows[left] && !rows[left].hasAttribute('data-msg-id')) left++;
+    const node = rows[left];
+    anchor.current = node ? { node, offset: node.getBoundingClientRect().top - top } : null;
+  }, []);
+
+  const restorePosition = useCallback(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const prev = wrap.scrollTop;
+    if (followTail.current) {
+      wrap.scrollTop = wrap.scrollHeight;
+    } else if (anchor.current?.node.isConnected) {
+      const { node, offset } = anchor.current;
+      const delta = node.getBoundingClientRect().top - wrap.getBoundingClientRect().top - offset;
+      if (Math.abs(delta) >= 0.5) wrap.scrollTop += delta;
+    } else {
+      rememberPosition();
+    }
+    if (wrap.scrollTop !== prev) appliedScroll.current = wrap.scrollTop;
+  }, [rememberPosition]);
+
+  useLayoutEffect(restorePosition, [messages, restorePosition]);
+
+  useLayoutEffect(() => {
+    // Картинки, шрифты и смена ширины могут изменить высоту уже после рендера.
+    const observer = new ResizeObserver(restorePosition);
+    observer.observe(itemsRef.current);
+    observer.observe(wrapRef.current);
+    return () => observer.disconnect();
+  }, [restorePosition]);
+
+  async function loadMore() {
+    if (!hasMore || !nextCursor || !currentChat || loading.current) return;
+    loading.current = true;
+    try {
+      const load = currentChat.type === 'direct' ? getMessages : getGroupMessages;
+      const data = await load(currentChat.id, nextCursor);
+      if (useAppStore.getState().chatVersion !== chatVersion) return;
+      // Пока шёл запрос, пользователь мог продолжить прокрутку.
+      rememberPosition();
+      mergeHistory(chatVersion, data.messages, data.next_cursor);
+    } catch (error) {
+      if (useAppStore.getState().chatVersion === chatVersion) {
+        toast.error(error.message || 'Не удалось загрузить историю');
       }
-    };
-    wrap.addEventListener('scroll', onScroll);
-    return () => wrap.removeEventListener('scroll', onScroll);
-  }, [loadMore]);
+    } finally {
+      loading.current = false;
+    }
+  }
+
+  function onScroll(event) {
+    // Собственная прокрутка приходит асинхронно, иногда уже после декодирования фото.
+    const expected = appliedScroll.current;
+    appliedScroll.current = null;
+    if (event.currentTarget.scrollTop === expected) return;
+    rememberPosition();
+    if (event.currentTarget.scrollTop < 80) loadMore();
+  }
 
   const grouped = [];
   let lastDay = null;
@@ -94,20 +113,21 @@ export default function MessageList() {
   }
 
   return (
-    <div ref={wrapRef} className={styles.wrap}>
-      {hasMore && (
-        <div className={styles.loadingMore}>Загрузка...</div>
-      )}
-      {grouped.map((item) =>
-        item.type === 'divider' ? (
-          <div key={item.key} className={styles.dayDivider}>
-            {item.day}
-          </div>
-        ) : (
-          <MessageItem key={item.key} message={item.msg} />
-        ),
-      )}
-      <div ref={bottomRef} />
+    <div ref={wrapRef} className={styles.wrap} onScroll={onScroll}>
+      <div ref={itemsRef} className={styles.items}>
+        {hasMore && (
+          <button type="button" className={styles.loadingMore} onClick={loadMore}>Показать предыдущие сообщения</button>
+        )}
+        {grouped.map((item) =>
+          item.type === 'divider' ? (
+            <div key={item.key} className={styles.dayDivider}>
+              {item.day}
+            </div>
+          ) : (
+            <MessageItem key={item.key} message={item.msg} />
+          ),
+        )}
+      </div>
     </div>
   );
 }

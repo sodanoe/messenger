@@ -1,4 +1,4 @@
-from app.ws.pubsub import publish_to_many, publish
+from app.ws.pubsub import publish, publish_to_many
 
 
 class ChatNotifier:
@@ -11,9 +11,7 @@ class ChatNotifier:
         sender_id: int,
         payload: dict,
     ) -> None:
-        # Параллельная рассылка через publish_to_many (asyncio.gather внутри)
-        recipients = [uid for uid in member_ids if uid != sender_id]
-        await publish_to_many(recipients, payload)
+        await publish_to_many(member_ids, payload)
 
     async def message_deleted(
         self,
@@ -33,12 +31,16 @@ class ChatNotifier:
     async def message_edited(
         self,
         member_ids: list[int],
+        chat_id: int,
         message_id: int,
+        content: str,
     ) -> None:
         await publish_to_many(
             member_ids,
             {
                 "type": "message_edited",
+                "chat_id": chat_id,
+                "content": content,
                 "message_id": message_id,
             },
         )

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const PAGE_TITLE = document.title;
 let _audioCtx = null;
@@ -74,15 +74,6 @@ export function useNotifications() {
     }
   }
 
-  function startTitleBlink(name) {
-    stopTitleBlink();
-    let on = true;
-    titleBlinkTimer.current = setInterval(() => {
-      document.title = on ? `💬 ${name}` : PAGE_TITLE;
-      on = !on;
-    }, 900);
-  }
-
   function stopTitleBlink() {
     if (titleBlinkTimer.current) {
       clearInterval(titleBlinkTimer.current);
@@ -91,20 +82,28 @@ export function useNotifications() {
     document.title = PAGE_TITLE;
   }
 
-  function notifyUser(fromName, content) {
+  const startTitleBlink = useCallback((name) => {
+    stopTitleBlink();
+    let on = true;
+    titleBlinkTimer.current = setInterval(() => {
+      document.title = on ? `💬 ${name}` : PAGE_TITLE;
+      on = !on;
+    }, 900);
+  }, []);
+
+  const notifyUser = useCallback((fromName, content) => {
     playNotifSound();
     if (document.hidden) startTitleBlink(fromName);
-    if (granted) showBrowserNotif(`💬 ${fromName}`, content.slice(0, 100));
-  }
+    if ('Notification' in window && Notification.permission === 'granted') showBrowserNotif(`💬 ${fromName}`, content.slice(0, 100));
+  }, [startTitleBlink]);
 
   useEffect(() => {
     const stop = () => stopTitleBlink();
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) stop();
-    });
+    const onVisibility = () => { if (!document.hidden) stop(); };
+    document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', stop);
     return () => {
-      document.removeEventListener('visibilitychange', stop);
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', stop);
       stopTitleBlink();
     };

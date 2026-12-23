@@ -24,7 +24,7 @@ async def add_reaction(
     current_user: User = Depends(get_current_user),
     service: ReactionService = Depends(get_reaction_service),
 ):
-    await service.add_reaction(message_id, current_user.id, body.emoji)
+    await service.add_reaction(chat_id, message_id, current_user.id, body.emoji)
     return {"ok": True}
 
 
@@ -39,4 +39,4 @@ async def remove_reaction(
     current_user: User = Depends(get_current_user),
     service: ReactionService = Depends(get_reaction_service),
 ):
-    await service.remove_reaction(message_id, current_user.id, emoji)
+    await service.remove_reaction(chat_id, message_id, current_user.id, emoji)

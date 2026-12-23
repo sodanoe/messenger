@@ -1,4 +1,4 @@
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import and_, delete, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.contact import Contact, ContactStatus
@@ -7,6 +7,16 @@ from app.models.contact import Contact, ContactStatus
 class ContactRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+
+    async def lock_pair(self, a: int, b: int) -> None:
+        # Один порядок ключей для запросов A → B и B → A, до конца транзакции.
+        lo, hi = sorted((a, b))
+        await self.db.execute(
+            text(
+                "SELECT pg_advisory_xact_lock(CAST(:lo AS integer), CAST(:hi AS integer))"
+            ),
+            {"lo": lo, "hi": hi},
+        )
 
     async def get(self, user_id: int, contact_user_id: int) -> Contact | None:
         result = await self.db.execute(

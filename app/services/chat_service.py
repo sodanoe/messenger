@@ -1,12 +1,15 @@
 import asyncio
+
 from fastapi import HTTPException, status
-from sqlalchemy import select, and_
+from sqlalchemy import and_, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.redis_client import get_redis
 from app.crypto.service import async_decrypt_safe
 from app.models.chat import Chat, ChatMember, ChatRole, ChatType
 from app.models.contact import Contact
 from app.models.user import User
+from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.contact_repo import ContactRepository
@@ -35,6 +38,7 @@ class ChatService:
                 detail="Пользователь не найден",
             )
 
+        await self.contacts.lock_pair(user_a_id, user_b_id)
         member_b = ChatMember.__table__.alias("member_b")
         stmt = (
             select(Chat)
@@ -47,6 +51,7 @@ class ChatService:
                 and_(member_b.c.chat_id == Chat.id, member_b.c.user_id == user_b_id),
             )
             .where(Chat.type == ChatType.direct)
+            .order_by(Chat.id)
             .limit(1)
         )
         result = await self.db.execute(stmt)
@@ -63,6 +68,11 @@ class ChatService:
     async def create_group_chat(
         self, name: str, creator_id: int, members: list[int]
     ) -> Chat:
+        members = sorted(set(members) - {creator_id})
+        if members:
+            found = await self.db.scalars(select(User.id).where(User.id.in_(members)))
+            if set(found) != set(members):
+                raise HTTPException(404, "Пользователь не найден")
         chat = await self.chats.create(ChatType.group, name, creator_id)
         await self.members.add(chat.id, creator_id, ChatRole.admin)
         for member in members:
@@ -93,15 +103,29 @@ class ChatService:
                 members_map[m.chat_id] = m
 
         other_user_ids = [m.id for m in members_map.values()]
+        user_avatars = await UserAvatarRepo(self.db).latest_paths(other_user_ids)
+        group_avatars = await ChatAvatarRepo(self.db).latest_paths(
+            [row.Chat.id for row in chats_data if row.Chat.type == ChatType.group]
+        )
+        profiles = (
+            await get_redis().mget([f"profile:status:{uid}" for uid in other_user_ids])
+            if other_user_ids
+            else []
+        )
+        profile_map = dict(zip(other_user_ids, profiles))
+        statuses = {}
         unread_map: dict[int, bool] = {}
         if other_user_ids:
             contacts_res = await self.db.execute(
-                select(Contact.contact_user_id, Contact.has_unread).where(
+                select(
+                    Contact.contact_user_id, Contact.has_unread, Contact.status
+                ).where(
                     Contact.user_id == current_user_id,
                     Contact.contact_user_id.in_(other_user_ids),
                 )
             )
             for row in contacts_res.all():
+                statuses[row.contact_user_id] = row.status
                 unread_map[row.contact_user_id] = row.has_unread
 
         decrypted = await asyncio.gather(
@@ -116,6 +140,7 @@ class ChatService:
                 "id": chat.id,
                 "type": chat.type,
                 "name": chat.name,
+                "avatar_url": group_avatars.get(chat.id),
                 "last_message": last_msg,
                 "last_msg_media_id": row.last_msg_media_id,
                 "updated_at": row.last_msg_at or chat.created_at,
@@ -126,6 +151,9 @@ class ChatService:
 
             if chat.type == ChatType.direct and chat.id in members_map:
                 m = members_map[chat.id]
+                chat_info["avatar_url"] = user_avatars.get(m.id)
+                chat_info["contact_status"] = statuses.get(m.id)
+                chat_info["status"] = profile_map.get(m.id)
                 chat_info["name"] = m.username
                 chat_info["other_user_id"] = m.id
                 chat_info["has_unread"] = unread_map.get(m.id, False)
@@ -177,6 +205,6 @@ class ChatService:
                 )
 
         member_ids = await self.members.get_member_ids(chat_id)
-        await self.db.delete(chat)
+        await self.db.execute(delete(Chat).where(Chat.id == chat_id))
         await self.db.commit()
         await self.notifier.chat_deleted(member_ids, chat_id)

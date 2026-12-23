@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends, Request, Response, Cookie, HTTPException, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
-from app.core.deps import get_admin_user, get_current_user
+from app.core.deps import bearer_scheme, get_admin_user, get_current_user
+from app.core.jwt import decode_access_token
 from app.core.redis_client import get_redis
 from app.models.user import User
 from app.services.auth_service import AuthService
@@ -15,7 +17,7 @@ REFRESH_COOKIE = "refresh_token"
 COOKIE_OPTS = dict(
     key=REFRESH_COOKIE,
     httponly=True,
-    secure=True,
+    secure=settings.COOKIE_SECURE,
     samesite="strict",
     max_age=30 * 86400,
     path="/auth",
@@ -69,13 +71,8 @@ async def login(
 ):
     redis = get_redis()
 
-    # Реальный IP за nginx
-    forwarded = request.headers.get("X-Forwarded-For")
-    ip = (
-        forwarded.split(",")[0].strip()
-        if forwarded
-        else (request.client.host if request.client else "unknown")
-    )
+    # Uvicorn учитывает заголовки только от доверенного прокси.
+    ip = request.client.host if request.client else "unknown"
 
     service = AuthService(db)
     await service.check_rate_limit(ip, redis)
@@ -100,12 +97,32 @@ async def refresh_token(
 
 @router.post("/logout", status_code=204)
 async def logout(
+    request: Request,
     response: Response,
     refresh: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
 ):
-    if refresh:
-        redis = get_redis()
-        await TokenService().logout(refresh, redis)
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    await TokenService().logout(
+        refresh, get_redis(), token if scheme.lower() == "bearer" else None
+    )
+    _clear_refresh_cookie(response)
+
+
+class PasswordChange(BaseModel):
+    old_password: str
+    new_password: str = Field(min_length=6, max_length=72)
+
+
+@router.post("/change-password", status_code=204)
+async def change_password(
+    body: PasswordChange,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await AuthService(db).change_password(
+        current_user.id, body.old_password, body.new_password, get_redis()
+    )
     _clear_refresh_cookie(response)
 
 
@@ -119,9 +136,11 @@ async def create_invite(
 
 @router.post("/ws/ticket")
 async def get_ws_ticket(
+    credentials=Depends(bearer_scheme),
     current_user: User = Depends(get_current_user),
 ):
     """Выдаёт одноразовый короткоживущий токен для WS-подключения."""
     redis = get_redis()
-    ticket = await TokenService().create_ws_ticket(current_user.id, redis)
+    _, sid = decode_access_token(credentials.credentials)
+    ticket = await TokenService().create_ws_ticket(current_user.id, sid, redis)
     return {"ticket": ticket}

@@ -71,7 +71,7 @@ class SocketWrapper:
 
     def close(self) -> None:
         """Остановка фонового таска."""
-        if not self.task.done():
+        if not self.task.done() and self.task is not asyncio.current_task():
             self.task.cancel()
 
 
@@ -125,18 +125,15 @@ class ConnectionManager:
             len(self._connections),
         )
 
-    async def disconnect_all(self, user_id: int) -> None:
-        """Отключить все сокеты пользователя."""
+    async def revoke(self, user_id: int, sid: str | None) -> None:
         async with self._lock:
-            wrappers = self._connections.pop(user_id, set())
-
-        for w in wrappers:
-            w.close()  # Гасим воркер
-            try:
-                if w.ws.client_state != WebSocketState.DISCONNECTED:
-                    await w.ws.close()
-            except Exception:
-                pass
+            sockets = [
+                w.ws
+                for w in self._connections.get(user_id, ())
+                if sid is None or w.ws.state.sid == sid
+            ]
+        for ws in sockets:
+            await self.disconnect(user_id, ws)
 
     # ── presence ─────────────────────────────────────────────────────
 
@@ -190,15 +187,8 @@ class ConnectionManager:
                 dead.add(w)
 
         # Очистка мертвых соединений
-        if dead:
-            async with self._lock:
-                current_wrappers = self._connections.get(user_id)
-                if current_wrappers:
-                    for d in dead:
-                        d.close()
-                        current_wrappers.discard(d)
-                    if not current_wrappers:
-                        del self._connections[user_id]
+        for wrapper in dead:
+            await self.disconnect(user_id, wrapper.ws)
 
         return sent
 

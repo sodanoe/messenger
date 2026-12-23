@@ -1,97 +1,44 @@
 #!/usr/bin/env bash
-# ============================================================
-#  Локальный запуск messenger-backend
-#  Использование: bash setup_local.sh
-# ============================================================
+# Локальная установка с отдельными PostgreSQL и Redis. Не для сервера.
 set -euo pipefail
+cd "$(dirname "$0")"
+command -v python3 >/dev/null
+case "${1:-}" in
+  "") docker compose version >/dev/null ;;
+  --existing-services) ;;
+  *) echo "Использование: bash setup_local.sh [--existing-services]" >&2; exit 2 ;;
+esac
+python3 - <<'PY'
+import os
+import secrets
+from pathlib import Path
+import sys
 
-GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; RED='\033[0;31m'; NC='\033[0m'
-ok()   { echo -e "${GREEN}  ✓ $*${NC}"; }
-info() { echo -e "${CYAN}  → $*${NC}"; }
-warn() { echo -e "${YELLOW}  ⚠ $*${NC}"; }
-die()  { echo -e "${RED}  ✗ $*${NC}"; exit 1; }
-
-echo -e "\n${CYAN}╔══════════════════════════════════════════╗"
-echo -e "║   messenger-backend  local setup        ║"
-echo -e "╚══════════════════════════════════════════╝${NC}\n"
-
-# ── Проверки зависимостей ─────────────────────────────────────────────────
-command -v docker  >/dev/null || die "docker не установлен"
-command -v python3 >/dev/null || die "python3 не установлен"
-ok "Зависимости найдены"
-
-# ── .env ──────────────────────────────────────────────────────────────────
-if [[ -f ".env" ]]; then
-  warn ".env уже существует, пропускаем создание"
-else
-  info "Создаём .env..."
-  cp .env.example .env
-
-  # Генерируем секреты автоматически
-  JWT_SECRET=$(openssl rand -hex 32)
-  CRYPTO_KEY=$(openssl rand -hex 32)
-
-  sed -i "s|change_me_use_openssl_rand_hex_32|${JWT_SECRET}|1" .env
-  sed -i "s|change_me_use_openssl_rand_hex_32|${CRYPTO_KEY}|1" .env
-
-  # Спрашиваем пароль БД
-  echo ""
-  echo -e "${CYAN}  Пароль для PostgreSQL (Enter = оставить 'change_me'):${NC}"
-  read -r -p "  > " PG_PASS
-  if [[ -n "$PG_PASS" ]]; then
-    sed -i "s|POSTGRES_PASSWORD=change_me|POSTGRES_PASSWORD=${PG_PASS}|" .env
-    # Обновляем и в DATABASE_URL
-    sed -i "s|postgresql+asyncpg://user:password@|postgresql+asyncpg://messenger:${PG_PASS}@|" .env
-  else
-    warn "Используем дефолтный пароль 'change_me' — только для локальной разработки"
-    sed -i "s|postgresql+asyncpg://user:password@|postgresql+asyncpg://messenger:change_me@|" .env
-    sed -i "s|POSTGRES_PASSWORD=change_me|POSTGRES_PASSWORD=change_me|" .env
-  fi
-
-  ok ".env создан"
+if sys.version_info < (3,12):
+    raise SystemExit("Используйте Python 3.12 или новее")
+env = Path(".env")
+if not env.exists():
+    data = Path(".env.example").read_text()
+    for key in ("DB_PASSWORD","JWT_SECRET","CRYPTO_KEY"):
+        data=data.replace("REPLACE_"+key, secrets.token_hex(32))
+    with open(os.open(env,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"w") as f:
+        f.write(data)
+if "REPLACE_" in env.read_text():
+    raise SystemExit("Заполните .env или сохраните его копию и запустите скрипт без .env")
+PY
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python - <<'PY'
+from urllib.parse import urlparse
+from app.core.config import settings
+for url in (settings.DATABASE_URL,settings.REDIS_URL):
+    if urlparse(url).hostname not in ("localhost","127.0.0.1","::1"):
+        raise SystemExit("Для локального запуска нужны отдельные БД и Redis на localhost")
+if settings.COOKIE_SECURE:
+    raise SystemExit("Для локального HTTP укажите COOKIE_SECURE=false в .env")
+PY
+if [[ "${1:-}" != --existing-services ]]; then
+    docker compose -f docker-compose.yml up -d --wait db redis
 fi
-
-# ── Docker (только db + redis) ────────────────────────────────────────────
-info "Запускаем PostgreSQL и Redis..."
-docker compose up -d db redis
-ok "Контейнеры запущены"
-
-# ── Ждём готовности БД ────────────────────────────────────────────────────
-info "Ждём готовности PostgreSQL..."
-for i in {1..20}; do
-  if docker compose exec db pg_isready -U messenger &>/dev/null; then
-    ok "PostgreSQL готов"
-    break
-  fi
-  sleep 1
-  if [[ $i == 20 ]]; then
-    die "PostgreSQL не ответил за 20 секунд"
-  fi
-done
-
-# ── Python зависимости ────────────────────────────────────────────────────
-if [[ ! -d ".venv" ]]; then
-  info "Создаём виртуальное окружение..."
-  python3 -m venv .venv
-  ok "venv создан"
-fi
-
-info "Устанавливаем зависимости..."
-.venv/bin/pip install -q -r requirements.txt
-ok "Зависимости установлены"
-
-# ── Миграции ──────────────────────────────────────────────────────────────
-info "Накатываем миграции..."
-set -a; source .env; set +a
-.venv/bin/alembic upgrade head
-ok "Миграции применены"
-
-# ── Запуск ────────────────────────────────────────────────────────────────
-echo ""
-echo -e "${CYAN}══════════════════════════════════════════${NC}"
-echo -e "${GREEN}  Всё готово! Запускаем сервер...${NC}"
-echo -e "${CYAN}  http://localhost:8000${NC}"
-echo -e "${CYAN}  http://localhost:8000/docs${NC}"
-echo -e "${CYAN}══════════════════════════════════════════${NC}\n"
-
-.venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+.venv/bin/python -m app.scripts.bootstrap_db
+exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir app

@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crypto.service import (
-    async_encrypt_text,
     async_decrypt_safe,
+    async_encrypt_text,
 )
 from app.models.chat import Chat, ChatMessage, ChatType, CustomEmoji
 from app.models.contact import ContactStatus
@@ -20,7 +20,6 @@ from app.repositories.chat.reaction_repo import ReactionRepo
 from app.repositories.contact_repo import ContactRepository
 from app.repositories.media_repo import MediaRepository
 from app.ws.notifier import ChatNotifier
-
 
 PAGE_SIZE = 50
 REPLY_PREVIEW_LEN = 120
@@ -72,6 +71,15 @@ class MessageService:
         if chat.type == ChatType.direct:
             await self._check_direct_chat_permissions(sender_id, other_id, members)
 
+        if media_id is not None:
+            media = await self.db.scalar(
+                select(MediaFile)
+                .where(MediaFile.id == media_id, MediaFile.uploader_id == sender_id)
+                .with_for_update(read=True)
+            )
+            if not media:
+                raise HTTPException(404, "Media not found")
+        content = content or ""
         encrypted = await async_encrypt_text(content)
         msg = await self.messages.create(
             chat_id=chat_id,
@@ -140,8 +148,12 @@ class MessageService:
         if not reply_to_id:
             return None
 
-        orig = await self.messages.get_by_id(reply_to_id)
-        if not orig:
+        orig = await self.db.scalar(
+            select(ChatMessage)
+            .where(ChatMessage.id == reply_to_id)
+            .with_for_update(read=True)
+        )
+        if not orig or orig.is_deleted:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Reply message not found",
@@ -169,7 +181,7 @@ class MessageService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Not in contacts"
             )
-        if contact.status == ContactStatus.blocked:
+        if contact.status != ContactStatus.accepted:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Contact is blocked"
             )
@@ -209,6 +221,7 @@ class MessageService:
         return {
             "id": orig.id,
             "sender_id": orig.sender_id,
+            "sender_username": (await self.db.get(User, orig.sender_id)).username,
             "content": await self._decrypt_preview(orig.content_encrypted),
             "media_url": media_map.get(orig.media_id) if orig.media_id else None,
         }
@@ -217,13 +230,17 @@ class MessageService:
 
     async def get_history(self, chat_id: int, user_id: int, cursor: int | None) -> dict:
         chat = await self._require_history_access(chat_id, user_id)
-        await self._maybe_clear_unread(chat, chat_id, user_id)
+        if cursor is None:
+            await self._maybe_clear_unread(chat, chat_id, user_id)
 
-        rows = await self.messages.get_history_with_details(chat_id, cursor)
+        rows = await self.messages.get_history_with_details(
+            chat_id, cursor, PAGE_SIZE + 1
+        )
         if not rows:
             return {"messages": [], "next_cursor": None}
 
-        next_cursor = rows[-1][0].id if len(rows) == PAGE_SIZE else None
+        next_cursor = rows[PAGE_SIZE - 1][0].id if len(rows) > PAGE_SIZE else None
+        rows = rows[:PAGE_SIZE]
 
         reactions_by_msg = await self._load_reactions_by_message(rows)
         contents, reply_contents = await self._decrypt_history_rows(rows)
@@ -345,13 +362,14 @@ class MessageService:
 
     # ── delete / edit ─────────────────────────────────────────────────────
 
-    async def delete_message(self, user_id: int, message_id: int) -> None:
+    async def delete_message(self, chat_id: int, user_id: int, message_id: int) -> None:
         msg = await self.messages.get_by_id(message_id)
-        if not msg:
+        if not msg or msg.chat_id != chat_id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Сообщение не найдено"
             )
 
+        await self._require_membership(chat_id, user_id)
         if msg.sender_id != user_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -370,14 +388,15 @@ class MessageService:
         await self.notifier.message_deleted(member_ids, msg.chat_id, message_id)
 
     async def edit_message(
-        self, user_id: int, message_id: int, new_content: str
+        self, chat_id: int, user_id: int, message_id: int, new_content: str
     ) -> None:
         msg = await self.messages.get_by_id(message_id)
-        if not msg:
+        if not msg or msg.chat_id != chat_id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Сообщение не найдено"
             )
 
+        await self._require_membership(chat_id, user_id)
         if msg.sender_id != user_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -397,4 +416,4 @@ class MessageService:
 
         member_ids = await self.members.get_member_ids(msg.chat_id)
 
-        await self.notifier.message_edited(member_ids, message_id)
+        await self.notifier.message_edited(member_ids, chat_id, message_id, new_content)

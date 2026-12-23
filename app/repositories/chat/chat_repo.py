@@ -1,6 +1,7 @@
-from sqlalchemy import select, desc, func
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.chat import Chat, ChatType, ChatMember, ChatMessage
+
+from app.models.chat import Chat, ChatMember, ChatMessage, ChatType
 
 
 class ChatRepo:
@@ -26,7 +27,7 @@ class ChatRepo:
             select(ChatMessage.id)
             .where(ChatMessage.chat_id == Chat.id)
             .where(ChatMessage.is_deleted.is_(False))
-            .order_by(desc(ChatMessage.created_at))
+            .order_by(desc(ChatMessage.created_at), desc(ChatMessage.id))
             .limit(1)
             .correlate(Chat)
             .scalar_subquery()

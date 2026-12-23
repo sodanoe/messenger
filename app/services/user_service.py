@@ -39,8 +39,13 @@ class UserService:
         # Удаляем юзера из БД — CASCADE чистит всё связанное
         user = await self.users.get_by_id(user_id)
         if user:
+            from app.core.redis_client import get_redis
+            from app.services.token_service import revoke_all
+
+            await revoke_all(get_redis(), user_id)
             await self.db.delete(user)
             await self.db.commit()
+            await get_redis().delete(f"profile:status:{user_id}")
 
         # Физические файлы удаляем ПОСЛЕ успешного commit
         # Если unlink упадёт — сироты подберёт media cleanup задача
