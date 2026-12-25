@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
+from app.core.server_roles import is_primary_admin, is_server_admin
 from app.core.redis_client import get_redis
 from app.models.channel import Channel
 from app.models.chat import ChatMember
@@ -14,7 +14,7 @@ from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.contact_repo import ContactRepository
 from app.services.token_service import revoke_all
-from app.ws.pubsub import publish_to_many
+from app.ws.pubsub import publish, publish_to_many
 
 
 class AdminUserService:
@@ -24,12 +24,12 @@ class AdminUserService:
     @staticmethod
     def render(user: User) -> dict:
         return {
-            "id":user.id,"username":user.username,"is_admin":user.username == settings.ADMIN_USERNAME,
+            "id":user.id,"username":user.username,"is_admin":is_server_admin(user),"is_primary_admin":is_primary_admin(user),
             "is_active":user.is_active,"deactivated_at":user.deactivated_at,
         }
 
     async def list(self,q: str,filter_by: str,cursor: int | None,limit: int) -> dict:
-        stmt = select(User.id,User.username,User.is_active,User.deactivated_at)
+        stmt = select(User.id,User.username,User.is_active,User.deactivated_at,User.is_admin)
         if q:
             stmt = stmt.where(User.username.icontains(q,autoescape=True))
         if filter_by != "all":
@@ -48,8 +48,10 @@ class AdminUserService:
         user = await self.db.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
         if user is None:
             raise HTTPException(404,"User not found")
-        if not active and user.username == settings.ADMIN_USERNAME:
+        if not active and is_primary_admin(user):
             raise HTTPException(403,"Cannot deactivate the server administrator")
+        if not active and user.is_admin:
+            raise HTTPException(409,"Demote administrator before deactivating the account")
         if user.is_active == active:
             return self.render(user)
         if not (await delivery.account_chat_ids(user_id)) <= locked:
@@ -74,11 +76,31 @@ class AdminUserService:
         await publish_to_many(list(recipients),{"type":"profile_updated","user_id":user_id})
         return self.render(user)
 
-    async def revoke_sessions(self,user_id: int,admin_id: int) -> None:
-        if user_id == admin_id:
+    async def revoke_sessions(self,user_id: int,admin: User) -> None:
+        if user_id == admin.id:
             raise HTTPException(403,"Use your own session settings")
-        # Serializes against login using the existing user-row lock.
-        if await self.db.scalar(select(User.id).where(User.id == user_id).with_for_update()) is None:
+        # Serializes against login and promotion/deactivation using the user lock.
+        target = await self.db.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
+        if target is None:
             raise HTTPException(404,"User not found")
+        if is_server_admin(target) and not is_primary_admin(admin):
+            raise HTTPException(403,"Only the primary administrator can revoke another administrator's sessions")
         await revoke_all(get_redis(),user_id)
         await self.db.commit()
+
+    async def set_role(self,user_id: int,role: str) -> dict:
+        user = await self.db.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
+        if user is None:
+            raise HTTPException(404,"User not found")
+        if is_primary_admin(user):
+            raise HTTPException(403,"Cannot change the primary administrator role")
+        desired = role == "admin"
+        if desired and not user.is_active:
+            raise HTTPException(409,"Cannot promote an inactive account")
+        if user.is_admin != desired:
+            user.is_admin = desired
+            await self.db.commit()
+            # The target's own devices reload their privileges; no session
+            # revocation is needed because every admin API checks the DB role.
+            await publish(user_id,{"type":"account_role_updated","user_id":user_id})
+        return self.render(user)

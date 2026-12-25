@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.redis_client import get_redis
+from app.core.server_roles import is_primary_admin, is_server_admin
 from app.core.rate_limit import rate_limit
 from app.models import ChatMember
 from app.models.user import User
@@ -61,7 +62,8 @@ async def get_me(
         "notification_level": current_user.notification_level,
         "avatar_url": avatar.path if avatar else None,
         "avatar_id": avatar.id if avatar else None,
-        "is_admin": current_user.username == settings.ADMIN_USERNAME,
+        "is_admin": is_server_admin(current_user),
+        "can_manage_roles": is_primary_admin(current_user),
         "status": await get_redis().get(f"profile:status:{current_user.id}") or "",
     }
 

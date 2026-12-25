@@ -80,7 +80,7 @@ def test_deactivation_revokes_sessions_preserves_history_and_reactivation(client
         assert client.patch(f'/chats/{group}/members/{alice["id"]}/role',headers=b,json={'role':'admin'}).status_code==409
         listed=client.get('/admin/users',headers=admin,params={'q':alice['username'],'status':'inactive'}).raise_for_status().json()['users']
         assert [row['id'] for row in listed]==[alice['id']]
-        assert set(listed[0])=={'id','username','is_admin','is_active','deactivated_at'}
+        assert set(listed[0])=={'id','username','is_admin','is_primary_admin','is_active','deactivated_at'}
         restored=set_active(client,admin,alice,True).raise_for_status().json()
         assert restored['is_active'] is True and restored['deactivated_at'] is None
         assert client.get('/users/me',headers=auth(original)).status_code==401

@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 
 const english = {
+  "Основной администратор": "Primary administrator",
+  "Снять роль администратора": "Remove administrator role",
+  "Назначить {} администратором сервера? Он сможет управлять приглашениями и обычными аккаунтами.": "Make {} a server administrator? They can manage invitations and regular accounts.",
+  "Снять права администратора у {}? Аккаунт и история останутся.": "Remove administrator privileges from {}? Their account and history will remain.",
+  "Сначала снимите права администратора": "Remove administrator privileges first",
+  "Роль основного администратора изменить нельзя": "The primary administrator's role cannot be changed",
+  "Только основной администратор может завершить сеансы другого администратора": "Only the primary administrator can revoke another administrator's sessions",
   "Активные сеансы": "Active sessions",
   "Устройства и безопасность входа": "Devices and sign-in security",
   "Проверьте, где выполнен вход. Название устройства приблизительное; завершение сеанса отзывает его доступ.": "Review your sign-ins. Device labels are approximate; ending a session revokes its access.",

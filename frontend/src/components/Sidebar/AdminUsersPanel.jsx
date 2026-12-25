@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { tr,useLanguage } from '../../i18n';
 import { api } from '../../services/api';
+import useAppStore from '../../store/useAppStore';
 import { usePagedApiList } from '../../hooks/usePagedApiList';
 import { fmtDateTime } from '../../utils/format';
 import toast from 'react-hot-toast';
@@ -11,10 +12,15 @@ const ACTIVATION_ERRORS = {
   'Transfer channel ownership before deactivating the account':'Передайте владение каналами перед деактивацией аккаунта',
   'Appoint another active group administrator before deactivating the account':'Назначьте другого активного администратора группы перед деактивацией аккаунта',
   'Membership changed; retry':'Членство изменилось. Повторите попытку.',
+  'Demote administrator before deactivating the account':'Сначала снимите права администратора',
+  'Cannot promote an inactive account':'Нельзя назначить администратором деактивированный аккаунт',
+  'Cannot change the primary administrator role':'Роль основного администратора изменить нельзя',
+  "Only the primary administrator can revoke another administrator's sessions":'Только основной администратор может завершить сеансы другого администратора',
 };
 
 export default function AdminUsersPanel() {
   useLanguage();
+  const canManageRoles = useAppStore(s => Boolean(s.me?.can_manage_roles));
   const [query,setQuery] = useState('');
   const [term,setTerm] = useState('');
   const [filter,setFilter] = useState('all');
@@ -39,12 +45,25 @@ export default function AdminUsersPanel() {
     finally { setBusy(false); }
   }
   async function revokeSessions(user) {
-    if (busy || user.is_admin || !user.is_active || !window.confirm(tr('Завершить все сеансы {}? Аккаунт останется активным.',user.username))) return;
+    if (busy || user.is_primary_admin || user.is_admin && !canManageRoles || !user.is_active || !window.confirm(tr('Завершить все сеансы {}? Аккаунт останется активным.',user.username))) return;
     setBusy(true);
     try {
       await api(`/admin/users/${user.id}/revoke-sessions`,'POST');
       toast.success(tr('Сеансы пользователя завершены'));
     } catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
+  async function changeRole(user) {
+    if (busy || !canManageRoles || user.is_primary_admin || !user.is_active) return;
+    const promote = !user.is_admin;
+    const question = promote ? 'Назначить {} администратором сервера? Он сможет управлять приглашениями и обычными аккаунтами.' : 'Снять права администратора у {}? Аккаунт и история останутся.';
+    if (!window.confirm(tr(question,user.username))) return;
+    setBusy(true);
+    try {
+      await api(`/admin/users/${user.id}/role`,'PATCH',{role:promote ? 'admin' : 'member'});
+      reload();
+      toast.success(tr(promote ? 'Администратор назначен' : 'Права администратора сняты'));
+    } catch (e) { toast.error(tr(ACTIVATION_ERRORS[e.message] ?? e.message)); }
     finally { setBusy(false); }
   }
   return <section className={styles.panel} aria-label={tr('Управление пользователями')}>
@@ -63,12 +82,16 @@ export default function AdminUsersPanel() {
         {!page.users.length && <div className={styles.empty}>{tr('Пользователи не найдены')}</div>}
         {page.users.map(user=><article key={user.id} data-account-id={user.id} className={styles.card}>
           <div className={styles.row}><strong>{user.username}</strong><span className={styles.status} data-status={user.is_active ? 'active' : 'inactive'}>{tr(user.is_active ? 'Активен' : 'Деактивирован')}</span></div>
-          <small>{user.is_admin ? tr('Администратор сервера') : tr('Идентификатор: {}',user.id)}</small>
+          <small>{user.is_primary_admin ? tr('Основной администратор') : user.is_admin ? tr('Администратор сервера') : tr('Идентификатор: {}',user.id)}</small>
           {user.deactivated_at && <small>{tr('Деактивирован: {}',fmtDateTime(user.deactivated_at))}</small>}
           {!user.is_admin && <div className={styles.actions}>
             {user.is_active && <button type="button" disabled={busy} onClick={()=>revokeSessions(user)}>{tr('Завершить сеансы')}</button>}
             <button type="button" className={user.is_active ? styles.danger : ''} disabled={busy}
               onClick={()=>toggle(user)}>{tr(user.is_active ? 'Деактивировать' : 'Активировать')}</button>
+          </div>}
+          {canManageRoles && !user.is_primary_admin && user.is_active && <div className={styles.actions}>
+            {user.is_admin && <button type="button" disabled={busy} onClick={()=>revokeSessions(user)}>{tr('Завершить сеансы')}</button>}
+            <button type="button" disabled={busy} className={user.is_admin ? styles.danger : ''} onClick={()=>changeRole(user)}>{tr(user.is_admin ? 'Снять роль администратора' : 'Назначить администратором')}</button>
           </div>}
         </article>)}
         {page.next_cursor != null && <button disabled={more} onClick={loadMore}>{tr(more ? 'Загрузка...' : 'Показать ещё')}</button>}

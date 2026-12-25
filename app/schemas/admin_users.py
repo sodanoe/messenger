@@ -12,6 +12,7 @@ class AdminUserResponse(ApiResponse):
     id: int
     username: str
     is_admin: bool
+    is_primary_admin: bool
     is_active: bool
     deactivated_at: IsoDateTime | None
 
@@ -24,3 +25,8 @@ class AdminUsersResponse(ApiResponse):
 class AccountActivationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     active: StrictBool
+
+
+class AccountRoleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["admin","member"]

@@ -13,6 +13,16 @@ export function receive(msg, sync, notifyUser) {
     sync.refresh();
     return;
   }
+  if (msg.type === 'account_role_updated') {
+    if (msg.user_id === myId) {
+      const session = store.sessionVersion;
+      fetchMe().then(profile => {
+        const live = useAppStore.getState();
+        if (live.sessionVersion === session && live.me?.id === myId) live.setMe(profile);
+      }).catch(() => {});
+    }
+    return;
+  }
   if (msg.type === 'notification_preferences_updated') {
     if (msg.user_id === myId) sync.reloadNotificationPreferences();
     return;

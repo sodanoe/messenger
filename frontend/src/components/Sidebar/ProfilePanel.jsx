@@ -1,5 +1,5 @@
 import { tr, useLanguage, setLanguage } from '../../i18n';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { notificationLevel } from '../../utils/notificationPreferences';
 import { setAccountNotifications } from '../../services/notificationPreferences';
 import { useNotificationPermission } from '../../hooks/useNotifications';
@@ -21,6 +21,9 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
   const language = useLanguage();
   const me = useAppStore(s => s.me);
   const isAdmin = useAppStore(s => s.isAdmin);
+  useEffect(() => {
+    if (screen === 'admin' && !isAdmin) setScreen('profile');
+  }, [screen,isAdmin,setScreen]);
   const { setMe } = useAppStore.getState();
   const fileInputRef = useRef(null);
 

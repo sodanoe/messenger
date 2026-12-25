@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.jwt import JWTError, decode_access_token
 from app.core.redis_client import get_redis
+from app.core.server_roles import is_primary_admin, is_server_admin
 from app.models.user import User
 from app.repositories.user_repo import UserRepository
 from app.services.token_service import session_active
@@ -44,8 +45,12 @@ async def get_current_user(
 async def get_admin_user(
     current_user: User = Depends(get_current_user),
 ) -> User:
-    from app.core.config import settings
-
-    if current_user.username != settings.ADMIN_USERNAME:
+    if not is_server_admin(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin only")
+    return current_user
+
+
+async def get_primary_admin(current_user: User = Depends(get_current_user)) -> User:
+    if not is_primary_admin(current_user):
+        raise HTTPException(403,"Primary administrator only")
     return current_user

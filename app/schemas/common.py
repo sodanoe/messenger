@@ -44,6 +44,7 @@ class UserProfileResponse(ApiResponse):
     avatar_url: str | None
     avatar_id: int | None
     is_admin: bool
+    can_manage_roles: bool = False
     status: str
 
 

@@ -12,11 +12,11 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.ids import CursorId, PathId
-from app.schemas.admin_users import AccountActivationRequest, AccountFilter, AdminUserResponse, AdminUsersResponse
+from app.schemas.admin_users import AccountActivationRequest, AccountRoleRequest, AccountFilter, AdminUserResponse, AdminUsersResponse
 from app.services.admin_user_service import AdminUserService
 from app.schemas.invites import AdminInviteResponse, AdminInvitesResponse, InviteCreateRequest, InviteFilter, InviteRevokeResponse
 from app.services.invite_service import InviteService
-from app.core.deps import get_admin_user
+from app.core.deps import get_admin_user, get_primary_admin
 from app.core.redis_client import get_redis
 from app.schemas.common import MediaSettingsResponse
 
@@ -101,4 +101,9 @@ async def set_user_active(user_id: PathId,body: AccountActivationRequest,_=Depen
 
 @router.post("/users/{user_id}/revoke-sessions",status_code=204)
 async def revoke_user_sessions(user_id: PathId,admin: User = Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
-    await AdminUserService(db).revoke_sessions(user_id,admin.id)
+    await AdminUserService(db).revoke_sessions(user_id,admin)
+
+
+@router.patch("/users/{user_id}/role",response_model=AdminUserResponse)
+async def set_user_role(user_id: PathId,body: AccountRoleRequest,_=Depends(get_primary_admin),db: AsyncSession = Depends(get_db)):
+    return await AdminUserService(db).set_role(user_id,body.role)

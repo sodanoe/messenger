@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, String, func, true
+from sqlalchemy import Boolean, CheckConstraint, DateTime, String, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -31,9 +31,12 @@ class User(Base):
     notification_level: Mapped[str | None] = mapped_column(String(8), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The configured primary administrator is always protected separately.
+    is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     __table_args__ = (
         CheckConstraint("notification_level IN ('all', 'mentions', 'off')", name="ck_user_notification_level"),
         CheckConstraint("(is_active AND deactivated_at IS NULL) OR (NOT is_active AND deactivated_at IS NOT NULL)", name="ck_user_activation_state"),
+        CheckConstraint("NOT is_admin OR is_active", name="ck_delegated_admin_active"),
     )
 
     # ORM relationships (back_populates для двусторонней навигации)
