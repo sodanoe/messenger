@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 
 const english = {
+  "Снять реакцию {}": "Remove {} reaction",
+  "Добавить реакцию {}": "Add {} reaction",
   "Отправить": "Send",
   "Редактировать сообщение": "Edit message",
   "Добавить реакцию": "Add reaction",

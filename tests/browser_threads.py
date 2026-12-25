@@ -32,6 +32,17 @@ def exercise(browser, alice, bob, a, b, bid):
         expect(panel_b.get_by_text('A private thread reply', exact=True)).to_be_visible()
         expect(second.locator('[data-message-scroll]').get_by_text('A private thread reply', exact=True)).to_have_count(0)
         expect(first.locator(f'[data-msg-id="{root}"]').get_by_title('Ответить в треде')).to_have_text('Ответов: 1')
+        # The same reaction picker/toggle works on a thread reply and both clients see removal.
+        reply_b = panel_b.locator('article').filter(has_text='A private thread reply')
+        reply_a = panel_a.locator('article').filter(has_text='A private thread reply')
+        for emoji in ('❤️', '👍'):
+            reply_b.get_by_role('button',name='Добавить реакцию',exact=True).click()
+            second.get_by_role('button',name=emoji,exact=True).click()
+            expect(reply_b.get_by_title('Снять реакцию '+emoji,exact=True)).to_be_visible()
+            expect(reply_a.get_by_title('Добавить реакцию '+emoji,exact=True)).to_be_visible()
+            reply_b.get_by_title('Снять реакцию '+emoji,exact=True).click()
+            expect(reply_b.get_by_title('Снять реакцию '+emoji,exact=True)).to_have_count(0)
+            expect(reply_a.get_by_title('Добавить реакцию '+emoji,exact=True)).to_have_count(0)
         panel_b.get_by_label('Ответ в треде').fill('Thread reply with image')
         panel_b.locator('input[type="file"]').set_input_files({'name':'thread.png','mimeType':'image/png','buffer':photo.getvalue()})
         expect(panel_b.locator('form img')).to_be_visible()
@@ -47,7 +58,7 @@ def exercise(browser, alice, bob, a, b, bid):
         panel_b.get_by_role('button').filter(has_text='Исходное сообщение удалено').click()
         expect(panel_b.get_by_text('Thread reply with image',exact=True)).to_be_visible()
         assert not errors, errors
-        print('PASS: thread UI distinct timeline, draft, realtime reply, image, deleted root and thread discovery')
+        print('PASS: thread UI distinct timeline, draft, realtime reply, image, add/remove multiple reactions, deleted root and thread discovery')
         first.close()
         second.close()
     finally:

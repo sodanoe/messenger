@@ -3,7 +3,7 @@ import { useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { deleteDM } from '../../../services/contacts';
 import { deleteGroupMessage } from '../../../services/groups';
-import { api } from '../../../services/api';
+import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { fmtTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
@@ -89,32 +89,15 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
 
   async function handleReact(emoji) {
     setPickerState((prev) => ({ ...prev, open: false }));
-    const isAlreadySet = (message.reactions || []).some(
-      (r) => r.emoji === emoji && r.user_id === me?.id,
-    );
     try {
-      const baseUrl = `/chats/${currentChat.id}/messages/${message.id}/reactions`;
-      if (isAlreadySet) {
-        await api(`${baseUrl}/${encodeURIComponent(emoji)}`, 'DELETE');
-      } else {
-        await api(baseUrl, 'POST', { emoji });
-      }
+      await toggleReaction(currentChat.id, message.id, emoji, message.reactions || [], me?.id);
     } catch (e) {
       toast.error(e.message);
     }
   }
 
   const handleOpenPicker = (e) => {
-    const pickerHeight = 60;
-    const pickerWidth = Math.min(320, window.innerWidth - 32);
-    const margin = 12;
-    const rect = e.currentTarget.getBoundingClientRect();
-    let top = rect.top - pickerHeight - margin;
-    if (top < margin) top = rect.bottom + margin;
-    let left = rect.left + rect.width / 2 - pickerWidth / 2;
-    if (left + pickerWidth > window.innerWidth - margin) left = window.innerWidth - pickerWidth - margin;
-    if (left < margin) left = margin;
-    setPickerState({ open: true, top, left });
+    setPickerState({ open: true, ...reactionPickerPosition(e.currentTarget.getBoundingClientRect(), window.innerWidth, window.innerHeight) });
   };
 
   function handleContextMenu(e) {
@@ -145,13 +128,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     : null;
   const replyThumb = usePrivateImage(replyTo?.media_url);
 
-  const reactions = message.reactions || [];
-  const grouped = Object.create(null);
-  reactions.forEach((r) => {
-    if (!grouped[r.emoji]) grouped[r.emoji] = { count: 0, mine: false };
-    grouped[r.emoji].count++;
-    if (r.user_id === me?.id) grouped[r.emoji].mine = true;
-  });
+  const grouped = groupReactions(message.reactions || [], me?.id);
 
   const mediaOnly = Boolean(message.media_url) && !message.content && !replyTo;
 
@@ -220,7 +197,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
             </div>
 
             {message.id && (
-              <button className={styles.reactBtn} onClick={handleOpenPicker}>+</button>
+              <button type="button" className={styles.reactBtn} title={tr("Добавить реакцию")} onClick={handleOpenPicker}>+</button>
             )}
           </div>
 
@@ -228,19 +205,20 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
             <button type="button" className={styles.threadBtn} title={tr("Ответить в треде")}
               onClick={() => onOpenThread(message.id)}>{message.thread_reply_count ? tr("Ответов: {}", message.thread_reply_count) : tr("Тред")}</button>
           )}
-          {Object.keys(grouped).length > 0 && (
+          {grouped.length > 0 && (
             <div className={styles.reactions}>
-              {Object.entries(grouped).map(([emoji, { count, mine }]) => {
+              {grouped.map(({ emoji, count, mine, customUrl }) => {
                 const found = customEmojis.find((e) => `:${e.shortcode}:` === emoji);
+                const url = found?.url || customUrl;
                 return (
-                  <span
-                    key={emoji}
+                  <button type="button" key={emoji}
                     className={`${styles.pill} ${mine ? styles.mine : ''}`}
+                    aria-pressed={mine} title={tr(mine ? 'Снять реакцию {}' : 'Добавить реакцию {}', emoji)}
                     onClick={() => handleReact(emoji)}
                   >
-                    {found ? <img src={found.url} className={styles.pillImg} alt={emoji} /> : emoji}
+                    {url ? <img src={url} className={styles.pillImg} alt={emoji} /> : emoji}
                     {count > 1 && <span className={styles.count}>{count}</span>}
-                  </span>
+                  </button>
                 );
               })}
             </div>

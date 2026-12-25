@@ -772,3 +772,21 @@ test('Thread requests preserve the root in idempotency keys and API routes', asy
   assert.equal(env.calls[1].url,'/chats/22/threads/?limit=50&cursor=5');
   assert.equal(env.calls[2].url,'/chats/22/threads/10/messages?limit=50&cursor=7');
 });
+
+
+test('Main and thread reactions share correct add/remove behavior', async () => {
+  const env = await setup((url, opts) => opts.method === 'DELETE' ? new Response(null,{status:204}) : Response.json({ok:true}));
+  const {toggleReaction,groupReactions} = await env.load('services/reactions.js');
+  const existing = [{emoji:'❤️',user_id:2}];
+  await toggleReaction(22,99,'❤️',existing,1);
+  await toggleReaction(22,99,'❤️',[...existing,{emoji:'❤️',user_id:1}],1);
+  await toggleReaction(22,99,':cat:',[{emoji:':cat:',user_id:1}],1);
+  assert.deepEqual(env.calls.map(c=>[c.url,c.opts.method]),[
+    ['/chats/22/messages/99/reactions','POST'],
+    ['/chats/22/messages/99/reactions/'+encodeURIComponent('❤️'),'DELETE'],
+    ['/chats/22/messages/99/reactions/'+encodeURIComponent(':cat:'),'DELETE']
+  ]);
+  const groups = groupReactions([...existing,{emoji:'❤️',user_id:1}],1);
+  assert.equal(groups[0].mine,true);
+  assert.equal(groups[0].count,2);
+});

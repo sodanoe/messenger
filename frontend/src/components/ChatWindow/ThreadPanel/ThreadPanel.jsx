@@ -4,10 +4,12 @@ import useAppStore from '../../../store/useAppStore';
 import { api, uploadMedia } from '../../../services/api';
 import { getThread, listThreads } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
+import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
 import { fmtTime } from '../../../utils/format';
 import CodeBlock from '../MessageItem/CodeBlock/CodeBlock';
+import ReactionPicker from '../MessageItem/ReactionPicker/ReactionPicker';
 import toast from 'react-hot-toast';
 import styles from './ThreadPanel.module.css';
 
@@ -19,12 +21,16 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact }) {
   const me = useAppStore(s => s.me);
   const customEmojis = useAppStore(s => s.customEmojis);
   const image = usePrivateImage(message?.media_url);
+  const [picker, setPicker] = useState(null);
+  const [reacting, setReacting] = useState(false);
   if (!message) return <div className={styles.deleted}>{tr('Исходное сообщение удалено')}</div>;
-  const reactions = new Map();
-  for (const reaction of message.reactions || []) {
-    const item = reactions.get(reaction.emoji) || { count: 0, mine: false };
-    item.count++; item.mine ||= reaction.user_id === me?.id;
-    reactions.set(reaction.emoji, item);
+  const reactions = groupReactions(message.reactions || [], me?.id);
+  async function handleReact(emoji) {
+    setPicker(null);
+    if (reacting) return;
+    setReacting(true);
+    try { await onReact(message, emoji); }
+    finally { setReacting(false); }
   }
   return <article className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id}>
     <header><strong>{message.sender_username || tr('Неизвестный')}</strong><time>{fmtTime(message.created_at)}</time></header>
@@ -35,14 +41,21 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact }) {
         ? <CodeBlock key={i} lang={part.lang} code={part.content} />
         : <span key={i}>{formatMessageContent(part.content, customEmojis, { emoji: styles.emoji, link: styles.link })}</span>)}
     </div>}
-    {!root && <footer className={styles.messageActions}>
-      {[...reactions].map(([emoji, value]) => <button key={emoji} className={value.mine ? styles.reacted : ''} onClick={() => onReact(message.id, emoji)}>{emoji} {value.count}</button>)}
-      {!reactions.has('👍') && <button title={tr('Добавить реакцию')} onClick={() => onReact(message.id, '👍')}>👍</button>}
-      {message.sender_id === me?.id && <>
+    <footer className={styles.messageActions}>
+      {reactions.map(({emoji, count, mine, customUrl}) => {
+        const url = customEmojis.find(item => `:${item.shortcode}:` === emoji)?.url || customUrl;
+        return <button type="button" key={emoji} className={mine ? styles.reacted : ''} aria-pressed={mine}
+          disabled={reacting} title={tr(mine ? 'Снять реакцию {}' : 'Добавить реакцию {}', emoji)}
+          onClick={() => handleReact(emoji)}>{url ? <img src={url} alt={emoji} className={styles.emoji} /> : emoji} {count}</button>;
+      })}
+      <button type="button" title={tr('Добавить реакцию')} aria-label={tr('Добавить реакцию')} disabled={reacting}
+        onClick={event => setPicker(reactionPickerPosition(event.currentTarget.getBoundingClientRect(), window.innerWidth, window.innerHeight))}>+</button>
+      {!root && message.sender_id === me?.id && <>
         <button onClick={() => onEdit(message)}>{tr('Редактировать')}</button>
         <button onClick={() => onDelete(message.id)}>{tr('Удалить')}</button>
       </>}
-    </footer>}
+    </footer>
+    {picker && <ReactionPicker position={picker} onReact={handleReact} onClose={() => setPicker(null)} />}
   </article>;
 }
 
@@ -192,7 +205,12 @@ export default function ThreadPanel({ chatId, initialRootId, onClose }) {
   function remove(id) {
     if (confirm(tr('Удалить сообщение?'))) mutate(`/chats/${chatId}/messages/${id}`, 'DELETE');
   }
-  function react(id, emoji) { mutate(`/chats/${chatId}/messages/${id}/reactions`, 'POST', { emoji }); }
+  async function react(message, emoji) {
+    try {
+      await toggleReaction(chatId, message.id, emoji, message.reactions || [], useAppStore.getState().me?.id);
+      if (useAppStore.getState().chatVersion === chatVersion) await load();
+    } catch (e) { if (mounted.current) toast.error(e.message); }
+  }
 
   return <section className={styles.panel} aria-label={tr('Треды')} onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
     onDragEnter={e => e.stopPropagation()} onDragOver={e => e.stopPropagation()} onDragLeave={e => e.stopPropagation()} onDrop={e => { e.preventDefault(); e.stopPropagation(); }}>
@@ -213,7 +231,7 @@ export default function ThreadPanel({ chatId, initialRootId, onClose }) {
         {!loading && !error && !liveData?.items.length && <div className={styles.empty}>{tr('Тредов пока нет')}</div>}
         {liveData?.cursor != null && <button className={styles.more} onClick={() => load(true)} disabled={loading}>{tr('Ещё треды')}</button>}
       </> : liveData && <>
-        <ThreadMessage root message={liveData.root} />
+        <ThreadMessage root message={liveData.root} onReact={react} />
         {liveData.cursor != null && <button className={styles.more} onClick={() => load(true)} disabled={loading}>{tr('Показать предыдущие сообщения')}</button>}
         {[...liveData.items].reverse().map(msg => <ThreadMessage key={msg.id} message={msg} onEdit={edit} onDelete={remove} onReact={react} />)}
       </>}
