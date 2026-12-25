@@ -1,4 +1,3 @@
-import asyncio
 import io
 import os
 import uuid
@@ -10,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.repositories.emoji_repo import EmojiRepo
-from app.services.file_cleanup import remove_files
+from app.services.file_cleanup import commit_upload, remove_files, reserve_upload
 
 EMOJI_DIR = os.path.join(settings.MEDIA_DIR, "emojis")
 MAX_SIZE = 512 * 1024  # 512 KB
@@ -26,11 +25,6 @@ ALLOWED_MIME_EXT = {
     "image/webp": "webp",
     "image/jpeg": "jpg",
 }
-
-
-def _write_file(path: str, data: bytes) -> None:
-    with open(path, "wb") as f:
-        f.write(data)
 
 
 class EmojiService:
@@ -99,10 +93,10 @@ class EmojiService:
         ext = ALLOWED_MIME_EXT[file.content_type]
         filename = f"{shortcode}_{uuid.uuid4().hex[:8]}.{ext}"
         filepath = os.path.join(EMOJI_DIR, filename)
-        await asyncio.to_thread(_write_file, filepath, data)
+        await reserve_upload(self.db, Path(EMOJI_DIR), len(data))
 
         emoji = await self.repo.create(shortcode=shortcode, file_location=filepath)
-        await self.db.commit()
+        await commit_upload(self.db, Path(filepath), data)
 
         return {
             "id": emoji.id,

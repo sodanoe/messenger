@@ -53,6 +53,18 @@ async def publish_to_many(user_ids: list[int], payload: dict) -> None:
         await pipe.execute()
     except Exception:
         logger.exception("WS publish failed")
+        if payload["type"] == "new_message":
+            # The pipeline may already have succeeded. Never replay content or
+            # append duplicate inbox entries. Ask clients to pull committed data.
+            hint = json.dumps([user_ids, {"type": "resync_required"}])
+            for delay in (0.05, 0.2):
+                await asyncio.sleep(delay)
+                try:
+                    await asyncio.wait_for(get_redis().publish(_CHANNEL, hint), 0.5)
+                    return
+                except Exception:
+                    continue
+            logger.warning("Resync hint failed. Clients will reconcile on next sync")
 
 
 async def drain_inbox(user_id: int) -> None:

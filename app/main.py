@@ -13,6 +13,7 @@ from app.routers import (
     chat,
     contacts,
     emojis,
+    health,
     media,
     members,
     messages,
@@ -44,8 +45,11 @@ async def _media_cleanup_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.core.database import AsyncSessionLocal
     from app.ws.pubsub import start_listener
 
+    async with AsyncSessionLocal() as db:
+        await health.check_key(db, allow_empty_schema=True)
     ready = asyncio.Event()
     pubsub_task = asyncio.create_task(start_listener(ready))
     try:
@@ -69,6 +73,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Messenger API", lifespan=lifespan)
 
+app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(contacts.router)
 app.include_router(users.router)

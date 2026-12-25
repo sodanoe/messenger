@@ -9,8 +9,7 @@ RUN apk add --no-cache \
 WORKDIR /app
 
 # 1. Сначала обновляем pip и ставим зависимости (этот слой кэшируется)
-RUN pip install --no-cache-dir --upgrade pip
-COPY requirements.txt .
+COPY requirements.txt requirements.lock ./
 RUN pip install --no-cache-dir \
     --root-user-action=ignore \
     --prefix=/install -r requirements.txt
@@ -31,8 +30,11 @@ WORKDIR /app
 
 # Копируем только установленные библиотеки
 COPY --from=builder /install /usr/local
+RUN python -m pip check
 # Копируем код приложения (этот слой меняется часто)
-COPY . .
+COPY alembic.ini ./
+COPY alembic/ alembic/
+COPY app/ app/
 
 # Настройка прав
 RUN adduser -D appuser && chown -R appuser:appuser /app

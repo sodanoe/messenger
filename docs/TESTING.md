@@ -79,7 +79,8 @@ export SECOND_BASE_URL=http://127.0.0.1:8001
 | `test_auth_extended.py` | Refresh, logout, смена пароля, границы токенов |
 | `test_business_logic.py` | Сценарии контактов, чатов и сообщений |
 | `test_chats.py` | Личные и групповые чаты, список, участники |
-| `test_cleanup.py` | Очистка медиа по TTL и лимиту |
+| `test_cleanup.py` | Удаление учётной записи и связанных данных |
+| `test_runtime_guards.py` | Квоты, файлы, ключ, HTTP-пробы, Redis и проверка webhook. Локальный запуск через `python -m unittest tests.test_runtime_guards` |
 | `test_contacts.py` | Контакты, блокировка, поиск |
 | `test_delivery_v2.py`, `test_delivery_v3.py` | Идемпотентность, версии доставки, `/changes`, два процесса |
 | `test_emoji.py` | Кастомные стикеры |

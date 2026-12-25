@@ -1,9 +1,15 @@
-"""Best-effort file deletion only after database commit."""
+"""Upload coordination and best-effort file deletion."""
 
 import asyncio
 import logging
+import os
+import shutil
 from collections.abc import Iterable
 from pathlib import Path
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 
@@ -40,3 +46,38 @@ async def remove_files(paths: Iterable[str | Path]) -> None:
             logger.warning("Skipped invalid media URL %r", path)
     if files:
         await asyncio.to_thread(_unlink_files, root, files)
+
+
+# Shared with the TTL job and orphan_media. Held until commit/rollback.
+async def reserve_upload(db, directory: Path, size: int) -> None:
+    await db.execute(select(func.pg_advisory_xact_lock(0x4D534743)))
+    usage = await asyncio.to_thread(shutil.disk_usage, directory)
+    if usage.free < size + settings.MEDIA_MIN_FREE_MB * 1024**2:
+        raise HTTPException(507, "Insufficient free space")
+
+
+def _write_new(path: Path, data: bytes) -> None:
+    # Never replace or unlink an existing file, even on a name collision.
+    stream = path.open("xb")
+    try:
+        with stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
+async def commit_upload(db, path: Path, data: bytes) -> None:
+    """Call after flushing metadata. On uncertain COMMIT preserve the file."""
+    await asyncio.to_thread(_write_new, path, data)
+    try:
+        await db.commit()
+    except IntegrityError:
+        # A rejected constraint is definitive, unlike a broken connection.
+        await remove_files([path])
+        raise
+    except BaseException:
+        logger.error("Upload commit outcome unknown. Run orphan_media report")
+        raise

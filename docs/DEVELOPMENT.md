@@ -143,7 +143,7 @@ python -m alembic upgrade head
 | Скрипт | Назначение |
 |---|---|
 | `python -m app.scripts.bootstrap_db` | Инициализация пустой БД и создание администратора |
-| `python -m app.scripts.cleanup_media` | Разовая очистка медиа по TTL и лимиту |
+| `python -m app.scripts.cleanup_media` | Разовая очистка медиа по TTL |
 | `python -m app.scripts.orphan_media` | Аудит осиротевших файлов; по умолчанию только отчёт |
 
 `orphan_media` запускается в окружении API с тем же `MEDIA_DIR` и базой. Режимы `report`, `quarantine`, `purge`, `restore` описаны в [OPERATIONS.md](OPERATIONS.md).

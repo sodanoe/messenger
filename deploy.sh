@@ -2,8 +2,8 @@
 # ============================================================
 #  Деплой messenger-backend на VPS
 #  Использование:
-#    bash deploy/deploy.sh              # полный деплой
-#    bash deploy/deploy.sh --no-build   # только рестарт (без сборки)
+#    bash deploy.sh              # полный деплой
+#    bash deploy.sh --no-build   # только рестарт (без сборки)
 # ============================================================
 set -euo pipefail
 
@@ -52,7 +52,6 @@ if [[ "$NO_BUILD" == false ]]; then
 fi
 
 # ── Проверки ──────────────────────────────────────────────────────────────
-[[ -f ".env" ]]       || die ".env не найден — скопируй .env.example и заполни"
 [[ -f "Dockerfile" ]] || die "Dockerfile не найден — запусти из корня проекта"
 [[ -f "$SSH_KEY" ]]   || die "SSH ключ не найден: $SSH_KEY"
 command -v docker >/dev/null || die "docker не установлен"
@@ -89,7 +88,7 @@ info "Синхронизируем конфиги..."
 $SSH "mkdir -p $REMOTE_DIR"
 rsync -az -e ssh \
   docker-compose.prod.yml \
-  .env \
+  deploy/check-ready.sh \
   deploy/nginx_vps.conf \
   $REMOTE_USER@$REMOTE_HOST:$REMOTE_DIR/
 ok "Конфиги синхронизированы"
@@ -100,21 +99,16 @@ $SSH bash << ENDSSH
   set -euo pipefail
   cd $REMOTE_DIR
 
-  # ── Секреты (генерируем один раз, потом только читаем) ──────────────────
-  SECRET_FILE="$REMOTE_DIR/.jwt-secret"
-  CRYPTO_FILE="$REMOTE_DIR/.crypto-key"
-
-  if [ ! -f "\$SECRET_FILE" ]; then
-    echo "  → Генерация JWT_SECRET (первый запуск)..."
-    openssl rand -hex 32 > "\$SECRET_FILE" && chmod 600 "\$SECRET_FILE"
+  # Production secrets stay on the server, including during restoration.
+  test -s .env || { echo "Missing server .env" >&2; exit 1; }
+  grep -Eq '^JWT_SECRET=.+' .env || exit 1
+  grep -Eq '^CRYPTO_KEY=[0-9a-fA-F]{64}$' .env || exit 1
+  if [ -f .crypto-key ]; then
+    test "\$(cat .crypto-key)" = "\$(sed -n 's/^CRYPTO_KEY=//p' .env)" || {
+      echo "Key mismatch. Verify backup before deployment." >&2
+      exit 1
+    }
   fi
-  if [ ! -f "\$CRYPTO_FILE" ]; then
-    echo "  → Генерация CRYPTO_KEY (первый запуск)..."
-    openssl rand -hex 32 > "\$CRYPTO_FILE" && chmod 600 "\$CRYPTO_FILE"
-  fi
-
-  sed -i "s|^JWT_SECRET=.*|JWT_SECRET=\$(cat \$SECRET_FILE)|" .env
-  sed -i "s|^CRYPTO_KEY=.*|CRYPTO_KEY=\$(cat \$CRYPTO_FILE)|"  .env
 
   # ── Загружаем новый образ ───────────────────────────────────────────────
   if [ -f "$REMOTE_DIR/$ARCHIVE" ]; then
@@ -172,14 +166,8 @@ NGINX_TMP
 
   # ── Health check ────────────────────────────────────────────────────────
   echo "  → Health check..."
-  sleep 2
-  STATUS=\$(curl -sf -o /dev/null -w "%{http_code}" http://localhost:$APP_PORT/docs || echo "000")
-  if [ "\$STATUS" == "200" ]; then
-    echo "  ✓ Приложение отвечает (HTTP \$STATUS)"
-  else
-    echo "  ⚠ HTTP \$STATUS — смотри логи:"
-    echo "    docker-compose -f docker-compose.prod.yml logs --tail=30 app"
-  fi
+  bash check-ready.sh http://127.0.0.1:$APP_PORT
+
 ENDSSH
 
 echo ""

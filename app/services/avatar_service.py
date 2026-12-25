@@ -3,14 +3,13 @@ import logging
 import uuid
 from pathlib import Path
 
-import aiofiles
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.avatar import ChatAvatar, UserAvatar
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
-from app.services.file_cleanup import remove_files
+from app.services.file_cleanup import commit_upload, remove_files, reserve_upload
 from app.services.media_service import _IMAGE_EXECUTOR, MediaService
 
 logger = logging.getLogger(__name__)
@@ -129,8 +128,7 @@ class AvatarService:
         file_path = target_dir / filename
         relative_path = f"/media/avatars/{subfolder}/{filename}"
 
-        async with aiofiles.open(file_path, "wb") as f:
-            await f.write(processed_content)
+        await reserve_upload(self.db, target_dir, len(processed_content))
 
         avatar = await repo.add(
             owner_id=owner_id,
@@ -138,7 +136,7 @@ class AvatarService:
             original_name=(file.filename or "avatar")[:256],
             size=len(processed_content),
         )
-        await self.db.commit()
+        await commit_upload(self.db, file_path, processed_content)
 
         return {
             "id": avatar.id,

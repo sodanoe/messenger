@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,7 +25,10 @@ class Settings(BaseSettings):
 
     MEDIA_MAX_UPLOAD_MB: int = 20
 
-    MEDIA_STORAGE_LIMIT_MB: int = 2048
+    MEDIA_STORAGE_LIMIT_MB: int = Field(2048, ge=1)
+
+    MEDIA_USER_LIMIT_MB: int = Field(0, ge=0)  # 0 disables the optional per-user quota
+    MEDIA_MIN_FREE_MB: int = Field(128, ge=0)
 
     MEDIA_MAX_SIZE: int = 1024
 
@@ -32,7 +36,7 @@ class Settings(BaseSettings):
 
     MEDIA_QUALITY: int = 55
 
-    MEDIA_TTL_DAYS: int = 365
+    MEDIA_TTL_DAYS: int = Field(365, ge=1, le=36500)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

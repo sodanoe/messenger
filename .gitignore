@@ -1,4 +1,6 @@
 # Секреты
+.crypto-key
+.jwt-secret
 .env
 *.key
 *.pem

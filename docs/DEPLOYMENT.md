@@ -100,7 +100,7 @@ docker compose -f docker-compose.prod.yml exec app python -m alembic upgrade hea
 Проверка:
 
 ```bash
-curl -sf http://127.0.0.1:8000/docs >/dev/null && echo OK
+bash deploy/check-ready.sh
 docker compose -f docker-compose.prod.yml ps
 ```
 
@@ -164,19 +164,19 @@ server {
 
 ## 7. `deploy.sh`
 
-`deploy.sh` лежит в корне репозитория (комментарий в самом скрипте ссылается на `deploy/deploy.sh` — запускайте из корня: `bash deploy.sh`). Это **шаблон**, а не готовый универсальный деплой. Перед использованием:
+Запуск из корня репозитория — `bash deploy.sh`. Это **шаблон**, а не готовый универсальный деплой. Перед использованием:
 
 - замените `REMOTE_USER`, `REMOTE_HOST`, `REMOTE_DIR`, `SSH_KEY`, `DOMAIN`;
 - проверьте, что на сервере есть `docker-compose` (скрипт использует v1-команду; на новых системах может быть только `docker compose`);
 - проверьте `MEDIA_HOST_PATH` в `.env` — это путь на хосте, который монтируется в `/app/media`;
-- не копируйте development-`.env` на production без проверки: скрипт делает `rsync .env`.
+- заранее подготовьте серверный `.env`. Для восстановления используйте исходный ключ из защищённой копии.
 
 Что скрипт делает:
 
 1. Собирает образ `messenger-backend` локально.
 2. `docker save` → rsync на сервер → `docker load`.
-3. Копирует `docker-compose.prod.yml`, `.env` и `nginx_vps.conf`.
-4. При первом запуске генерирует `JWT_SECRET` и `CRYPTO_KEY` на сервере и подставляет их в `.env`.
+3. Копирует Compose, проверку готовности и шаблон Nginx.
+4. Проверяет серверный `.env` и совпадение ключа с `.crypto-key`, если файл есть. Секреты не меняет.
 5. Перезапускает стек и настраивает Nginx + Certbot.
 
 Чего скрипт **не** делает:
@@ -187,6 +187,28 @@ server {
 - не проверяет успешность миграций.
 
 Эти шаги нужно выполнять отдельно.
+
+### Внешний webhook с server_deploy.sh
+
+Сохраните отдельный серверный `$DATA/.env`. Не запускайте корневой `deploy.sh` в дополнение к webhook.
+После обновления checkout проверьте `deploy/server_deploy.patch` относительно установленного скрипта
+из каталога, где находится `server_deploy.sh`, командой
+`patch --dry-run -p1 < /path/to/messenger/deploy/server_deploy.patch`.
+Примените изменения вручную после проверки. Перед выкладкой убедитесь, что каталог медиа уже создан и доступен пользователю контейнера. Сначала проверьте цель `tests` на отдельном стенде.
+
+Патч сохраняет цели backend/frontend/all/tests и сборку candidate.
+Оба API временного стенда после bootstrap и рабочий API после пересоздания должны пройти
+`bash deploy/check-ready.sh http://127.0.0.1:PORT`. После миграции и до смены тега latest
+контейнер candidate выполняет `python -m app.scripts.check_ready` с тем же Compose override.
+Ошибка останавливает выкладку. Уже выполненные миграции автоматически не откатываются.
+При пустой БД ключ можно проверить только по формату. Если есть история, один из трёх последних
+непустых шифротекстов должен читаться. При отказе восстановите ключ из резервной копии и
+проверьте целостность записей. Не генерируйте новый ключ для существующей базы.
+
+Версии Python-пакетов приложения закреплены в `requirements.lock` для Linux и Python 3.12.
+Для обновления разрешите зависимости из `requirements.txt` без строки `-c` в чистом окружении,
+выгрузите версии через `python -m pip freeze`, проверьте diff, `pip check`, сборку и тесты.
+Тестовые инструменты и базовые образы обновляются отдельно.
 
 ## 8. Обновление
 
@@ -207,7 +229,7 @@ docker compose -f docker-compose.prod.yml exec app python -m alembic upgrade hea
 docker compose -f docker-compose.prod.yml up -d app
 
 # 5. Проверить
-curl -sf http://127.0.0.1:8000/docs >/dev/null && echo OK
+bash deploy/check-ready.sh
 docker compose -f docker-compose.prod.yml logs --tail=100 app
 ```
 
@@ -235,7 +257,7 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 3. Восстановить каталог медиа.
 4. Проверить, что `CRYPTO_KEY` совпадает с ключом, которым шифровалась восстановленная история.
 5. Запустить `db`, `redis`, затем `app`.
-6. Проверить `/docs`, вход и открытие чата.
+6. Проверить `/health/ready`, вход и открытие чата.
 
 ## 10. Мониторинг
 
@@ -244,11 +266,10 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 - `df -h` и `du -sh <media>` — диск и медиа.
 - `docker compose ... exec db pg_isready` — PostgreSQL.
 - `docker compose ... exec redis redis-cli ping` — Redis.
-- `curl -sf http://127.0.0.1:8000/docs` — простейший health check.
+- `GET /health/live` проверяет процесс. `GET /health/ready` проверяет версию схемы, чтение истории, Redis и права на каталог медиа. При ошибке возвращает HTTP 503. Используйте локальный порт API.
 
-Метрик, алертов и `/health` в проекте нет. Рекомендуется добавить:
+Рекомендуется добавить:
 
-- `/health` с проверкой PostgreSQL и Redis;
 - алерт на заполнение диска;
 - алерт на рост очереди ошибок в логах;
 - мониторинг размера медиа.
@@ -273,7 +294,7 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 
 - `deploy.sh` использует `docker-compose` v1 и рассчитан на конкретную схему сервера.
 - `deploy/nginx_vps.conf` не раздаёт SPA.
-- Нет автоматических миграций и health-endpoint.
+- Корневой deploy.sh не запускает миграции.
 - Нет CORS: frontend и API должны быть на одном origin.
 - Медиа — один локальный том; для нескольких хостов нужна общая ФС или S3.
 - `frontend/.env.production` по умолчанию пуст: клиент использует origin страницы. Для отдельного API задайте `VITE_API_URL`.

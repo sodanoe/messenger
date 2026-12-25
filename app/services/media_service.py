@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import aiofiles
 from fastapi import HTTPException, UploadFile, status
 from PIL import Image, ImageOps, ImageSequence
 from pillow_heif import register_heif_opener
@@ -15,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.repositories.media_repo import MediaRepository
-from app.services.file_cleanup import remove_files
+from app.services.file_cleanup import commit_upload, remove_files, reserve_upload
 
 # Ограниченный пул для обработки изображений (2 потока максимум)
 _IMAGE_EXECUTOR = ThreadPoolExecutor(max_workers=2)
@@ -132,8 +131,18 @@ class MediaService:
         # В БД и API — с /media
         relative_path = f"/media/{date_path}/{filename}"
 
-        async with aiofiles.open(file_path, "wb") as f:
-            await f.write(processed_content)
+        await reserve_upload(self.db, target_dir, len(processed_content))
+        size = len(processed_content)
+        if (
+            await self.repo.get_total_size() + size
+            > settings.MEDIA_STORAGE_LIMIT_MB * 1024**2
+        ):
+            raise HTTPException(507, "Attachment storage full")
+        if settings.MEDIA_USER_LIMIT_MB and (
+            await self.repo.get_total_size(user_id) + size
+            > settings.MEDIA_USER_LIMIT_MB * 1024**2
+        ):
+            raise HTTPException(413, "Attachment quota exceeded")
 
         media = await self.repo.create(
             uploader_id=user_id,
@@ -142,7 +151,7 @@ class MediaService:
             size=len(processed_content),
         )
 
-        await self.db.commit()
+        await commit_upload(self.db, file_path, processed_content)
 
         return {
             "id": media.id,
@@ -272,8 +281,6 @@ class MediaService:
         if not locked:
             return 0
         paths = []
-        # Берём из settings (а не хардкод 2GB / 365 дней)
-        max_disk_bytes = settings.MEDIA_STORAGE_LIMIT_MB * 1024 * 1024
         ttl_days = settings.MEDIA_TTL_DAYS
 
         cutoff = datetime.now(timezone.utc) - timedelta(days=ttl_days)
@@ -282,19 +289,6 @@ class MediaService:
         for media in expired_files:
             paths.append(media.path)
             await self.repo.delete_media(media.id)
-
-        current_total_size = await self.repo.get_total_size()
-
-        if current_total_size > max_disk_bytes:
-            all_files = await self.repo.get_all_ordered_by_date()
-
-            for media in all_files:
-                if current_total_size <= max_disk_bytes:
-                    break
-
-                paths.append(media.path)
-                await self.repo.delete_media(media.id)
-                current_total_size -= media.size
 
         await self.db.commit()
         await remove_files(paths)

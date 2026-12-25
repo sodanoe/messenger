@@ -49,7 +49,7 @@
 | Аутентификация | JWT (HS256), refresh cookie, bcrypt |
 | Шифрование | AES-256-GCM (серверное) |
 | Frontend | React 19, Vite 8, Zustand 5, CSS Modules |
-| Медиа | Pillow, pillow-heif, aiofiles |
+| Медиа | Pillow, pillow-heif |
 | Инфраструктура | Docker, Docker Compose, Nginx |
 
 ## Архитектура
@@ -109,6 +109,8 @@ bash setup_local.sh --existing-services
 | `MEDIA_DIR` | `/app/media` | Каталог медиафайлов (локально `./media`) |
 | `MEDIA_MAX_UPLOAD_MB` | `20` | Максимальный размер загрузки |
 | `MEDIA_STORAGE_LIMIT_MB` | `2048` | Лимит хранилища медиа |
+| `MEDIA_USER_LIMIT_MB` | `0` | Квота вложений пользователя в МиБ, 0 отключает проверку |
+| `MEDIA_MIN_FREE_MB` | `128` | Резерв места для новых загрузок в МиБ |
 | `MEDIA_MAX_SIZE` | `1024` | Максимальная сторона изображения, px |
 | `MEDIA_COLORS` | `64` | Палитра для сжатия |
 | `MEDIA_QUALITY` | `55` | Качество JPEG |

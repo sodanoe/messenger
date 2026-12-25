@@ -45,14 +45,8 @@ class MediaRepository:
     async def delete_media(self, media_id: int) -> None:
         await self.db.execute(delete(MediaFile).where(MediaFile.id == media_id))
 
-    async def get_all_ordered_by_date(self) -> list[MediaFile]:
-        """Возвращает все файлы, от самых старых к новым."""
-        result = await self.db.execute(
-            select(MediaFile).order_by(MediaFile.created_at.asc())
-        )
-        return list(result.scalars().all())
-
-    async def get_total_size(self) -> int:
-        """Возвращает суммарный размер всех файлов в байтах."""
-        result = await self.db.execute(select(func.sum(MediaFile.size)))
-        return result.scalar() or 0
+    async def get_total_size(self, user_id: int | None = None) -> int:
+        query = select(func.sum(MediaFile.size))
+        if user_id is not None:
+            query = query.where(MediaFile.uploader_id == user_id)
+        return await self.db.scalar(query) or 0

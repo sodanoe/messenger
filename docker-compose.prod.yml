@@ -29,6 +29,12 @@ services:
 
   app:
     image: messenger-backend:latest
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
     restart: always
     ports:
       - "127.0.0.1:8000:8000"
@@ -40,6 +46,10 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
       CRYPTO_KEY: ${CRYPTO_KEY}
+      MEDIA_STORAGE_LIMIT_MB: ${MEDIA_STORAGE_LIMIT_MB:-2048}
+      MEDIA_USER_LIMIT_MB: ${MEDIA_USER_LIMIT_MB:-0}
+      MEDIA_MIN_FREE_MB: ${MEDIA_MIN_FREE_MB:-128}
+      MEDIA_TTL_DAYS: ${MEDIA_TTL_DAYS:-365}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
     depends_on:
       db:

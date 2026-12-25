@@ -31,6 +31,10 @@ def _get_key() -> bytes:
     return key
 
 
+def validate_key() -> None:
+    _get_key()
+
+
 def encrypt_text(text: str) -> str:
     nonce = os.urandom(_NONCE_SIZE)
     ct = AESGCM(_get_key()).encrypt(nonce, text.encode(), None)
@@ -62,7 +66,7 @@ async def async_decrypt_text(ciphertext: str) -> str:
 
 async def async_decrypt_safe(ciphertext: str | None) -> str:
     """Decrypt with fallback: возвращает '' для None/пустой строки, и
-    исходное значение при ЛЮБОЙ ошибке расшифровки — включая
+    маркер при ЛЮБОЙ ошибке расшифровки — включая
     InvalidTag (повреждённые данные, неверный ключ, немигрированные
     пред-GCM записи), которые НЕ являются ValueError и поэтому
     пробивали старый except (ValueError, TypeError, UnicodeDecodeError).
@@ -74,5 +78,5 @@ async def async_decrypt_safe(ciphertext: str | None) -> str:
     try:
         return await async_decrypt_text(ciphertext)
     except Exception as exc:
-        logger.warning("decrypt failed, falling back to raw value: %s", exc)
-        return ciphertext
+        logger.error("Message decryption failed (%s)", type(exc).__name__)
+        return "[Сообщение недоступно]"
