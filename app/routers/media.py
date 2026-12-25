@@ -1,6 +1,9 @@
+import asyncio
+import stat
 from pathlib import Path
+from time import perf_counter
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,11 +31,18 @@ async def upload_media(
 @router.get("/{path:path}")
 async def download_media(
     path: str,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    root = Path(settings.MEDIA_DIR).resolve()
-    target = (root / path).resolve()
+    fs_started = perf_counter()
+
+    def resolve_target():
+        root = Path(settings.MEDIA_DIR).resolve()
+        return root, (root / path).resolve()
+
+    root, target = await asyncio.to_thread(resolve_target)
+    fs_ms = (perf_counter() - fs_started) * 1000
     url = "/media/" + path
     if (
         not target.is_relative_to(root)
@@ -82,12 +92,37 @@ async def download_media(
             MediaFile.path == url,
             visible | ((MediaFile.uploader_id == current_user.id) & unattached),
         )
-    if not await db.scalar(access.limit(1)) or not target.is_file():
+    # This endpoint is strictly read-only. Release the pooled connection
+    # before streaming; the request-scoped dependency otherwise retains it.
+    acl_started = perf_counter()
+    try:
+        allowed = await db.scalar(access.limit(1))
+    finally:
+        await db.rollback()
+    acl_ms = (perf_counter() - acl_started) * 1000
+    if not allowed:
         raise HTTPException(404)
+
+    fs_started = perf_counter()
+    try:
+        file_stat = await asyncio.to_thread(target.stat)
+    except OSError:
+        raise HTTPException(404) from None
+    if not stat.S_ISREG(file_stat.st_mode):
+        raise HTTPException(404)
+    fs_ms += (perf_counter() - fs_started) * 1000
+    timing = ", ".join((
+        f"session;dur={getattr(request.state, 'auth_session_ms', 0):.2f}",
+        f"user;dur={getattr(request.state, 'auth_user_ms', 0):.2f}",
+        f"acl;dur={acl_ms:.2f}",
+        f"file;dur={fs_ms:.2f}",
+    ))
     return FileResponse(
         target,
+        stat_result=file_stat,
         headers={
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
+            "Server-Timing": timing,
         },
     )

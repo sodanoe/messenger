@@ -20,7 +20,7 @@ class MediaFile(Base):
         ForeignKey("chat_messages.id", ondelete="SET NULL"),
         nullable=True,
     )
-    path: Mapped[str] = mapped_column(String(512), nullable=False)
+    path: Mapped[str] = mapped_column(String(512), nullable=False, index=True)
     original_name: Mapped[str] = mapped_column(String(256), nullable=False)
     size: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(

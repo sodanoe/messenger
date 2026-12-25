@@ -189,7 +189,7 @@ Redis не является источником истины. После flush:
 
 ## 4. Миграции
 
-Цепочка Alembic линейная, текущая head — `14_read_positions`.
+Цепочка Alembic линейная, текущая head — `15_media_access_indexes`.
 
 | Ревизия | Что делает | Примечание |
 |---|---|---|
@@ -207,15 +207,16 @@ Redis не является источником истины. После flush:
 | `12_add_avatars` | `user_avatars`, `chat_avatars` | |
 | `13_delivery` | `message_delivery` | |
 | `14_read_positions` | `chat_members.last_read_message_id` | |
+| `15_media_access_indexes` | Индексы путей медиа/аватаров и `chat_messages.media_id` | Без изменения содержимого |
 
 ### Чистая установка
 
 `python -m app.scripts.bootstrap_db`:
 
 1. Проверяет, что `CRYPTO_KEY` — 64 hex-символа.
-2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `14_read_positions` в одной транзакции.
+2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `15_media_access_indexes` в одной транзакции.
 3. Если БД непустая:
-   - при ревизии `12_add_avatars` или `13_delivery` предлагает выполнить `alembic upgrade head`;
+   - при ревизии `12_add_avatars`, `13_delivery` или `14_read_positions` предлагает выполнить `alembic upgrade head`;
    - при неизвестной ревизии или отсутствии ожидаемых таблиц прекращает работу.
 4. Создаёт администратора `ADMIN_USERNAME`, если пользователей нет. Пароль берётся из `ADMIN_PASSWORD` или запрашивается интерактивно.
 

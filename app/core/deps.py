@@ -1,4 +1,6 @@
-from fastapi import Depends, HTTPException, status
+from time import perf_counter
+
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,10 +16,12 @@ bearer_scheme = HTTPBearer()
 
 
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
     token = credentials.credentials
+    auth_started = perf_counter()
     try:
         user_id, sid = decode_access_token(token)
         if not await session_active(get_redis(), user_id, sid):
@@ -27,7 +31,10 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
         )
 
+    request.state.auth_session_ms = (perf_counter() - auth_started) * 1000
+    user_started = perf_counter()
     user = await UserRepository(db).get_by_id(user_id)
+    request.state.auth_user_ms = (perf_counter() - user_started) * 1000
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"

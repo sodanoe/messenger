@@ -117,6 +117,7 @@ class ChatMessage(Base):
     media_id: Mapped[int | None] = mapped_column(
         ForeignKey("media_files.id", ondelete="SET NULL"),
         nullable=True,
+        index=True,
     )
 
     # Ответ на сообщение (self-referential)
