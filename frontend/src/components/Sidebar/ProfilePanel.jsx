@@ -4,6 +4,7 @@ import { api, IMAGE_ACCEPT, logoutSession, uploadAvatar } from '../../services/a
 import useAppStore from '../../store/useAppStore';
 import BuildVersion from '../BuildVersion';
 import BlockedUsersPanel from './BlockedUsersPanel';
+import AboutPanel from './AboutPanel';
 import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
@@ -171,6 +172,18 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                 </div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </button>
+              <button type="button" className={styles.menuRow} onClick={() => setScreen('about')}>
+                <span className={styles.menuRowIcon}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><path d="M12 11v5m0-8h.01"/>
+                  </svg>
+                </span>
+                <div className={styles.menuRowBody}>
+                  <div className={styles.menuRowLabel}>{tr("О приложении")}</div>
+                  <div className={styles.menuRowSub}>{tr("Версия и история изменений")}</div>
+                </div>
+                <span className={styles.menuRowChevron}><ChevronRight /></span>
+              </button>
             </div>
             {isAdmin && (
               <div className={styles.profileSection}>
@@ -215,6 +228,19 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
         </div>
       </aside>
     );
+  }
+
+  if (screen === 'about') {
+    return <aside className={styles.sidebar + ' sidebar'}>
+      {header}
+      <div className={styles.panel}>
+        <button type="button" className={styles.subHeader} onClick={() => setScreen('profile')} aria-label={tr("Назад к профилю")}>
+          <span className={styles.subHeaderBack}><ChevronLeft /></span>
+          <span className={styles.subHeaderTitle}>{tr("О приложении")}</span>
+        </button>
+        <AboutPanel />
+      </div>
+    </aside>;
   }
 
   if (screen === 'editProfile') {

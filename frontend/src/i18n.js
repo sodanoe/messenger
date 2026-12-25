@@ -1,6 +1,19 @@
 import { create } from 'zustand';
 
 const english = {
+  "О приложении": "About",
+  "Версия и история изменений": "Version and release history",
+  "История версий": "Release history",
+  "Ещё версии": "More releases",
+  "Добавлено": "Added",
+  "Изменено": "Changed",
+  "Исправлено": "Fixed",
+  "Заметки к выпуску": "Release notes",
+  "Назад к профилю": "Back to profile",
+  "Устаревшее": "Deprecated",
+  "Безопасность": "Security",
+  "Журнал релизов ведётся на русском": "Release notes are maintained in Russian",
+
   "Обновить приложение": "Update application",
   "Доступно обновление": "Update available",
   "Дождитесь завершения отправки или загрузки": "Wait for sending or uploading to finish",

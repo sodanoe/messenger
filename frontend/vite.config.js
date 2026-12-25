@@ -1,6 +1,7 @@
 import process from "node:process";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -22,6 +23,13 @@ function resolveBuildCommit() {
 
 const buildCommit = resolveBuildCommit();
 const { version } = JSON.parse(readFileSync(new URL("./src/release.json", import.meta.url), "utf8"));
+const releaseNotes = JSON.parse(readFileSync(new URL("./src/changelog.generated.json", import.meta.url), "utf8"));
+const changelog = new URL("../CHANGELOG.md", import.meta.url);
+if (releaseNotes.releases[0]?.version !== version || (
+  existsSync(changelog) && createHash("sha256").update(readFileSync(changelog, "utf8").replace(/\r\n/g, "\n")).digest("hex") !== releaseNotes.source_sha256
+)) {
+  throw new Error("Release notes are stale: run python3 frontend/scripts/sync_changelog.py from the repository root");
+}
 
 export default defineConfig({
   define: { 'import.meta.env.VITE_BUILD_SHA': JSON.stringify(buildCommit) },

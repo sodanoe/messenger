@@ -1,0 +1,18 @@
+.about { display:flex; flex-direction:column; gap:20px; padding:16px 12px 24px; color:var(--text); }
+.appInfo { display:flex; flex-direction:column; align-items:center; gap:5px; padding:6px 0 10px; text-align:center; }
+.appInfo h2 { font-size:19px; margin:4px 0 0; }
+.history { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.history > h3 { margin:0 0 4px; font-size:14px; }
+.note { margin:0 0 6px; color:var(--text2); font-size:12px; }
+.release { border:1px solid var(--border); border-radius:8px; background:var(--bg); min-width:0; }
+.release summary { padding:12px 10px; cursor:pointer; font-size:13px; overflow-wrap:anywhere; }
+.release summary strong { margin-right:12px; }
+.release time { font-size:11px; color:var(--text2); white-space:nowrap; }
+.release[open] summary { border-bottom:1px solid var(--border); }
+.sections { display:flex; flex-direction:column; gap:12px; padding:12px 11px; }
+.sections h4 { font-size:12px; color:var(--text2); margin:0 0 6px; }
+.sections ul { padding-left:17px; margin:0; font-size:13px; line-height:1.55; overflow-wrap:anywhere; }
+.sections li + li { margin-top:7px; }
+.sections code { font:12px/1.5 monospace; background:var(--bg2); border-radius:3px; padding:1px 3px; overflow-wrap:anywhere; }
+.more { border:1px solid var(--border); background:var(--bg2); color:var(--text); padding:10px; border-radius:6px; cursor:pointer; font:inherit; }
+.more:hover { background:var(--bg3); }

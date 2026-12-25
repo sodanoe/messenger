@@ -101,7 +101,7 @@ export default function Sidebar() {
   function renderHeader() {
     return (
       <div className={styles.header}>
-        <span className={styles.title}>{tr(['profile', 'editProfile', 'settings', 'privacy'].includes(screen) ? "Профиль" : "Чаты")}</span>
+        <span className={styles.title}>{tr(['profile', 'editProfile', 'settings', 'privacy', 'about'].includes(screen) ? "Профиль" : "Чаты")}</span>
         <button
           className={`${styles.searchBtn} ${screen === 'search' ? styles.active : ''}`}
           onClick={() => setScreen('search')}
@@ -110,7 +110,7 @@ export default function Sidebar() {
           <SearchIcon />
         </button>
         <button
-          className={`${styles.myAvatarBtn} ${['profile', 'editProfile', 'settings', 'privacy'].includes(screen) ? styles.active : ''}`}
+          className={`${styles.myAvatarBtn} ${['profile', 'editProfile', 'settings', 'privacy', 'about'].includes(screen) ? styles.active : ''}`}
           onClick={() => setScreen(['chats', 'search'].includes(screen) ? 'profile' : 'chats')}
           title={tr("Профиль")}
         >
