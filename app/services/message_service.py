@@ -117,6 +117,9 @@ class MessageService:
         attachment = attachment_fields(media_url, file.original_name, file.size) if file else {}
 
         if chat.type == ChatType.direct and other_id:
+            for member in members:
+                if member.hidden:
+                    member.hidden = False
             await self.contacts.set_unread(other_id, sender_id, True)
         elif chat.type == ChatType.group:
             await group_reads.start_tracking(chat_id, msg.id)

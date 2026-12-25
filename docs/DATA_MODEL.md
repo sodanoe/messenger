@@ -1,6 +1,6 @@
 # Модель данных
 
-Актуально для ревизии 0.9, схема `19_emoji_ownership`. Источник истины — PostgreSQL 16. Redis хранит только временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox и настройки медиа.
+Актуально для ревизии 0.9, схема `20_direct_visibility`. Источник истины — PostgreSQL 16. Redis хранит только временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox и настройки медиа.
 
 ## 1. ER-диаграмма
 
@@ -99,6 +99,7 @@ erDiagram
 | `user_id` | integer | FK `users.id` CASCADE, NOT NULL | |
 | `role` | enum `chat_role` | NOT NULL, default `member` | `admin`, `member` |
 | `last_read_message_id` | integer | nullable | Позиция прочтения (миграция 14) |
+| `hidden` | boolean | NOT NULL, default false | Личная видимость direct-диалога, не влияет на ACL и историю (миграция 20) |
 
 `UNIQUE (chat_id, user_id)`, индекс `ix_chat_members_user_id`. Позиция прочтения — число, а не FK: удаление сообщения не должно откатывать позицию.
 
@@ -211,7 +212,7 @@ Redis не является источником истины. После flush:
 
 ## 4. Миграции
 
-Цепочка Alembic линейная, текущая head — `19_emoji_ownership`.
+Цепочка Alembic линейная, текущая head — `20_direct_visibility`.
 
 | Ревизия | Что делает | Примечание |
 |---|---|---|
@@ -234,13 +235,14 @@ Redis не является источником истины. После flush:
 | `17_message_threads` | Якоря и `thread_root_id` | История сохранена |
 | `18_message_mentions` | Упоминания участников | Без открытого индекса текста |
 | `19_emoji_ownership` | Nullable `uploader_id` у стикеров | Старые стикеры admin-only для удаления |
+| `20_direct_visibility` | `chat_members.hidden` | Все существующие диалоги видимы; история и членство без изменений |
 
 ### Чистая установка
 
 `python -m app.scripts.bootstrap_db`:
 
 1. Проверяет, что `CRYPTO_KEY` — 64 hex-символа.
-2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `19_emoji_ownership` в одной транзакции.
+2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `20_direct_visibility` в одной транзакции.
 3. Если БД непустая:
    - при известных предыдущих ревизиях 12–18 предлагает выполнить `alembic upgrade head`;
    - при неизвестной ревизии или отсутствии ожидаемых таблиц прекращает работу.

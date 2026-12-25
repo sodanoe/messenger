@@ -8,6 +8,7 @@ if TYPE_CHECKING:
 
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Enum,
     ForeignKey,
@@ -17,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -80,6 +82,8 @@ class ChatMember(Base):
 
     # A position, not a reference: deleting the message must not roll it back.
     last_read_message_id: Mapped[int | None] = mapped_column(nullable=True)
+    # Personal sidebar visibility, not membership or history access.
+    hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
     id: Mapped[int] = mapped_column(primary_key=True)
     chat_id: Mapped[int] = mapped_column(

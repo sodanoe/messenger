@@ -7,7 +7,7 @@ export default function ChatList({ chats }) {
   const currentChat = useAppStore(s => s.currentChat);
   const { setCurrentChat } = useAppStore.getState();
 
-  const items = Array.isArray(chats) ? chats : [];
+  const items = Array.isArray(chats) ? chats.filter(chat => !chat.hidden) : [];
 
   if (items.length === 0) {
     return (

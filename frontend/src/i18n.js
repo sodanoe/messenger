@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 
 const english = {
+  "Закрыть диалог": "Close conversation",
+  "Диалог закрыт": "Conversation closed",
+  "Диалог закрывается только у вас, история сохраняется": "Close only on your side; history is kept",
+  "Диалог закрыт только у вас. История сохранена.": "Conversation closed only for you. History is kept.",
+
   "Пароль и блокировки": "Password and blocked users",
   "Заблокированные пользователи": "Blocked users",
   "Нет заблокированных пользователей": "No blocked users",

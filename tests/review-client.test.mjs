@@ -861,3 +861,40 @@ test('Emoji list is session-scoped, deduplicated and invalidated by a mutation',
   assert.equal((await refreshCustomEmojis()).length,0);
   assert.equal(env.get().customEmojis.length,0);
 });
+
+test('Закрытие диалога меняет лишь его личную видимость и сохраняет черновик', async () => {
+  const env = await setup((url, opts) => {
+    if (url === '/chats/11/visibility') {
+      assert.equal(opts.method, 'PATCH');
+      assert.deepEqual(JSON.parse(opts.body), { hidden: true });
+      return new Response(null, {status: 204});
+    }
+    if (url === '/chats/') return Response.json({ chats: [{id:11, hidden:true, last_message_id:10}] });
+    throw new Error(url);
+  });
+  env.get().setCurrentChat(env.direct);
+  env.get().saveDraft(11, 'my draft', env.get().sessionVersion);
+  const { setDirectChatHidden } = await env.load('services/chats.js');
+  await setDirectChatHidden(11, true);
+  assert.equal(env.get().chats.find(c => c.id === 11).hidden, true);
+  assert.equal(env.get().currentChat.hidden, true);
+  assert.equal(env.get().chats.find(c => c.id === 22).hidden, undefined);
+  assert.equal(env.get().drafts[11], 'my draft');
+});
+
+test('Запоздалый ответ о закрытии не скрывает диалог с более новым сообщением', async () => {
+  let reply;
+  const env = await setup(url => {
+    if (url === '/chats/11/visibility') return new Response(null, {status:204});
+    if (url === '/chats/') return new Promise(resolve => { reply = resolve; });
+    throw new Error(url);
+  });
+  const { setDirectChatHidden } = await env.load('services/chats.js');
+  const closing = setDirectChatHidden(11, true);
+  await tick();
+  env.get().updateChatLastMessage(11, 'new message', '2026-12-25T12:00:00Z', 20, 2);
+  reply(Response.json({chats:[{id:11, hidden:true, last_message_id:10}]}));
+  await closing;
+  assert.notEqual(env.get().chats.find(c => c.id === 11).hidden, true);
+  assert.equal(env.get().chats.find(c => c.id === 11).last_message_id, 20);
+});

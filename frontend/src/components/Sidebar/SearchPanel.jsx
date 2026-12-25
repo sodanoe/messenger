@@ -30,6 +30,7 @@ function ContactRow({ user, existing, disabled, onClick }) {
       <span className={styles.contactDetailsLine}>
         <span className={styles.contactUsername}>@{user.username}</span>
         {existing && <ContactBadge status={user.contactStatus}/>}
+        {user.hidden && <span className={styles.badgePending}>{tr("Диалог закрыт")}</span>}
       </span>
     </span>
     {existing ? <span className={user.is_online ? styles.contactStatusOn : styles.contactStatusOff}>
@@ -71,7 +72,7 @@ function PeopleResults({ query, onClose, onOpenChat }) {
 
   const direct=chats.filter(chat=>chat.type==='direct');
   const contactById=new Map(contacts.map(item=>[item.contact_user_id,item]));
-  const myContacts=direct.map(chat=>({id:chat.other_user_id,chatId:chat.id,username:chat.name||'?',avatar_url:chat.avatar_url,is_online:chat.is_online,contactStatus:contactById.get(chat.other_user_id)?.status}))
+  const myContacts=direct.map(chat=>({id:chat.other_user_id,chatId:chat.id,username:chat.name||'?',avatar_url:chat.avatar_url,is_online:chat.is_online,hidden:chat.hidden,contactStatus:contactById.get(chat.other_user_id)?.status}))
     .filter(user=>!term || user.username.toLowerCase().includes(term.toLowerCase()));
   const knownIds=new Set(direct.map(chat=>chat.other_user_id));
   const settled=page?.term===term && page?.retry===retry ? page : null;
@@ -82,6 +83,7 @@ function PeopleResults({ query, onClose, onOpenChat }) {
     const state=useAppStore.getState();
     const chat=state.chats.find(item=>item.id===user.chatId);
     if (!chat) return toast.error(tr('Чат не найден'));
+    if (chat.hidden) return mutate(async () => ({ id: chat.id }));
     state.setCurrentChat(chat);
     onClose();
   }

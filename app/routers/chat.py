@@ -9,7 +9,7 @@ from app.schemas.ids import PathId, CursorId
 from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import (
     ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
-    DirectChatCreatedResponse, GalleryResponse, GroupChatCreatedResponse,
+    DirectChatCreatedResponse, DirectChatVisibilityRequest, GalleryResponse, GroupChatCreatedResponse,
 )
 from app.schemas.common import AvatarResponse, AvatarUploadResponse
 from app.repositories.media_repo import MediaRepository
@@ -81,6 +81,16 @@ async def get_user_chats(
 ):
     chats = await service.get_user_chats_list(current_user.id)
     return {"chats": chats}
+
+
+@router.patch("/{chat_id}/visibility", status_code=status.HTTP_204_NO_CONTENT)
+async def set_direct_chat_visibility(
+    chat_id: PathId,
+    body: DirectChatVisibilityRequest,
+    current_user: User = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    await service.set_direct_visibility(chat_id, current_user.id, body.hidden)
 
 
 @router.delete("/{chat_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -22,6 +22,10 @@ class CreateGroupChatRequest(BaseModel):
     member_ids: list[EntityId] = Field(default_factory=list, max_length=1000)
 
 
+class DirectChatVisibilityRequest(BaseModel):
+    hidden: bool
+
+
 class SendMessageRequest(BaseModel):
     client_id: UUID | None = None
     content: str | None = Field(default=None, max_length=32768)
@@ -92,6 +96,7 @@ class ChatResponse(ApiResponse):
     # These keys are only emitted for direct chats with the relevant data.
     # exclude_unset preserves omission vs explicit null on the wire.
     peer_read_through: int | None = None
+    hidden: bool = False
     contact_status: Literal["pending", "accepted", "blocked"] | None = None
     status: str | None = None
     # Channels retain the legacy group type; metadata is additive.

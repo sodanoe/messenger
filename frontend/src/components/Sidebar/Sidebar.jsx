@@ -2,6 +2,7 @@ import { tr, useLanguage } from '../../i18n';
 import { useEffect, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { api } from '../../services/api';
+import { setDirectChatHidden } from '../../services/chats';
 import { Avatar } from '../PrivateImage';
 import ChatList from './ChatList/ChatList';
 import ChannelDirectory from './ChannelDirectory/ChannelDirectory';
@@ -66,8 +67,14 @@ export default function Sidebar() {
     const data = await api('/chats/', 'GET', null, true, signal);
     if (signal.aborted) return;
     setChats(data?.chats || [], onlineIds);
-    const chat = useAppStore.getState().chats.find(item => item.id === id);
+    let chat = useAppStore.getState().chats.find(item => item.id === id);
     if (!chat) throw new Error(tr("Чат недоступен. Обновите список."));
+    if (chat.type === 'direct' && chat.hidden) {
+      await setDirectChatHidden(id, false);
+      if (signal.aborted) return;
+      chat = useAppStore.getState().chats.find(item => item.id === id);
+      if (!chat) throw new Error(tr("Чат недоступен. Обновите список."));
+    }
     setCurrentChat(chat);
     if (messageTarget) useAppStore.getState().requestMessageJump(id, messageTarget.message_id, messageTarget.thread_root_id);
     setScreen('chats');

@@ -115,6 +115,9 @@ class ChatNotifier:
             },
         )
 
+    async def chat_updated(self, member_ids: list[int], chat_id: int) -> None:
+        await publish_to_many(member_ids, {"type": "chat_updated", "chat_id": chat_id})
+
     async def chat_deleted(self, member_ids: list[int], chat_id: int) -> None:
         await publish_to_many(
             member_ids,

@@ -35,7 +35,8 @@ export function createSync() {
           last_incoming_id: current.last_incoming_id, last_message: current.last_message, updated_at: current.updated_at, has_unread: current.has_unread };
       });
       state.setChats(chats.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)), onlineIds);
-      if (opening === state.chatVersion && state.currentChat && !data.chats.some(c => c.id === state.currentChat.id)) {
+      const current = chats.find(c => c.id === state.currentChat?.id);
+      if (opening === state.chatVersion && state.currentChat && (!current || current.hidden)) {
         state.clearCurrentChat();
       }
     } catch { retry(); }
@@ -103,6 +104,7 @@ export function createSync() {
     clearTimeout(retryTimer);
     retryTimer = null;
     useAppStore.getState().refreshMentions();
+    useAppStore.getState().refreshContacts();
     reloadChats();
     restoreHistory();
   }

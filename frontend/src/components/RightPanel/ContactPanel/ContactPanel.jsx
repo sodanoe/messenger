@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { api } from '../../../services/api';
 import { setUserBlocked } from '../../../services/contacts';
+import { setDirectChatHidden } from '../../../services/chats';
 import { initials } from '../../../utils/format';
 import { groupKind } from '../../../utils/chatPresentation';
 import { getAvatarColor } from '../../../utils/avatarColor';
@@ -82,6 +83,7 @@ export default function ContactPanel({ onClose, onMembers }) {
   const [muted, setMuted] = useState(() => localStorage.getItem(muteKey) === 'yes');
   const blocked = currentChat?.contact_status === 'blocked';
   const [blockBusy, setBlockBusy] = useState(false);
+  const [closeBusy, setCloseBusy] = useState(false);
 
   const isOnline = chats?.find((c) => c.id === currentChat?.id)?.is_online
     ?? currentChat?.is_online
@@ -135,6 +137,24 @@ export default function ContactPanel({ onClose, onMembers }) {
     }
   }
 
+  async function closeDialog() {
+    if (closeBusy || !currentChat?.id) return;
+    const chatId = currentChat.id;
+    const { sessionVersion } = useAppStore.getState();
+    setCloseBusy(true);
+    try {
+      await setDirectChatHidden(chatId, true);
+      const state = useAppStore.getState();
+      if (state.sessionVersion !== sessionVersion) return;
+      if (state.currentChat?.id === chatId) state.clearCurrentChat();
+      toast.success(tr("Диалог закрыт только у вас. История сохранена."));
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setCloseBusy(false);
+    }
+  }
+
   if (!currentChat) return null;
 
   return (
@@ -169,7 +189,7 @@ export default function ContactPanel({ onClose, onMembers }) {
             <div className={styles.actionIcon}>#</div>
             <span className={styles.actionLabel}>{tr("Участники")}</span>
           </button>
-        ) : (
+        ) : currentChat.other_user_id ? (
         <button className={styles.actionItem} onClick={handleBlock} disabled={blockBusy}>
           <div className={`${styles.actionIcon} ${styles.actionDanger}`}>
             <BlockIcon />
@@ -178,7 +198,12 @@ export default function ContactPanel({ onClose, onMembers }) {
             {blocked ? tr("Разблокировать") : tr("Заблокировать")}
           </span>
         </button>
-        )}
+        ) : null}
+        {!group && <button className={styles.actionItem} onClick={closeDialog} disabled={closeBusy}
+          title={tr("Диалог закрывается только у вас, история сохраняется")}>
+          <div className={styles.actionIcon} aria-hidden="true">×</div>
+          <span className={styles.actionLabel}>{tr("Закрыть диалог")}</span>
+        </button>}
       </div>
 
       <div className={styles.mediaSection}>

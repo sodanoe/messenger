@@ -176,6 +176,9 @@ class ChatService:
                     "description": row.Channel.description,
                 }
 
+            if chat.type == ChatType.direct:
+                chat_info["hidden"] = row.hidden
+
             if chat.type == ChatType.direct and chat.id in members_map:
                 m = members_map[chat.id]
                 chat_info["avatar_url"] = user_avatars.get(m.id)
@@ -227,6 +230,21 @@ class ChatService:
                 detail="Аватарка доступна только для групп",
             )
         return chat
+
+    async def set_direct_visibility(self, chat_id: int, user_id: int, hidden: bool) -> None:
+        # Same write lock as send_message, so a newer committed message always
+        # reopens the dialog and an idempotent retry cannot reopen it.
+        chat = await self.chats.lock(chat_id)
+        member = await self.members.get_single_member(chat_id, user_id) if chat else None
+        if not member:
+            raise HTTPException(404, "Chat not found")
+        if chat.type != ChatType.direct:
+            raise HTTPException(400, "Only direct chats can be closed")
+        if member.hidden == hidden:
+            return
+        member.hidden = hidden
+        await self.db.commit()
+        await self.notifier.chat_updated([user_id], chat_id)
 
     async def delete_chat(self, chat_id: int, user_id: int) -> None:
         chat = await self.chats.lock(chat_id)
