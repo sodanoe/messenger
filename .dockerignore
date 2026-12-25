@@ -4,12 +4,9 @@
 !requirements.lock
 !alembic.ini
 !alembic/
-alembic/**
-!alembic/**/*.py
-!alembic/script.py.mako
+!alembic/**
 !app/
-app/**
-!app/**/*.py
+!app/**
 
 # Also exclude generated or private trees nested under app/.
 **/media/
