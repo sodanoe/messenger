@@ -13,6 +13,7 @@ from app.crypto.service import (
 from app.models.chat import Chat, ChatMessage, ChatType, CustomEmoji
 from app.models.contact import ContactStatus
 from app.models.media_file import MediaFile
+from app.models.thread import MessageThread
 from app.models.user import User
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.delivery_repo import DeliveryRepo
@@ -67,6 +68,7 @@ class MessageService:
         media_id: int | None = None,
         reply_to_id: int | None = None,
         client_id: UUID | None = None,
+        thread_root_id: int | None = None,
     ) -> dict:
         chat = await self.chats.lock(chat_id)
         members, member_ids = await self._require_membership(chat_id, sender_id)
@@ -86,8 +88,11 @@ class MessageService:
                     media_id,
                     reply_to_id,
                     client_id,
+                    thread_root_id,
                 )
 
+        if thread_root_id is not None:
+            await self._ensure_thread(chat_id, thread_root_id)
         orig = await self._validate_reply_target(chat_id, reply_to_id)
         if media_id is not None:
             media = await self.db.scalar(
@@ -104,9 +109,11 @@ class MessageService:
             content_encrypted=encrypted,
             media_id=media_id,
             reply_to_id=reply_to_id,
+            thread_root_id=thread_root_id,
         )
 
         version = await self.delivery.record(chat_id, msg.id, sender_id, client_id)
+        thread_update = await self._thread_update(chat_id, thread_root_id)
         sender = await self.db.get(User, sender_id)
         media_map = await self._load_media_map(media_id, orig)
         reply_to_obj = await self._build_reply_payload(orig, media_map)
@@ -131,7 +138,11 @@ class MessageService:
             "media_url": media_url,
             "reply_to": reply_to_obj,
         }
+        if thread_root_id is not None:
+            ws_payload["thread_root_id"] = thread_root_id
         await self.notifier.new_message(member_ids, sender_id, ws_payload)
+        if thread_update:
+            await self.notifier.thread_updated(member_ids, chat_id, *thread_update)
 
         return {
             "id": msg.id,
@@ -145,6 +156,7 @@ class MessageService:
             "reply_to": reply_to_obj,
             "reactions": [],
             "media_url": media_url,
+            **({"thread_root_id": thread_root_id} if thread_root_id is not None else {}),
         }
 
     # ── send_message: steps ─────────────────────────────────────────────
@@ -157,6 +169,7 @@ class MessageService:
         media_id: int | None,
         reply_to_id: int | None,
         client_id: UUID,
+        thread_root_id: int | None = None,
     ) -> dict:
         rows = await self.messages.get_history_with_details(
             chat_id, None, 1, ids=[message_id]
@@ -165,10 +178,11 @@ class MessageService:
             raise HTTPException(410, "Сообщение уже удалено")
         msg = rows[0][0]
         item = (await self._render(rows))[0]
-        if (item["content"], msg.media_id, msg.reply_to_id) != (
+        if (item["content"], msg.media_id, msg.reply_to_id, msg.thread_root_id) != (
             content,
             media_id,
             reply_to_id,
+            thread_root_id,
         ):
             raise HTTPException(409, "Эта отправка уже сохранена с другим содержимым")
         return {
@@ -192,6 +206,31 @@ class MessageService:
                 status_code=status.HTTP_403_FORBIDDEN, detail="Not a member"
             )
         return members, member_ids
+
+    async def _ensure_thread(self, chat_id: int, root_id: int) -> None:
+        anchor = await self.db.get(MessageThread, root_id)
+        if anchor:
+            if anchor.chat_id != chat_id:
+                raise HTTPException(404, "Thread not found")
+            return
+        # First reply creates the anchor while the chat write lock is held.
+        root = await self.db.scalar(select(ChatMessage).where(
+            ChatMessage.chat_id == chat_id, ChatMessage.id == root_id,
+            ChatMessage.is_deleted.is_(False),
+        ).with_for_update(read=True))
+        if not root:
+            raise HTTPException(404, "Thread root not found")
+        if root.thread_root_id is not None:
+            raise HTTPException(400, "A thread reply cannot be a new thread root")
+        self.db.add(MessageThread(root_id=root_id, chat_id=chat_id))
+        await self.db.flush()
+
+    async def _thread_update(self, chat_id: int, root_id: int | None):
+        if root_id is None:
+            return None
+        root_version = await self.delivery.record(chat_id, root_id)
+        count = (await self.messages.thread_counts(chat_id, [root_id])).get(root_id, 0)
+        return root_id, count, root_version
 
     async def _validate_reply_target(
         self, chat_id: int, reply_to_id: int | None
@@ -283,14 +322,14 @@ class MessageService:
     # ── get_history: orchestrator ───────────────────────────────────────
 
     async def get_history(
-        self, chat_id: int, user_id: int, cursor: int | None, mark_read: bool = True, *, limit: int = PAGE_SIZE
+        self, chat_id: int, user_id: int, cursor: int | None, mark_read: bool = True, *, limit: int = PAGE_SIZE, timeline_only: bool = False
     ) -> dict:
         await self._require_history_access(chat_id, user_id)
         # Capture before reading messages. A racing write can only be seen twice.
         position = await self.delivery.latest(chat_id) if cursor is None else None
 
         rows = await self.messages.get_history_with_details(
-            chat_id, cursor, limit + 1
+            chat_id, cursor, limit + 1, timeline_only=timeline_only
         )
         if not rows:
             return {"messages": [], "next_cursor": None, "sync_cursor": position}
@@ -314,7 +353,48 @@ class MessageService:
             return []
         reactions = await self._load_reactions_by_message(rows)
         contents, replies = await self._decrypt_history_rows(rows)
-        return self._assemble_messages(rows, contents, replies, reactions)
+        messages = self._assemble_messages(rows, contents, replies, reactions)
+        roots = [row[0].id for row in rows if row[0].thread_root_id is None]
+        counts = await self.messages.thread_counts(rows[0][0].chat_id, roots)
+        for item, row in zip(messages, rows):
+            if row[0].thread_root_id is not None:
+                item["thread_root_id"] = row[0].thread_root_id
+            elif item["id"] in counts:
+                item["thread_reply_count"] = counts[item["id"]]
+        return messages
+
+    async def list_threads(self, chat_id: int, user_id: int, cursor: int | None, limit: int) -> dict:
+        await self._require_history_access(chat_id, user_id)
+        rows = await self.messages.list_threads(chat_id, cursor, limit + 1)
+        page = rows[:limit]
+        ids = list({message_id for root_id, _, last_id in page for message_id in (root_id, last_id)})
+        messages = await self.messages.get_history_with_details(chat_id, None, len(ids), ids=ids) if ids else []
+        rendered = {item["id"]: item for item in await self._render(messages)}
+        return {
+            "threads": [
+                {"root_id": root_id, "root": rendered.get(root_id), "last_reply": rendered[last_id], "reply_count": count}
+                for root_id, count, last_id in page if last_id in rendered
+            ],
+            "next_cursor": page[-1][0] if len(rows) > limit else None,
+        }
+
+    async def get_thread(self, chat_id: int, user_id: int, root_id: int, cursor: int | None, limit: int) -> dict:
+        await self._require_history_access(chat_id, user_id)
+        anchor = await self.db.get(MessageThread, root_id)
+        if anchor and anchor.chat_id != chat_id:
+            raise HTTPException(404, "Thread not found")
+        roots = await self.messages.get_history_with_details(chat_id, None, 1, ids=[root_id], timeline_only=True)
+        if not anchor and not roots:
+            raise HTTPException(404, "Thread root not found")
+        root = (await self._render(roots))[0] if roots else None
+        rows = await self.messages.get_history_with_details(chat_id, cursor, limit + 1, thread_root_id=root_id)
+        count = (await self.messages.thread_counts(chat_id, [root_id])).get(root_id, 0)
+        return {
+            "root_id": root_id, "root": root,
+            "messages": await self._render(rows[:limit]),
+            "next_cursor": rows[limit - 1][0].id if len(rows) > limit else None,
+            "reply_count": count,
+        }
 
     async def changes(
         self, chat_id: int, user_id: int, after: int, through: int | None, *, limit: int = PAGE_SIZE
@@ -507,11 +587,14 @@ class MessageService:
 
         await self.messages.soft_delete(msg.id)
         await self.delivery.record(chat_id, msg.id)
+        thread_update = await self._thread_update(chat_id, msg.thread_root_id)
         await self.db.commit()
 
         member_ids = await self.members.get_member_ids(msg.chat_id)
 
         await self.notifier.message_deleted(member_ids, msg.chat_id, message_id)
+        if thread_update:
+            await self.notifier.thread_updated(member_ids, chat_id, *thread_update)
 
     async def edit_message(
         self, chat_id: int, user_id: int, message_id: int, new_content: str

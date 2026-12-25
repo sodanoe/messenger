@@ -385,6 +385,8 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
             ("/chats/{chat_id}/media", "get", "200"): "GalleryResponse",
             ("/chats/{chat_id}/messages", "get", "200"): "MessageHistoryResponse",
             ("/chats/{chat_id}/changes", "get", "200"): "MessageChangesResponse",
+            ("/chats/{chat_id}/threads/", "get", "200"): "ThreadListResponse",
+            ("/chats/{chat_id}/threads/{root_id}/messages", "get", "200"): "ThreadHistoryResponse",
             ("/chats/{chat_id}/read", "post", "200"): "ReadResponse",
             ("/chats/{chat_id}/messages", "post", "201"): "SentMessageResponse",
             ("/chats/{chat_id}/messages/{message_id}", "put", "200"): "OkResponse",

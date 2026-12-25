@@ -12,11 +12,13 @@ from app.models.contact import Contact
 from app.models.delivery import MessageDelivery
 from app.models.invite_code import InviteCode
 from app.models.media_file import MediaFile
+from app.models.thread import MessageThread
 from app.models.user import User
 
 __all__ = [
     "Base",
     "MessageDelivery",
+    "MessageThread",
     "User",
     "Contact",
     "InviteCode",

@@ -76,7 +76,11 @@ class DeliveryRepo:
                 )
             )
         )
-        ids = affected.with_only_columns(ChatMessage.chat_id)
+        # A removed thread reply changes its surviving root's reply count.
+        affected = affected.union(select(ChatMessage.chat_id, ChatMessage.thread_root_id).where(
+            ChatMessage.sender_id == user_id, ChatMessage.thread_root_id.is_not(None),
+        ))
+        ids = select(affected.subquery().c.chat_id)
         await self.db.execute(
             select(Chat.id).where(Chat.id.in_(ids)).order_by(Chat.id).with_for_update()
         )

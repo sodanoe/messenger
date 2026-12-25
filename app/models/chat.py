@@ -11,6 +11,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     String,
     Text,
@@ -126,6 +127,8 @@ class ChatMessage(Base):
         nullable=True,
     )
 
+    thread_root_id: Mapped[int | None] = mapped_column(nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -152,7 +155,14 @@ class ChatMessage(Base):
         lazy="raise",
     )
 
-    __table_args__ = (Index("ix_chat_messages_chat_id", "chat_id"),)
+    __table_args__ = (
+        Index("ix_chat_messages_chat_id", "chat_id"),
+        Index("ix_messages_chat_thread_id", "chat_id", "thread_root_id", "id"),
+        ForeignKeyConstraint(
+            ["chat_id", "thread_root_id"], ["message_threads.chat_id", "message_threads.root_id"],
+            name="fk_message_thread_chat_root", ondelete="CASCADE",
+        ),
+    )
 
 
 class ChatMessageReaction(Base):

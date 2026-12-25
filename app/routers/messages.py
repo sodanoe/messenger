@@ -1,11 +1,13 @@
-from fastapi import APIRouter, Depends, Query, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
 from app.schemas.chat import (
     EditMessageRequest, MessageChangesResponse, MessageHistoryResponse, OkResponse,
-    ReadRequest, ReadResponse, SendMessageRequest, SentMessageResponse,
+    ReadRequest, ReadResponse, SendMessageRequest, SentMessageResponse, ThreadHistoryResponse, ThreadListResponse,
 )
 from app.services.message_service import MessageService
 
@@ -21,11 +23,35 @@ async def get_history(
     chat_id: int,
     cursor: int | None = None,
     mark_read: bool = True,
+    scope: Literal["all", "timeline"] = "all",
     limit: int = Query(50, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
 ):
-    return await service.get_history(chat_id, current_user.id, cursor, mark_read, limit=limit)
+    return await service.get_history(chat_id, current_user.id, cursor, mark_read, limit=limit, timeline_only=scope == "timeline")
+
+
+@router.get("/{chat_id}/threads/", response_model=ThreadListResponse, response_model_exclude_unset=True)
+async def list_threads(
+    chat_id: int,
+    cursor: int | None = Query(None, ge=1, le=2147483647),
+    limit: int = Query(50, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    service: MessageService = Depends(get_message_service),
+):
+    return await service.list_threads(chat_id, current_user.id, cursor, limit)
+
+
+@router.get("/{chat_id}/threads/{root_id}/messages", response_model=ThreadHistoryResponse, response_model_exclude_unset=True)
+async def get_thread(
+    chat_id: int,
+    root_id: int = Path(ge=1, le=2147483647),
+    cursor: int | None = Query(None, ge=1, le=2147483647),
+    limit: int = Query(50, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    service: MessageService = Depends(get_message_service),
+):
+    return await service.get_thread(chat_id, current_user.id, root_id, cursor, limit)
 
 
 @router.get("/{chat_id}/changes", response_model=MessageChangesResponse, response_model_exclude_unset=True)
@@ -64,6 +90,7 @@ async def send_message(
         body.media_id,
         body.reply_to_id,
         body.client_id,
+        body.thread_root_id,
     )
 
 

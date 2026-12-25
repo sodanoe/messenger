@@ -19,6 +19,7 @@ class MessageEvent(ApiResponse):
     content: str
     created_at: IsoDateTime
     media_url: str | None
+    thread_root_id: int | None = None
 
 
 class NewMessageEvent(MessageEvent):
@@ -32,6 +33,13 @@ class ReplayMessageEvent(MessageEvent):
 
 class ChatEvent(ApiResponse):
     chat_id: int
+
+
+class ThreadUpdatedEvent(ChatEvent):
+    type: Literal["thread_updated"]
+    root_id: int
+    reply_count: int
+    change_version: int
 
 
 class MessageReferenceEvent(ChatEvent):
@@ -79,7 +87,7 @@ class ControlEvent(ApiResponse):
 
 ServerEvent = (
     NewMessageEvent | ReplayMessageEvent | MessageEditedEvent | ReactionUpdateEvent
-    | MessageReferenceUpdateEvent | MembershipEvent | ChatUpdateEvent | UserEvent
+    | ThreadUpdatedEvent | MessageReferenceUpdateEvent | MembershipEvent | ChatUpdateEvent | UserEvent
     | ContactsOnlineEvent | ControlEvent
 )
 server_event_adapter = TypeAdapter(ServerEvent)

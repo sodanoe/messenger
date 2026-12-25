@@ -13,6 +13,12 @@ class ChatNotifier:
     ) -> None:
         await publish_to_many(member_ids, payload)
 
+    async def thread_updated(self, member_ids: list[int], chat_id: int, root_id: int, reply_count: int, version: int) -> None:
+        await publish_to_many(member_ids, {
+            "type": "thread_updated", "chat_id": chat_id, "root_id": root_id,
+            "reply_count": reply_count, "change_version": version,
+        })
+
     async def chat_read(self, user_id: int, chat_id: int, message_id: int) -> None:
         await publish(
             user_id, {"type": "chat_read", "chat_id": chat_id, "message_id": message_id}

@@ -25,6 +25,7 @@ class SendMessageRequest(BaseModel):
     content: str | None = Field(default=None, max_length=32768)
     media_id: int | None = None
     reply_to_id: int | None = Field(default=None, gt=0)
+    thread_root_id: int | None = Field(default=None, ge=1, le=2147483647)
 
     @model_validator(mode="after")
     def check_content_or_media(self) -> Self:
@@ -131,6 +132,8 @@ class MessageFields(ApiResponse):
     reactions: list[ReactionResponse]
     reply_to: ReplyResponse | None
     media_url: str | None
+    thread_root_id: int | None = None
+    thread_reply_count: int | None = None
 
 
 class MessageResponse(MessageFields):
@@ -152,6 +155,26 @@ class MessageHistoryResponse(ApiResponse):
     messages: list[MessageResponse]
     next_cursor: int | None
     sync_cursor: int | None
+
+
+class ThreadSummaryResponse(ApiResponse):
+    root_id: int
+    root: MessageResponse | None
+    last_reply: MessageResponse
+    reply_count: int
+
+
+class ThreadListResponse(ApiResponse):
+    threads: list[ThreadSummaryResponse]
+    next_cursor: int | None
+
+
+class ThreadHistoryResponse(ApiResponse):
+    root_id: int
+    root: MessageResponse | None
+    messages: list[MessageResponse]
+    next_cursor: int | None
+    reply_count: int
 
 
 class MessageChangesResponse(ApiResponse):

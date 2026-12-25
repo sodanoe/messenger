@@ -1,7 +1,7 @@
 from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import MediaFile, User
+from app.models import MediaFile, MessageThread, User
 from app.models.chat import ChatMessage
 from app.models.delivery import MessageDelivery
 
@@ -17,6 +17,7 @@ class MessageRepo:
         content_encrypted: str,
         media_id: int | None = None,
         reply_to_id: int | None = None,
+        thread_root_id: int | None = None,
     ) -> ChatMessage:
         msg = ChatMessage(
             created_at=func.clock_timestamp(),
@@ -25,6 +26,7 @@ class MessageRepo:
             content_encrypted=content_encrypted,
             media_id=media_id,
             reply_to_id=reply_to_id,
+            thread_root_id=thread_root_id,
         )
         self.db.add(msg)
         await self.db.flush()
@@ -54,6 +56,8 @@ class MessageRepo:
         limit: int = 50,
         *,
         ids: list[int] | None = None,
+        timeline_only: bool = False,
+        thread_root_id: int | None = None,
     ):
         """Получает историю сообщений со всеми связанными данными за 1 запрос (через JOIN)"""
 
@@ -93,6 +97,10 @@ class MessageRepo:
             )
         )
 
+        if timeline_only:
+            query = query.where(ChatMessage.thread_root_id.is_(None))
+        if thread_root_id is not None:
+            query = query.where(ChatMessage.thread_root_id == thread_root_id)
         if ids is not None:
             query = query.where(ChatMessage.id.in_(ids))
         if cursor is not None:
@@ -102,6 +110,36 @@ class MessageRepo:
 
         result = await self.db.execute(query)
         return result.all()
+
+    async def list_threads(self, chat_id: int, cursor: int | None, limit: int):
+        query = (
+            select(MessageThread.root_id, func.count(ChatMessage.id), func.max(ChatMessage.id))
+            .join(ChatMessage, and_(
+                ChatMessage.chat_id == MessageThread.chat_id,
+                ChatMessage.thread_root_id == MessageThread.root_id,
+                ChatMessage.is_deleted.is_(False),
+            ))
+            .where(MessageThread.chat_id == chat_id)
+            .group_by(MessageThread.root_id)
+        )
+        if cursor is not None:
+            query = query.where(MessageThread.root_id < cursor)
+        return (await self.db.execute(query.order_by(MessageThread.root_id.desc()).limit(limit))).all()
+
+    async def thread_counts(self, chat_id: int, root_ids: list[int]) -> dict[int, int]:
+        if not root_ids:
+            return {}
+        rows = (await self.db.execute(
+            select(MessageThread.root_id, func.count(ChatMessage.id))
+            .outerjoin(ChatMessage, and_(
+                ChatMessage.chat_id == MessageThread.chat_id,
+                ChatMessage.thread_root_id == MessageThread.root_id,
+                ChatMessage.is_deleted.is_(False),
+            ))
+            .where(MessageThread.chat_id == chat_id, MessageThread.root_id.in_(root_ids))
+            .group_by(MessageThread.root_id)
+        )).all()
+        return dict(rows)
 
     async def soft_delete(self, message_id: int) -> None:
         await self.db.execute(

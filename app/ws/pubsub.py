@@ -105,6 +105,7 @@ async def drain_inbox(user_id: int) -> None:
                     "created_at": msg.created_at.isoformat(),
                     "media_url": path,
                     "replay": True,
+                    **({"thread_root_id": msg.thread_root_id} if msg.thread_root_id is not None else {}),
                 },
             )
 
