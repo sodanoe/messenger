@@ -14,6 +14,7 @@ NOTIFICATIONS = """() => {
         close() {}
     }
     Object.defineProperty(window,'Notification',{value:MockNotification,configurable:true});
+    ServiceWorkerRegistration.prototype.showNotification = async function(title,options) {window.qaNotices.push({title,body:options.body});};
 }"""
 
 

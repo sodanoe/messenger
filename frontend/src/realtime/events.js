@@ -74,7 +74,7 @@ export function receive(msg, sync, notifyUser) {
       if (msg.thread_root_id == null || !separateTimeline) store.setChatUnread(chatId, true);
     }
     if (incoming && (chat?.id !== chatId || document.hidden) && shouldNotify(store.me,target ?? {id:chatId},mentioned)) {
-      notifyUser(mentioned ? tr("Вас упомянули в {}", target?.name || tr("Чат")) : target?.name || tr("Новое сообщение"), msg.content || '');
+      notifyUser(mentioned ? tr("Вас упомянули в {}", target?.name || tr("Чат")) : target?.name || tr("Новое сообщение"), msg.content || '', {chatId,messageId:msg.id});
     }
     if (!msg.replay && (newer || (separateTimeline && newTimelineIncoming))) {
       store.updateChatLastMessage(chatId, msg.content || (msg.attachment ? "📎 " + msg.attachment.name : tr("🖼 Фотография")), msg.created_at, msg.id, msg.sender_id, msg.thread_root_id);
@@ -106,7 +106,7 @@ export function receive(msg, sync, notifyUser) {
     const target = store.chats.find(c => c.id === msg.chat_id);
     if ((msg.chat_id !== chat?.id || document.hidden) && msg.new_mention_user_ids?.includes(myId) &&
         shouldNotify(store.me,target ?? {id:msg.chat_id},true)) {
-      notifyUser(tr('Вас упомянули в {}', target?.name || tr('Чат')), msg.content || '');
+      notifyUser(tr('Вас упомянули в {}', target?.name || tr('Чат')), msg.content || '', {chatId:msg.chat_id,messageId:msg.message_id});
     }
     sync.reloadChats();
   }

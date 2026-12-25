@@ -4,7 +4,7 @@ import BuildVersion from '../../components/BuildVersion';
 import { useState } from 'react';
 import { login, register } from '../../services/auth';
 import useAppStore from '../../store/useAppStore';
-import { useNotifications } from '../../hooks/useNotifications';
+import { useNotificationPermission } from '../../hooks/useNotifications';
 import styles from './LoginPage.module.css';
 
 export default function LoginPage() {
@@ -20,7 +20,7 @@ export default function LoginPage() {
   const [rInvite, setRInvite] = useState('');
 
   const { setToken } = useAppStore.getState();
-  const { requestPermission } = useNotifications();
+  const { requestPermission } = useNotificationPermission();
 
   async function onAuthSuccess(accessToken) {
     // Explicit login starts a fresh local session, unlike a page reload or

@@ -2,6 +2,7 @@ import { languageKey, setLanguage, tr, useLanguage } from './i18n';
 import toast, { Toaster } from 'react-hot-toast';
 import { useEffect } from 'react';
 import { draftStorage } from './utils/draftStorage';
+import { openNotificationTarget, serviceWorkerNotificationTarget } from './utils/notificationTarget';
 import LoginPage from './pages/LoginPage/LoginPage';
 import ChatPage from './pages/ChatPage/ChatPage';
 import useAppStore from './store/useAppStore';
@@ -38,6 +39,17 @@ export default function App() {
       document.removeEventListener('visibilitychange',onVisibility);
     };
   }, [sessionVersion]);
+
+  useEffect(() => {
+    const worker = navigator.serviceWorker;
+    if (!worker?.addEventListener) return;
+    function onNotification(event) {
+      const target = serviceWorkerNotificationTarget(event);
+      if (target && openNotificationTarget(target)) event.ports?.[0]?.postMessage({accepted:true});
+    }
+    worker.addEventListener('message',onNotification);
+    return () => worker.removeEventListener('message',onNotification);
+  }, []);
 
   useEffect(() => {
     function onStorage(event) {

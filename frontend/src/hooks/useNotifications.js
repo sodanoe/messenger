@@ -1,8 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { notificationOptions, openNotificationTarget } from '../utils/notificationTarget';
 
 const PAGE_TITLE = document.title;
 let _audioCtx = null;
 let swReg = null;
+let registration = null;
+
+function browserPermission() {
+  return typeof window.Notification === 'function' ? Notification.permission : 'unsupported';
+}
+
+function ensureServiceWorker() {
+  if (!navigator.serviceWorker?.register) return;
+  if (!registration) {
+    registration = navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'})
+      .then(reg => { swReg = reg; return reg; })
+      .catch(() => { registration = null; return null; });
+  }
+  return registration;
+}
 
 function getAudioCtx() {
   if (!_audioCtx || _audioCtx.state === 'closed')
@@ -29,50 +45,52 @@ function playNotifSound() {
   }
 }
 
-async function showBrowserNotif(title, body) {
-  try {
-    if (swReg) {
-      await swReg.showNotification(title, {
-        body,
-        tag: 'messenger-msg',
-        silent: true,
-      });
-    } else {
-      const n = new Notification(title, {
-        body,
-        tag: 'messenger-msg',
-        silent: true,
-      });
-      n.onclick = () => {
-        window.focus();
-        n.close();
-      };
-    }
-  } catch {
-    // intentional
+async function showBrowserNotif(title,body,target) {
+  const options = notificationOptions(body,target);
+  if (swReg) {
+    try { await swReg.showNotification(title,options); return; }
+    catch { /* desktop browsers can still show a regular notification */ }
   }
+  try {
+    const notice = new Notification(title,options);
+    notice.onclick = () => {
+      window.focus();
+      openNotificationTarget(options.data);
+      notice.close();
+    };
+  } catch { /* unavailable or OS permission changed */ }
+}
+
+export function useNotificationPermission() {
+  const [permission,setPermission] = useState(browserPermission);
+
+  async function requestPermission() {
+    try {
+      // Ask before awaiting worker registration, preserving activation from a
+      // user's click in settings. The permission is browser/device-specific.
+      const current = browserPermission();
+      const next = current === 'default' ? await Notification.requestPermission() : current;
+      setPermission(next);
+      ensureServiceWorker();
+      return next;
+    } catch { return browserPermission(); }
+  }
+
+  useEffect(() => {
+    ensureServiceWorker();
+    const refresh = () => setPermission(browserPermission());
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return () => {
+      window.removeEventListener('focus',refresh);
+      document.removeEventListener('visibilitychange',refresh);
+    };
+  }, []);
+  return {permission,requestPermission};
 }
 
 export function useNotifications() {
-  const [granted, setGranted] = useState(false);
   const titleBlinkTimer = useRef(null);
-
-  async function requestPermission() {
-    if (!('Notification' in window)) return;
-    if ('serviceWorker' in navigator && !swReg) {
-      swReg = await navigator.serviceWorker
-        .register('/sw.js')
-        .catch(() => null);
-    }
-    if (Notification.permission === 'granted') {
-      setGranted(true);
-      return;
-    }
-    if (Notification.permission !== 'denied') {
-      const p = await Notification.requestPermission();
-      setGranted(p === 'granted');
-    }
-  }
 
   function stopTitleBlink() {
     if (titleBlinkTimer.current) {
@@ -91,13 +109,14 @@ export function useNotifications() {
     }, 900);
   }, []);
 
-  const notifyUser = useCallback((fromName, content) => {
+  const notifyUser = useCallback((fromName, content, target) => {
     playNotifSound();
     if (document.hidden) startTitleBlink(fromName);
-    if ('Notification' in window && Notification.permission === 'granted') showBrowserNotif(`💬 ${fromName}`, content.slice(0, 100));
+    if (browserPermission() === 'granted') showBrowserNotif(`💬 ${fromName}`, content.slice(0,100),target);
   }, [startTitleBlink]);
 
   useEffect(() => {
+    ensureServiceWorker(); // reloads also need the service-worker click handler
     const stop = () => stopTitleBlink();
     const onVisibility = () => { if (!document.hidden) stop(); };
     document.addEventListener('visibilitychange', onVisibility);
@@ -109,5 +128,5 @@ export function useNotifications() {
     };
   }, []);
 
-  return { notifyUser, requestPermission, granted };
+  return { notifyUser };
 }

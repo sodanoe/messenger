@@ -2,6 +2,7 @@ import { tr, useLanguage, setLanguage } from '../../i18n';
 import { useRef, useState } from 'react';
 import { notificationLevel } from '../../utils/notificationPreferences';
 import { setAccountNotifications } from '../../services/notificationPreferences';
+import { useNotificationPermission } from '../../hooks/useNotifications';
 import { api, IMAGE_ACCEPT, logoutSession, uploadAvatar } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
 import BuildVersion from '../BuildVersion';
@@ -23,6 +24,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
   const fileInputRef = useRef(null);
 
   const notifications = notificationLevel(me);
+  const {permission,requestPermission} = useNotificationPermission();
   const [notificationBusy, setNotificationBusy] = useState(false);
   const [presenceBusy, setPresenceBusy] = useState(false);
   const [editName, setEditName] = useState('');
@@ -344,6 +346,12 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                   </select>
                 </div>
                 <div className={styles.fieldHint}>{tr("На всех устройствах. Беззвучные чаты исключены из уведомлений, счётчики непрочитанных сохраняются.")}</div>
+                <div className={styles.settingRow}>
+                  <span className={styles.settingLabel}>{tr("Браузерные уведомления")}</span>
+                  {permission === 'default' ? <button className={styles.permissionBtn} type="button" onClick={requestPermission}>{tr("Разрешить")}</button>
+                    : <span className={styles.permissionState}>{tr(permission === 'granted' ? "Разрешены" : permission === 'denied' ? "Запрещены браузером" : "Недоступны")}</span>}
+                </div>
+                <div className={styles.fieldHint}>{tr(permission === 'denied' ? "Разрешение можно изменить в настройках сайта в браузере." : "Разрешение действует только в этом браузере. Уведомления приходят, пока приложение открыто.")}</div>
               </div>
               <div className={styles.fieldGroup}>
                 <div className={styles.fieldLabel}>{tr("Язык")}</div>

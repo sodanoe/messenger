@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 
 const english = {
+  "Браузерные уведомления": "Browser notifications",
+  "Разрешить": "Allow",
+  "Разрешены": "Allowed",
+  "Запрещены браузером": "Blocked by browser",
+  "Недоступны": "Unavailable",
+  "Разрешение можно изменить в настройках сайта в браузере.": "Change this permission in the browser's site settings.",
+  "Разрешение действует только в этом браузере. Уведомления приходят, пока приложение открыто.": "Permission applies to this browser only. Notifications arrive while the app is open.",
   "Режим уведомлений": "Notification mode",
   "Все сообщения": "All messages",
   "Личные сообщения и упоминания": "DMs and mentions",
