@@ -7,7 +7,7 @@ import MessageSenderAvatar from '../MessageSenderAvatar';
 import { senderDisplayName } from '../../../utils/chatPresentation';
 import { deleteMessage, promptEditMessage } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
-import { fmtTime } from '../../../utils/format';
+import { fmtTime, fmtWorkspaceTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
 import ReactionPicker from './ReactionPicker/ReactionPicker';
@@ -21,7 +21,7 @@ const CONTEXT_MENU_ITEM_HEIGHT = 40;
 const CONTEXT_MENU_PADDING = 8;
 const CONTEXT_MENU_MARGIN = 8;
 
-function MessageItem({ message, onJump, highlighted, query, selected, onOpenThread, senderAvatars }) {
+function MessageItem({ message, onJump, highlighted, query, selected, onOpenThread, senderAvatars, showSender = true }) {
   useLanguage();
   const me = useAppStore(s => s.me);
   const workspace = useInterfaceStyle(s => s.mode === "workspace");
@@ -157,13 +157,18 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
         ref={rowRef}
         className={`${styles.row} ${isMe ? styles.me : styles.other} ${highlighted ? styles.highlight : ''}`}
         data-msg-id={message.id}
+        data-sender-group-start={workspace ? String(showSender) : undefined}
         onContextMenu={handleContextMenu}
       >
-        {workspace && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}
+        {workspace && <span className={styles.workspaceGutter}>
+          {showSender
+            ? <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />
+            : <time className={styles.continuationTime} title={fmtTime(message.created_at)}>{fmtWorkspaceTime(message.created_at)}</time>}
+        </span>}
         <div className={styles.bubbleWrap}>
-          {workspace && <div className={styles.workspaceSender}>
+          {workspace && showSender && <div className={styles.workspaceSender}>
             <strong>{senderDisplayName(message, me, currentChat)}</strong>
-            <time>{fmtTime(message.created_at)}</time>
+            <time>{fmtWorkspaceTime(message.created_at)}</time>
           </div>}
           <div className={styles.bubbleRow}>
             {message.id && (

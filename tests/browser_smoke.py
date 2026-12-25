@@ -83,9 +83,21 @@ def check_page(page):
     page.get_by_placeholder("admin").fill(alice)
     page.locator('input[type="password"]').fill(user_password)
     page.get_by_text("Войти", exact=True).click()
-    with page.expect_response(f"**/chats/{group}/read") as read_response:
-        page.get_by_text("History QA", exact=True).first.click()
-    assert read_response.value.ok
+    try:
+        with page.expect_response(f"**/chats/{group}/read") as read_response:
+            page.get_by_text("History QA", exact=True).first.click()
+        assert read_response.value.ok
+    except Exception:
+        print("Read smoke diagnostics:", page.evaluate("""() => {
+          const el=document.querySelector('[data-message-scroll]');
+          return {hidden:document.hidden, box:el && {dataset:{...el.dataset}, top:el.scrollTop,
+            height:el.scrollHeight, client:el.clientHeight,
+            first:el.querySelector('[data-msg-id]')?.dataset.msgId,
+            last:[...el.querySelectorAll('[data-msg-id]')].at(-1)?.dataset.msgId},
+            errors: document.body.innerText.slice(0,1000)};
+        }"""), "page errors", errors)
+        print("Server unread:", next(c for c in call("/chats/", a, "GET")["chats"] if c["id"] == group))
+        raise
     page.locator("img[alt=photo]").first.wait_for()
     page.wait_for_timeout(500)
     rows = page.locator("[data-msg-id]")

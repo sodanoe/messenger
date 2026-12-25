@@ -2,7 +2,10 @@ import { useState, useRef, useMemo, useCallback, useLayoutEffect, useEffect } fr
 import { useLanguage } from '../../../i18n';
 import { useInterfaceStyle } from '../../../store/interfaceStyle';
 import { fmtDay, normalizeDate } from '../../../utils/format';
+import { startsSenderGroup } from '../../../utils/chatPresentation';
 import { anchorAt, layoutRows, windowFor, DIVIDER } from './historyLayout';
+
+const workspaceEstimate = row => row.showSender ? 68 : 40;
 
 export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNonce) {
   const wrapRef = useRef(null);
@@ -25,17 +28,18 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
   const [highlight, setHighlight] = useState(null);
   const language = useLanguage();
   const rows = useMemo(() => {
-    let last = null;
+    let last = null, previous = null;
     const result = [];
     for (const message of messages) {
       const current = new Date(normalizeDate(message.created_at)).toDateString();
       const day = current !== last ? fmtDay(message.created_at, language) : null;
       last = current;
-      result.push({ message, day });
+      result.push({ message, day, showSender: startsSenderGroup(previous, message) });
+      previous = message;
     }
     return result;
   }, [messages, language]);
-  const layout = useMemo(() => layoutRows(rows, heights, hasMore, mode === "workspace" ? 68 : undefined), [rows, heights, hasMore, mode]);
+  const layout = useMemo(() => layoutRows(rows, heights, hasMore, mode === "workspace" ? workspaceEstimate : undefined), [rows, heights, hasMore, mode]);
   const { first, end, top, before, after } = windowFor(layout, anchor, height);
 
   const tail = useCallback(() => {
@@ -107,16 +111,17 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
         }
         const id = Number(target.dataset.rowId);
         const size = target.getBoundingClientRect().height - (target.dataset.day ? DIVIDER : 0);
-        if (size > 0) updates.push([id, size]);
+        if (size > 0) updates.push([id, mode === "workspace" ? { size, groupStart: target.dataset.groupStart === "1" } : size]);
       }
       if (!updates.length) return;
       setMeasured(previous => {
         const before = previous.mode === mode ? previous.heights : new Map();
         let next = before;
-        for (const [id, size] of updates) {
-          if (before.get(id) === size) continue;
+        for (const [id, value] of updates) {
+          const old = before.get(id);
+          if (old === value || (mode === 'workspace' && old?.size === value.size && old?.groupStart === value.groupStart)) continue;
           if (next === before) next = new Map(before);
-          next.set(id, size);
+          next.set(id, value);
         }
         return previous.mode === mode && next === before ? previous : { mode, heights: next };
       });

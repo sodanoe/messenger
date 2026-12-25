@@ -44,10 +44,12 @@ def main():
     path = f"/chats/{group}/messages"
     for i in range(90):
         call(path, names[alice if i % 2 == 0 else bob], json={"content": f"Message {i} — project update"})
+    continued = call(path, b, json={"content": "A second consecutive update."})
     own = call(path, a, json={"content": "Ready to review the next build."})
     image = call("/media/upload", b, files={"file": ("review.png", photo.getvalue(), "image/png")})
     peer = call(path, b, json={"content": "Here is the draft for the team.", "media_id": image["id"]})
     call(path, a, json={"content": "Thanks, looks good!", "thread_root_id": peer["id"]})
+    thread_continued = call(path, a, json={"content": "Second thread reply.", "thread_root_id": peer["id"]})
     errors = []
     try:
         with sync_playwright() as pw:
@@ -84,9 +86,16 @@ def main():
                 assert abs(own_row.bounding_box()["x"] - peer_row.bounding_box()["x"]) < 3
                 assert own_row.get_by_text(alice, exact=True).is_visible()
                 assert peer_row.get_by_text(bob, exact=True).is_visible()
+                continuation = page.locator(f'[data-msg-id="{continued["id"]}"]')
+                expect(continuation).to_have_attribute("data-sender-group-start", "false")
+                expect(continuation.get_by_alt_text("Аватар")).to_have_count(0)
+                expect(continuation.get_by_text(bob, exact=True)).to_have_count(0)
+                expect(continuation.locator("time")).to_be_visible()
+                expect(peer_row).to_have_attribute("data-sender-group-start", "true")
                 screenshot(page, "workspace")
                 peer_row.get_by_title("Ответить в треде").click()
                 expect(page.get_by_role("region", name="Треды").get_by_text("Thanks, looks good!", exact=True)).to_be_visible()
+                expect(page.locator(f'[data-thread-message-id="{thread_continued["id"]}"]')).to_have_attribute("data-sender-group-start", "false")
                 page.get_by_role("button", name="Закрыть треды", exact=True).click()
 
                 settings(page)

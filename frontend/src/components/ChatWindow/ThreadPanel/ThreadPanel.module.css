@@ -42,3 +42,9 @@
 .workspaceAvatar { width: 24px; height: 24px; flex: 0 0 24px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 11px; color: white; font-weight: 600; }
 :global([data-interface-style="workspace"]) .threadRow { border-radius: 5px; }
 :global([data-interface-style="workspace"]) .composer textarea { border-radius: 5px; }
+
+:global([data-interface-style="workspace"]) .message { position: relative; padding-left: 35px; }
+:global([data-interface-style="workspace"]) .message .workspaceAvatar { position: absolute; top: 8px; left: 3px; }
+:global([data-interface-style="workspace"]) .message[data-sender-group-start="false"] { padding-top: 3px; padding-bottom: 3px; margin: 2px 0; }
+:global([data-interface-style="workspace"]) .message[data-sender-group-start="false"] header { position: absolute; top: 3px; left: 3px; margin: 0; }
+:global([data-interface-style="workspace"]) .message[data-sender-group-start="false"] time { font-size: 10px; white-space: nowrap; }

@@ -965,3 +965,24 @@ test('Стиль интерфейса сохраняется отдельно о
   assert.equal(useInterfaceStyle.getState().mode, 'classic');
   assert.equal(env.storage.get(INTERFACE_STYLE_KEY), 'workspace');
 });
+
+test('Рабочая серия начинается после смены автора, паузы больше 5 минут или полуночи', async () => {
+  const env = await setup();
+  const { startsSenderGroup } = await env.load('utils/chatPresentation.js');
+  const message = (sender_id, date) => ({ sender_id, created_at: date.toISOString() });
+  const start = new Date(2026, 11, 25, 12, 0, 0);
+  const a = message(10, start);
+  assert.equal(startsSenderGroup(null, a), true);
+  assert.equal(startsSenderGroup(a, message(10, new Date(+start + 300000))), false);
+  assert.equal(startsSenderGroup(a, message(10, new Date(+start + 300001))), true);
+  assert.equal(startsSenderGroup(a, message(11, new Date(+start + 1000))), true);
+  assert.equal(startsSenderGroup(message(10, new Date(2026, 11, 25, 23, 59, 0)), message(10, new Date(2026, 11, 26, 0, 1, 0))), true);
+});
+
+test('Измерение начала серии не применяется к сообщению, ставшему продолжением', async () => {
+  const env = await setup();
+  const { layoutRows } = await env.load('components/ChatWindow/MessageList/historyLayout.js');
+  const measured = new Map([[1, {size:73,groupStart:true}]]);
+  assert.equal(layoutRows([{message:{id:1},showSender:true}], measured, false, 40).offset[1], 12+73);
+  assert.equal(layoutRows([{message:{id:1},showSender:false}], measured, false, 40).offset[1], 12+40);
+});

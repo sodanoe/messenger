@@ -4,6 +4,7 @@ import { tr, useLanguage } from '../../../i18n';
 import useAppStore from '../../../store/useAppStore';
 import { useInterfaceStyle } from '../../../store/interfaceStyle';
 import MessageSenderAvatar from '../MessageSenderAvatar';
+import { startsSenderGroup } from '../../../utils/chatPresentation';
 import { ATTACHMENT_ACCEPT, uploadMedia } from '../../../services/api';
 import { getThread, listThreads } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
@@ -13,7 +14,7 @@ import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
-import { fmtTime } from '../../../utils/format';
+import { fmtTime, fmtWorkspaceTime } from '../../../utils/format';
 import CodeBlock from '../MessageItem/CodeBlock/CodeBlock';
 import ReactionPicker from '../MessageItem/ReactionPicker/ReactionPicker';
 import toast from 'react-hot-toast';
@@ -23,7 +24,7 @@ const EMPTY_DRAFT = Object.freeze({ content: '', media: null, retry: null });
 const itemId = (item, root) => root == null ? item.root_id : item.id;
 const nearBottom = box => box && box.scrollHeight - box.clientHeight - box.scrollTop < 48;
 
-function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, senderAvatars }) {
+function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, senderAvatars, showSender = true }) {
   const me = useAppStore(s => s.me);
   const workspace = useInterfaceStyle(s => s.mode === "workspace");
   const customEmojis = useAppStore(s => s.customEmojis);
@@ -39,8 +40,10 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     try { await onReact(message, emoji); }
     finally { setReacting(false); }
   }
-  return <article className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id}>
-    <header>{workspace && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}<strong>{message.sender_username || tr('Неизвестный')}</strong><time>{fmtTime(message.created_at)}</time></header>
+  return <article className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id} data-sender-group-start={workspace ? String(showSender) : undefined}>
+    <header>{workspace && showSender && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}
+      {(!workspace || showSender) && <strong>{message.sender_username || tr('Неизвестный')}</strong>}
+      <time>{workspace ? fmtWorkspaceTime(message.created_at) : fmtTime(message.created_at)}</time></header>
     {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {message.reply_to.content || message.reply_to.attachment?.name || tr('Фото')}</div>}
     {message.attachment ? <FileAttachment attachment={message.attachment} /> : message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
     {message.content && <div className={styles.content}>
@@ -250,7 +253,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       </> : liveData && <>
         <ThreadMessage root message={liveData.root} senderAvatars={senderAvatars} onReact={react} />
         {liveData.cursor != null && <button className={styles.more} onClick={() => load(true)} disabled={loading}>{tr('Показать предыдущие сообщения')}</button>}
-        {[...liveData.items].reverse().map(msg => <ThreadMessage key={msg.id} message={msg} senderAvatars={senderAvatars} onEdit={edit} onDelete={remove} onReact={react} />)}
+        {[...liveData.items].reverse().map((msg, index, rows) => <ThreadMessage key={msg.id} message={msg} showSender={startsSenderGroup(rows[index - 1], msg)} senderAvatars={senderAvatars} onEdit={edit} onDelete={remove} onReact={react} />)}
       </>}
       {loading && <div className={styles.empty}>{tr('Загрузка…')}</div>}
     </div>

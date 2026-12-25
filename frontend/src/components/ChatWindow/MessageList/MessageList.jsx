@@ -114,10 +114,10 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
         )}
         <div aria-hidden="true" style={{ height: before }} />
         <div ref={itemsRef}>
-          {visibleRows.map(({ message, day }) => (
-            <div key={message.id} className={styles.item} data-row-id={message.id} data-day={day ? '1' : ''}>
+          {visibleRows.map(({ message, day, showSender }) => (
+            <div key={message.id} className={styles.item} data-row-id={message.id} data-day={day ? '1' : ''} data-group-start={showSender ? "1" : "0"}>
               {day && <div className={styles.dayDivider}>{day}</div>}
-              <MessageItem message={message} query={query} selected={matchId === message.id} onJump={jump} highlighted={highlight === message.id} senderAvatars={senderAvatars} onOpenThread={onOpenThread} />
+              <MessageItem message={message} query={query} selected={matchId === message.id} onJump={jump} highlighted={highlight === message.id} senderAvatars={senderAvatars} showSender={showSender} onOpenThread={onOpenThread} />
             </div>
           ))}
         </div>

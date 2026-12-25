@@ -15,6 +15,14 @@ export function fmtTime(iso) {
   });
 }
 
+export function fmtWorkspaceTime(iso) {
+  return new Date(normalizeDate(iso)).toLocaleTimeString(useLanguage.getState(), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+}
+
 export function fmtDay(iso, language = useLanguage.getState()) {
   const d = new Date(normalizeDate(iso));
   const now = new Date();

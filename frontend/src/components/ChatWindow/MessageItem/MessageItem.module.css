@@ -457,3 +457,40 @@
   :global([data-interface-style="workspace"]) .row .reactBtn,
   :global([data-interface-style="workspace"]) .row .moreActions { opacity: 1; }
 }
+
+.workspaceGutter {
+  flex: 0 0 40px;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.continuationTime {
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--work-secondary);
+  padding-top: 3px;
+  white-space: nowrap;
+}
+:global([data-interface-style="workspace"]) .row[data-sender-group-start="false"] {
+  margin-bottom: 2px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+:global([data-interface-style="workspace"]) .row[data-sender-group-start="false"] .meta,
+:global([data-interface-style="workspace"]) .row[data-sender-group-start="false"] .replyBtn,
+:global([data-interface-style="workspace"]) .row[data-sender-group-start="false"] .reactBtn {
+  top: 0;
+}
+@media (min-width: 768px) and (hover: hover) {
+  :global([data-interface-style="workspace"]) .row[data-sender-group-start="false"] .bubble {
+    padding-right: 162px;
+  }
+}
+@media (max-width: 767px) {
+  .workspaceGutter { flex-basis: 32px; }
+  :global([data-interface-style="workspace"]) .row[data-sender-group-start="false"] .bubbleRow { padding-bottom: 27px; }
+  :global([data-interface-style="workspace"]) .row[data-sender-group-start="false"] .replyBtn,
+  :global([data-interface-style="workspace"]) .row[data-sender-group-start="false"] .reactBtn { top: auto; bottom: 0; }
+  :global([data-interface-style="workspace"]) .row[data-sender-group-start="false"] .meta { top: auto; bottom: -27px; }
+}
