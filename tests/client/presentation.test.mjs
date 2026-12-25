@@ -5,8 +5,8 @@ import {setup} from './support.mjs';
 test('Размер окна ограничен, добавление предыдущей страницы сохраняет якорь среди 10 000 строк', async () => {
   const env = await setup();
   const { layoutRows, anchorAt, windowFor } = await env.load('components/ChatWindow/MessageList/historyLayout.js');
-  const rows = Array.from({length:10000}, (_,i) => ({ message:{ id:i+1 }, day:i%40===0 ? 'day' : null }));
-  const heights = new Map(rows.map(({message:{id}}) => [id, 48 + id % 120]));
+  const rows = Array.from({length:10000}, (_,i) => ({ message:{ id:i+1 }, day:i%40===0 ? 'day' : null, showSender:i%3===0 }));
+  const heights = new Map(rows.map(({message:{id},showSender}) => [id, {size:48 + id % 120, groupStart:showSender}]));
   const first = layoutRows(rows.slice(50), heights, true);
   const anchor = anchorAt(first, 41347);
   const next = layoutRows(rows, heights, false);
@@ -41,18 +41,16 @@ test('Язык сохраняется и не меняет имя собесед
   assert.equal(tr('Чаты'), 'Чаты');
 });
 
-test('Стиль интерфейса сохраняется отдельно от цветовой темы и с безопасным классическим значением', async () => {
+test('Устаревший выбор оформления удаляется без потери цветовой темы и сессии', async () => {
   const env = await setup();
-  const { useInterfaceStyle, INTERFACE_STYLE_KEY } = await env.load('store/interfaceStyle.js');
-  assert.equal(useInterfaceStyle.getState().mode, 'classic');
-  env.storage.set('theme', 'dark');
-  useInterfaceStyle.getState().setMode('workspace');
-  assert.equal(useInterfaceStyle.getState().mode, 'workspace');
-  assert.equal(env.storage.get(INTERFACE_STYLE_KEY), 'workspace');
-  assert.equal(env.storage.get('theme'), 'dark');
-  useInterfaceStyle.getState().setMode('invalid', false);
-  assert.equal(useInterfaceStyle.getState().mode, 'classic');
-  assert.equal(env.storage.get(INTERFACE_STYLE_KEY), 'workspace');
+  const {clearRetiredLayoutPreference} = await env.load('utils/interfacePreferences.js');
+  env.storage.set('theme','dark');
+  env.storage.set('messenger:interface-style','classic');
+  const token=env.storage.get('msng_token');
+  clearRetiredLayoutPreference();
+  assert.equal(env.storage.get('messenger:interface-style'),undefined);
+  assert.equal(env.storage.get('theme'),'dark');
+  assert.equal(env.storage.get('msng_token'),token);
 });
 
 test('Рабочая серия начинается после смены автора, паузы больше 5 минут или полуночи', async () => {

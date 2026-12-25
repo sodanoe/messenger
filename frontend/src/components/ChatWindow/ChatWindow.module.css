@@ -298,8 +298,8 @@
 .fullSearchButton { font: inherit; font-size: 12px; color: var(--accent); border: 1px solid var(--border); border-radius: 6px; background: var(--bg2); padding: 5px 8px; cursor: pointer; flex-shrink: 0; }
 .fullSearchResults { max-height: 42%; display: flex; flex-direction: column; min-height: 0; overflow: hidden; flex-shrink: 0; border-bottom: 1px solid var(--border); }
 
-:global([data-interface-style="workspace"]) .area { background: var(--bg); }
-:global([data-interface-style="workspace"]) .header { height: 56px; }
+:global(:root) .area { background: var(--bg); }
+:global(:root) .header { height: 56px; }
 
 .archivedNotice { padding: 14px; text-align: center; color: var(--text2); background: var(--bg2); border-top: 1px solid var(--border); font-size: 13px; flex-shrink: 0; }
 

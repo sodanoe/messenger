@@ -9,7 +9,7 @@ import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
 import { useMediaUpload } from '../../hooks/useMediaUpload';
-import { useWorkspaceAvatars } from '../../hooks/useWorkspaceAvatars';
+import { useGroupAvatars } from '../../hooks/useGroupAvatars';
 import MessageList from './MessageList/MessageList';
 import MessageSearch from '../MessageSearch';
 import MessageInput from './MessageInput/MessageInput';
@@ -68,7 +68,7 @@ export default function ChatWindow({
   const { clearCurrentChat, mergeHistory } = useAppStore.getState();
 
   const mediaUpload = useMediaUpload();
-  const senderAvatars = useWorkspaceAvatars(currentChat);
+  const senderAvatars = useGroupAvatars(currentChat);
 
   const tailRequest = useAppStore(s => s.tailRequest);
   const [unreadBusy, setUnreadBusy] = useState(false);

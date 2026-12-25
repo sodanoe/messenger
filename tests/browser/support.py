@@ -61,3 +61,20 @@ def cleanup_users():
     for token in users:
         api.delete("/users/me", headers={"Authorization": "Bearer " + token})
     api.close()
+
+
+def assert_bounded_history_window(box):
+    """Check pixel overscan, not a row count tied to the retired bubble height."""
+    stats = box.evaluate("""el => {
+      const rows = [...el.querySelectorAll('[data-row-id]')].map(node => node.getBoundingClientRect());
+      return {
+        count: rows.length, loaded: Number(el.dataset.loaded), height: el.clientHeight,
+        span: rows.length ? rows.at(-1).bottom - rows[0].top : 0,
+        largest: rows.length ? Math.max(...rows.map(row => row.height)) : 0,
+      };
+    }""")
+    # The 800px overscan on each side and two partially visible rows bound the
+    # actual rendered surface. A 1000-message history must never mount all rows.
+    assert 0 < stats["count"] <= min(100, stats["loaded"]), stats
+    assert stats["span"] <= stats["height"] + 1600 + 2 * stats["largest"] + 32, stats
+    return stats["count"]

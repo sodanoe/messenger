@@ -1,11 +1,8 @@
 import { useState, useRef, useMemo, useCallback, useLayoutEffect, useEffect } from 'react';
 import { useLanguage } from '../../../i18n';
-import { useInterfaceStyle } from '../../../store/interfaceStyle';
 import { fmtDay, normalizeDate } from '../../../utils/format';
 import { startsSenderGroup } from '../../../utils/chatPresentation';
 import { anchorAt, layoutRows, windowFor, DIVIDER } from './historyLayout';
-
-const workspaceEstimate = row => row.showSender ? 68 : 40;
 
 export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNonce) {
   const wrapRef = useRef(null);
@@ -19,11 +16,7 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
     applied.current = box.scrollTop;
   }, []);
   const [height, setHeight] = useState(750);
-  const mode = useInterfaceStyle(s => s.mode);
-  const [measured, setMeasured] = useState(() => ({ mode, heights: new Map() }));
-  // A different layout invalidates off-screen measurements without
-  // changing the current message anchor or remounting the conversation.
-  const heights = useMemo(() => measured.mode === mode ? measured.heights : new Map(), [measured, mode]);
+  const [heights, setHeights] = useState(() => new Map());
   const [anchor, setAnchor] = useState(null);
   const [highlight, setHighlight] = useState(null);
   const language = useLanguage();
@@ -39,7 +32,7 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
     }
     return result;
   }, [messages, language]);
-  const layout = useMemo(() => layoutRows(rows, heights, hasMore, mode === "workspace" ? workspaceEstimate : undefined), [rows, heights, hasMore, mode]);
+  const layout = useMemo(() => layoutRows(rows, heights, hasMore), [rows, heights, hasMore]);
   const { first, end, top, before, after } = windowFor(layout, anchor, height);
 
   const tail = useCallback(() => {
@@ -111,19 +104,18 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
         }
         const id = Number(target.dataset.rowId);
         const size = target.getBoundingClientRect().height - (target.dataset.day ? DIVIDER : 0);
-        if (size > 0) updates.push([id, mode === "workspace" ? { size, groupStart: target.dataset.groupStart === "1" } : size]);
+        if (size > 0) updates.push([id, { size, groupStart: target.dataset.groupStart === "1" }]);
       }
       if (!updates.length) return;
-      setMeasured(previous => {
-        const before = previous.mode === mode ? previous.heights : new Map();
-        let next = before;
+      setHeights(previous => {
+        let next = previous;
         for (const [id, value] of updates) {
-          const old = before.get(id);
-          if (old === value || (mode === 'workspace' && old?.size === value.size && old?.groupStart === value.groupStart)) continue;
-          if (next === before) next = new Map(before);
+          const old = previous.get(id);
+          if (old?.size === value.size && old?.groupStart === value.groupStart) continue;
+          if (next === previous) next = new Map(previous);
           next.set(id, value);
         }
-        return previous.mode === mode && next === before ? previous : { mode, heights: next };
+        return next;
       });
     });
     observer.observe(box);
@@ -133,7 +125,7 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
       observer.disconnect();
       box.removeEventListener("load", pin, true);
     };
-  }, [rows, first, end, pin, mode]);
+  }, [rows, first, end, pin]);
 
   function scroll(box) {
     const expected = applied.current;

@@ -2,7 +2,6 @@ import FileAttachment from '../../FileAttachment';
 import { tr, useLanguage } from '../../../i18n';
 import { useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
-import { useInterfaceStyle } from '../../../store/interfaceStyle';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { senderDisplayName } from '../../../utils/chatPresentation';
 import { deleteMessage, promptEditMessage } from '../../../services/messages';
@@ -24,7 +23,6 @@ const CONTEXT_MENU_MARGIN = 8;
 function MessageItem({ message, onJump, highlighted, query, selected, onOpenThread, senderAvatars, showSender = true }) {
   useLanguage();
   const me = useAppStore(s => s.me);
-  const workspace = useInterfaceStyle(s => s.mode === "workspace");
   const currentChat = useAppStore(s => s.currentChat);
   const archived = Boolean(currentChat?.archived);
   const canEdit = !archived && message.sender_id === me?.id;
@@ -157,18 +155,18 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     <>
       <div
         ref={rowRef}
-        className={`${styles.row} ${isMe ? styles.me : styles.other} ${highlighted ? styles.highlight : ''}`}
+        className={`${styles.row} ${highlighted ? styles.highlight : ''}`}
         data-msg-id={message.id}
-        data-sender-group-start={workspace ? String(showSender) : undefined}
+        data-sender-group-start={String(showSender)}
         onContextMenu={handleContextMenu}
       >
-        {workspace && <span className={styles.workspaceGutter}>
+        <span className={styles.workspaceGutter}>
           {showSender
             ? <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />
             : <time className={styles.continuationTime} title={fmtTime(message.created_at)}>{fmtWorkspaceTime(message.created_at)}</time>}
-        </span>}
+        </span>
         <div className={styles.bubbleWrap}>
-          {workspace && showSender && <div className={styles.workspaceSender}>
+          {showSender && <div className={styles.workspaceSender}>
             <strong>{senderDisplayName(message, me, currentChat)}</strong>
             <time>{fmtWorkspaceTime(message.created_at)}</time>
           </div>}
@@ -178,10 +176,6 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
             )}
 
             <div className={`${styles.bubble} ${isSingleEmoji ? styles.singleEmoji : ''} ${mediaOnly ? styles.mediaBubble : ''}`}>
-              {!workspace && !isMe && currentChat?.type === 'group' && (
-                <div className={styles.senderName}>{message.sender_username || '?'}</div>
-              )}
-
               {replyTo && (
                 <div className={styles.replyQuote} onClick={handleScrollToReply}>
                   <div className={styles.replyInner}>
@@ -217,8 +211,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                 </div>
               )}
 
-              <div className={`${styles.meta} ${mediaOnly && !workspace ? styles.metaOverlay : ''}`}>
-                {!workspace && <span className={styles.time}>{fmtTime(message.created_at)}</span>}
+              <div className={styles.meta}>
                 {(canEdit || message.content) && <button type="button" className={styles.moreActions} aria-label={tr("Действия с сообщением")}
                   onClick={event => {event.stopPropagation();const rect=event.currentTarget.getBoundingClientRect();openContextMenu(rect.left,rect.bottom);}}>⋯</button>}
                 {isMe && currentChat?.type === 'direct' && (

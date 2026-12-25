@@ -2,7 +2,6 @@ import FileAttachment from '../../FileAttachment';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../../i18n';
 import useAppStore from '../../../store/useAppStore';
-import { useInterfaceStyle } from '../../../store/interfaceStyle';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { startsSenderGroup } from '../../../utils/chatPresentation';
 import { ATTACHMENT_ACCEPT, uploadMedia } from '../../../services/api';
@@ -14,7 +13,7 @@ import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
-import { fmtTime, fmtWorkspaceTime } from '../../../utils/format';
+import { fmtWorkspaceTime } from '../../../utils/format';
 import CodeBlock from '../MessageItem/CodeBlock/CodeBlock';
 import ReactionPicker from '../MessageItem/ReactionPicker/ReactionPicker';
 import toast from 'react-hot-toast';
@@ -27,7 +26,6 @@ const nearBottom = box => box && box.scrollHeight - box.clientHeight - box.scrol
 function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, senderAvatars, showSender = true }) {
   const archived = useAppStore(s => Boolean(s.currentChat?.archived));
   const me = useAppStore(s => s.me);
-  const workspace = useInterfaceStyle(s => s.mode === "workspace");
   const customEmojis = useAppStore(s => s.customEmojis);
   const image = usePrivateImage(message?.attachment ? null : message?.media_url);
   const [picker, setPicker] = useState(null);
@@ -41,10 +39,10 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     try { await onReact(message, emoji); }
     finally { setReacting(false); }
   }
-  return <article className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id} data-sender-group-start={workspace ? String(showSender) : undefined}>
-    <header>{workspace && showSender && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}
-      {(!workspace || showSender) && <strong>{message.sender_username || tr('Неизвестный')}</strong>}
-      <time>{workspace ? fmtWorkspaceTime(message.created_at) : fmtTime(message.created_at)}</time></header>
+  return <article className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id} data-sender-group-start={String(showSender)}>
+    <header>{showSender && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}
+      {showSender && <strong>{message.sender_username || tr('Неизвестный')}</strong>}
+      <time>{fmtWorkspaceTime(message.created_at)}</time></header>
     {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {message.reply_to.content || message.reply_to.attachment?.name || tr('Фото')}</div>}
     {message.attachment ? <FileAttachment attachment={message.attachment} /> : message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
     {message.content && <div className={styles.content}>

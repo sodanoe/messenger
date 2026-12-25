@@ -6,7 +6,6 @@ from playwright.sync_api import expect, sync_playwright
 
 from tests.browser.support import cleanup_users, sign_in
 from tests.browser.support import account, api, call
-from tests.browser.support import settings
 
 
 def main():
@@ -51,9 +50,6 @@ def main():
                 call(f"/chats/{group}/messages", b, json={"content": "Fresh unread item"})
                 expect(first.get_by_role("region", name="Избранное").get_by_text("Favorite group QA", exact=True)).to_be_visible()
                 filter_box.select_option("all")
-                settings(first)
-                first.get_by_role("button", name="Рабочий", exact=False).click()
-                first.get_by_title("Профиль", exact=True).click()
                 expect(first.get_by_role("region", name="Избранное").get_by_text("Favorite group QA", exact=True)).to_be_visible()
                 expect(first.locator("aside").get_by_text("Favorite group QA", exact=True)).to_have_count(1)
                 first.get_by_role("region", name="Избранное").get_by_text("Favorite group QA", exact=True).click()

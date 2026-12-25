@@ -36,15 +36,15 @@
 
 .mention { font-weight: 700; color: var(--accent); background: var(--accent-muted); border-radius: 4px; padding: 0 2px; }
 
-:global([data-interface-style="workspace"]) .message { background: transparent; border-radius: 0; border-bottom: 1px solid var(--border); padding: 8px 4px; margin: 4px 0; }
-:global([data-interface-style="workspace"]) .root { border-left: 3px solid var(--accent); padding-left: 8px; }
-:global([data-interface-style="workspace"]) .message header strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+:global(:root) .message { background: transparent; border-radius: 0; border-bottom: 1px solid var(--border); padding: 8px 4px; margin: 4px 0; }
+:global(:root) .root { border-left: 3px solid var(--accent); padding-left: 8px; }
+:global(:root) .message header strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .workspaceAvatar { width: 24px; height: 24px; flex: 0 0 24px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 11px; color: white; font-weight: 600; }
-:global([data-interface-style="workspace"]) .threadRow { border-radius: 5px; }
-:global([data-interface-style="workspace"]) .composer textarea { border-radius: 5px; }
+:global(:root) .threadRow { border-radius: 5px; }
+:global(:root) .composer textarea { border-radius: 5px; }
 
-:global([data-interface-style="workspace"]) .message { position: relative; padding-left: 35px; }
-:global([data-interface-style="workspace"]) .message .workspaceAvatar { position: absolute; top: 8px; left: 3px; }
-:global([data-interface-style="workspace"]) .message[data-sender-group-start="false"] { padding-top: 3px; padding-bottom: 3px; margin: 2px 0; }
-:global([data-interface-style="workspace"]) .message[data-sender-group-start="false"] header { position: absolute; top: 3px; left: 3px; margin: 0; }
-:global([data-interface-style="workspace"]) .message[data-sender-group-start="false"] time { font-size: 10px; white-space: nowrap; }
+:global(:root) .message { position: relative; padding-left: 35px; }
+:global(:root) .message .workspaceAvatar { position: absolute; top: 8px; left: 3px; }
+:global(:root) .message[data-sender-group-start="false"] { padding-top: 3px; padding-bottom: 3px; margin: 2px 0; }
+:global(:root) .message[data-sender-group-start="false"] header { position: absolute; top: 3px; left: 3px; margin: 0; }
+:global(:root) .message[data-sender-group-start="false"] time { font-size: 10px; white-space: nowrap; }

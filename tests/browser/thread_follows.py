@@ -3,7 +3,7 @@ import os
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import account, api, call, cleanup_users, sign_in, settings
+from tests.browser.support import account, api, call, cleanup_users, sign_in
 
 
 def main():
@@ -37,9 +37,6 @@ def main():
                 inbox.get_by_role("button").filter(has_text="Fresh followed reply").click()
                 expect(first.locator(f'[data-thread-message-id="{reply}"]')).to_be_visible()
                 first.get_by_role("button", name="Закрыть треды").click()
-                settings(first)
-                first.get_by_role("button", name="Рабочий", exact=False).click()
-                first.get_by_title("Профиль", exact=True).click()
                 first.get_by_role("button", name="Мои треды", exact=True).click()
                 first.set_viewport_size({"width":390,"height":780})
                 first.locator(".chat-area").get_by_role("button", name="‹", exact=True).click()

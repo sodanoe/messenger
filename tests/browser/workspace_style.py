@@ -1,4 +1,4 @@
-"""Both layouts retain the same conversations, state and interaction semantics."""
+"""The single workspace layout retains grouping, themes, history and mobile access."""
 import os
 from pathlib import Path
 import uuid
@@ -53,20 +53,27 @@ def main():
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
             try:
                 page = sign_in(browser, alice, errors)
+                page.evaluate("""() => {
+                    localStorage.setItem('messenger:interface-style','classic');
+                    localStorage.setItem('theme','light');
+                }""")
+                page.reload()
+                page.get_by_title("Профиль", exact=True).wait_for()
+                assert page.evaluate("localStorage.getItem('messenger:interface-style')") is None
+                expect(page.locator("html")).to_have_attribute("data-theme","light")
                 page.locator("aside").get_by_text("Design review", exact=True).first.click()
                 own_row = page.locator(f'[data-msg-id="{own["id"]}"]')
                 peer_row = page.locator(f'[data-msg-id="{peer["id"]}"]')
                 expect(peer_row).to_be_visible()
-                assert page.get_attribute("html", "data-interface-style") is None
-                assert own_row.locator("img[alt='Аватар']").count() == 0
-                screenshot(page, "classic")
+                expect(peer_row.get_by_alt_text("Аватар")).to_be_visible()
                 page.locator("[data-message-scroll]").evaluate("el => el.scrollTop -= 350")
                 page.wait_for_timeout(300)
                 before = anchor(page)
                 assert before
                 settings(page)
-                page.get_by_role("button", name="Рабочий", exact=False).click()
-                expect(page.locator("html")).to_have_attribute("data-interface-style", "workspace")
+                expect(page.get_by_text("Стиль интерфейса",exact=True)).to_have_count(0)
+                page.get_by_role("button", name="Тёмная", exact=True).click()
+                expect(page.locator("html")).to_have_attribute("data-theme","dark")
                 page.wait_for_timeout(400)
                 after = page.locator(f'[data-msg-id="{before["id"]}"]')
                 expect(after).to_be_visible()
@@ -95,18 +102,9 @@ def main():
                 expect(page.locator(f'[data-thread-message-id="{thread_continued["id"]}"]')).to_have_attribute("data-sender-group-start", "false")
                 page.get_by_role("button", name="Закрыть треды", exact=True).click()
 
-                settings(page)
-                page.get_by_role("button", name="Тёмная", exact=True).click()
-                expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-                expect(page.locator("html")).to_have_attribute("data-interface-style", "workspace")
-                page.get_by_role("button", name="Классический", exact=False).click()
-                expect(page.locator("html")).not_to_have_attribute("data-interface-style", "workspace")
-                expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-                expect(peer_row.get_by_alt_text("Аватар")).to_have_count(0)
-                page.get_by_role("button", name="Рабочий", exact=False).click()
                 page.reload()
-                expect(page.locator("html")).to_have_attribute("data-interface-style", "workspace")
                 expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+                assert page.evaluate("localStorage.getItem('messenger:interface-style')") is None
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.locator("aside").get_by_text("Design review", exact=True).first.click()
                 expect(peer_row).to_be_visible()
@@ -117,7 +115,7 @@ def main():
                 page.get_by_role("button", name="Отправить", exact=True).click()
                 expect(page.locator("[data-msg-id]").filter(has_text="Mobile workspace message")).to_be_visible()
                 assert not errors, errors
-                print("PASS: classic/workspace layout, preserved scroll anchor, roster avatars, thread, theme independence, mobile, persistence")
+                print("PASS: single workspace layout, legacy preference ignored, scroll anchor, roster avatars, thread, persisted theme and mobile")
             finally:
                 browser.close()
     finally:

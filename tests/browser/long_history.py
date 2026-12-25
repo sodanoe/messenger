@@ -4,7 +4,7 @@ import os
 
 from playwright.sync_api import sync_playwright
 
-from tests.browser.support import cleanup_users, WEB, account, call, user_password
+from tests.browser.support import assert_bounded_history_window, cleanup_users, WEB, account, call, user_password
 
 
 def exercise(page, name, peer_token, group):
@@ -42,8 +42,8 @@ def exercise(page, name, peer_token, group):
         box.evaluate("el=>el.scrollTop=25")
         loaded(target)
         page.wait_for_timeout(170)
-        peak = max(peak, rows.count())
-    assert 0 < peak < 70, peak
+        peak = max(peak, assert_bounded_history_window(box))
+    assert 0 < peak <= 100, peak
     print("1000 loaded, maximum mounted after each prepend", peak)
     page.get_by_title("Поиск по сообщениям", exact=True).click()
     query = page.get_by_placeholder("Поиск по сообщениям...")
@@ -74,7 +74,7 @@ def exercise(page, name, peer_token, group):
     page.evaluate("window.dispatchEvent(new Event('online'))")
     loaded(1112)
     rows.get_by_text("gap-0111", exact=True).wait_for()
-    assert rows.count() < 70
+    assert_bounded_history_window(box)
     page.get_by_title("Поиск по сообщениям", exact=True).click()
     query.fill("gap-0021")
     rows.get_by_text("gap-0021", exact=True).wait_for()

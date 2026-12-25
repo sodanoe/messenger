@@ -1,6 +1,4 @@
-"""Measure gallery network work and scoped thread reloads on a disposable stack.
-Set EXPECT_LAZY=0 to measure the old eager gallery without new assertions.
-"""
+"""Measure lazy gallery requests and scoped thread reloads on a disposable stack."""
 import os
 
 from playwright.sync_api import expect, sync_playwright
@@ -14,7 +12,6 @@ def exercise(browser, alice, a, b, bid):
     group = call("/chats/group",a,json={"name":"Performance QA","member_ids":[bid]})["id"]
     path = f"/chats/{group}"
     files = set()
-    lazy = os.getenv("EXPECT_LAZY","1") == "1"
     try:
         # Distinct uploads, not 100 references to the same cached Blob.
         for i in range(100):
@@ -44,14 +41,16 @@ def exercise(browser, alice, a, b, bid):
         page.wait_for_timeout(1300)
         first_count=len(requested)
         print(f"Gallery initial unique image requests: {first_count}",flush=True)
-        if lazy:
-            assert 0 < first_count < 40, first_count
-            panel=page.get_by_title("Закрыть (Esc)").locator("..")
-            panel.evaluate("el=>el.scrollTop=el.scrollHeight")
-            expect(cells.last.locator("img")).to_be_visible(timeout=10000)
-            assert len(requested)>first_count
-        else:
-            assert first_count>=60, first_count
+        # A visible image already acquired by the timeline may need zero
+        # additional requests. Verify actual rendering, then scroll to a
+        # distinct older image outside the initial cache/viewport.
+        expect(cells.first.locator("img")).to_be_visible(timeout=10000)
+        first_count = len(requested)
+        assert 0 <= first_count < 40, first_count
+        panel=page.get_by_title("Закрыть (Esc)").locator("..")
+        panel.evaluate("el=>el.scrollTop=el.scrollHeight")
+        expect(cells.last.locator("img")).to_be_visible(timeout=10000)
+        assert first_count < len(requested) < 70, (first_count, len(requested))
         page.get_by_title("Закрыть (Esc)").click()
         page.locator(f'[data-msg-id="{root}"]').get_by_title("Ответить в треде").click()
         thread=page.locator('section[aria-label="Треды"]')
@@ -64,8 +63,7 @@ def exercise(browser, alice, a, b, bid):
         page.wait_for_timeout(600)
         unrelated=len(thread_requests)-before
         print(f"Thread reloads from two unrelated messages: {unrelated}",flush=True)
-        if lazy:
-            assert unrelated==0, unrelated
+        assert unrelated==0, unrelated
         call(path+"/messages",b,json={"content":"Relevant reply","thread_root_id":root})
         expect(thread.get_by_text("Relevant reply",exact=True)).to_be_visible()
         assert len(thread_requests)>before

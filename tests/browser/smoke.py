@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright
 
-from tests.browser.support import cleanup_users, WEB, account, api, call, photo, user_password, users
+from tests.browser.support import assert_bounded_history_window, cleanup_users, WEB, account, api, call, photo, user_password, users
 
 chat_ids = []
 
@@ -115,9 +115,12 @@ def check_page(page):
         print("rows", target, "anchor delta", delta)
         assert abs(delta) < 2
     msg = call(url, b, json={"content": "Live QA"})
-    page.get_by_text("Live QA", exact=True).last.wait_for()
+    # Workspace has no sidebar message preview. Wait for the loaded timeline
+    # state, then verify the actual message after jumping to the tail.
+    page.wait_for_function("Number(document.querySelector('[data-message-scroll]').dataset.loaded)===121")
     page.wait_for_timeout(250)
-    assert box.get_attribute("data-loaded") == "121" and rows.count() < 60
+    assert box.get_attribute("data-loaded") == "121"
+    assert_bounded_history_window(box)
     delta = anchor.bounding_box()["y"] - y
     print("live anchor delta", delta)
     assert abs(delta) < 2
@@ -127,6 +130,7 @@ def check_page(page):
     with page.expect_response(f"**/chats/{group}/read") as read_response:
         page.get_by_role("button", name="Новые сообщения ↓").click()
     assert read_response.value.ok and not group_unread()
+    page.locator(f'[data-msg-id="{msg["id"]}"]').get_by_text("Live QA", exact=True).wait_for()
     print("Explicit read, scroll and jump passed")
     reply = call(url, b, json={"content": "Reply QA", "reply_to_id": msg["id"]})
     quote = page.locator(f'[data-msg-id="{reply["id"]}"]')

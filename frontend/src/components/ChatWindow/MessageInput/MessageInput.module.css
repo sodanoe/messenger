@@ -208,11 +208,11 @@
 
 .filePreview { padding: 10px 24px 10px 10px; color: var(--text); background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; max-width: 260px; }
 
-:global([data-interface-style="workspace"]) .row {
+:global(:root) .row {
   border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; gap: 8px;
   background: var(--bg);
 }
-:global([data-interface-style="workspace"]) .row:focus-within { border-color: var(--accent); }
-:global([data-interface-style="workspace"]) .sendBtn { border-radius: 5px; }
-:global([data-interface-style="workspace"]) .inputArea { min-width: 0; }
-:global([data-interface-style="workspace"]) .textarea { min-width: 0; }
+:global(:root) .row:focus-within { border-color: var(--accent); }
+:global(:root) .sendBtn { border-radius: 5px; }
+:global(:root) .inputArea { min-width: 0; }
+:global(:root) .textarea { min-width: 0; }

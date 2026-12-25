@@ -1,10 +1,10 @@
 // Coordinates in scroll-container pixels. Header, divider and padding match CSS.
 export const DIVIDER = 32;
 const HEADER = 36;
-const ESTIMATE = 78;
+const estimateRow = row => row.showSender ? 68 : 40;
 const OVERSCAN = 800;
 
-export function layoutRows(rows, heights, hasMore, estimate = ESTIMATE) {
+export function layoutRows(rows, heights, hasMore, estimate = estimateRow) {
   const offset = [12 + (hasMore ? HEADER : 0)];
   const byId = new Map();
   for (let i = 0; i < rows.length; i++) {
@@ -14,8 +14,7 @@ export function layoutRows(rows, heights, hasMore, estimate = ESTIMATE) {
     const cached = heights.get(message.id);
     // Prepending or deleting messages can change a sender-group boundary.
     // Ignore measurements from the old grouping, even off-screen.
-    const measured = typeof cached === 'number' ? cached :
-      cached?.groupStart === row.showSender ? cached?.size : undefined;
+    const measured = cached?.groupStart === row.showSender ? cached?.size : undefined;
     const fallback = typeof estimate === 'function' ? estimate(row) : estimate;
     offset.push(offset[i] + (day ? DIVIDER : 0) + (measured ?? fallback));
   }

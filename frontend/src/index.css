@@ -23,8 +23,6 @@
   --accent-gradient: linear-gradient(135deg, #2A5298, #3B6CC9);
   --border:        #D1DCE8;
   --border2:       rgba(27, 53, 80, 0.12);
-  --bubble-out:    #2A5298;
-  --bubble-in:     #FFFFFF;
   --green:         #00E435;
   --green-bg:      rgba(0, 228, 53, 0.15);
   --green-dark:    #00BF2C;
@@ -58,8 +56,6 @@
   --accent-gradient: linear-gradient(135deg, #2A5298, #3B6CC9);
   --border:        #2A2A2A;
   --border2:       rgba(255, 255, 255, 0.06);
-  --bubble-out:    #2A5298;
-  --bubble-in:     #252525;
   --green:         #00E435;
   --green-bg:      rgba(0, 228, 53, 0.15);
   --green-dark:    #00BF2C;
@@ -92,8 +88,6 @@
   --accent-gradient: linear-gradient(135deg, #5A4A8A, #826FBB);
   --border:        rgba(130, 111, 187, 0.2);
   --border2:       rgba(130, 111, 187, 0.1);
-  --bubble-out:    #5A4A8A;
-  --bubble-in:     #252030;
   --green:         #00E435;
   --green-bg:      rgba(0, 228, 53, 0.15);
   --green-dark:    #00BF2C;
@@ -123,8 +117,6 @@
     --accent-gradient: linear-gradient(135deg, #2A5298, #3B6CC9);
     --border:        #2A2A2A;
     --border2:       rgba(255, 255, 255, 0.06);
-    --bubble-out:    #2A5298;
-    --bubble-in:     #252525;
     --green:         #00E435;
     --green-bg:      rgba(0, 228, 53, 0.15);
     --green-dark:    #00BF2C;
