@@ -18,6 +18,7 @@ from app.models.user import User
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.chat.member_repo import MemberRepo
+from app.repositories.chat.mention_repo import MentionRepo
 from app.repositories.chat.message_repo import MessageRepo
 from app.repositories.chat.reaction_repo import ReactionRepo
 from app.repositories.contact_repo import ContactRepository
@@ -35,6 +36,7 @@ class MessageService:
         self.chats = ChatRepo(db)
         self.delivery = DeliveryRepo(db)
         self.members = MemberRepo(db)
+        self.mentions = MentionRepo(db)
         self.messages = MessageRepo(db)
         self.reactions = ReactionRepo(db)
         self.contacts = ContactRepository(db)
@@ -102,6 +104,7 @@ class MessageService:
             )
             if not media:
                 raise HTTPException(404, "Media not found")
+        mentions = await self.mentions.resolve(chat_id, sender_id, content)
         encrypted = await async_encrypt_text(content)
         msg = await self.messages.create(
             chat_id=chat_id,
@@ -112,6 +115,8 @@ class MessageService:
             thread_root_id=thread_root_id,
         )
 
+        if mentions:
+            await self.mentions.replace(msg.id, mentions)
         version = await self.delivery.record(chat_id, msg.id, sender_id, client_id)
         thread_update = await self._thread_update(chat_id, thread_root_id)
         sender = await self.db.get(User, sender_id)
@@ -138,6 +143,8 @@ class MessageService:
             "media_url": media_url,
             "reply_to": reply_to_obj,
         }
+        if mentions:
+            ws_payload["mentions"] = mentions
         if thread_root_id is not None:
             ws_payload["thread_root_id"] = thread_root_id
         await self.notifier.new_message(member_ids, sender_id, ws_payload)
@@ -157,6 +164,7 @@ class MessageService:
             "reactions": [],
             "media_url": media_url,
             **({"thread_root_id": thread_root_id} if thread_root_id is not None else {}),
+            **({"mentions": mentions} if mentions else {}),
         }
 
     # ── send_message: steps ─────────────────────────────────────────────
@@ -356,7 +364,10 @@ class MessageService:
         messages = self._assemble_messages(rows, contents, replies, reactions)
         roots = [row[0].id for row in rows if row[0].thread_root_id is None]
         counts = await self.messages.thread_counts(rows[0][0].chat_id, roots)
+        mentions_by_message = await self.mentions.for_messages([item["id"] for item in messages])
         for item, row in zip(messages, rows):
+            if item["id"] in mentions_by_message:
+                item["mentions"] = mentions_by_message[item["id"]]
             if row[0].thread_root_id is not None:
                 item["thread_root_id"] = row[0].thread_root_id
             elif item["id"] in counts:
@@ -619,6 +630,12 @@ class MessageService:
                 detail="Сообщение не найдено",
             )
 
+        previous = (await self.mentions.for_messages([msg.id])).get(msg.id, [])
+        mentions = await self.mentions.resolve(chat_id, user_id, new_content, previous)
+        changed_mentions = mentions != previous
+        if changed_mentions:
+            await self.mentions.replace(msg.id, mentions)
+        new_mentions = sorted({item["user_id"] for item in mentions} - {item["user_id"] for item in previous})
         encrypted = await async_encrypt_text(new_content)
 
         await self.messages.update_content(msg.id, encrypted)
@@ -628,5 +645,6 @@ class MessageService:
         member_ids = await self.members.get_member_ids(msg.chat_id)
 
         await self.notifier.message_edited(
-            member_ids, chat_id, message_id, new_content, version
+            member_ids, chat_id, message_id, new_content, version,
+            mentions=mentions if changed_mentions else None, new_mentions=new_mentions,
         )

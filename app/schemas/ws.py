@@ -8,6 +8,7 @@ from pydantic import TypeAdapter
 
 from app.schemas.chat import ReactionResponse, ReplyResponse
 from app.schemas.common import ApiResponse, IsoDateTime
+from app.schemas.mention import MentionResponse
 
 
 class MessageEvent(ApiResponse):
@@ -20,6 +21,7 @@ class MessageEvent(ApiResponse):
     created_at: IsoDateTime
     media_url: str | None
     thread_root_id: int | None = None
+    mentions: list[MentionResponse] | None = None
 
 
 class NewMessageEvent(MessageEvent):
@@ -50,6 +52,8 @@ class MessageEditedEvent(MessageReferenceEvent):
     type: Literal["message_edited"]
     change_version: int
     content: str
+    mentions: list[MentionResponse] | None = None
+    new_mention_user_ids: list[int] | None = None
 
 
 class ReactionUpdateEvent(MessageReferenceEvent):

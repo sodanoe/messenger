@@ -19,6 +19,7 @@ from app.routers import (
     health,
     media,
     members,
+    mentions,
     messages,
     reactions,
     users,
@@ -79,7 +80,7 @@ def _include_application_routes(target: FastAPI) -> None:
     for router in (auth, contacts, users, ws):
         target.include_router(router.router)
     target.mount("/media/emojis", StaticFiles(directory=EMOJI_DIR), name="emojis")
-    for router in (media, admin, emojis, chat, channels, messages, members, reactions):
+    for router in (media, admin, emojis, chat, channels, messages, members, reactions, mentions):
         target.include_router(router.router)
 
 

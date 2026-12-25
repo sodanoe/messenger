@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.channel import ChannelSummary
 from app.schemas.common import ApiResponse, IsoDateTime
+from app.schemas.mention import MentionResponse
 
 # ---------------------------------------------------------------------------
 # Requests
@@ -134,6 +135,7 @@ class MessageFields(ApiResponse):
     media_url: str | None
     thread_root_id: int | None = None
     thread_reply_count: int | None = None
+    mentions: list[MentionResponse] | None = None
 
 
 class MessageResponse(MessageFields):

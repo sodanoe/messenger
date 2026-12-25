@@ -74,6 +74,7 @@ async def drain_inbox(user_id: int) -> None:
     from app.core.redis_client import get_redis
     from app.crypto.service import async_decrypt_safe
     from app.models import ChatMember, ChatMessage, MediaFile, User
+    from app.repositories.chat.mention_repo import MentionRepo
     from app.ws.manager import manager
 
     ids = await get_redis().lpop(f"ws:pending:{user_id}", 50)
@@ -92,6 +93,8 @@ async def drain_inbox(user_id: int) -> None:
             )
             .order_by(ChatMessage.id)
         )
+        rows = rows.all()
+        mentions_by_message = await MentionRepo(db).for_messages([row[0].id for row in rows])
         for msg, username, path in rows:
             await manager.send_to(
                 user_id,
@@ -105,6 +108,7 @@ async def drain_inbox(user_id: int) -> None:
                     "created_at": msg.created_at.isoformat(),
                     "media_url": path,
                     "replay": True,
+                    **({"mentions": mentions_by_message[msg.id]} if msg.id in mentions_by_message else {}),
                     **({"thread_root_id": msg.thread_root_id} if msg.thread_root_id is not None else {}),
                 },
             )
