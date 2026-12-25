@@ -40,7 +40,8 @@ async def websocket_endpoint(
         await ws.close(code=1008)
         return
     async with AsyncSessionLocal() as db:
-        if int(uid) not in await UserRepository(db).active_ids([int(uid)]):
+        user = await UserRepository(db).get_by_id(int(uid))
+        if user is None or not user.is_active or user.is_bot:
             await ws.close(code=1008)
             return
     session = WsSession(int(uid), ws, redis)

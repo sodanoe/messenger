@@ -17,7 +17,7 @@ class AddContactRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
 
 
-@router.get("", response_model=list[ContactResponse])
+@router.get("", response_model=list[ContactResponse], response_model_exclude_unset=True)
 async def list_contacts(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

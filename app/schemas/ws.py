@@ -17,6 +17,7 @@ class MessageEvent(ApiResponse):
     chat_id: int
     sender_id: int
     sender_username: str | None
+    sender_is_bot: bool = False
     content: str
     created_at: IsoDateTime
     media_url: str | None

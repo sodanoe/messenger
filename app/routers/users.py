@@ -139,7 +139,7 @@ async def update_profile(
     return await get_me(current_user, db)
 
 
-@router.get("/directory", response_model=UserDirectoryResponse)
+@router.get("/directory", response_model=UserDirectoryResponse, response_model_exclude_unset=True)
 async def directory(
     q: str = Query(default="", max_length=64),
     cursor: str | None = Query(default=None, min_length=1, max_length=64),
@@ -150,7 +150,7 @@ async def directory(
     return await UserDirectoryService(db).list(current_user.id, q.strip(), cursor, limit)
 
 
-@router.get("/search", response_model=list[UserSearchResponse])
+@router.get("/search", response_model=list[UserSearchResponse], response_model_exclude_unset=True)
 async def search_users(
     q: str = Query(min_length=1, max_length=64),
     current_user: User = Depends(get_current_user),

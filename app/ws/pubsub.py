@@ -83,7 +83,7 @@ async def drain_inbox(user_id: int) -> None:
         return
     async with AsyncSessionLocal() as db:
         rows = await db.execute(
-            select(ChatMessage, User.username, MediaFile.path, MediaFile.original_name, MediaFile.size)
+            select(ChatMessage, User.username, User.is_bot, MediaFile.path, MediaFile.original_name, MediaFile.size)
             .join(ChatMember, ChatMember.chat_id == ChatMessage.chat_id)
             .join(User, User.id == ChatMessage.sender_id)
             .outerjoin(MediaFile, MediaFile.id == ChatMessage.media_id)
@@ -96,7 +96,7 @@ async def drain_inbox(user_id: int) -> None:
         )
         rows = rows.all()
         mentions_by_message = await MentionRepo(db).for_messages([row[0].id for row in rows])
-        for msg, username, path, name, size in rows:
+        for msg, username, is_bot, path, name, size in rows:
             await manager.send_to(
                 user_id,
                 {
@@ -105,6 +105,7 @@ async def drain_inbox(user_id: int) -> None:
                     "chat_id": msg.chat_id,
                     "sender_id": msg.sender_id,
                     "sender_username": username,
+                    **({"sender_is_bot": True} if is_bot else {}),
                     "content": await async_decrypt_safe(msg.content_encrypted),
                     "created_at": msg.created_at.isoformat(),
                     "media_url": path,

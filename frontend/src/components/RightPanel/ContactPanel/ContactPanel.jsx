@@ -184,6 +184,7 @@ export default function ContactPanel({ onClose, onMembers }) {
         <div className={styles.username}>{group ? groupKind(currentChat.channel,true) : '@' + currentChat.name}</div>
         {!peerInactive && currentChat.status && <div className={styles.username}>{currentChat.status}</div>}
         {peerInactive && <div className={styles.username}>{tr("Аккаунт деактивирован")}</div>}
+        {!peerInactive && (liveChat ?? currentChat)?.peer_is_bot && <div className={styles.username}>{tr('Бот')}</div>}
         {isOnline && <div className={styles.onlineBadge}>{tr("В сети")}</div>}
         {lastActivity && <div className={styles.username}>{tr(lastActivity.today ? "Был(а) сегодня в {}" : "Был(а) в сети {}", lastActivity.time)}</div>}
       </div>

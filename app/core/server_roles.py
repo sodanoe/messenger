@@ -3,7 +3,7 @@ from app.core.config import settings
 
 
 def is_primary_admin(user) -> bool:
-    return user.username == settings.ADMIN_USERNAME
+    return user.username == settings.ADMIN_USERNAME and not getattr(user, "is_bot", False)
 
 
 def is_server_admin(user) -> bool:

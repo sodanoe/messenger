@@ -96,6 +96,7 @@ class ContactService:
                     "status": ContactStatus.blocked if c.contact_user_id in blocked else c.status,
                     "has_unread": c.has_unread,
                     "is_active": bool(user and user.is_active),
+                    **({"is_bot": True} if user and user.is_bot else {}),
                     "is_online": bool(user and user.is_active and c.contact_user_id in active),
                     "last_seen_at": user.last_activity_at if user and user.is_active and user.show_last_seen and user.id in mutual and user.id not in active else None,
                     "last_message": None,

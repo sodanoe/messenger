@@ -35,7 +35,7 @@ async def get_current_user(
     user_started = perf_counter()
     user = await UserRepository(db).get_by_id(user_id)
     request.state.auth_user_ms = (perf_counter() - user_started) * 1000
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.is_bot:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
         )

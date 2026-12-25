@@ -82,6 +82,7 @@ class MessageRepo:
                 ChatMessage,
                 MessageDelivery.version.label("delivery_version"),
                 User.username.label("sender_username"),
+                User.is_bot.label("sender_is_bot"),
                 MediaFile.path.label("media_path"),
                 MediaFile.original_name.label("media_name"),
                 MediaFile.size.label("media_size"),

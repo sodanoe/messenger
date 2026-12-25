@@ -2,12 +2,13 @@
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.server_roles import is_primary_admin, is_server_admin
 from app.core.redis_client import get_redis
 from app.models.channel import Channel
+from app.models.bot_token import BotToken
 from app.models.chat import ChatMember
 from app.models.user import User
 from app.repositories.chat.delivery_repo import DeliveryRepo
@@ -29,7 +30,7 @@ class AdminUserService:
         }
 
     async def list(self,q: str,filter_by: str,cursor: int | None,limit: int) -> dict:
-        stmt = select(User.id,User.username,User.is_active,User.deactivated_at,User.is_admin)
+        stmt = select(User.id,User.username,User.is_active,User.deactivated_at,User.is_admin).where(User.is_bot.is_(False))
         if q:
             stmt = stmt.where(User.username.icontains(q,autoescape=True))
         if filter_by != "all":
@@ -68,7 +69,10 @@ class AdminUserService:
             # Login takes a shared user lock. Revoking the generation under
             # our exclusive lock invalidates existing sockets and tokens,
             # without a gap in which a new login can acquire a session.
-            await revoke_all(get_redis(),user_id)
+            if user.is_bot:
+                await self.db.execute(update(BotToken).where(BotToken.bot_id == user_id, BotToken.revoked_at.is_(None)).values(revoked_at=user.deactivated_at))
+            else:
+                await revoke_all(get_redis(),user_id)
         own = select(ChatMember.chat_id).where(ChatMember.user_id == user_id)
         recipients = set(await self.db.scalars(select(ChatMember.user_id).where(ChatMember.chat_id.in_(own)).distinct()))
         recipients.update(await ContactRepository(self.db).mutual_ids(user_id))
@@ -83,6 +87,8 @@ class AdminUserService:
         target = await self.db.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
         if target is None:
             raise HTTPException(404,"User not found")
+        if target.is_bot:
+            raise HTTPException(409, "Manage bot API tokens instead")
         if is_server_admin(target) and not is_primary_admin(admin):
             raise HTTPException(403,"Only the primary administrator can revoke another administrator's sessions")
         await revoke_all(get_redis(),user_id)
@@ -94,6 +100,8 @@ class AdminUserService:
             raise HTTPException(404,"User not found")
         if is_primary_admin(user):
             raise HTTPException(403,"Cannot change the primary administrator role")
+        if user.is_bot:
+            raise HTTPException(409, "Bot roles cannot be changed")
         desired = role == "admin"
         if desired and not user.is_active:
             raise HTTPException(409,"Cannot promote an inactive account")

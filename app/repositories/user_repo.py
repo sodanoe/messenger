@@ -35,7 +35,7 @@ class UserRepository:
         # Both directions of a block are excluded without materializing a
         # growing list of user IDs in Python or exposing private profile data.
         blocked = blocked_between(me, User.id)
-        query = select(User.id, User.username).where(User.id != me, User.is_active.is_(True), ~blocked)
+        query = select(User.id, User.username, User.is_bot).where(User.id != me, User.is_active.is_(True), ~blocked)
         if q:
             query = query.where(User.username.icontains(q, autoescape=True))
         if cursor is not None:

@@ -13,7 +13,7 @@ class UserDirectoryService:
     async def _render(self, rows) -> list[dict]:
         paths = await self.avatars.latest_paths([row.id for row in rows])
         return [
-            {"id": row.id, "username": row.username, "avatar_url": paths.get(row.id)}
+            {"id": row.id, "username": row.username, "avatar_url": paths.get(row.id), **({"is_bot": True} if row.is_bot else {})}
             for row in rows
         ]
 

@@ -16,7 +16,7 @@ function InviteResults({ query, memberIds, invite, busy }) {
         aria-label={tr('Добавить пользователя {}', user.username)} disabled={busy !== null}
         onClick={() => invite(user)}>
         <span className={styles.avatar}><Avatar path={user.avatar_url}>{initials(user.username)}</Avatar></span>
-        <span className={styles.pickerName}>{user.username}</span>
+        <span className={styles.pickerName}>{user.username}{user.is_bot && ' · '+tr('Бот')}</span>
         <span className={styles.addLabel}>{tr('+ добавить')}</span>
       </button>)}
       {loading && <span role="status" className={styles.pickerStatus}>{tr('Поиск...')}</span>}

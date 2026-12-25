@@ -122,7 +122,7 @@ export default function ChatWindow({
   const liveChat = chats.find(c => c.id === currentChat?.id);
   const isOnline = !peerInactive && currentChat?.type === 'direct' && Boolean(liveChat?.is_online);
   const lastActivity = !isOnline && !peerInactive ? formatLastActivity(liveChat?.last_seen_at, language) : null;
-  const presenceLabel = peerInactive ? tr("Аккаунт деактивирован") : isOnline ? tr("в сети") : lastActivity
+  const presenceLabel = peerInactive ? tr("Аккаунт деактивирован") : (liveChat ?? currentChat)?.peer_is_bot ? tr('Бот') : isOnline ? tr("в сети") : lastActivity
     ? tr(lastActivity.today ? "Был(а) сегодня в {}" : "Был(а) в сети {}", lastActivity.time)
     : tr("не в сети");
 

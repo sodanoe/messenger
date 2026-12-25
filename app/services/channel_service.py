@@ -147,6 +147,8 @@ class ChannelService:
             raise HTTPException(404, "Channel member not found")
         if await self.users.active_ids([user_id,target_id],lock=True) != {user_id,target_id}:
             raise HTTPException(409,"Cannot transfer ownership to an inactive account")
+        if (await self.users.get_by_id(target_id)).is_bot:
+            raise HTTPException(409, "Bots cannot own channels")
         channel.owner_id = target_id
         member.role = ChatRole.member
         target.role = ChatRole.admin

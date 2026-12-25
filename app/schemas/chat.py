@@ -131,6 +131,7 @@ class ChatResponse(ApiResponse):
     is_online: bool
     last_seen_at: IsoDateTime | None = None
     peer_active: bool | None = None
+    peer_is_bot: bool = False
     has_unread: bool
     other_user_id: int | None
     # These keys are only emitted for direct chats with the relevant data.
@@ -196,6 +197,7 @@ class ReplyResponse(ApiResponse):
 
 
 class MessageFields(ApiResponse):
+    sender_is_bot: bool = False
     id: int
     change_version: int
     sender_id: int
@@ -280,6 +282,7 @@ class OkResponse(ApiResponse):
 
 
 class MemberResponse(ApiResponse):
+    is_bot: bool = False
     id: int
     avatar_url: str | None
     username: str | None

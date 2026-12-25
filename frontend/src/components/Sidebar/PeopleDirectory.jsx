@@ -11,7 +11,7 @@ export function PersonRow({ user, existing, disabled, onClick }) {
       <Avatar path={user.avatar_url}>{initials(user.username)}</Avatar>
     </span>
     <span className={styles.contactDetails}>
-      <span className={styles.contactName}>{user.username}</span>
+      <span className={styles.contactName}>{user.username}{user.is_bot && ' · '+tr('Бот')}</span>
       <span className={styles.contactDetailsLine}>
         {user.id != null && <span className={styles.contactUsername}>@{user.username}</span>}
         {user.hidden && <span className={styles.badgePending}>{tr("Диалог закрыт")}</span>}

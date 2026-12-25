@@ -227,3 +227,32 @@ def test_create_direct_chat_with_nonexistent_user_returns_404(client, make_user)
         headers=auth(alice["token"]),
     )
     assert resp.status_code == 404
+
+
+def test_group_creation_refreshes_only_participants(client, make_user):
+    import json
+    from tests.support.realtime import open_device, until_event
+
+    alice, bob, outsider = (make_user() for _ in range(3))
+    a, b, c = auth(alice), auth(bob), auth(outsider)
+    with open_device(client, a) as creator, open_device(client, b) as member, open_device(client, c) as stranger:
+        for device in (creator, member, stranger):
+            device.send("ping:sync")
+            until_event(device, "pong")
+        chat = client.post("/chats/group", headers=a, json={"name":"Live group", "member_ids":[bob["id"]]}).raise_for_status().json()["id"]
+        try:
+            expected = {"type":"chat_updated", "chat_id":chat}
+            assert until_event(creator, "chat_updated") == expected
+            assert until_event(member, "chat_updated") == expected
+            stranger.send("ping:sync")
+            while True:
+                event = json.loads(stranger.recv(timeout=4))
+                assert event != expected
+                if event["type"] == "pong":
+                    break
+            try:
+                assert json.loads(stranger.recv(timeout=.5)) != expected
+            except TimeoutError:
+                pass
+        finally:
+            client.delete(f"/chats/{chat}", headers=a).raise_for_status()

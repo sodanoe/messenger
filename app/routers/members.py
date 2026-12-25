@@ -18,7 +18,7 @@ def get_member_service(db: AsyncSession = Depends(get_db)) -> MemberService:
     return MemberService(db)
 
 
-@router.get("/{chat_id}/members", status_code=status.HTTP_200_OK, response_model=MemberListResponse)
+@router.get("/{chat_id}/members", status_code=status.HTTP_200_OK, response_model=MemberListResponse, response_model_exclude_unset=True)
 async def get_members(
     chat_id: PathId,
     current_user: User = Depends(get_current_user),

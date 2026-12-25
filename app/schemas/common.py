@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, PlainSerializer, WithJsonSchema
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, WithJsonSchema
 
 # Match FastAPI's existing jsonable_encoder datetime representation, including
 # the timezone offset (+00:00 rather than changing existing strings to Z).
@@ -49,6 +49,7 @@ class UserProfileResponse(ApiResponse):
 
 
 class UserSearchResponse(ApiResponse):
+    is_bot: bool = Field(default=False, exclude_if=lambda value: not value)
     id: int
     username: str
     avatar_url: str | None
@@ -66,6 +67,7 @@ class ContactCreatedResponse(ApiResponse):
 
 
 class ContactResponse(ApiResponse):
+    is_bot: bool = False
     id: int
     contact_user_id: int
     avatar_url: str | None

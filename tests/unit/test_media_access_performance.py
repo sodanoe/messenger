@@ -24,7 +24,7 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(settings, "MEDIA_DIR", str(self.root)))
         self.request = Request({"type": "http", "path": "/media/test.jpg", "headers": []})
         self.db = AsyncMock()
-        self.user = SimpleNamespace(id=1,is_active=True)
+        self.user = SimpleNamespace(id=1,is_active=True,is_bot=False)
 
     async def test_authorized_media_releases_db_and_reports_timing(self):
         from app.routers.media import download_media

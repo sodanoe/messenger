@@ -434,3 +434,4 @@
   .compactActions { -webkit-tap-highlight-color: transparent; }
   .compactActions:active { background: var(--bg2); }
 }
+.botBadge { flex-shrink:0; background:var(--accent-muted); color:var(--text); font-size:10px; font-weight:600; padding:2px 5px; border-radius:4px; }

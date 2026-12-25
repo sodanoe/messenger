@@ -194,6 +194,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
         <div className={styles.bubbleWrap}>
           {showSender && <div className={styles.workspaceSender}>
             <strong>{senderDisplayName(message, me, currentChat)}</strong>
+            {message.sender_is_bot && <span className={styles.botBadge}>{tr('Бот')}</span>}
             <time>{fmtWorkspaceTime(message.created_at)}</time>
           </div>}
           <div className={styles.bubbleRow}>

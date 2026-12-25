@@ -13,6 +13,8 @@ from app.core.public_stickers import PublicStickers
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.routers import (
     admin,
+    admin_bots,
+    bots,
     auth,
     chat,
     channels,
@@ -86,7 +88,7 @@ def _include_application_routes(target: FastAPI) -> None:
     for router in (auth, contacts, users, ws):
         target.include_router(router.router)
     target.mount("/media/emojis", PublicStickers(directory=EMOJI_DIR), name="emojis")
-    for router in (media, admin, emojis, chat, channels, messages, members, reactions, mentions, search, threads, saved, pins):
+    for router in (media, admin, admin_bots, emojis, chat, channels, messages, members, reactions, mentions, search, threads, saved, pins):
         target.include_router(router.router)
 
 
@@ -104,4 +106,5 @@ api_v1 = FastAPI(title="Messenger API", version="1.0.0", responses=ERROR_RESPONS
 install_docs(api_v1)
 install_v1_error_handlers(api_v1)
 _include_application_routes(api_v1)
+api_v1.include_router(bots.router)
 app.mount("/api/v1", api_v1, name="api-v1")

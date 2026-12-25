@@ -32,7 +32,7 @@ class MemberRepo:
     async def get_members_with_usernames(self, chat_id: int) -> list:
         """Участники с именами за один JOIN вместо двух запросов."""
         result = await self.db.execute(
-            select(ChatMember.user_id, ChatMember.role, User.username, User.is_active)
+            select(ChatMember.user_id, ChatMember.role, User.username, User.is_active, User.is_bot)
             .join(User, User.id == ChatMember.user_id)
             .where(ChatMember.chat_id == chat_id)
         )

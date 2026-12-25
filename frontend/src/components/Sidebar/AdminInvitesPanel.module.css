@@ -30,3 +30,11 @@
 @media (max-width:767px) { .tabs button,.search { min-height:44px; } }
 
 .search:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+
+.botForm { display:flex; flex-direction:column; gap:9px; padding:11px; border:1px solid var(--border); border-radius:10px; }
+.botForm label { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--work-secondary); min-width:0; }
+.scopeList { display:flex; flex-direction:column; gap:9px; padding:8px; border:1px solid var(--border); border-radius:8px; }
+.scopeList legend { color:var(--work-secondary); font-size:12px; }
+.scopeList label { flex-direction:row; align-items:center; min-height:30px; color:var(--text); font-size:13px; }
+.scopeList input { width:18px; height:18px; accent-color:var(--accent); }
+.secret { overflow-wrap:anywhere; user-select:all; font-size:13px; color:var(--text); padding:8px; background:var(--bg2); border-radius:6px; }

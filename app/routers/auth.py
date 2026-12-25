@@ -110,7 +110,8 @@ async def refresh_token(
     redis = get_redis()
     access = await TokenService().refresh(refresh, redis, request.headers.get("user-agent"))
     user_id, _ = decode_access_token(access)
-    if user_id not in await UserRepository(db).active_ids([user_id]):
+    user = await UserRepository(db).get_by_id(user_id)
+    if user is None or not user.is_active or user.is_bot:
         raise HTTPException(401,"Refresh token revoked")
     return {"access_token": access, "token_type": "bearer"}
 

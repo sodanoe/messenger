@@ -106,9 +106,9 @@ class AuthService:
         )
         loop = asyncio.get_running_loop()
         ok = await loop.run_in_executor(
-            None, _verify_password, password, user.password_hash if user else _DUMMY_HASH
+            None, _verify_password, password, user.password_hash if user and not user.is_bot else _DUMMY_HASH
         )
-        if not user or not ok or not user.is_active:
+        if not user or not ok or not user.is_active or user.is_bot:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
             )
@@ -126,7 +126,7 @@ class AuthService:
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        if not user or not user.is_active or not await asyncio.to_thread(
+        if not user or not user.is_active or user.is_bot or not await asyncio.to_thread(
             _verify_password, old, user.password_hash
         ):
             raise HTTPException(400, "Неверный текущий пароль")

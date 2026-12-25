@@ -38,6 +38,7 @@ class MemberService:
                     "username": m.username,
                     "role": m.role,
                     "is_active": m.is_active,
+                    **({"is_bot": True} if m.is_bot else {}),
                 }
                 for m in members
             ]
@@ -92,6 +93,8 @@ class MemberService:
             return
         if role == ChatRole.admin and user_id not in active:
             raise HTTPException(409,"Cannot promote an inactive account")
+        if role == ChatRole.admin and (await self.users.get_by_id(user_id)).is_bot:
+            raise HTTPException(409, "Bots cannot administer groups")
         if member.role == ChatRole.admin and user_id in active and await self.members.count_admins(chat_id) <= 1:
             raise HTTPException(409, "Назначьте другого администратора группы")
         member.role = role

@@ -21,7 +21,7 @@ function DirectoryProfile({ user, onBack, onWrite, onBlock, busy }) {
       <div className={styles.profileAvatar} style={{ background: getAvatarColor(user.username) }}>
         <Avatar path={user.avatar_url}>{initials(user.username)}</Avatar>
       </div>
-      <strong>{user.username}</strong>
+      <strong>{user.username}{user.is_bot && ' · '+tr('Бот')}</strong>
       <span className={styles.contactUsername}>@{user.username}</span>
     </div>
     <button type="button" className={styles.saveBtn} onClick={onWrite} disabled={busy}>{tr('Написать')}</button>
@@ -40,7 +40,7 @@ function PeopleResults({ query, onClose, onOpenChat }) {
   const chosen = selection?.term === term ? selection.user : null;
   const direct = chats.filter(chat => chat.type === 'direct').map(chat => ({
     id: chat.other_user_id, chatId: chat.id, username: chat.name || tr('Удалённый пользователь'),
-    avatar_url: chat.avatar_url, is_online: chat.is_online, hidden: chat.hidden,
+    avatar_url: chat.avatar_url, is_bot: chat.peer_is_bot, is_online: chat.is_online, hidden: chat.hidden,
   }));
   const directByUser = new Map(direct.filter(user => user.id != null).map(user => [user.id, user]));
   const matches = term ? direct.filter(user => user.username.toLowerCase().includes(term.toLowerCase())) : [];
@@ -73,7 +73,7 @@ function PeopleResults({ query, onClose, onOpenChat }) {
     // A negative local ID identifies a recipient draft, never an API chat.
     useAppStore.getState().setCurrentChat({
       id: -user.id, draft: true, type: 'direct', other_user_id: user.id,
-      name: user.username, avatar_url: user.avatar_url, contact_status: null,
+      name: user.username, avatar_url: user.avatar_url, peer_is_bot:user.is_bot, contact_status: null,
     });
     onClose();
   }

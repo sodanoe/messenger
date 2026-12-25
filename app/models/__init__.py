@@ -1,5 +1,6 @@
 from app.models.avatar import ChatAvatar, UserAvatar
 from app.models.base import Base
+from app.models.bot_token import BotToken
 from app.models.channel import Channel
 from app.models.chat import (
     Chat,
@@ -21,6 +22,7 @@ from app.models.user_block import UserBlock
 
 __all__ = [
     "Base",
+    "BotToken",
     "MessageDelivery",
     "MessageThread",
     "ThreadFollow",

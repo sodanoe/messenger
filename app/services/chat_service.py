@@ -74,6 +74,8 @@ class ChatService:
         for member in members:
             await self.members.add(chat.id, member, ChatRole.member)
         await self.db.commit()
+        # Creation through another device or API must update all participants.
+        await self.notifier.chat_updated([creator_id, *members], chat.id)
         return chat
 
     async def get_user_chats_list(self, current_user_id: int):
@@ -99,6 +101,7 @@ class ChatService:
                     User.last_activity_at,
                     User.show_last_seen,
                     User.is_active,
+                    User.is_bot,
                     ChatMember.last_read_message_id,
                 )
                 .join(User, User.id == ChatMember.user_id)
@@ -186,6 +189,8 @@ class ChatService:
                 chat_info["status"] = profile_map.get(m.id) if m.is_active else None
                 chat_info["name"] = m.username
                 chat_info["peer_active"] = m.is_active
+                if m.is_bot:
+                    chat_info["peer_is_bot"] = True
                 chat_info["is_online"] = m.is_active and m.id in online
                 chat_info["last_seen_at"] = m.last_activity_at if m.is_active and m.id in mutual and m.id not in online and m.show_last_seen else None
                 if m.id in mutual:

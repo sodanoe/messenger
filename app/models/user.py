@@ -33,7 +33,9 @@ class User(Base):
     deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The configured primary administrator is always protected separately.
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    is_bot: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     __table_args__ = (
+        CheckConstraint("NOT is_bot OR NOT is_admin", name="ck_bot_not_admin"),
         CheckConstraint("notification_level IN ('all', 'mentions', 'off')", name="ck_user_notification_level"),
         CheckConstraint("(is_active AND deactivated_at IS NULL) OR (NOT is_active AND deactivated_at IS NOT NULL)", name="ck_user_activation_state"),
         CheckConstraint("NOT is_admin OR is_active", name="ck_delegated_admin_active"),

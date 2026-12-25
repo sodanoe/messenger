@@ -253,13 +253,14 @@ export default function GroupInfoModal({ onClose }) {
                 <div className={styles.avatar}><Avatar path={m.avatar_url}>{initials(uName)}</Avatar></div>
                 <span className={styles.memberName}>
                   {uName}
+                  {m.is_bot && <span className={styles.adminBadge}>{tr('Бот')}</span>}
                   {m.is_active === false && <span className={styles.inactiveBadge}>{tr("Деактивирован")}</span>}
                   {m.role === 'admin' && (
                     <span className={styles.adminBadge}>{tr("Админ")}</span>
                   )}
                 </span>
                 {uId === me?.id && <span className={styles.youLabel}>{tr("вы")}</span>}
-                {isAdmin && legacyGroup && (m.role === 'admin' ? m.is_active === false || adminCount > 1 : m.is_active !== false) &&
+                {isAdmin && !m.is_bot && legacyGroup && (m.role === 'admin' ? m.is_active === false || adminCount > 1 : m.is_active !== false) &&
                   <button type="button" className={styles.roleBtn} disabled={roleBusy}
                     title={tr(m.role === 'admin' ? "Снять права администратора" : "Назначить администратором")}
                     aria-label={tr(m.role === 'admin' ? "Снять права администратора у {}" : "Назначить администратором {}", uName)}
@@ -267,7 +268,7 @@ export default function GroupInfoModal({ onClose }) {
                     {tr(m.role === 'admin' ? "Снять" : "Админ")}
                   </button>}
                 {isAdmin && uId !== me?.id && <>
-                  {currentChat?.channel && m.is_active !== false && <button type="button" className={styles.transferBtn}
+                  {currentChat?.channel && !m.is_bot && m.is_active !== false && <button type="button" className={styles.transferBtn}
                     disabled={transferBusy} onClick={() => doTransfer(uId, uName)} title={tr("Передать владение")}>{tr("Передать владение")}</button>}
                   {m.role !== 'admin' && <button type="button" className={styles.removeBtn}
                     aria-label={tr("Удалить {} из группы", uName)} onClick={() => doRemove(uId, uName)}>✕</button>}
