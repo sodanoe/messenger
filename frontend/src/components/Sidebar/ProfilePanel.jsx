@@ -2,6 +2,7 @@ import { tr, useLanguage, setLanguage } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { api, IMAGE_ACCEPT, logoutSession, uploadAvatar } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
+import { useInterfaceStyle } from '../../store/interfaceStyle';
 import BuildVersion from '../BuildVersion';
 import BlockedUsersPanel from './BlockedUsersPanel';
 import { Avatar } from '../PrivateImage';
@@ -13,6 +14,8 @@ import styles from './Sidebar.module.css';
 
 export default function ProfilePanel({ screen, setScreen, theme, setTheme, header }) {
   const language = useLanguage();
+  const interfaceMode = useInterfaceStyle(s => s.mode);
+  const setInterfaceMode = useInterfaceStyle(s => s.setMode);
   const me = useAppStore(s => s.me);
   const isAdmin = useAppStore(s => s.isAdmin);
   const lastInvite = useAppStore(s => s.lastInvite);
@@ -155,7 +158,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                 </span>
                 <div className={styles.menuRowBody}>
                   <div className={styles.menuRowLabel}>{tr("Настройки")}</div>
-                  <div className={styles.menuRowSub}>{tr("Тема, уведомления, язык")}</div>
+                  <div className={styles.menuRowSub}>{tr("Оформление, тема, уведомления, язык")}</div>
                 </div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </button>
@@ -265,6 +268,22 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
               <span className={styles.subHeaderTitle}>{tr("Настройки")}</span>
             </button>
             <div className={styles.subContent}>
+              <div className={styles.fieldGroup}>
+                <div className={styles.fieldLabel}>{tr("Стиль интерфейса")}</div>
+                <div className={styles.interfaceOptions} role="group" aria-label={tr("Стиль интерфейса")}>
+                  {[
+                    {id: 'classic', label: tr('Классический'), description: tr('Диалоги с пузырями сообщений')},
+                    {id: 'workspace', label: tr('Рабочий'), description: tr('Компактная лента и разделы чатов')},
+                  ].map(option => <button key={option.id} type="button" className={styles.interfaceOption}
+                    aria-pressed={interfaceMode === option.id} onClick={() => setInterfaceMode(option.id)}>
+                    <span className={styles.stylePreview} data-preview={option.id} aria-hidden="true">
+                      <span /><span /><span />
+                    </span>
+                    <strong>{option.label}</strong>
+                    <small>{option.description}</small>
+                  </button>)}
+                </div>
+              </div>
               <div className={styles.fieldGroup}>
                 <div className={styles.fieldLabel}>{tr("Тема")}</div>
                 <div className={styles.themeRow}>

@@ -49,7 +49,7 @@ export default function ChatListItem({
   }
 
   return (
-    <button type="button" aria-current={isActive ? "true" : undefined}
+    <button type="button" data-channel={channel ? "true" : undefined} aria-current={isActive ? "true" : undefined}
       className={`${styles.item} ${isActive ? styles.active : ''} ${hasUnread ? styles.unread : ''}`}
       onClick={onClick}
     >

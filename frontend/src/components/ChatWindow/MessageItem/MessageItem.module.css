@@ -390,3 +390,70 @@
 .moreActions { background: transparent; border: 0; color: inherit; padding: 0 3px; line-height: 1; font-size: 15px; cursor: pointer; opacity: .7; }
 @media (hover: hover) { .moreActions { opacity: 0; } .row:hover .moreActions,.moreActions:focus-visible { opacity: 1; } }
 @media (hover: none) { .replyBtn,.reactBtn { opacity: 1; } .moreActions { min-width: 24px; min-height: 24px; } }
+
+/* Workspace style: same message/actions and accessibility, chronological
+   left-aligned conversation rather than alternating speech bubbles. */
+:global([data-interface-style="workspace"]) .row {
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 5px;
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+:global([data-interface-style="workspace"]) .row:hover { background: var(--bg2); }
+.workspaceAvatar {
+  width: 32px; height: 32px; border-radius: 50%; flex: 0 0 32px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 650; color: white; overflow: hidden;
+}
+.workspaceSender {
+  display: flex; align-items: baseline; gap: 9px;
+  min-height: 23px; padding-right: 112px; min-width: 0;
+}
+.workspaceSender strong { font-size: 13px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspaceSender time { font-size: 11px; color: var(--work-secondary); white-space: nowrap; }
+:global([data-interface-style="workspace"]) .bubbleWrap { position: relative; flex: 1; min-width: 0; max-width: 100%; }
+:global([data-interface-style="workspace"]) .bubbleRow { display: flex; min-width: 0; }
+:global([data-interface-style="workspace"]) .row .bubble {
+  background: transparent; color: var(--text); border: none; border-radius: 0;
+  padding: 0; min-width: 0; box-shadow: none;
+}
+:global([data-interface-style="workspace"]) .row .media { max-width: fit-content; justify-content: flex-start; }
+:global([data-interface-style="workspace"]) .row .mediaOnly { border-radius: 6px; }
+:global([data-interface-style="workspace"]) .row .replyQuote { background: var(--bg2); border-left-color: var(--accent); }
+:global([data-interface-style="workspace"]) .row .mediaBubble { overflow: visible; }
+:global([data-interface-style="workspace"]) .meta { position: absolute; top: -23px; right: 66px; margin: 0; min-height: 23px; z-index: 2; }
+:global([data-interface-style="workspace"]) .meta:empty { display: none; }
+:global([data-interface-style="workspace"]) .row .replyBtn {
+  left: auto; right: 32px; top: -25px; bottom: auto; transform: none;
+  border-radius: 5px; width: 27px; height: 25px; box-shadow: none;
+  border: 1px solid var(--border);
+}
+:global([data-interface-style="workspace"]) .row .reactBtn {
+  left: auto; right: 2px; top: -25px; bottom: auto; border-radius: 5px;
+  width: 25px; height: 25px; box-shadow: none; font-size: 14px;
+}
+:global([data-interface-style="workspace"]) .row .threadBtn { align-self: flex-start; margin-left: 0; color: var(--work-link); }
+:global([data-interface-style="workspace"]) .link { color: var(--work-link); }
+@media (min-width: 768px) and (hover: hover) {
+  .workspaceSender { padding-right: 162px; }
+  :global([data-interface-style="workspace"]) .threadBtn[data-has-replies="false"] { position: absolute; top: 0; right: 110px; margin: 0; opacity: 0; z-index: 2; }
+  :global([data-interface-style="workspace"]) .row:hover .threadBtn[data-has-replies="false"],
+  :global([data-interface-style="workspace"]) .threadBtn[data-has-replies="false"]:focus-visible { opacity: 1; }
+}
+:global([data-interface-style="workspace"]) .row .reactions { justify-content: flex-start; margin-top: 3px; padding: 0; }
+:global([data-interface-style="workspace"]) .row .moreActions:focus-visible,
+:global([data-interface-style="workspace"]) .row .replyBtn:focus-visible,
+:global([data-interface-style="workspace"]) .row .reactBtn:focus-visible { opacity: 1; outline: 2px solid var(--accent); }
+@media (max-width: 767px) {
+  :global([data-interface-style="workspace"]) .row { gap: 8px; padding: 5px 0; }
+  .workspaceAvatar { width: 28px; height: 28px; flex-basis: 28px; }
+  .workspaceSender { gap: 6px; }
+}
+
+@media (max-width: 767px) {
+  :global([data-interface-style="workspace"]) .row .replyBtn,
+  :global([data-interface-style="workspace"]) .row .reactBtn,
+  :global([data-interface-style="workspace"]) .row .moreActions { opacity: 1; }
+}

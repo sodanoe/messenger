@@ -182,3 +182,11 @@ em-emoji-picker {
   --rgb-color: 255, 255, 255;
   --rgb-accent: 119, 159, 236;
 }
+/* Workspace keeps the selected color theme; only the navigation surface
+   receives its own slightly tinted background. */
+:root {
+  --work-sidebar: color-mix(in srgb, var(--bg) 90%, var(--accent) 10%);
+  --work-sidebar-raised: color-mix(in srgb, var(--bg2) 85%, var(--accent) 15%);
+  --work-secondary: color-mix(in srgb, var(--text) 65%, var(--bg) 35%);
+  --work-link: color-mix(in srgb, var(--accent) 70%, var(--text) 30%);
+}

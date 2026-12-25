@@ -8,8 +8,8 @@ export async function deleteGroup(groupId) {
   return api(`/chats/${groupId}`, 'DELETE');
 }
 
-export async function getGroupMembers(groupId) {
-  return api(`/chats/${groupId}/members`);
+export async function getGroupMembers(groupId, signal = undefined) {
+  return api(`/chats/${groupId}/members`, "GET", null, true, signal);
 }
 
 export async function inviteMember(groupId, userId) {

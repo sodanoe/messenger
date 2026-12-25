@@ -809,3 +809,24 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
   overflow-y: auto;
 }
 .directoryProfile strong { overflow-wrap: anywhere; max-width: 100%; }
+
+:global([data-interface-style="workspace"]) .sidebar {
+  --bg: var(--work-sidebar);
+  --bg2: var(--work-sidebar-raised);
+  --text2: var(--work-secondary);
+}
+:global([data-interface-style="workspace"]) .channelEntry { border-radius: 4px; font-size: 13px; }
+.interfaceOptions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.interfaceOption {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  text-align: left; background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px; cursor: pointer;
+}
+.interfaceOption[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-muted); }
+.interfaceOption:focus-visible { outline: 2px solid var(--accent); }
+.interfaceOption strong { font-size: 13px; }
+.interfaceOption small { color: var(--text2); line-height: 1.3; font-size: 11px; }
+.stylePreview { display: flex; flex-direction: column; gap: 4px; height: 45px; padding: 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg2); }
+.stylePreview > span { display: block; height: 9px; width: 65%; background: var(--accent-muted); border: 1px solid var(--border); border-radius: 5px; }
+.stylePreview[data-preview="classic"] > span:nth-child(2) { align-self: flex-end; background: var(--accent); }
+.stylePreview[data-preview="workspace"] > span { width: 92%; background: linear-gradient(90deg, var(--accent) 12%, transparent 12% 20%, var(--border) 20% 85%, transparent 85%); border: 0; border-radius: 2px; }

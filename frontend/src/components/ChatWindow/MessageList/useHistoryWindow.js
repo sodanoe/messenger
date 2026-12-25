@@ -1,5 +1,6 @@
 import { useState, useRef, useMemo, useCallback, useLayoutEffect, useEffect } from 'react';
 import { useLanguage } from '../../../i18n';
+import { useInterfaceStyle } from '../../../store/interfaceStyle';
 import { fmtDay, normalizeDate } from '../../../utils/format';
 import { anchorAt, layoutRows, windowFor, DIVIDER } from './historyLayout';
 
@@ -15,7 +16,11 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
     applied.current = box.scrollTop;
   }, []);
   const [height, setHeight] = useState(750);
-  const [heights, setHeights] = useState(() => new Map());
+  const mode = useInterfaceStyle(s => s.mode);
+  const [measured, setMeasured] = useState(() => ({ mode, heights: new Map() }));
+  // A different layout invalidates off-screen measurements without
+  // changing the current message anchor or remounting the conversation.
+  const heights = useMemo(() => measured.mode === mode ? measured.heights : new Map(), [measured, mode]);
   const [anchor, setAnchor] = useState(null);
   const [highlight, setHighlight] = useState(null);
   const language = useLanguage();
@@ -30,7 +35,7 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
     }
     return result;
   }, [messages, language]);
-  const layout = useMemo(() => layoutRows(rows, heights, hasMore), [rows, heights, hasMore]);
+  const layout = useMemo(() => layoutRows(rows, heights, hasMore, mode === "workspace" ? 68 : undefined), [rows, heights, hasMore, mode]);
   const { first, end, top, before, after } = windowFor(layout, anchor, height);
 
   const tail = useCallback(() => {
@@ -105,14 +110,15 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
         if (size > 0) updates.push([id, size]);
       }
       if (!updates.length) return;
-      setHeights(previous => {
-        let next = previous;
+      setMeasured(previous => {
+        const before = previous.mode === mode ? previous.heights : new Map();
+        let next = before;
         for (const [id, size] of updates) {
-          if (previous.get(id) === size) continue;
-          if (next === previous) next = new Map(previous);
+          if (before.get(id) === size) continue;
+          if (next === before) next = new Map(before);
           next.set(id, size);
         }
-        return next;
+        return previous.mode === mode && next === before ? previous : { mode, heights: next };
       });
     });
     observer.observe(box);
@@ -122,7 +128,7 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
       observer.disconnect();
       box.removeEventListener("load", pin, true);
     };
-  }, [rows, first, end, pin]);
+  }, [rows, first, end, pin, mode]);
 
   function scroll(box) {
     const expected = applied.current;

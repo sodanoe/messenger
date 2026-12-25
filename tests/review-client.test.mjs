@@ -951,3 +951,17 @@ test('Первая отправка повторяет тот же ключ бе
   assert.deepEqual(keys, ['fixed-key', 'fixed-key']);
   assert.equal(env.calls.length, 2);
 });
+
+test('Стиль интерфейса сохраняется отдельно от цветовой темы и с безопасным классическим значением', async () => {
+  const env = await setup();
+  const { useInterfaceStyle, INTERFACE_STYLE_KEY } = await env.load('store/interfaceStyle.js');
+  assert.equal(useInterfaceStyle.getState().mode, 'classic');
+  env.storage.set('theme', 'dark');
+  useInterfaceStyle.getState().setMode('workspace');
+  assert.equal(useInterfaceStyle.getState().mode, 'workspace');
+  assert.equal(env.storage.get(INTERFACE_STYLE_KEY), 'workspace');
+  assert.equal(env.storage.get('theme'), 'dark');
+  useInterfaceStyle.getState().setMode('invalid', false);
+  assert.equal(useInterfaceStyle.getState().mode, 'classic');
+  assert.equal(env.storage.get(INTERFACE_STYLE_KEY), 'workspace');
+});

@@ -2,6 +2,9 @@ import FileAttachment from '../../FileAttachment';
 import { tr, useLanguage } from '../../../i18n';
 import { useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
+import { useInterfaceStyle } from '../../../store/interfaceStyle';
+import MessageSenderAvatar from '../MessageSenderAvatar';
+import { senderDisplayName } from '../../../utils/chatPresentation';
 import { deleteMessage, promptEditMessage } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { fmtTime } from '../../../utils/format';
@@ -18,9 +21,10 @@ const CONTEXT_MENU_ITEM_HEIGHT = 40;
 const CONTEXT_MENU_PADDING = 8;
 const CONTEXT_MENU_MARGIN = 8;
 
-function MessageItem({ message, onJump, highlighted, query, selected, onOpenThread }) {
+function MessageItem({ message, onJump, highlighted, query, selected, onOpenThread, senderAvatars }) {
   useLanguage();
   const me = useAppStore(s => s.me);
+  const workspace = useInterfaceStyle(s => s.mode === "workspace");
   const currentChat = useAppStore(s => s.currentChat);
   const customEmojis = useAppStore(s => s.customEmojis);
   const { setReplyTo, removeMessage } = useAppStore.getState();
@@ -155,14 +159,19 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
         data-msg-id={message.id}
         onContextMenu={handleContextMenu}
       >
+        {workspace && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}
         <div className={styles.bubbleWrap}>
+          {workspace && <div className={styles.workspaceSender}>
+            <strong>{senderDisplayName(message, me, currentChat)}</strong>
+            <time>{fmtTime(message.created_at)}</time>
+          </div>}
           <div className={styles.bubbleRow}>
             {message.id && (
               <button className={styles.replyBtn} title={tr("Ответить")} onClick={handleReply}>↩</button>
             )}
 
             <div className={`${styles.bubble} ${isSingleEmoji ? styles.singleEmoji : ''} ${mediaOnly ? styles.mediaBubble : ''}`}>
-              {!isMe && currentChat?.type === 'group' && (
+              {!workspace && !isMe && currentChat?.type === 'group' && (
                 <div className={styles.senderName}>{message.sender_username || '?'}</div>
               )}
 
@@ -201,8 +210,8 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                 </div>
               )}
 
-              <div className={`${styles.meta} ${mediaOnly ? styles.metaOverlay : ''}`}>
-                <span className={styles.time}>{fmtTime(message.created_at)}</span>
+              <div className={`${styles.meta} ${mediaOnly && !workspace ? styles.metaOverlay : ''}`}>
+                {!workspace && <span className={styles.time}>{fmtTime(message.created_at)}</span>}
                 {(isMe || message.content) && <button type="button" className={styles.moreActions} aria-label={tr("Действия с сообщением")}
                   onClick={event => {event.stopPropagation();const rect=event.currentTarget.getBoundingClientRect();openContextMenu(rect.left,rect.bottom);}}>⋯</button>}
                 {isMe && currentChat?.type === 'direct' && (
@@ -219,7 +228,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
           </div>
 
           {onOpenThread && message.id && message.thread_root_id == null && (
-            <button type="button" className={styles.threadBtn} title={tr("Ответить в треде")}
+            <button type="button" className={styles.threadBtn} data-has-replies={Boolean(message.thread_reply_count)} title={tr("Ответить в треде")}
               onClick={() => onOpenThread(message.id)}>{message.thread_reply_count ? tr("Ответов: {}", message.thread_reply_count) : tr("Тред")}</button>
           )}
           {grouped.length > 0 && (

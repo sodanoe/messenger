@@ -2,6 +2,8 @@ import FileAttachment from '../../FileAttachment';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../../i18n';
 import useAppStore from '../../../store/useAppStore';
+import { useInterfaceStyle } from '../../../store/interfaceStyle';
+import MessageSenderAvatar from '../MessageSenderAvatar';
 import { ATTACHMENT_ACCEPT, uploadMedia } from '../../../services/api';
 import { getThread, listThreads } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
@@ -21,8 +23,9 @@ const EMPTY_DRAFT = Object.freeze({ content: '', media: null, retry: null });
 const itemId = (item, root) => root == null ? item.root_id : item.id;
 const nearBottom = box => box && box.scrollHeight - box.clientHeight - box.scrollTop < 48;
 
-function ThreadMessage({ message, root = false, onDelete, onEdit, onReact }) {
+function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, senderAvatars }) {
   const me = useAppStore(s => s.me);
+  const workspace = useInterfaceStyle(s => s.mode === "workspace");
   const customEmojis = useAppStore(s => s.customEmojis);
   const image = usePrivateImage(message?.attachment ? null : message?.media_url);
   const [picker, setPicker] = useState(null);
@@ -37,7 +40,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact }) {
     finally { setReacting(false); }
   }
   return <article className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id}>
-    <header><strong>{message.sender_username || tr('Неизвестный')}</strong><time>{fmtTime(message.created_at)}</time></header>
+    <header>{workspace && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}<strong>{message.sender_username || tr('Неизвестный')}</strong><time>{fmtTime(message.created_at)}</time></header>
     {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {message.reply_to.content || message.reply_to.attachment?.name || tr('Фото')}</div>}
     {message.attachment ? <FileAttachment attachment={message.attachment} /> : message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
     {message.content && <div className={styles.content}>
@@ -63,7 +66,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact }) {
   </article>;
 }
 
-export default function ThreadPanel({ chatId, initialRootId, initialMessageId, onClose }) {
+export default function ThreadPanel({ chatId, senderAvatars, initialRootId, initialMessageId, onClose }) {
   useLanguage();
   const [rootId, setRootId] = useState(initialRootId ?? null);
   const [data, setData] = useState(null);
@@ -245,9 +248,9 @@ export default function ThreadPanel({ chatId, initialRootId, initialMessageId, o
         {!loading && !error && !liveData?.items.length && <div className={styles.empty}>{tr('Тредов пока нет')}</div>}
         {liveData?.cursor != null && <button className={styles.more} onClick={() => load(true)} disabled={loading}>{tr('Ещё треды')}</button>}
       </> : liveData && <>
-        <ThreadMessage root message={liveData.root} onReact={react} />
+        <ThreadMessage root message={liveData.root} senderAvatars={senderAvatars} onReact={react} />
         {liveData.cursor != null && <button className={styles.more} onClick={() => load(true)} disabled={loading}>{tr('Показать предыдущие сообщения')}</button>}
-        {[...liveData.items].reverse().map(msg => <ThreadMessage key={msg.id} message={msg} onEdit={edit} onDelete={remove} onReact={react} />)}
+        {[...liveData.items].reverse().map(msg => <ThreadMessage key={msg.id} message={msg} senderAvatars={senderAvatars} onEdit={edit} onDelete={remove} onReact={react} />)}
       </>}
       {loading && <div className={styles.empty}>{tr('Загрузка…')}</div>}
     </div>

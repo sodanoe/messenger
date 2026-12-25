@@ -8,6 +8,7 @@ import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
 import { useMediaUpload } from '../../hooks/useMediaUpload';
+import { useWorkspaceAvatars } from '../../hooks/useWorkspaceAvatars';
 import MessageList from './MessageList/MessageList';
 import MessageSearch from '../MessageSearch';
 import MessageInput from './MessageInput/MessageInput';
@@ -66,6 +67,7 @@ export default function ChatWindow({
   const { clearCurrentChat, mergeHistory } = useAppStore.getState();
 
   const mediaUpload = useMediaUpload();
+  const senderAvatars = useWorkspaceAvatars(currentChat);
 
   const tailRequest = useAppStore(s => s.tailRequest);
   const [isDragging, setIsDragging] = useState(false);
@@ -356,7 +358,7 @@ export default function ChatWindow({
         <MessageSearch query={searchQuery} chatId={chatId} onOpen={item => useAppStore.getState().requestMessageJump(chatId,item.message_id,item.thread_root_id)} />
       </div>}
       {jumpLoading === chatVersion && <div role="status" className={styles.jumpLoading}>{tr('Загружаю сообщение…')}</div>}
-      {draft ? <div className={styles.placeholder}>{tr("Первое сообщение создаст диалог")}</div> : <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion} key={`list-${chatVersion}`} onOpenThread={openThread} />}
+      {draft ? <div className={styles.placeholder}>{tr("Первое сообщение создаст диалог")}</div> : <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion} key={`list-${chatVersion}`} senderAvatars={senderAvatars} onOpenThread={openThread} />}
       <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen} />
 
       {isDragging && (
@@ -371,7 +373,7 @@ export default function ChatWindow({
         </div>
       )}
 
-      {!draft && threadSelection?.chatVersion === chatVersion && <ThreadPanel key={`${chatVersion}-${threadSelection.rootId ?? 'directory'}-${threadSelection.nonce ?? ''}`} chatId={chatId} initialRootId={threadSelection.rootId} initialMessageId={threadSelection.targetId} onClose={closeThread} />}
+      {!draft && threadSelection?.chatVersion === chatVersion && <ThreadPanel key={`${chatVersion}-${threadSelection.rootId ?? 'directory'}-${threadSelection.nonce ?? ''}`} chatId={chatId} senderAvatars={senderAvatars} initialRootId={threadSelection.rootId} initialMessageId={threadSelection.targetId} onClose={closeThread} />}
 
       {!draft && showGroupInfo && (
         <GroupInfoModal onClose={() => setShowGroupInfo(false)} />

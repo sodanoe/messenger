@@ -4,13 +4,13 @@ const HEADER = 36;
 const ESTIMATE = 78;
 const OVERSCAN = 800;
 
-export function layoutRows(rows, heights, hasMore) {
+export function layoutRows(rows, heights, hasMore, estimate = ESTIMATE) {
   const offset = [12 + (hasMore ? HEADER : 0)];
   const byId = new Map();
   for (let i = 0; i < rows.length; i++) {
     const { message, day } = rows[i];
     byId.set(message.id, i);
-    offset.push(offset[i] + (day ? DIVIDER : 0) + (heights.get(message.id) ?? ESTIMATE));
+    offset.push(offset[i] + (day ? DIVIDER : 0) + (heights.get(message.id) ?? estimate));
   }
   return { rows, byId, offset, total: offset.at(-1) + 24 };
 }

@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 
 const english = {
+  "Группы": "Groups",
+  "Стиль интерфейса": "Interface style",
+  "Классический": "Classic",
+  "Рабочий": "Workspace",
+  "Диалоги с пузырями сообщений": "Chat with message bubbles",
+  "Компактная лента и разделы чатов": "Compact conversations and sections",
+  "Оформление, тема, уведомления, язык": "Style, theme, notifications, language",
+
   "Новый диалог": "New conversation",
   "Закрыть черновик": "Close draft",
   "Первое сообщение создаст диалог": "Your first message will create the conversation",

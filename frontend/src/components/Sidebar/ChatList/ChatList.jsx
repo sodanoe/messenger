@@ -1,10 +1,12 @@
 import { tr } from '../../../i18n';
 import useAppStore from '../../../store/useAppStore';
+import { useInterfaceStyle } from '../../../store/interfaceStyle';
 import ChatListItem from './ChatListItem/ChatListItem';
 import styles from './ChatList.module.css';
 
 export default function ChatList({ chats }) {
   const currentChat = useAppStore(s => s.currentChat);
+  const workspace = useInterfaceStyle(s => s.mode === "workspace");
   const { setCurrentChat } = useAppStore.getState();
 
   const items = Array.isArray(chats) ? chats.filter(chat => !chat.hidden) : [];
@@ -19,10 +21,9 @@ export default function ChatList({ chats }) {
     );
   }
 
-  return (
-    <div className={styles.list}>
-      {items.map((chat) => (
-        <ChatListItem
+  function renderChat(chat) {
+    return (
+      <ChatListItem
           key={`${chat.type}-${chat.id}`}
           type={chat.type}
           channel={chat.channel}
@@ -38,9 +39,22 @@ export default function ChatList({ chats }) {
           avatarUrl={chat.avatar_url}
           onClick={() => setCurrentChat(chat)}
         />
-      ))}
-    </div>
-  );
+    );
+  }
+
+  const sections = [
+    { label: tr("Каналы"), chats: items.filter(chat => chat.channel) },
+    { label: tr("Группы"), chats: items.filter(chat => chat.type === 'group' && !chat.channel) },
+    { label: tr("Личные диалоги"), chats: items.filter(chat => chat.type === 'direct') },
+  ];
+  return <div className={styles.list}>
+    {workspace ? sections.filter(section => section.chats.length).map(section =>
+      <section key={section.label} className={styles.section} aria-label={section.label}>
+        <h3>{section.label}</h3>
+        {section.chats.map(renderChat)}
+      </section>
+    ) : items.map(renderChat)}
+  </div>;
 }
 
 function current_chat_is_active(current, chat) {
