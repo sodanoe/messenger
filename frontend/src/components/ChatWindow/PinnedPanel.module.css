@@ -1,0 +1,2 @@
+.panel { position:absolute; z-index:46; inset:0 0 0 auto; width:min(440px,100%); background:var(--bg); color:var(--text); box-shadow:var(--shadow-lg); border-left:1px solid var(--border); min-height:0; display:flex; flex-direction:column; }
+@media (max-width:767px) { .panel { padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); } }

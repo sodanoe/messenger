@@ -78,7 +78,7 @@ class MembershipEvent(ChatEvent):
 
 
 class ChatUpdateEvent(ChatEvent):
-    type: Literal["chat_deleted", "chat_updated"]
+    type: Literal["chat_deleted", "chat_updated", "pins_updated"]
 
 
 class UserEvent(ApiResponse):

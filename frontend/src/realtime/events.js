@@ -12,6 +12,10 @@ export function receive(msg, sync, notifyUser) {
     sync.refresh();
     return;
   }
+  if (msg.type === 'pins_updated') {
+    if (msg.chat_id === chat?.id) store.refreshPins();
+    return;
+  }
   if (msg.type === 'saved_messages_updated') {
     store.refreshSavedInbox();
     return;
@@ -76,6 +80,7 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Удаление сообщения ───────────────────────────────
   if (msg.type === 'message_deleted' || msg.type === 'group_message_deleted') {
+    if (msg.chat_id === chat?.id) store.refreshPins();
     store.refreshSavedInbox();
     store.refreshThreadInbox();
     store.refreshMentions();
@@ -84,6 +89,7 @@ export function receive(msg, sync, notifyUser) {
   }
 
   if (msg.type === 'message_edited') {
+    if (msg.chat_id === chat?.id) store.refreshPins();
     store.refreshSavedInbox();
     store.refreshThreadInbox();
     if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version, msg.mentions);
@@ -117,6 +123,7 @@ export function receive(msg, sync, notifyUser) {
   }
 
   if (msg.type === 'profile_updated' || msg.type === 'chat_updated') {
+    if (msg.type === 'chat_updated' && msg.chat_id === chat?.id) store.refreshPins();
     store.refreshThreadInbox();
     if (msg.type === 'chat_updated' && chat?.id === msg.chat_id && chat.type === 'group') store.refreshMembers();
     sync.reloadChats();

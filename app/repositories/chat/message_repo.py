@@ -5,6 +5,7 @@ from app.models import MediaFile, MessageThread, User
 from app.models.chat import ChatMember, ChatMessage
 from app.models.delivery import MessageDelivery
 from app.models.saved_message import SavedMessage
+from app.models.pinned_message import PinnedMessage
 
 
 class MessageRepo:
@@ -162,6 +163,7 @@ class MessageRepo:
             .values(is_deleted=True)
         )
         await self.db.execute(delete(SavedMessage).where(SavedMessage.message_id == message_id))
+        await self.db.execute(delete(PinnedMessage).where(PinnedMessage.message_id == message_id))
 
     async def update_content(self, message_id, content_encrypted) -> None:
         await self.db.execute(

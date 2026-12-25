@@ -18,6 +18,7 @@ import MessageInput from './MessageInput/MessageInput';
 import ThreadPanel from './ThreadPanel/ThreadPanel';
 import GroupInfoModal from '../RightPanel/GroupInfoModal/GroupInfoModal';
 import ActionMenu from '../ActionMenu/ActionMenu';
+import PinnedPanel from './PinnedPanel';
 import styles from './ChatWindow.module.css';
 
 function SearchIcon() {
@@ -27,6 +28,12 @@ function SearchIcon() {
       <line x1="21" y1="21" x2="16.65" y2="16.65" />
     </svg>
   );
+}
+
+function PinIcon() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M16 3 21 8l-4 2-3 5-5-5 5-3 2-4ZM9 15l-6 6M8 11l5 5" />
+  </svg>;
 }
 
 function DotsIcon() {
@@ -77,6 +84,7 @@ export default function ChatWindow({
   const tailRequest = useAppStore(s => s.tailRequest);
   const [unreadBusy, setUnreadBusy] = useState(false);
   const [chatActionsOpen, setChatActionsOpen] = useState(false);
+  const [pinsOpen, setPinsOpen] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,13 +102,15 @@ export default function ChatWindow({
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
   }, []);
-  const mobileOverlay = narrow && (threadSelection?.chatVersion === chatVersion || showContactPanel || showGroupInfo || chatActionsOpen);
+  const mobileOverlay = narrow && (threadSelection?.chatVersion === chatVersion || showContactPanel || showGroupInfo || chatActionsOpen || pinsOpen);
 
   const openThread = useCallback(rootId => {
     if (isTouchLayout() && document.activeElement?.matches("textarea, input")) document.activeElement.blur();
+    setPinsOpen(false);
     setThreadSelection({ chatVersion, rootId });
   }, [chatVersion]);
   const closeThread = useCallback(() => setThreadSelection(null), []);
+  const closePins = useCallback(() => setPinsOpen(false), []);
 
   const touchStartX = useRef(null);
   const touchStartY = useRef(null);
@@ -134,7 +144,7 @@ export default function ChatWindow({
   useEffect(() => {
     if (!messageJump || messageJump.chatId !== chatId) return;
     const { messageId, threadRootId, nonce } = messageJump;
-    setSearchOpen(false); setSearchQuery(''); setSelectedId(null); setFullSearch(false);
+    setSearchOpen(false); setSearchQuery(''); setSelectedId(null); setFullSearch(false); setPinsOpen(false);
     const state = useAppStore.getState();
     if (threadRootId != null) {
       setThreadSelection({chatVersion, rootId:threadRootId, targetId:messageId, nonce});
@@ -205,11 +215,13 @@ export default function ChatWindow({
       closeSearch();
       setShowContactPanel(false);
       setShowGroupInfo(false);
+      setPinsOpen(false);
     });
     return () => cancelAnimationFrame(frame);
   }, [tailRequest, closeSearch, setShowContactPanel, setShowGroupInfo]);
 
   function handleDotsClick() {
+    setPinsOpen(false);
     if (showContactPanel) {
       setShowContactPanel(false);
     } else {
@@ -219,12 +231,19 @@ export default function ChatWindow({
   }
 
   function handleSearchClick() {
+    setPinsOpen(false);
     if (searchOpen) {
       closeSearch();
     } else {
       setShowContactPanel(false);
       setSearchOpen(true);
     }
+  }
+
+  function openPins() {
+    if (isTouchLayout() && document.activeElement?.matches("textarea, input")) document.activeElement.blur();
+    setThreadSelection(null); setShowContactPanel(false); setShowGroupInfo(false); closeSearch();
+    setPinsOpen(true);
   }
 
   async function markUnread() {
@@ -319,6 +338,7 @@ export default function ChatWindow({
   const profileLabel = tr(currentChat.type === 'group' ? "Профиль группы" : "Профиль пользователя");
   const chatActions = [
     {key:'profile', label:profileLabel, icon:'◎', run:handleDotsClick},
+    {key:'pins', label:tr("Закреплённые сообщения"), icon:<PinIcon/>, run:openPins},
     {key:'favorite', label:favoriteLabel, icon:currentChat.favorite ? '★' : '☆', disabled:favoriteBusy, run:toggleFavorite},
     ...(hasMessages ? [{key:'unread', label:tr("Отметить непрочитанным"), icon:'✉', disabled:unreadBusy, run:markUnread}] : []),
   ];
@@ -372,6 +392,7 @@ export default function ChatWindow({
               <path d="M21 13v6H3V5h13M3 6l9 7 3-2.2"/><circle cx="20" cy="5" r="3" fill="currentColor" stroke="none"/>
             </svg>
           </button>}
+          {!narrow && <button type="button" className={styles.headerBtn} title={tr("Закреплённые сообщения")} aria-label={tr("Закреплённые сообщения")} onClick={openPins}><PinIcon /></button>}
           <button type="button" className={styles.headerBtn} title={tr("Треды")} aria-label={tr("Треды")} onClick={() => openThread(null)}>☰</button>
           <button
             className={`${styles.headerBtn} ${searchOpen ? styles.active : ''}`}
@@ -460,6 +481,7 @@ export default function ChatWindow({
         </div>
       )}
 
+      {!draft && pinsOpen && <PinnedPanel chatId={chatId} onClose={closePins} onOpen={item => { closePins(); useAppStore.getState().requestMessageJump(chatId,item.message_id,item.thread_root_id); }} />}
       {!draft && threadSelection?.chatVersion === chatVersion && <ThreadPanel key={`${chatVersion}-${threadSelection.rootId ?? 'directory'}-${threadSelection.nonce ?? ''}`} chatId={chatId} senderAvatars={senderAvatars} initialRootId={threadSelection.rootId} initialMessageId={threadSelection.targetId} compact={narrow} onClose={closeThread} />}
 
       {!draft && showGroupInfo && (

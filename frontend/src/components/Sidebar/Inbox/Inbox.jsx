@@ -3,7 +3,7 @@ import { tr, useLanguage } from '../../../i18n';
 import toast from 'react-hot-toast';
 import styles from './Inbox.module.css';
 
-export default function Inbox({ title, emptyLabel, moreLabel, fetchPage, itemsField, keyField, revision, onClose, onOpen, renderItem, renderActions }) {
+export default function Inbox({ title, emptyLabel, moreLabel, fetchPage, itemsField, keyField, revision, onClose, onOpen, renderItem, renderActions, closeLabel = "Назад к чатам" }) {
   useLanguage();
   const [items,setItems] = useState([]);
   const [cursor,setCursor] = useState(null);
@@ -36,7 +36,7 @@ export default function Inbox({ title, emptyLabel, moreLabel, fetchPage, itemsFi
     finally { if (action.current === controller) { action.current = null; setBusy(false); } }
   }
   return <section className={styles.inbox} aria-label={tr(title)}>
-    <header><button title={tr('Назад к чатам')} onClick={onClose}>‹</button><h2>{tr(title)}</h2><button title={tr('Обновить')} onClick={() => load()} disabled={loading}>↻</button></header>
+    <header><button title={tr(closeLabel)} aria-label={tr(closeLabel)} onClick={onClose}>‹</button><h2>{tr(title)}</h2><button title={tr('Обновить')} onClick={() => load()} disabled={loading}>↻</button></header>
     <div className={styles.list} aria-busy={loading}>
       {error && <div role="alert" className={styles.empty}>{error}<button onClick={() => load()}>{tr('Повторить')}</button></div>}
       {items.map(item => {

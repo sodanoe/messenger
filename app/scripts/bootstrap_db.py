@@ -15,7 +15,7 @@ from app.core.database import engine
 from app.models import Base, User
 from app.services.auth_service import _hash_password
 
-REVISION = "28_saved_messages"
+REVISION = "29_pinned_messages"
 
 
 def initialize(conn):

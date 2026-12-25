@@ -10,6 +10,7 @@ import { groupReactions, reactionPickerPosition, toggleReaction } from '../../..
 import { fmtTime, fmtWorkspaceTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { useMessageSaved } from '../../../hooks/useMessageSaved';
+import { useMessagePinned } from '../../../hooks/useMessagePinned';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
 import ReactionPicker from './ReactionPicker/ReactionPicker';
 import ActionMenu from '../../ActionMenu/ActionMenu';
@@ -36,6 +37,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   const [ctxMenuState, setCtxMenuState] = useState({ open: false, top: 0, left: 0 });
   const [lightboxUrl, setLightboxUrl] = useState(null);
   const saveAction = useMessageSaved(currentChat?.id, message.id, ctxMenuState.open ? ctxMenuState.nonce : null);
+  const pinAction = useMessagePinned(currentChat?.id, message.id, ctxMenuState.open && !archived ? ctxMenuState.nonce : null);
   const rowRef = useRef(null);
 
   const isMe = message.sender_id === me?.id;
@@ -130,6 +132,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     }}] : []),
     ...(message.content ? [{key:'copy', label:tr("Скопировать"), icon:'▢', run:handleCopy}] : []),
     ...(message.id && currentChat?.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(currentChat.id, message.id)}, saveAction] : []),
+    ...(!archived && message.id ? [pinAction] : []),
     ...(canEdit ? [
       {key:'edit', label:tr("Редактировать"), icon:'✎', run:handleEdit},
       {key:'delete', label:tr("Удалить"), icon:'⌫', danger:true, run:handleDelete},

@@ -12,6 +12,7 @@ import { deleteMessage, promptEditMessage, copyMessageLink } from '../../../serv
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { useMessageSaved } from '../../../hooks/useMessageSaved';
+import { useMessagePinned } from '../../../hooks/useMessagePinned';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
@@ -37,6 +38,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
   const [menuPosition, setMenuPosition] = useState({top:0,left:0});
   const [actionNonce, setActionNonce] = useState(0);
   const saveAction = useMessageSaved(chatId, message?.id, actionsOpen ? actionNonce : null);
+  const pinAction = useMessagePinned(chatId,message?.id,actionsOpen && !archived ? actionNonce : null);
   const messageRef = useRef(null);
   const [reacting, setReacting] = useState(false);
   if (!message) return <div className={styles.deleted}>{tr('Исходное сообщение удалено')}</div>;
@@ -61,6 +63,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     ...(compact && !archived ? [{key:'react', label:tr("Добавить реакцию"), icon:'☺', disabled:reacting, run:() => openReaction(messageRef.current?.getBoundingClientRect())}] : []),
     ...(message.content ? [{key:'copy', label:tr("Скопировать"), icon:'▢', run:copy}] : []),
     ...(chatId && message.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(chatId, message.id)}, saveAction] : []),
+    ...(!archived && message.id ? [pinAction] : []),
     ...(compact && canEdit ? [
       {key:'edit', label:tr("Редактировать"), icon:'✎', run:() => onEdit(message)},
       {key:'delete', label:tr("Удалить"), icon:'⌫', danger:true, run:() => onDelete(message.id)},

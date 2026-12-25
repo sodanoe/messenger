@@ -1,6 +1,15 @@
 import { create } from 'zustand';
 
 const english = {
+  "Закреплённые сообщения": "Pinned messages",
+  "Закрепить сообщение": "Pin message",
+  "Открепить сообщение": "Unpin message",
+  "Сообщение закреплено": "Message pinned",
+  "Сообщение откреплено": "Message unpinned",
+  "Не удалось проверить закрепление": "Could not check pin status",
+  "Закреплённых сообщений пока нет": "No pinned messages yet",
+  "Закрепил(а): {}": "Pinned by {}",
+
   "Ещё сообщения": "More messages",
   "Сохранить сообщение": "Save message",
   "Убрать из сохранённых": "Remove from saved",
