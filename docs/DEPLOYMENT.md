@@ -13,9 +13,9 @@ bash install.sh
 По умолчанию `http://127.0.0.1:8080` — только локальный доступ. БД, Redis и API не публикуют порты. Отдельные именованные тома содержат PostgreSQL, Redis и медиа; не удаляйте их через `down -v`. Команды управления:
 
 ```bash
-docker compose -p messenger-selfhost --env-file .env.selfhost -f compose.selfhost.yml ps
-docker compose -p messenger-selfhost --env-file .env.selfhost -f compose.selfhost.yml logs -f app
-docker compose -p messenger-selfhost --env-file .env.selfhost -f compose.selfhost.yml down
+docker compose -p messenger-selfhost --env-file .env.selfhost -f deploy/selfhost/compose.yml ps
+docker compose -p messenger-selfhost --env-file .env.selfhost -f deploy/selfhost/compose.yml logs -f app
+docker compose -p messenger-selfhost --env-file .env.selfhost -f deploy/selfhost/compose.yml down
 ```
 
 `MESSENGER_PORT` в `.env.selfhost` меняет порт (по умолчанию 8080). Не публикуйте обычный HTTP в интернет или недоверенную сеть: для удалённого доступа держите bind на loopback, настройте внешний HTTPS-прокси/туннель, измените `COOKIE_SECURE=true` и перезапустите стек. Если внешний прокси не передаёт доверенный адрес пользователя, rate limit на вход будет общим для его клиентов. Не используйте `MESSENGER_BIND=0.0.0.0` без понимания этого риска.
@@ -26,7 +26,7 @@ docker compose -p messenger-selfhost --env-file .env.selfhost -f compose.selfhos
 
 ```bash
 # Абсолютный путь вне репозитория, ещё не существующий каталог:
-bash backup.sh /srv/backups/messenger-2026-12-25
+bash install.sh backup /srv/backups/messenger-2026-12-25
 ```
 
 Скрипт проверяет готовность, временно останавливает только API и SPA выбранного self-hosted стека, сохраняет согласованную копию PostgreSQL, медиа, конфигурации с ключами и постоянных данных Redis (статусы, настройки медиа, позиции прочтения), метаданные версии схемы и ID образов. После успеха или ошибки пытается возобновить работу исходного стека. Это краткая плановая недоступность: выбирайте подходящее время и не запускайте параллельно обновление. Каталог создаётся с правами 700, файлы с правами 600. `SHA256SUMS` защищает от случайного повреждения, не от умышленной подмены. Бэкап содержит конфиденциальную информацию, включая секреты и медиа; шифруйте его перед переносом/хранением и не коммитьте в Git.
@@ -35,10 +35,10 @@ bash backup.sh /srv/backups/messenger-2026-12-25
 
 ```bash
 # На новом сервере, где ещё нет messenger-selfhost и .env.selfhost:
-bash restore.sh /srv/backups/messenger-2026-12-25
+bash install.sh restore /srv/backups/messenger-2026-12-25
 ```
 
-`restore.sh` проверяет контрольные суммы, отсутствие существующих контейнеров, сети, томов и env-файла, импортирует БД, медиа и постоянные параметры Redis, проверяет ключ и готовность, лишь затем запускает API и SPA. Старые refresh-сессии, access-токены, WS-тикеты и presence не восстанавливаются: пользователи войдут заново. По умолчанию восстановленная установка доступна только на loopback HTTP; настройте HTTPS до сетевого доступа. При ошибке исходные данные не изменяются; частично восстановленный **новый** проект остаётся для диагностики, не выдаётся за успешный. Не запускайте восстановление в рабочий проект.
+`install.sh restore` проверяет контрольные суммы, отсутствие существующих контейнеров, сети, томов и env-файла, импортирует БД, медиа и постоянные параметры Redis, проверяет ключ и готовность, лишь затем запускает API и SPA. Старые refresh-сессии, access-токены, WS-тикеты и presence не восстанавливаются: пользователи войдут заново. По умолчанию восстановленная установка доступна только на loopback HTTP; настройте HTTPS до сетевого доступа. При ошибке исходные данные не изменяются; частично восстановленный **новый** проект остаётся для диагностики, не выдаётся за успешный. Не запускайте восстановление в рабочий проект.
 
 Для теста или миграции на том же хосте можно задать новое имя через `MESSENGER_PROJECT`, новый `MESSENGER_ENV_FILE` вне репозитория и `MESSENGER_PORT`, предварительно присвоив подготовленным образам соответствующие теги `<project>-api:local` и `<project>-web:local`. Не переключайте реальный трафик, пока не проверены вход, история и медиа.
 
@@ -47,10 +47,10 @@ bash restore.sh /srv/backups/messenger-2026-12-25
 Перед обновлением скачайте/проверьте нужный релиз и перейдите на его Git-коммит. Запустите в checkout нового релиза:
 
 ```bash
-bash update.sh /srv/backups/messenger-before-update
+bash install.sh update /srv/backups/messenger-before-update
 ```
 
-Скрипт собирает новые образы под отдельным временным тегом, не останавливая текущий API. Затем сохраняет старые образы под тегом `pre-update-*`, останавливает API/SPA и создаёт согласованный бэкап через `backup.sh --keep-stopped`. Применяет Alembic из кандидата, проверяет ключ, версию схемы и зависимости до запуска новых контейнеров. Не запускайте обновление одновременно с ручным деплоем. Требуется доступ к зависимостям при сборке; для нового офлайн-релиза предварительно подготовьте совместимые образы.
+Скрипт собирает новые образы под отдельным временным тегом, не останавливая текущий API. Затем сохраняет старые образы под тегом `pre-update-*`, останавливает API/SPA и создаёт согласованный бэкап через `install.sh backup --keep-stopped`. Применяет Alembic из кандидата, проверяет ключ, версию схемы и зависимости до запуска новых контейнеров. Не запускайте обновление одновременно с ручным деплоем. Требуется доступ к зависимостям при сборке; для нового офлайн-релиза предварительно подготовьте совместимые образы.
 
 Если проверка после начала миграции не прошла, скрипт пытается оставить API/SPA остановленными, поскольку старая версия может быть несовместима с уже изменившейся БД. Бэкап и старые образы остаются. Не делайте автоматический downgrade или `down -v`: для безопасного отката восстановите бэкап в новый стек на старых образах и проверьте его перед переключением трафика. В ходе работы пользователи временно не смогут писать в чат.
 
@@ -185,57 +185,7 @@ docker compose -f docker-compose.prod.yml ps
 
 ## 6. Nginx
 
-Шаблон `deploy/nginx_vps.conf` проксирует **всё** на API и не раздаёт SPA. Для production нужен конфиг, который:
-
-1. терминирует TLS;
-2. раздаёт статическую сборку SPA;
-3. проксирует API, WebSocket и медиа.
-
-Пример:
-
-```nginx
-server {
-    listen 80;
-    server_name messenger.example.com;
-    return 301 https://$host$request_uri;
-}
-
-server {
-    listen 443 ssl http2;
-    server_name messenger.example.com;
-
-    ssl_certificate     /etc/letsencrypt/live/messenger.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/messenger.example.com/privkey.pem;
-
-    root /var/www/messenger;
-    index index.html;
-    client_max_body_size 25M;
-
-    # SPA
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-
-    # API, WebSocket, медиа, Swagger
-    location ~ ^/(api/v1|auth|users|contacts|chats|media|admin|emojis|ws|docs|openapi\.json)(/|$) {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_http_version 1.1;
-
-        proxy_set_header Host              $host;
-        proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Authorization     $http_authorization;
-        proxy_set_header Upgrade           $http_upgrade;
-        proxy_set_header Connection        "upgrade";
-
-        proxy_read_timeout 3600s;
-        proxy_send_timeout 3600s;
-        proxy_connect_timeout 10s;
-        proxy_cache off;
-    }
-}
-```
+Готовый общий шаблон [deploy/nginx_vps.conf](../deploy/nginx_vps.conf) терминирует TLS, отдаёт статическую SPA, маршрутизирует legacy и `/api/v1`, WebSocket и закрытые медиа. Замените `messenger.example.com`, пути сертификатов и `root /var/www/messenger` под свой сервер. Проверяйте `nginx -t` до reload. Конфигурация уже содержит правила свежести для SPA, service worker и `/version.json` и не кеширует авторизованный API. Не копируйте её поверх существующей серверной конфигурации без проверки.
 
 `Authorization` обязателен: приватные медиа загружаются с Bearer. `Upgrade`/`Connection` — для WebSocket. `client_max_body_size 25M` должен быть больше `MEDIA_MAX_UPLOAD_MB`.
 
@@ -246,41 +196,12 @@ server {
 Не используйте `alias` или `root` для всего `/media/`: это обходит проверку членства/владения в FastAPI. Удалите такое правило (либо замените на прокси с Authorization, без кеширования) и оставьте только API-маршрут. Уже закешированные публично файлы невозможно отозвать задним числом. До выкладки проверьте `nginx -t`, после reload — что GET случайного тестового пути `/media/private-check.jpg` без токена возвращает `401` и тот же запрос через `/api/v1/media/private-check.jpg` тоже возвращает `401`. Проверяйте доступ к реальным вложениям только под тестовыми пользователями.
 
 
-## 7. `deploy.sh`
+## 7. Внешний webhook и ручной деплой
 
-Запуск из корня репозитория — `bash deploy.sh`. Это **шаблон**, а не готовый универсальный деплой. Перед использованием:
+Для универсальной установки используйте `bash install.sh`, а для обновления — `bash install.sh update /path/to/backup`. Для существующего VPS доступны `Dockerfile`, `docker-compose.prod.yml`, [шаблон Nginx](../deploy/nginx_vps.conf) и `deploy/check-ready.sh`; расположение этих файлов не меняется. Старый SSH-шаблон `deploy.sh` удалён: он дублировал ручной порядок, не выполнял миграции и проверку QA.
 
-- замените `REMOTE_USER`, `REMOTE_HOST`, `REMOTE_DIR`, `SSH_KEY`, `DOMAIN`;
-- проверьте, что на сервере есть `docker-compose` (скрипт использует v1-команду; на новых системах может быть только `docker compose`);
-- проверьте `MEDIA_HOST_PATH` в `.env` — это путь на хосте, который монтируется в `/app/media`;
-- заранее подготовьте серверный `.env`. Для восстановления используйте исходный ключ из защищённой копии.
+Приватные webhook-скрипты (`server_deploy.sh`, `webhook.py`) и их секреты должны оставаться на сервере, вне репозитория. Сохраните отдельный серверный `$DATA/.env`, не подменяйте его локальным env. На временном стенде сначала проверьте цель `tests`; backend, frontend и полную выкладку запускайте через собственный проверенный webhook. Перед выкладкой убедитесь, что медиа-каталог доступен на запись пользователю контейнера.
 
-Что скрипт делает:
-
-1. Собирает образ `messenger-backend` локально.
-2. `docker save` → rsync на сервер → `docker load`.
-3. Копирует Compose, проверку готовности и шаблон Nginx.
-4. Проверяет серверный `.env` и совпадение ключа с `.crypto-key`, если файл есть. Секреты не меняет.
-5. Перезапускает стек и настраивает Nginx + Certbot.
-
-Чего скрипт **не** делает:
-
-- не собирает и не публикует frontend;
-- не выполняет `bootstrap_db` и `alembic upgrade head`;
-- не делает бэкап;
-- не проверяет успешность миграций.
-
-Эти шаги нужно выполнять отдельно.
-
-### Внешний webhook с server_deploy.sh
-
-Сохраните отдельный серверный `$DATA/.env`. Не запускайте корневой `deploy.sh` в дополнение к webhook.
-После обновления checkout проверьте `deploy/server_deploy.patch` относительно установленного скрипта
-из каталога, где находится `server_deploy.sh`, командой
-`patch --dry-run -p1 < /path/to/messenger/deploy/server_deploy.patch`.
-Примените изменения вручную после проверки. Перед выкладкой убедитесь, что каталог медиа уже создан и доступен пользователю контейнера. Сначала проверьте цель `tests` на отдельном стенде.
-
-Патч сохраняет цели backend/frontend/all/tests и сборку candidate.
 Оба API временного стенда после bootstrap и рабочий API после пересоздания должны пройти
 `bash deploy/check-ready.sh http://127.0.0.1:PORT`. После миграции и до смены тега latest
 контейнер candidate выполняет `python -m app.scripts.check_ready` с тем же Compose override.
@@ -376,10 +297,6 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 
 ## 12. Известные ограничения deployment-assets
 
-- `deploy.sh` использует `docker-compose` v1 и рассчитан на конкретную схему сервера.
-- `deploy/nginx_vps.conf` не раздаёт SPA.
-- Корневой deploy.sh не запускает миграции.
 - Нет CORS: frontend и API должны быть на одном origin.
 - Медиа — один локальный том; для нескольких хостов нужна общая ФС или S3.
 - `frontend/.env.production` по умолчанию пуст: клиент использует origin страницы. Для отдельного API задайте `VITE_API_URL`.
-- В корне лежат пустые `package.json`/`package-lock.json` — артефакт, не используемый проектом.

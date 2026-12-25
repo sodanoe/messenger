@@ -19,7 +19,7 @@ cleanup() {
     local failed=0
     for project in "$origin" "$restored"; do
         if [[ -f "$qa/$project.env" ]]; then
-            MESSENGER_PROJECT="$project" docker compose --project-name "$project" --env-file "$qa/$project.env" -f compose.selfhost.yml down -v --remove-orphans || failed=1
+            MESSENGER_PROJECT="$project" docker compose --project-name "$project" --env-file "$qa/$project.env" -f deploy/selfhost/compose.yml down -v --remove-orphans || failed=1
         fi
         docker image rm "$project-api:local" "$project-web:local" >/dev/null 2>&1 || true
         for role in api web; do
@@ -60,21 +60,21 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     actual = client.get(media['url']).raise_for_status().content
     Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'sha':hashlib.sha256(actual).hexdigest()}))
 PY
-bash backup.sh "$qa/backup"
+bash install.sh backup "$qa/backup"
 # Restore to a new project with the same already-built images. Existing source
 # stays online; restore refuses to touch it.
 docker tag "$origin-api:local" "$restored-api:local"
 docker tag "$origin-web:local" "$restored-web:local"
-if bash restore.sh "$qa/backup"; then echo 'FAIL: restored over existing origin' >&2; exit 1; fi
+if bash install.sh restore "$qa/backup"; then echo 'FAIL: restored over existing origin' >&2; exit 1; fi
 export MESSENGER_PROJECT="$restored" MESSENGER_ENV_FILE="$qa/$restored.env" MESSENGER_PORT="$RESTORED_PORT"
 # Corruption must be detected before creating an env or any resource.
 printf 'x' >> "$qa/backup/redis.json"
-if bash restore.sh "$qa/backup"; then echo 'FAIL: accepted corrupted backup' >&2; exit 1; fi
+if bash install.sh restore "$qa/backup"; then echo 'FAIL: accepted corrupted backup' >&2; exit 1; fi
 [[ ! -e "$MESSENGER_ENV_FILE" ]]
 truncate -s -1 "$qa/backup/redis.json"
-bash restore.sh "$qa/backup"
+bash install.sh restore "$qa/backup"
 # A same-schema update must make a pre-migration backup and preserve data.
-MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT" bash update.sh "$qa/update-backup"
+MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT" bash install.sh update "$qa/update-backup"
 "$python" - <<'PY'
 import hashlib
 import json

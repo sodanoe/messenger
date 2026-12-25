@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Restore only into a new standalone Compose project; never overwrite a stack.
 set -euo pipefail
-source "$(dirname -- "${BASH_SOURCE[0]}")/deploy/selfhost-common.sh"
-[[ $# == 1 && "$1" = /* ]] || fail 'Использование: bash restore.sh /absolute/path/to/backup'
+source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+[[ $# == 1 && "$1" = /* ]] || fail 'Использование: bash install.sh restore /absolute/path/to/backup'
 source_dir=$(realpath -- "$1")
 outside_checkout "$source_dir"
 [[ ! -e "$env_file" && ! -L "$env_file" ]] || fail 'Файл установки уже существует; выберите новый стек и env-файл'

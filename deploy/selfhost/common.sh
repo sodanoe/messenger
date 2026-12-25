@@ -1,17 +1,18 @@
 # Shared backup/restore helpers, sourced from this repository's scripts.
 set -euo pipefail
 fail() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
-root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 cd -- "$root"
 export MESSENGER_PROJECT=${MESSENGER_PROJECT:-messenger-selfhost}
 [[ "$MESSENGER_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail 'Недопустимое имя проекта'
 env_file=${MESSENGER_ENV_FILE:-.env.selfhost}
 # The private persisted configuration is authoritative.
 unset POSTGRES_PASSWORD JWT_SECRET CRYPTO_KEY ADMIN_USERNAME COOKIE_SECURE
-compose=(docker compose --project-name "$MESSENGER_PROJECT" --env-file "$env_file" -f compose.selfhost.yml)
+compose=(docker compose --project-name "$MESSENGER_PROJECT" --env-file "$env_file" -f deploy/selfhost/compose.yml)
 files=(installation.env database.dump media.tar.gz redis.json metadata.txt)
 
 check_docker() {
+    command -v curl >/dev/null || fail 'Установите curl'
     docker compose version >/dev/null 2>&1 || fail 'Нужен Docker Compose v2'
     docker info >/dev/null 2>&1 || fail 'Нет доступа к Docker Engine'
 }

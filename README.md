@@ -77,7 +77,7 @@ cd messenger
 bash install.sh
 ```
 
-Откройте [http://127.0.0.1:8080](http://127.0.0.1:8080), войдите как `admin` с паролем, который запросил установщик. По умолчанию порт доступен только на машине установки. Ключи и данные сохраняются при повторном запуске. Для HTTPS, резервных копий и настройки сети см. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Откройте [http://127.0.0.1:8080](http://127.0.0.1:8080), войдите как `admin` с паролем, который запросил установщик. По умолчанию порт доступен только на машине установки. Ключи и данные сохраняются при повторном запуске. Для обслуживания: `bash install.sh --help` (backup, restore, update). Для HTTPS, резервных копий и настройки сети см. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ### Локальная разработка
 
@@ -176,7 +176,8 @@ node --experimental-vm-modules --test tests/review-client.test.mjs
 │   ├── scripts/            # Bootstrap и обслуживание медиа
 │   └── ws/                 # WebSocket-менеджер и Redis Pub/Sub
 ├── alembic/                # Миграции PostgreSQL
-├── deploy/                 # Шаблон Nginx
+├── deploy/                 # Шаблон VPS, health-check и standalone-утилиты
+│   └── selfhost/           # Compose и install/backup/restore/update реализации
 ├── frontend/               # React-клиент
 │   └── src/
 │       ├── components/     # ChatWindow, Sidebar, MessageItem, панели
@@ -187,9 +188,11 @@ node --experimental-vm-modules --test tests/review-client.test.mjs
 │       ├── store/          # Zustand-срезы состояния
 │       └── utils/          # Форматирование сообщений
 ├── tests/                  # pytest, Node и браузерные сценарии
+├── install.sh              # Единая команда установки, backup/restore и update
+├── setup_local.sh          # Локальная разработка
 ├── Dockerfile              # Multi-stage образ backend
 ├── docker-compose.yml      # Локальная разработка: PostgreSQL и Redis
-└── docker-compose.prod.yml # Production-стек
+└── docker-compose.prod.yml # Существующий VPS-стек (без SPA)
 ```
 
 ## Документация

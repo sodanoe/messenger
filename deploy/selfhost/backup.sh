@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Consistent offline backup of the standalone stack. Brief maintenance downtime.
 set -euo pipefail
-source "$(dirname -- "${BASH_SOURCE[0]}")/deploy/selfhost-common.sh"
+source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 keep_stopped=false
 if [[ ${1:-} == --keep-stopped ]]; then keep_stopped=true; shift; fi
-[[ $# == 1 ]] || fail 'Использование: bash backup.sh [--keep-stopped] /absolute/path/to/new-backup-directory'
+[[ $# == 1 ]] || fail 'Использование: bash install.sh backup [--keep-stopped] /absolute/path/to/new-backup-directory'
 [[ "$1" = /* ]] || fail 'Укажите абсолютный путь'
 target=$(realpath -m -- "$1")
 outside_checkout "$target"

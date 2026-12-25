@@ -24,7 +24,7 @@ def pytest_collection_modifyitems(items):
     if missing:
         raise pytest.UsageError(
             f"Missing {', '.join(missing)} in {sys.executable}. "
-            "Use python run_tests.py or install requirements-test.txt "
+            "Install requirements-test.txt "
             "in this interpreter and run python -m pytest."
         )
 

@@ -2,8 +2,13 @@
 .crypto-key
 .jwt-secret
 .env
-.env.selfhost*
-!.env.selfhost.example
+.env.*
+!.env.example
+!.env.prod.example
+!frontend/.env.production
+/server_deploy.sh
+/webhook.py
+/deploy.patch
 *.key
 *.pem
 
@@ -13,6 +18,8 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+.pytest_cache/
+.ruff_cache/
 
 # Docker artifacts
 *.tar.gz
@@ -26,8 +33,6 @@ app/media/
 .vscode/
 *.swp
 
-.venv/
-.idea/
 pre_for_github.py
 .DS_Store
 

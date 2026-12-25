@@ -27,7 +27,7 @@ services:
       retries: 20
   app:
     build:
-      context: .
+      context: ../..
     image: ${MESSENGER_PROJECT:-messenger-selfhost}-api:local
     restart: unless-stopped
     # Only the internal Nginx can reach this port from outside the Compose network.
@@ -55,7 +55,7 @@ services:
       start_period: 15s
   web:
     build:
-      context: frontend
+      context: ../../frontend
       dockerfile: Dockerfile.web
       args:
         VITE_BUILD_SHA: ${VITE_BUILD_SHA:-unknown}

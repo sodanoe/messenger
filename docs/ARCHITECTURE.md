@@ -53,7 +53,7 @@ flowchart LR
     BG --> PG
 ```
 
-Все HTTP-маршруты расположены в корне (`/auth`, `/users`, `/chats`, `/media`, ...), отдельного префикса `/api` нет. В production Nginx терминирует TLS, раздаёт статическую сборку SPA и проксирует API, WebSocket и медиа. Шаблон `deploy/nginx_vps.conf` в текущем виде только проксирует всё на API — конфигурацию для SPA нужно добавить (см. [DEPLOYMENT.md](DEPLOYMENT.md)).
+Публичный HTTP/WS API доступен под `/api/v1`; прежние маршруты в корне сохранены для совместимости. В production Nginx терминирует TLS, раздаёт SPA и проксирует API, WebSocket и закрытые медиа. Общий шаблон — `deploy/nginx_vps.conf`, встроенный Nginx standalone — `frontend/nginx.selfhost.conf`; см. [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ### Компоненты
 

@@ -15,7 +15,7 @@ export ADMIN_PASSWORD
 ADMIN_PASSWORD=$(openssl rand -hex 16)
 cleanup() {
     if [[ -f "$MESSENGER_ENV_FILE" ]]; then
-        if ! docker compose --project-name "$MESSENGER_PROJECT" --env-file "$MESSENGER_ENV_FILE" -f compose.selfhost.yml down -v --remove-orphans; then
+        if ! docker compose --project-name "$MESSENGER_PROJECT" --env-file "$MESSENGER_ENV_FILE" -f deploy/selfhost/compose.yml down -v --remove-orphans; then
             printf 'Cleanup failed; isolated project: %s, env: %s\n' "$MESSENGER_PROJECT" "$MESSENGER_ENV_FILE" >&2
             return 1
         fi

@@ -150,7 +150,7 @@ WEB_URL=http://127.0.0.1:5173 python -m tests.browser_long_history
 2. Поднять PostgreSQL 16 и Redis 7 в service containers.
 3. Bootstrap + запуск API.
 4. `pytest -q tests`.
-5. `npm ci --legacy-peer-deps && npm run lint && npm run build`.
+5. `cd frontend && npm ci --legacy-peer-deps && npm run lint && npm run build`.
 6. Node-тесты на Node.js 24.
 
 Покрытие (coverage) в репозитории не собирается. Если добавляете `pytest-cov`, исключайте `tests/` и миграции.

@@ -121,7 +121,7 @@ python -m app.scripts.bootstrap_db
 python -m alembic upgrade head
 ```
 
-`alembic/env.py` загружает `.env` и берёт `DATABASE_URL` из окружения. Миграции не выполняются автоматически ни при старте приложения, ни в `deploy.sh`.
+`alembic/env.py` загружает `.env` и берёт `DATABASE_URL` из окружения. Миграции не выполняются автоматически при старте приложения. Для standalone-обновлений предусмотрен `bash install.sh update /path/to/backup`; внешние VPS-скрипты выполняют миграции отдельно.
 
 ### Новая миграция
 
