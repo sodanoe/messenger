@@ -1,4 +1,5 @@
 import { emptyChat } from './emptyChat';
+import { draftStorage } from '../utils/draftStorage';
 
 export const timelineIncoming = chat => chat && ('last_timeline_incoming_id' in chat ? chat.last_timeline_incoming_id ?? 0 : chat.last_incoming_id ?? chat.last_message_id ?? 0);
 
@@ -43,6 +44,7 @@ export const chatSlice = (set, get) => ({
     const onlineIds = new Set(state.onlineIds);
     const presenceChanged = presenceAtStart !== undefined && presenceAtStart !== state.onlineIds;
     const ids = new Set(incoming.map(c => c.id));
+    if (state.me?.id) draftStorage.prune(state.me.id,ids);
     const retained = (entries, allowDraft = false) => Object.fromEntries(
       Object.entries(entries).filter(([id]) => ids.has(Number(id)) || (allowDraft && Number(id) < 0))
     );
@@ -65,8 +67,9 @@ export const chatSlice = (set, get) => ({
       return chat;
     });
     return {
-      chats,
+      chats, chatsLoaded:true,
       drafts: retained(state.drafts, true),
+      threadDrafts: Object.fromEntries(Object.entries(state.threadDrafts).filter(([key]) => ids.has(Number(key.split(':')[0])))),
       retries: retained(state.retries, true),
       failedSends: retained(state.failedSends, true),
       onlineIds,

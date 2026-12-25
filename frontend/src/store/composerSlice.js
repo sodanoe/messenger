@@ -1,3 +1,5 @@
+import { draftStorage } from '../utils/draftStorage';
+
 export const composerSlice = (set, get) => ({
   directDraftSends: {},
   composerOperations: 0,
@@ -27,9 +29,11 @@ export const composerSlice = (set, get) => ({
   }),
   failedSends: {},
 
-  // Черновики живут только в памяти текущей сессии.
+  // Текст сохраняется локально только после проверки аккаунта.
   saveDraft: (id, text, session) => set(state => {
-    if (session !== state.sessionVersion || (id >= 0 && state.currentChat?.id !== id && !state.chats.some(c => c.id === id))) return state;
+    if (session !== state.sessionVersion || (id >= 0 && !state.chats.some(c => c.id === id) && (state.chatsLoaded || state.currentChat?.id !== id))) return state;
+    if (state.me?.id) draftStorage.write(state.me.id,'chat',id,text);
+    if ((state.drafts[id] || '') === text) return state;
     const drafts = { ...state.drafts };
     if (text) drafts[id] = text;
     else delete drafts[id];

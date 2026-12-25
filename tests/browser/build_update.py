@@ -49,11 +49,21 @@ def main():
 
                 page.locator("aside").get_by_text("Update QA", exact=True).click()
                 editor = page.locator(".chat-area textarea")
+                # A normal text draft is saved; simulate a full local storage
+                # device so the update still requires confirmation.
+                page.evaluate("""() => {
+                    window.originalStorageSet = Storage.prototype.setItem;
+                    Storage.prototype.setItem = function(key, value) {
+                        if (key.startsWith('msng_draft_v1:')) throw new DOMException('Quota','QuotaExceededError');
+                        return window.originalStorageSet.call(this,key,value);
+                    };
+                }""")
                 editor.fill("Unsaved work")
                 page.once("dialog", lambda dialog: dialog.dismiss())
                 button.click()
                 expect(editor).to_have_value("Unsaved work")
                 assert page.url == before
+                page.evaluate("() => { Storage.prototype.setItem = window.originalStorageSet; }")
 
                 pending = []
                 def hold(route):

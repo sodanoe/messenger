@@ -1,4 +1,5 @@
 import { emptyChat } from './emptyChat';
+import { draftStorage } from '../utils/draftStorage';
 
 // Проверяем только совпадение сессии между вкладками.
 // Подлинность токена и права доступа проверяет сервер.
@@ -46,7 +47,30 @@ export const authSlice = (set, get) => ({
     set({ token });
   },
 
-  setMe: (me) => set({ me, isAdmin: Boolean(me?.is_admin) }),
+  setMe: (me) => set(state => {
+    // A profile response from a tab whose session was replaced cannot claim
+    // the local draft namespace of the newly signed-in account.
+    const saved = localStorage.getItem('msng_token');
+    if (me?.id && (!saved || saved !== state.token && !sameSession(saved,state.token))) return state;
+    const profile = {me,isAdmin:Boolean(me?.is_admin)};
+    if (!me?.id || me.id === state.me?.id) return profile;
+    const stored = draftStorage.open(me.id);
+    // The chat list can finish loading before the verified profile.
+    const ids = new Set(state.chats.map(chat => chat.id));
+    const allowed = id => !state.chatsLoaded || ids.has(Number(id));
+    if (state.chatsLoaded) draftStorage.prune(me.id,ids);
+    const sameAccount = !state.me?.id;
+    const drafts = Object.fromEntries(Object.entries({...stored.drafts,...(sameAccount ? state.drafts : {})})
+      .filter(([id]) => Number(id) < 0 || allowed(id)));
+    const threadDrafts = Object.fromEntries(Object.entries({...stored.threadDrafts,...(sameAccount ? state.threadDrafts : {})})
+      .filter(([key]) => allowed(key.split(':')[0])));
+    // Text entered while the profile request was in flight is now verified.
+    if (sameAccount) {
+      for (const [id,text] of Object.entries(state.drafts)) if (id in drafts) draftStorage.write(me.id,'chat',id,text);
+      for (const [key,value] of Object.entries(state.threadDrafts)) if (key in threadDrafts && value.content != null) draftStorage.write(me.id,'thread',key,value.content);
+    }
+    return {...profile,drafts,threadDrafts};
+  }),
   setIsAdmin: (isAdmin) => set({ isAdmin }),
 
   syncSession: () => {
@@ -60,7 +84,10 @@ export const authSlice = (set, get) => ({
 
   logout: () => {
     const saved = localStorage.getItem('msng_token');
-    if (!saved || saved === get().token || sameSession(saved, get().token)) {
+    const {me,token} = get();
+    if (me?.id) draftStorage.purge(me.id);
+    if (!saved || saved === token || sameSession(saved, token)) {
+      if (!me?.id) draftStorage.purgeStored();
       localStorage.removeItem('msng_token');
       localStorage.removeItem('msng_chat');
     }
@@ -70,7 +97,7 @@ export const authSlice = (set, get) => ({
       sessionVersion: state.sessionVersion + 1,
       chatVersion: state.chatVersion + 1,
       token: null, me: null, isAdmin: false, filesVersion: 0, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0,
-      currentChat: null, onlineIds: null, chats: [],
+      currentChat: null, onlineIds: null, chats: [], chatsLoaded:false,
       lastInvite: null, customEmojis: [], inputRef: null,
     }));
   },

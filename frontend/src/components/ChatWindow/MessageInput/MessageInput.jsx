@@ -7,12 +7,14 @@ import { useRef, useState, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { ensureContact } from '../../../services/contacts';
 import { newRequest, postMessage, postDirectMessage } from '../../../services/sendMessage';
+import { draftStorage } from '../../../utils/draftStorage';
 import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
 import toast from 'react-hot-toast';
 import styles from './MessageInput.module.css';
 
 export default function MessageInput({ mediaUpload, searchOpen }) {
   const inputRef = useRef(null);
+  const edited = useRef(false);
   const tailRequest = useAppStore(s => s.tailRequest);
   useEffect(() => {
     if (!searchOpen && !isTouchLayout()) inputRef.current?.focus({ preventScroll: true });
@@ -30,11 +32,16 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   const chatId = currentChat.id;
   const draft = currentChat.draft === true;
   const starting = useAppStore(s => Boolean(s.directDraftSends[chatId]));
-  const mention = useMentionComposer(draft ? null : chatId, chatVersion, inputRef, value => { inputRef.current.value = value; autoGrow(); });
+  const mention = useMentionComposer(draft ? null : chatId, chatVersion, inputRef, value => { inputRef.current.value = value; persist(value); autoGrow(); });
   const failed = failedSends[chatId]?.[0];
   const [emojiBarOpen, setEmojiBarOpen] = useState(false);
   const [emojiBarPos, setEmojiBarPos] = useState({ top: 0, left: 0 });
   const [isDragOver, setIsDragOver] = useState(false); // ← фикс
+
+  function persist(value) {
+    edited.current = true;
+    saveDraft(chatId,value,sessionVersion);
+  }
 
   function autoGrow() {
     const el = inputRef.current;
@@ -45,14 +52,24 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
 
   useEffect(() => {
     const input = inputRef.current;
+    edited.current = false;
     input.value = useAppStore.getState().drafts[chatId] || '';
     autoGrow();
     setInputRef(inputRef);
     return () => {
-      saveDraft(chatId, input.value, sessionVersion);
+      draftStorage.flush();
       setInputRef(null);
     };
-  }, [chatId, sessionVersion, setInputRef, saveDraft]);
+  }, [chatId, sessionVersion, setInputRef]);
+
+  useEffect(() => {
+    if (!me?.id || !inputRef.current) return;
+    if (edited.current) saveDraft(chatId,inputRef.current.value,sessionVersion);
+    else {
+      inputRef.current.value = useAppStore.getState().drafts[chatId] || '';
+      autoGrow();
+    }
+  }, [me?.id, chatId, sessionVersion, saveDraft]);
 
   const formatSnippet = (text) => {
     if (!text) return '';
@@ -109,6 +126,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
     const end = el.selectionEnd;
     el.value = el.value.slice(0, start) + emoji + el.value.slice(end);
     el.selectionStart = el.selectionEnd = start + emoji.length;
+    persist(el.value);
     if (!isTouchLayout()) el.focus({preventScroll:true});
     autoGrow();
   }
@@ -127,6 +145,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
 
     if (inputRef.current) {
       inputRef.current.value = '';
+      persist('');
       mention.close();
       autoGrow();
       if (!isTouchLayout() || document.activeElement === inputRef.current) inputRef.current.focus({preventScroll:true});
@@ -197,6 +216,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
     }
     state.setRetry(chatId, failed.request);
     input.value = failed.content;
+    persist(input.value);
     autoGrow();
     if (failed.media) state.setPendingMedia(failed.media);
     if (failed.replyId) {
@@ -339,7 +359,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
             disabled={starting}
             placeholder={tr("Сообщение…")}
             onKeyDown={handleKey}
-            onInput={e => { autoGrow(); mention.update(e.currentTarget.value, e.currentTarget.selectionStart); }}
+            onInput={e => { persist(e.currentTarget.value); autoGrow(); mention.update(e.currentTarget.value, e.currentTarget.selectionStart); }}
             onClick={e => mention.update(e.currentTarget.value, e.currentTarget.selectionStart)}
             onBlur={mention.close}
           />

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { api } from '../../services/api';
 import { useBuildUpdate } from '../../hooks/useBuildUpdate';
+import { draftStorage } from '../../utils/draftStorage';
 import { freshPageUrl, hasActiveComposerWork, hasUnsavedComposerWork } from '../../utils/buildUpdate';
 import { setDirectChatHidden } from '../../services/chats';
 import { locateMessage } from '../../services/messages';
@@ -140,7 +141,7 @@ export default function Sidebar() {
       toast(tr("Дождитесь завершения отправки или загрузки"));
       return;
     }
-    if (hasUnsavedComposerWork(state) && !window.confirm(tr("Есть черновики или неотправленные сообщения. При обновлении они будут потеряны. Продолжить?"))) return;
+    if (hasUnsavedComposerWork(state,draftStorage.flush()) && !window.confirm(tr("Несохранённый текст, вложения или неотправленные сообщения могут потеряться при обновлении. Продолжить?"))) return;
     window.location.replace(freshPageUrl(window.location.href, availableBuild));
   }
 

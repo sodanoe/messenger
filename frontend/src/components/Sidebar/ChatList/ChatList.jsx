@@ -24,6 +24,7 @@ export default function ChatList({ chats, filter = "all" }) {
     return (
       <ChatListItem
           key={`${chat.type}-${chat.id}`}
+          id={chat.id}
           type={chat.type}
           channel={chat.channel}
           archived={chat.archived}

@@ -1,3 +1,4 @@
+import { draftStorage } from '../../../utils/draftStorage';
 import FileAttachment from '../../FileAttachment';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../../i18n';
@@ -270,6 +271,9 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     if ([...content].length > 32768) return toast.error(tr('В сообщении больше 32 768 символов'));
     const request = newRequest(content, draft.media?.id ?? null, null, draft.retry, rootId);
     saveDraft({ retry: request });
+    // An unconfirmed send keeps its retry state in memory only. Do not turn
+    // an in-flight reply into a duplicate after a browser restart.
+    draftStorage.write(useAppStore.getState().me?.id,'thread',draftKey,'');
     setBusy(true);
     useAppStore.getState().beginComposerOperation(sessionVersion);
     try {

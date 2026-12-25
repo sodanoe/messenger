@@ -36,11 +36,11 @@ export function hasActiveComposerWork(state) {
   return Boolean(state.composerOperations || state.isUploading || Object.values(state.directDraftSends || {}).some(Boolean));
 }
 
-export function hasUnsavedComposerWork(state) {
+export function hasUnsavedComposerWork(state, textSaved = false) {
   const input = state.inputRef?.current;
   const currentId = String(state.currentChat?.id);
   const storedDraft = Object.entries(state.drafts || {}).some(([id, value]) => (id !== currentId || !input) && Boolean(value));
-  return Boolean(input?.value || storedDraft || state.pendingMedia || state.replyTo ||
+  return Boolean(!textSaved && (input?.value || storedDraft) || state.pendingMedia || state.replyTo ||
     Object.values(state.failedSends || {}).some(items => items?.length) ||
-    Object.values(state.threadDrafts || {}).some(draft => draft?.content || draft?.media || draft?.retry));
+    Object.values(state.threadDrafts || {}).some(draft => !textSaved && draft?.content || draft?.media || draft?.retry));
 }

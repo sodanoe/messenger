@@ -47,10 +47,19 @@ test('Update protects active work and all unsent drafts without resetting tokens
   assert.equal(hasUnsavedComposerWork({...state,failedSends:{11:[{content:'retry'}]}}),true);
   assert.equal(hasUnsavedComposerWork({...state,drafts:{11:'previous'},currentChat:{id:11},inputRef:{current:{value:''}}}),false);
   assert.equal(hasUnsavedComposerWork({...state,drafts:{22:'another'},currentChat:{id:11},inputRef:{current:{value:''}}}),true);
+  assert.equal(hasUnsavedComposerWork({...state,drafts:{22:'another'},threadDrafts:{'11:22':{content:'reply'}}},true),false);
+  assert.equal(hasUnsavedComposerWork({...state,threadDrafts:{'11:22':{content:'reply',retry:{id:5}}}},true),true);
   state.beginComposerOperation(state.sessionVersion);
   state.logout();
   assert.equal(hasActiveComposerWork(env.get()),false);
   env.get().beginComposerOperation(env.get().sessionVersion);
   env.get().endComposerOperation(state.sessionVersion);
   assert.equal(hasActiveComposerWork(env.get()),true);
+});
+
+test('Stale profile response cannot claim a different local account', async () => {
+  const env = await setup();
+  env.storage.set('msng_token','replacement-token');
+  env.get().setMe({id:42});
+  assert.equal(env.get().me.id,1);
 });

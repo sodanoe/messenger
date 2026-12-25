@@ -1,6 +1,7 @@
-import { languageKey, setLanguage, useLanguage } from './i18n';
-import { Toaster } from 'react-hot-toast';
+import { languageKey, setLanguage, tr, useLanguage } from './i18n';
+import toast, { Toaster } from 'react-hot-toast';
 import { useEffect } from 'react';
+import { draftStorage } from './utils/draftStorage';
 import LoginPage from './pages/LoginPage/LoginPage';
 import ChatPage from './pages/ChatPage/ChatPage';
 import useAppStore from './store/useAppStore';
@@ -17,6 +18,26 @@ export default function App() {
   useEffect(() => { document.documentElement.lang = language; }, [language]);
   const token = useAppStore(s => s.token);
   const { setMe, logout } = useAppStore.getState();
+  const sessionVersion = useAppStore(s => s.sessionVersion);
+
+  useEffect(() => {
+    let warned = false;
+    function storageError() {
+      if (warned) return;
+      warned = true;
+      toast.error(tr("Не удалось сохранить черновик на устройстве. Текст доступен до закрытия страницы."));
+    }
+    const flush = () => draftStorage.flush();
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('msng:draft-storage-error',storageError);
+    window.addEventListener('pagehide',flush);
+    document.addEventListener('visibilitychange',onVisibility);
+    return () => {
+      window.removeEventListener('msng:draft-storage-error',storageError);
+      window.removeEventListener('pagehide',flush);
+      document.removeEventListener('visibilitychange',onVisibility);
+    };
+  }, [sessionVersion]);
 
   useEffect(() => {
     function onStorage(event) {

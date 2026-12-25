@@ -1,3 +1,5 @@
+import { draftStorage } from '../utils/draftStorage';
+
 function isImageMedia(msg) {
   return Boolean(msg?.media_url && !msg.attachment && !msg.media_url.endsWith('.bin'));
 }
@@ -192,11 +194,13 @@ export const messageSlice = (set) => ({
   refreshThreads: (rootId = null) => set(state => rootId == null
     ? {threadRevision:state.threadRevision+1} : bumpThreadRoot(state,rootId)),
   saveThreadDraft: (key, patch, sessionVersion) => set(state => {
-    if (sessionVersion !== state.sessionVersion) return state;
+    if (sessionVersion !== state.sessionVersion || (state.chatsLoaded && !state.chats.some(chat => chat.id === Number(key.split(':')[0])))) return state;
+    if (state.me?.id && typeof patch.content === 'string') draftStorage.write(state.me.id,'thread',key,patch.content);
     return { threadDrafts: { ...state.threadDrafts, [key]: { ...state.threadDrafts[key], ...patch } } };
   }),
   clearThreadDraft: (key, sessionVersion) => set(state => {
     if (sessionVersion !== state.sessionVersion) return state;
+    if (state.me?.id) draftStorage.write(state.me.id,'thread',key,'');
     const threadDrafts = { ...state.threadDrafts };
     delete threadDrafts[key];
     return { threadDrafts };

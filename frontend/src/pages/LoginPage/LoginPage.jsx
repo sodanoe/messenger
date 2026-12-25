@@ -1,4 +1,5 @@
 import { tr } from '../../i18n';
+import { draftStorage } from '../../utils/draftStorage';
 import BuildVersion from '../../components/BuildVersion';
 import { useState } from 'react';
 import { login, register } from '../../services/auth';
@@ -22,6 +23,9 @@ export default function LoginPage() {
   const { requestPermission } = useNotifications();
 
   async function onAuthSuccess(accessToken) {
+    // Explicit login starts a fresh local session, unlike a page reload or
+    // access-token refresh. Block any queued drafts from the old session.
+    draftStorage.purgeStored();
     setToken(accessToken);
     requestPermission();
     // Чаты загрузит Sidebar сам после монтирования

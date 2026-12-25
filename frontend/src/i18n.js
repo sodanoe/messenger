@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 
 const english = {
+  "Черновик": "Draft",
+  "Не удалось сохранить черновик на устройстве. Текст доступен до закрытия страницы.": "Could not save your draft on this device. The text is available until you close this page.",
+  "Несохранённый текст, вложения или неотправленные сообщения могут потеряться при обновлении. Продолжить?": "Unsaved text, attachments or unconfirmed messages may be lost on update. Continue?",
   "Фильтры": "Filters",
   "Сбросить фильтры": "Clear filters",
   "В чате": "In conversation",
