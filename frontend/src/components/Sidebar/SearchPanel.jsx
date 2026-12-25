@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../i18n';
-import { api } from '../../services/api';
 import { createGroup } from '../../services/groups';
 import useAppStore from '../../store/useAppStore';
 import MessageSearch from '../MessageSearch';
@@ -69,9 +68,12 @@ function PeopleResults({ query, onClose, onOpenChat }) {
   function start(user) {
     const existing = directByUser.get(user.id);
     if (existing) return openExisting(existing);
-    // Browsing a profile has no side effects. An explicit Write action opens
-    // a dialog; the legacy contact relationship is made only on first send.
-    return mutate(() => api('/chats/direct', 'POST', { user_id: user.id }));
+    // A negative local ID identifies a recipient draft, never an API chat.
+    useAppStore.getState().setCurrentChat({
+      id: -user.id, draft: true, type: 'direct', other_user_id: user.id,
+      name: user.username, avatar_url: user.avatar_url, contact_status: null,
+    });
+    onClose();
   }
 
   function create() {

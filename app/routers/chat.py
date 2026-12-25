@@ -9,12 +9,14 @@ from app.schemas.ids import PathId, CursorId
 from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import (
     ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
-    DirectChatCreatedResponse, DirectChatVisibilityRequest, GalleryResponse, GroupChatCreatedResponse,
+    DirectChatCreatedResponse, DirectChatVisibilityRequest, DirectMessageRequest, GalleryResponse, GroupChatCreatedResponse,
+    SentMessageResponse,
 )
 from app.schemas.common import AvatarResponse, AvatarUploadResponse
 from app.repositories.media_repo import MediaRepository
 from app.services.avatar_service import AvatarService
 from app.services.chat_service import ChatService
+from app.services.direct_message_service import DirectMessageService
 from app.ws.pubsub import publish_to_many
 
 router = APIRouter(prefix="/chats", tags=["chats"])
@@ -57,6 +59,17 @@ async def create_direct_chat(
 ):
     chat = await service.create_direct_chat(current_user.id, body.user_id)
     return {"id": chat.id, "type": chat.type, "created_at": chat.created_at}
+
+
+@router.post("/direct/messages", status_code=status.HTTP_201_CREATED, response_model=SentMessageResponse, response_model_exclude_unset=True)
+async def send_direct_message(
+    body: DirectMessageRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await DirectMessageService(db).send(
+        current_user.id, body.user_id, body.content or "", body.media_id, body.client_id,
+    )
 
 
 @router.post("/group", status_code=status.HTTP_201_CREATED, response_model=GroupChatCreatedResponse)

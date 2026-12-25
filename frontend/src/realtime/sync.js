@@ -36,7 +36,7 @@ export function createSync() {
       });
       state.setChats(chats.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)), onlineIds);
       const current = chats.find(c => c.id === state.currentChat?.id);
-      if (opening === state.chatVersion && state.currentChat && (!current || current.hidden)) {
+      if (opening === state.chatVersion && state.currentChat && !state.currentChat.draft && (!current || current.hidden)) {
         state.clearCurrentChat();
       }
     } catch { retry(); }
@@ -45,7 +45,7 @@ export function createSync() {
   async function restoreHistory() {
     const run = ++syncId;
     const state = useAppStore.getState();
-    if (!state.currentChat) return;
+    if (!state.currentChat || state.currentChat.draft) return;
     const { chatVersion, currentChat, messages, syncCursor } = state;
     const path = '/chats/' + currentChat.id;
     const obsolete = () => cancelled || run !== syncId ||

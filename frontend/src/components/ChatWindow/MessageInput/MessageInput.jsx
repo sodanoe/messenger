@@ -5,7 +5,7 @@ import { tr } from '../../../i18n';
 import { useRef, useState, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { ensureContact } from '../../../services/contacts';
-import { newRequest, postMessage } from '../../../services/sendMessage';
+import { newRequest, postMessage, postDirectMessage } from '../../../services/sendMessage';
 import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
 import toast from 'react-hot-toast';
 import styles from './MessageInput.module.css';
@@ -27,7 +27,9 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   const { pendingMedia, isUploading, handleFile, removePending } =
     mediaUpload;
   const chatId = currentChat.id;
-  const mention = useMentionComposer(chatId, chatVersion, inputRef, value => { inputRef.current.value = value; autoGrow(); });
+  const draft = currentChat.draft === true;
+  const starting = useAppStore(s => Boolean(s.directDraftSends[chatId]));
+  const mention = useMentionComposer(draft ? null : chatId, chatVersion, inputRef, value => { inputRef.current.value = value; autoGrow(); });
   const failed = failedSends[chatId]?.[0];
   const [emojiBarOpen, setEmojiBarOpen] = useState(false);
   const [emojiBarPos, setEmojiBarPos] = useState({ top: 0, left: 0 });
@@ -114,13 +116,14 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
 
   async function sendMessage() {
     if (!currentChat || useAppStore.getState().chatVersion !== chatVersion) return;
-    if (isUploading) return;
+    if (isUploading || starting) return;
     const raw = inputRef.current?.value || '';
     const content = raw.trim();
     if ([...content].length > 32768) return toast.error(tr("В сообщении больше 32 768 символов"));
     if (!content && !pendingMedia) return;
     const state = useAppStore.getState();
     const request = newRequest(content, pendingMedia?.id, replyTo?.id, state.retries[chatId]);
+    if (draft && !state.beginDirectSend(chatId, sessionVersion)) return;
     state.setRetry(chatId, null);
 
     if (inputRef.current) {
@@ -135,13 +138,19 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
     removePending();
 
     try {
-      if (currentChat.type === 'direct' && currentChat.contact_status === null && currentChat.other_user_id) {
+      if (!draft && currentChat.type === 'direct' && currentChat.contact_status === null && currentChat.other_user_id) {
         await ensureContact(currentChat.name);
         const live = useAppStore.getState();
         if (live.sessionVersion !== sessionVersion) return;
         live.setChats(live.chats.map(c => c.id === chatId ? { ...c, contact_status: 'accepted' } : c));
       }
-      const result = await postMessage(chatId, request.content, request.media_id, request.reply_to_id, request.client_id);
+      const result = draft
+        ? await postDirectMessage(currentChat.other_user_id, request.content, request.media_id, request.client_id)
+        : await postMessage(chatId, request.content, request.media_id, request.reply_to_id, request.client_id);
+      if (draft) {
+        useAppStore.getState().completeDirectDraft(currentChat, result, chatVersion, sessionVersion, sentMedia?.id ?? null);
+        return;
+      }
 
       if (result && useAppStore.getState().sessionVersion === sessionVersion) {
         if (useAppStore.getState().chatVersion === chatVersion) {
@@ -171,13 +180,15 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
         content: raw, media: sentMedia, replyId: request.reply_to_id, request,
       }, sessionVersion);
       toast.error(e.status ? e.message : tr("Нет подтверждения отправки. Проверьте историю чата."));
+    } finally {
+      if (draft) useAppStore.getState().finishDirectSend(chatId, sessionVersion);
     }
   }
 
   function restoreFailed() {
     const input = inputRef.current;
     const state = useAppStore.getState();
-    if (!failed || !input || state.chatVersion !== chatVersion) return;
+    if (!failed || !input || starting || state.chatVersion !== chatVersion) return;
     if (input.value || state.isUploading || state.pendingMedia || state.replyTo) {
       toast.error(tr("Сначала освободите поле сообщения"));
       return;
@@ -214,7 +225,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
 
   function onFileChange(e) {
     const file = e.target.files?.[0];
-    if (file) handleFile(file);
+    if (file && !starting) handleFile(file);
     e.target.value = '';
   }
 
@@ -310,6 +321,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
             accept={ATTACHMENT_ACCEPT}
             style={{ display: 'none' }}
             onChange={onFileChange}
+            disabled={starting}
           />
         </label>
 
@@ -322,6 +334,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
             ref={inputRef}
             className={styles.textarea}
             rows={1}
+            disabled={starting}
             placeholder={tr("Сообщение…")}
             onKeyDown={handleKey}
             onInput={e => { autoGrow(); mention.update(e.currentTarget.value, e.currentTarget.selectionStart); }}
@@ -331,6 +344,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
           <button
             className={styles.emojiBtn}
             onClick={handleEmojiBtn}
+            disabled={starting}
             title={tr("Эмодзи")}
           >
             <svg
@@ -356,7 +370,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
           title={tr("Отправить")}
           aria-label={tr("Отправить")}
           onClick={sendMessage}
-          disabled={isUploading}
+          disabled={isUploading || starting}
         >
           <svg
             width="20"

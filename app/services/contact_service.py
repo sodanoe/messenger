@@ -22,7 +22,7 @@ class ContactService:
         self.contacts = ContactRepository(db)
         self.users = UserRepository(db)
 
-    async def _refresh_pair(self, me: int, other: int, *, removed=False) -> None:
+    async def refresh_pair(self, me: int, other: int, *, removed=False) -> None:
         try:
             active = set()
             if not removed and other in await self.contacts.mutual_ids(me):
@@ -37,6 +37,30 @@ class ContactService:
             logging.getLogger(__name__).exception(
                 "Presence refresh failed after contact update"
             )
+
+    async def authorize_direct_send(self, me: int, other: int | None, *, establish: bool = False) -> bool:
+        """Return True only when a first send creates the legacy contact pair.
+
+        The caller owns the message transaction; all changes roll back if
+        validation or insertion fails. Legacy sends still require a contact.
+        """
+        if other is None:
+            raise HTTPException(404, "Chat member not found")
+        await self.contacts.lock_pair(me, other)
+        contact = await self.contacts.get(me, other)
+        reverse = await self.contacts.get(other, me)
+        if not contact:
+            if establish and reverse is None:
+                await self.contacts.create_pair(me, other)
+                return True
+            raise HTTPException(403, "Not in contacts")
+        if contact.status != ContactStatus.accepted:
+            raise HTTPException(403, "Contact is blocked")
+        if reverse and reverse.status == ContactStatus.blocked:
+            raise HTTPException(403, "You are blocked")
+        if establish and (not reverse or reverse.status != ContactStatus.accepted):
+            raise HTTPException(403, "Contact unavailable")
+        return False
 
     async def list_contacts(self, me: int, redis) -> list[dict]:
         rows = await self.contacts.list_for_user(me)
@@ -97,7 +121,7 @@ class ContactService:
 
         c1, _ = await self.contacts.create_pair(me, target.id)
         await self.db.commit()
-        await self._refresh_pair(me, target.id)
+        await self.refresh_pair(me, target.id)
         return {"id": c1.id, "contact_user_id": target.id, "username": target.username}
 
     async def delete_contact(self, me: int, contact_user_id: int) -> None:
@@ -112,7 +136,7 @@ class ContactService:
             raise HTTPException(403, "Contact unavailable")
         await self.contacts.delete_pair(me, contact_user_id)
         await self.db.commit()
-        await self._refresh_pair(me, contact_user_id, removed=True)
+        await self.refresh_pair(me, contact_user_id, removed=True)
 
     async def block_contact(self, me: int, contact_user_id: int) -> None:
         await self.contacts.lock_pair(me, contact_user_id)
@@ -123,7 +147,7 @@ class ContactService:
             )
         await self.contacts.block(me, contact_user_id)
         await self.db.commit()
-        await self._refresh_pair(me, contact_user_id, removed=True)
+        await self.refresh_pair(me, contact_user_id, removed=True)
 
     async def unblock_contact(self, me: int, contact_user_id: int) -> None:
         await self.contacts.lock_pair(me, contact_user_id)
@@ -133,7 +157,7 @@ class ContactService:
         if contact.status == ContactStatus.blocked:
             contact.status = ContactStatus.accepted
         await self.db.commit()
-        await self._refresh_pair(me, contact_user_id)
+        await self.refresh_pair(me, contact_user_id)
 
     async def search_users(self, me: int, q: str) -> list[dict]:
         return await UserDirectoryService(self.db).search(me, q)

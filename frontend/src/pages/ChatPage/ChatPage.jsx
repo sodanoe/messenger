@@ -37,7 +37,7 @@ function Conversation({ currentChat }) {
         searchOpen={searchOpen}
         setSearchOpen={setSearchOpen}
       />
-      {showContactPanel && currentChat && (
+      {showContactPanel && currentChat && !currentChat.draft && (
         <ContactPanel key={currentChat.id}
           onMembers={() => {
             setShowContactPanel(false);

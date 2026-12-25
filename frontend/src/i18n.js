@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 
 const english = {
+  "Новый диалог": "New conversation",
+  "Закрыть черновик": "Close draft",
+  "Первое сообщение создаст диалог": "Your first message will create the conversation",
+
   "Добавить сотрудников": "Add people",
   "Найти сотрудника...": "Find a person...",
   "Добавить пользователя {}": "Add user {}",

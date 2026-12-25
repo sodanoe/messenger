@@ -1,7 +1,7 @@
 import asyncio
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, delete, select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis_client import get_redis
@@ -28,7 +28,7 @@ class ChatService:
         self.contacts = ContactRepository(db)
         self.notifier = ChatNotifier()
 
-    async def create_direct_chat(self, user_a_id: int, user_b_id: int) -> Chat:
+    async def validate_direct_peer(self, user_a_id: int, user_b_id: int) -> None:
         if user_a_id == user_b_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -42,24 +42,10 @@ class ChatService:
                 detail="Пользователь не найден",
             )
 
+    async def create_direct_chat(self, user_a_id: int, user_b_id: int) -> Chat:
+        await self.validate_direct_peer(user_a_id, user_b_id)
         await self.contacts.lock_pair(user_a_id, user_b_id)
-        member_b = ChatMember.__table__.alias("member_b")
-        stmt = (
-            select(Chat)
-            .join(
-                ChatMember,
-                and_(ChatMember.chat_id == Chat.id, ChatMember.user_id == user_a_id),
-            )
-            .join(
-                member_b,
-                and_(member_b.c.chat_id == Chat.id, member_b.c.user_id == user_b_id),
-            )
-            .where(Chat.type == ChatType.direct)
-            .order_by(Chat.id)
-            .limit(1)
-        )
-        result = await self.db.execute(stmt)
-        existing = result.scalar_one_or_none()
+        existing = await self.chats.find_direct(user_a_id, user_b_id)
         if existing:
             return existing
 
@@ -68,9 +54,7 @@ class ChatService:
             if contact and contact.status == ContactStatus.blocked:
                 raise HTTPException(403, "Contact unavailable")
 
-        chat = await self.chats.create(ChatType.direct, None, user_a_id)
-        await self.members.add(chat.id, user_a_id, ChatRole.member)
-        await self.members.add(chat.id, user_b_id, ChatRole.member)
+        chat = await self.chats.create_direct(user_a_id, user_b_id)
         await self.db.commit()
         return chat
 

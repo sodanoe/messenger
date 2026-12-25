@@ -13,7 +13,7 @@ export const chatSlice = (set, get) => ({
   clearMessageJump: nonce => set(state => state.messageJump?.nonce === nonce ? {messageJump:null} : state),
 
   setCurrentChat: (chat) => {
-    if (chat) {
+    if (chat && !chat.draft) {
       localStorage.setItem("msng_chat", JSON.stringify({ id: chat.id, type: chat.type }));
     } else {
       localStorage.removeItem('msng_chat');
@@ -39,8 +39,8 @@ export const chatSlice = (set, get) => ({
     const onlineIds = new Set(state.onlineIds);
     const presenceChanged = presenceAtStart !== undefined && presenceAtStart !== state.onlineIds;
     const ids = new Set(incoming.map(c => c.id));
-    const retained = entries => Object.fromEntries(
-      Object.entries(entries).filter(([id]) => ids.has(Number(id)))
+    const retained = (entries, allowDraft = false) => Object.fromEntries(
+      Object.entries(entries).filter(([id]) => ids.has(Number(id)) || (allowDraft && Number(id) < 0))
     );
     const chats = incoming.map(c => {
       const chat = { ...c };
@@ -59,14 +59,32 @@ export const chatSlice = (set, get) => ({
     });
     return {
       chats,
-      drafts: retained(state.drafts),
-      retries: retained(state.retries),
-      failedSends: retained(state.failedSends),
+      drafts: retained(state.drafts, true),
+      retries: retained(state.retries, true),
+      failedSends: retained(state.failedSends, true),
       onlineIds,
       readThrough: retained(readThrough),
       currentChat: chats.find(c => c.id === state.currentChat?.id) || state.currentChat,
     };
   }),
+
+  completeDirectDraft: (draft, result, chatVersion, sessionVersion, mediaId) => {
+    const state = get();
+    if (state.sessionVersion !== sessionVersion) return;
+    const existing = state.chats.find(chat => chat.id === result.chat_id);
+    const chat = existing ?? {
+      id: result.chat_id, type: 'direct', other_user_id: draft.other_user_id,
+      name: draft.name, avatar_url: draft.avatar_url, hidden: false, contact_status: 'accepted',
+      is_online: false, has_unread: false, read_through: null, last_incoming_id: null,
+      last_message: result.content || '', last_message_id: result.id,
+      last_sender_id: result.sender_id, last_msg_media_id: mediaId,
+      last_msg_file_name: result.attachment?.name ?? null, updated_at: result.created_at,
+    };
+    if (!existing) state.setChats([chat, ...state.chats]);
+    if (state.chatVersion === chatVersion && state.currentChat?.id === draft.id) {
+      state.setCurrentChat(chat);
+    }
+  },
 
   recordPeerRead: (chatId, through) => set(state => ({
     chats: state.chats.map(c => c.id === chatId && c.type === 'direct'

@@ -66,7 +66,7 @@ def exercise(browser, alice, bob, a, bid):
         page.get_by_role("button",name="Люди",exact=True).click()
         page.locator("aside").get_by_text(bob,exact=True).first.click()
         page.get_by_role("button", name="Написать", exact=True).click()
-        expect(page.get_by_title("К последнему сообщению")).to_have_text(bob)
+        expect(page.get_by_text("Первое сообщение создаст диалог")).to_be_visible()
         assert not errors,errors
         print("PASS: group navigation, timeline editing desktop/mobile, profile and contact search")
         page.close()

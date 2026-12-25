@@ -8,7 +8,6 @@ from app.crypto.service import (
     async_encrypt_text,
 )
 from app.models.chat import Chat, ChatMessage, ChatType
-from app.models.contact import ContactStatus
 from app.models.media_file import MediaFile
 from app.models.thread import MessageThread
 from app.models.user import User
@@ -21,6 +20,7 @@ from app.repositories.contact_repo import ContactRepository
 from app.repositories.media_repo import MediaRepository
 from app.services import group_reads
 from app.services.attachment import attachment_fields
+from app.services.contact_service import ContactService
 from app.services.file_cleanup import remove_files
 from app.services.message_renderer import MessageRenderer, decrypt_preview
 from app.ws.notifier import ChatNotifier
@@ -38,6 +38,7 @@ class MessageService:
         self.messages = MessageRepo(db)
         self.renderer = MessageRenderer(db)
         self.contacts = ContactRepository(db)
+        self.contact_service = ContactService(db)
         self.media = MediaRepository(db)
         self.notifier = ChatNotifier()
 
@@ -61,13 +62,15 @@ class MessageService:
         reply_to_id: int | None = None,
         client_id: UUID | None = None,
         thread_root_id: int | None = None,
+        *, establish_direct: bool = False,
     ) -> dict:
         chat = await self.chats.lock(chat_id)
         members, member_ids = await self._require_membership(chat_id, sender_id)
 
         other_id = self._other_member_id(members, sender_id)
+        established = False
         if chat.type == ChatType.direct:
-            await self._check_direct_chat_permissions(sender_id, other_id, members)
+            established = await self.contact_service.authorize_direct_send(sender_id, other_id, establish=establish_direct)
 
         content = content or ""
         if client_id is not None:
@@ -125,6 +128,8 @@ class MessageService:
             await group_reads.start_tracking(chat_id, msg.id)
 
         await self.db.commit()
+        if established and other_id is not None:
+            await self.contact_service.refresh_pair(sender_id, other_id)
 
         ws_payload = {
             "type": "new_message",
@@ -261,34 +266,6 @@ class MessageService:
                 detail="Invalid reply target",
             )
         return orig
-
-    async def _check_direct_chat_permissions(
-        self, sender_id: int, other_id: int | None, members: list
-    ) -> None:
-        """Для direct-чата проверяет наличие контакта и отсутствие
-        блокировки в обе стороны. Кидает 403/404 при нарушении."""
-        if other_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Chat member not found",
-            )
-
-        await self.contacts.lock_pair(sender_id, other_id)
-        contact = await self.contacts.get(sender_id, other_id)
-        if not contact:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Not in contacts"
-            )
-        if contact.status != ContactStatus.accepted:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Contact is blocked"
-            )
-
-        reverse = await self.contacts.get(other_id, sender_id)
-        if reverse and reverse.status == ContactStatus.blocked:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="You are blocked"
-            )
 
     async def _load_media_map(
         self, media_id: int | None, orig: ChatMessage | None

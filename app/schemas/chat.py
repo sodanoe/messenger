@@ -26,12 +26,9 @@ class DirectChatVisibilityRequest(BaseModel):
     hidden: bool
 
 
-class SendMessageRequest(BaseModel):
-    client_id: UUID | None = None
+class MessageContentRequest(BaseModel):
     content: str | None = Field(default=None, max_length=32768)
     media_id: EntityId | None = None
-    reply_to_id: EntityId | None = None
-    thread_root_id: EntityId | None = None
 
     @model_validator(mode="after")
     def check_content_or_media(self) -> Self:
@@ -41,6 +38,17 @@ class SendMessageRequest(BaseModel):
                 "Сообщение не может быть пустым. Введите текст или прикрепите файл."
             )
         return self
+
+
+class SendMessageRequest(MessageContentRequest):
+    client_id: UUID | None = None
+    reply_to_id: EntityId | None = None
+    thread_root_id: EntityId | None = None
+
+
+class DirectMessageRequest(MessageContentRequest):
+    user_id: EntityId
+    client_id: UUID
 
 
 class ReadRequest(BaseModel):

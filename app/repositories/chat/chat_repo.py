@@ -1,8 +1,8 @@
-from sqlalchemy import case, desc, func, select
+from sqlalchemy import and_, case, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.channel import Channel
-from app.models.chat import Chat, ChatMember, ChatMessage, ChatType
+from app.models.chat import Chat, ChatMember, ChatMessage, ChatRole, ChatType
 from app.models.media_file import MediaFile
 from app.core.media_types import FILE_EXTENSION
 
@@ -18,6 +18,27 @@ class ChatRepo:
         self.db.add(chat)
         await self.db.flush()
         await self.db.refresh(chat)
+        return chat
+
+    async def find_direct(self, first: int, second: int) -> Chat | None:
+        peer = ChatMember.__table__.alias("peer")
+        return await self.db.scalar(
+            select(Chat)
+            .join(ChatMember, and_(ChatMember.chat_id == Chat.id, ChatMember.user_id == first))
+            .join(peer, and_(peer.c.chat_id == Chat.id, peer.c.user_id == second))
+            .where(Chat.type == ChatType.direct)
+            .order_by(Chat.id)
+            .limit(1)
+        )
+
+    async def create_direct(self, first: int, second: int) -> Chat:
+        """Caller holds the sorted pair lock; no commit until operation succeeds."""
+        chat = await self.create(ChatType.direct, None, first)
+        self.db.add_all([
+            ChatMember(chat_id=chat.id, user_id=first, role=ChatRole.member),
+            ChatMember(chat_id=chat.id, user_id=second, role=ChatRole.member),
+        ])
+        await self.db.flush()
         return chat
 
     async def get_by_id(self, chat_id: int) -> Chat | None:

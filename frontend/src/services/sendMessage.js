@@ -16,10 +16,18 @@ export function newRequest(content, mediaId = null, replyId = null, prior = null
   return { content, media_id: mediaId, reply_to_id: replyId, client_id: requestId(), ...(threadRootId != null ? {thread_root_id: threadRootId} : {}) };
 }
 
-export async function postMessage(chatId, content, mediaId = null, replyId = null, key = requestId(), threadRootId = null) {
+export function postMessage(chatId, content, mediaId = null, replyId = null, key = requestId(), threadRootId = null) {
   const request = { content: content || '', media_id: mediaId, reply_to_id: replyId, client_id: key, ...(threadRootId != null ? {thread_root_id: threadRootId} : {}) };
+  return postWithRetry('/chats/' + chatId + '/messages', request);
+}
+
+export function postDirectMessage(userId, content, mediaId = null, key = requestId()) {
+  return postWithRetry('/chats/direct/messages', { user_id: userId, content: content || '', media_id: mediaId, client_id: key });
+}
+
+async function postWithRetry(path, request) {
   const { sessionVersion } = useAppStore.getState();
-  const send = () => api('/chats/' + chatId + '/messages', 'POST', request, true, AbortSignal.timeout(30000));
+  const send = () => api(path, 'POST', request, true, AbortSignal.timeout(30000));
   try {
     return await send();
   } catch (error) {

@@ -56,7 +56,7 @@ export const authSlice = (set, get) => ({
     }
     set((state) => ({
       ...emptyChat,
-      drafts: {}, failedSends: {}, retries: {}, readThrough: {}, threadDrafts: {},
+      drafts: {}, failedSends: {}, retries: {}, directDraftSends: {}, readThrough: {}, threadDrafts: {},
       sessionVersion: state.sessionVersion + 1,
       chatVersion: state.chatVersion + 1,
       token: null, me: null, isAdmin: false, mentionRevision: 0, contactRevision: 0,

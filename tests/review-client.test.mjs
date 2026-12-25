@@ -898,3 +898,56 @@ test('Запоздалый ответ о закрытии не скрывает 
   assert.notEqual(env.get().chats.find(c => c.id === 11).hidden, true);
   assert.equal(env.get().chats.find(c => c.id === 11).last_message_id, 20);
 });
+
+test('Локальные черновики для разных новых собеседников не становятся чатами', async () => {
+  const env = await setup();
+  const draftA = { id:-2, other_user_id:2, type:'direct', draft:true, name:'A' };
+  const draftB = { id:-3, other_user_id:3, type:'direct', draft:true, name:'B' };
+  env.get().setCurrentChat(draftA);
+  const session = env.get().sessionVersion;
+  env.get().saveDraft(-2, 'draft A', session);
+  env.get().setCurrentChat(draftB);
+  env.get().saveDraft(-3, 'draft B', session);
+  env.get().setChats([]);
+  assert.equal(env.get().drafts[-2], 'draft A');
+  assert.equal(env.get().drafts[-3], 'draft B');
+  assert.equal(env.get().currentChat.id, -3);
+  assert.equal(env.storage.get('msng_chat'), undefined);
+  assert.equal(env.get().chats.length, 0);
+  assert.equal(env.get().beginDirectSend(-3, session), true);
+  assert.equal(env.get().beginDirectSend(-3, session), false);
+  env.get().setCurrentChat(draftA);
+  env.get().setCurrentChat(draftB);
+  assert.equal(env.get().beginDirectSend(-3, session), false);
+  env.get().finishDirectSend(-3, session);
+  assert.equal(env.get().beginDirectSend(-3, session), true);
+});
+
+test('Успешная первая отправка после переключения не уводит из другого чата', async () => {
+  const env = await setup();
+  const draft = { id:-3, other_user_id:3, type:'direct', draft:true, name:'New' };
+  env.get().setCurrentChat(draft);
+  const { chatVersion, sessionVersion } = env.get();
+  env.get().setCurrentChat(env.group);
+  const result = {chat_id:99,id:101,content:'first',sender_id:1,created_at:'2026-12-25T12:00:00Z'};
+  env.get().completeDirectDraft(draft, result, chatVersion, sessionVersion, null);
+  assert.equal(env.get().currentChat.id, env.group.id);
+  assert.equal(env.get().chats.find(c => c.id === 99).last_message_id, 101);
+});
+
+test('Первая отправка повторяет тот же ключ без отдельного создания контакта или чата', async () => {
+  const keys = [];
+  const env = await setup((url, opts) => {
+    assert.equal(url, '/chats/direct/messages');
+    const body = JSON.parse(opts.body);
+    assert.equal(body.user_id, 3);
+    keys.push(body.client_id);
+    if (keys.length === 1) throw new TypeError('response lost');
+    return Response.json({chat_id:99,id:101,deduplicated:true});
+  });
+  const { postDirectMessage } = await env.load('services/sendMessage.js');
+  const result = await postDirectMessage(3, 'first', null, 'fixed-key');
+  assert.equal(result.chat_id, 99);
+  assert.deepEqual(keys, ['fixed-key', 'fixed-key']);
+  assert.equal(env.calls.length, 2);
+});

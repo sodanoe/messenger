@@ -9,7 +9,7 @@ export { sameSession } from './authSlice';
 const useAppStore = create((set, get) => ({
   ...authSlice(set, get),
   ...chatSlice(set, get),
-  ...composerSlice(set),
+  ...composerSlice(set, get),
   ...messageSlice(set),
 }));
 

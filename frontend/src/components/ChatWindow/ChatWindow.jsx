@@ -90,7 +90,8 @@ export default function ChatWindow({
       ? (chats?.find((c) => c.id === currentChat.id)?.is_online ?? currentChat.is_online)
       : false;
 
-  const chatId = currentChat?.id;
+  const draft = currentChat?.draft === true;
+  const chatId = draft ? null : currentChat?.id;
   const userId = me?.id;
   useEffect(() => {
     if (!chatId || !userId) return;
@@ -273,18 +274,21 @@ export default function ChatWindow({
           <Avatar path={currentChat.avatar_url}>{currentChat.type === 'group' ? groupIcon(currentChat.channel) : initials(currentChat.name)}</Avatar>
         </div>
         <div className={styles.headerInfo}>
-          <button type="button" className={styles.chatName} title={tr("К последнему сообщению")}
-            onClick={() => useAppStore.getState().setCurrentChat(currentChat)}>{currentChat.name}</button>
-          {currentChat.type === 'direct' && (
+          {draft ? <span className={styles.chatName}>{currentChat.name}</span> :
+            <button type="button" className={styles.chatName} title={tr("К последнему сообщению")}
+              onClick={() => useAppStore.getState().setCurrentChat(currentChat)}>{currentChat.name}</button>}
+          {currentChat.type === 'direct' && !draft && (
             <div className={`${styles.status} ${isOnline ? styles.online : ''}`}>
               {isOnline ? tr("в сети") : tr("не в сети")}
             </div>
           )}
+          {draft && <div className={styles.status}>{tr('Новый диалог')}</div>}
           {currentChat.type === 'group' && (
             <div className={styles.status}>{groupKind(currentChat.channel,true)}</div>
           )}
         </div>
         <div className={styles.headerActions}>
+          {draft ? <button type="button" className={styles.headerBtn} title={tr('Закрыть черновик')} aria-label={tr('Закрыть черновик')} onClick={goBack}>✕</button> : <>
           <button type="button" className={styles.headerBtn} title={tr("Треды")} aria-label={tr("Треды")} onClick={() => openThread(null)}>☰</button>
           <button
             className={`${styles.headerBtn} ${searchOpen ? styles.active : ''}`}
@@ -300,10 +304,11 @@ export default function ChatWindow({
             >
               <DotsIcon />
             </button>
+          </>}
         </div>
       </div>
 
-      {searchOpen && (
+      {!draft && searchOpen && (
         <div className={styles.searchBar}>
           <input
             ref={searchInputRef}
@@ -347,11 +352,11 @@ export default function ChatWindow({
         </div>
       )}
 
-      {searchOpen && fullSearch && <div className={styles.fullSearchResults}>
+      {!draft && searchOpen && fullSearch && <div className={styles.fullSearchResults}>
         <MessageSearch query={searchQuery} chatId={chatId} onOpen={item => useAppStore.getState().requestMessageJump(chatId,item.message_id,item.thread_root_id)} />
       </div>}
       {jumpLoading === chatVersion && <div role="status" className={styles.jumpLoading}>{tr('Загружаю сообщение…')}</div>}
-      <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion} key={`list-${chatVersion}`} onOpenThread={openThread} />
+      {draft ? <div className={styles.placeholder}>{tr("Первое сообщение создаст диалог")}</div> : <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion} key={`list-${chatVersion}`} onOpenThread={openThread} />}
       <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen} />
 
       {isDragging && (
@@ -366,9 +371,9 @@ export default function ChatWindow({
         </div>
       )}
 
-      {threadSelection?.chatVersion === chatVersion && <ThreadPanel key={`${chatVersion}-${threadSelection.rootId ?? 'directory'}-${threadSelection.nonce ?? ''}`} chatId={chatId} initialRootId={threadSelection.rootId} initialMessageId={threadSelection.targetId} onClose={closeThread} />}
+      {!draft && threadSelection?.chatVersion === chatVersion && <ThreadPanel key={`${chatVersion}-${threadSelection.rootId ?? 'directory'}-${threadSelection.nonce ?? ''}`} chatId={chatId} initialRootId={threadSelection.rootId} initialMessageId={threadSelection.targetId} onClose={closeThread} />}
 
-      {showGroupInfo && (
+      {!draft && showGroupInfo && (
         <GroupInfoModal onClose={() => setShowGroupInfo(false)} />
       )}
     </div>

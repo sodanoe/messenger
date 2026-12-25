@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 async function handleFile(file) {
   const state = useAppStore.getState();
   const {setPendingMedia, setIsUploading, removePendingMedia} = state;
-  if (!file || !state.currentChat || state.isUploading) return;
+  if (!file || !state.currentChat || state.isUploading || state.directDraftSends[state.currentChat.id]) return;
   const isCurrent = () => useAppStore.getState().chatVersion === state.chatVersion;
   if (file.size > 20 * 1024 * 1024) {
     toast.error(tr("Файл слишком большой (макс 20MB)"));

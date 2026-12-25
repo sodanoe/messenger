@@ -1,4 +1,17 @@
-export const composerSlice = (set) => ({
+export const composerSlice = (set, get) => ({
+  directDraftSends: {},
+  beginDirectSend: (id, session) => {
+    const state = get();
+    if (state.sessionVersion !== session || state.currentChat?.id !== id || state.directDraftSends[id]) return false;
+    set({ directDraftSends: { ...state.directDraftSends, [id]: true } });
+    return true;
+  },
+  finishDirectSend: (id, session) => set(state => {
+    if (state.sessionVersion !== session) return state;
+    const directDraftSends = { ...state.directDraftSends };
+    delete directDraftSends[id];
+    return { directDraftSends };
+  }),
   drafts: {},
   retries: {},
   setRetry: (id, value) => set(state => {
@@ -11,7 +24,7 @@ export const composerSlice = (set) => ({
 
   // Черновики живут только в памяти текущей сессии.
   saveDraft: (id, text, session) => set(state => {
-    if (session !== state.sessionVersion || (state.currentChat?.id !== id && !state.chats.some(c => c.id === id))) return state;
+    if (session !== state.sessionVersion || (id >= 0 && state.currentChat?.id !== id && !state.chats.some(c => c.id === id))) return state;
     const drafts = { ...state.drafts };
     if (text) drafts[id] = text;
     else delete drafts[id];
@@ -19,7 +32,7 @@ export const composerSlice = (set) => ({
   }),
 
   queueFailed: (id, item, session) => set(state => {
-    if (session !== state.sessionVersion || (state.currentChat?.id !== id && !state.chats.some(c => c.id === id))) return state;
+    if (session !== state.sessionVersion || (id >= 0 && state.currentChat?.id !== id && !state.chats.some(c => c.id === id))) return state;
     return { failedSends: {
       ...state.failedSends, [id]: [...(state.failedSends[id] || []), item],
     } };
