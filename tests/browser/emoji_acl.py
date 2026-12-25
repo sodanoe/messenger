@@ -4,7 +4,7 @@ import re
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import sign_in
+from tests.browser.support import chat_action, sign_in
 from tests.browser.support import account, api, call, photo, users
 
 
@@ -28,7 +28,7 @@ def exercise(browser, owner, peer, a, b, bid):
         second.set_viewport_size({"width":390,"height":844})
         expect(second.locator(".chat-area").get_by_text("Закрытая группа",exact=True)).to_be_visible()
         expect(second.get_by_title("Участники",exact=True)).to_have_count(0)
-        second.get_by_title("Профиль группы",exact=True).click()
+        chat_action(second, "Профиль группы").click()
         second.get_by_text("Участники",exact=True).click()
         expect(second.get_by_text(re.compile(r"Участники \("))).to_be_visible()
         expect(second.get_by_text(re.compile(re.escape(owner))).last).to_be_visible()

@@ -279,7 +279,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
                 ? tr("📷 Фото")
                 : '—')}
           </span>
-          <button className={styles.replyClose} onClick={clearReplyTo}>
+          <button type="button" className={styles.replyClose} aria-label={tr("Отменить ответ")} onClick={clearReplyTo}>
             ✕
           </button>
         </div>

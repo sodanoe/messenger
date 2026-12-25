@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import cleanup_users, sign_in
+from tests.browser.support import chat_action, cleanup_users, sign_in
 from tests.browser.support import account, api, call
 
 
@@ -54,12 +54,13 @@ def main():
                 expect(first.locator("aside").get_by_text("Favorite group QA", exact=True)).to_have_count(1)
                 first.get_by_role("region", name="Избранное").get_by_text("Favorite group QA", exact=True).click()
                 first.set_viewport_size({"width": 375, "height": 720})
-                star = first.get_by_role("button", name="Убрать из избранного", exact=True)
+                star = chat_action(first, "Убрать из избранного")
                 expect(star).to_be_visible()
                 bounds = star.bounding_box()
                 assert bounds and 0 <= bounds["x"] < bounds["x"] + bounds["width"] <= 375
                 star.click()
-                expect(first.get_by_role("button", name="Добавить в избранное", exact=True)).to_be_visible()
+                expect(chat_action(first, "Добавить в избранное")).to_be_visible()
+                first.get_by_role("button", name="Закрыть меню", exact=True).click()
                 expect(second.get_by_role("region", name="Избранное")).to_have_count(0)
                 assert not errors, errors
                 print("PASS: favorites private across devices, no duplicate, sidebar filters, workspace and mobile header")

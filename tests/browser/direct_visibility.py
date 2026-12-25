@@ -3,12 +3,12 @@ import os
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import cleanup_users, sign_in
+from tests.browser.support import chat_action, cleanup_users, sign_in
 from tests.browser.support import account, call
 
 
 def close_dialog(page):
-    page.get_by_title("Профиль пользователя", exact=True).click()
+    chat_action(page, "Профиль пользователя").click()
     page.get_by_role("button", name="Закрыть диалог", exact=True).click()
 
 

@@ -11,7 +11,7 @@ import { fmtTime, fmtWorkspaceTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
 import ReactionPicker from './ReactionPicker/ReactionPicker';
-import MessageContextMenu from './MessageContextMenu/MessageContextMenu';
+import ActionMenu from '../../ActionMenu/ActionMenu';
 import CodeBlock from './CodeBlock/CodeBlock';
 import toast from 'react-hot-toast';
 import styles from './MessageItem.module.css';
@@ -21,12 +21,14 @@ const CONTEXT_MENU_ITEM_HEIGHT = 40;
 const CONTEXT_MENU_PADDING = 8;
 const CONTEXT_MENU_MARGIN = 8;
 
-function MessageItem({ message, onJump, highlighted, query, selected, onOpenThread, senderAvatars, showSender = true }) {
+function MessageItem({ message, onJump, highlighted, query, selected, onOpenThread, senderAvatars, showSender = true, compact = false }) {
   useLanguage();
   const me = useAppStore(s => s.me);
   const currentChat = useAppStore(s => s.currentChat);
   const archived = Boolean(currentChat?.archived);
   const canEdit = !archived && message.sender_id === me?.id;
+  const canThread = Boolean(onOpenThread && message.id && message.thread_root_id == null && (!archived || message.thread_reply_count > 0));
+  const canReply = Boolean(message.id && !archived);
   const customEmojis = useAppStore(s => s.customEmojis);
   const { setReplyTo, removeMessage } = useAppStore.getState();
   const [pickerState, setPickerState] = useState({ open: false, top: 0, left: 0 });
@@ -116,8 +118,23 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     setPickerState({ open: true, ...reactionPickerPosition(e.currentTarget.getBoundingClientRect(), viewport.width, viewport.height, viewport.top) });
   };
 
+  const actionItems = [
+    ...(compact && canReply ? [{key:'reply', label:tr("Ответить"), icon:'↩', run:handleReply}] : []),
+    ...(compact && canThread ? [{key:'thread', label:tr(archived ? "Открыть тред" : "Ответить в треде"), icon:'☰', run:() => onOpenThread(message.id)}] : []),
+    ...(compact && canReply ? [{key:'react', label:tr("Добавить реакцию"), icon:'☺', run:() => {
+      const viewport = visibleViewport();
+      const rect = rowRef.current?.getBoundingClientRect();
+      if (rect) setPickerState({open:true, ...reactionPickerPosition(rect, viewport.width, viewport.height, viewport.top)});
+    }}] : []),
+    ...(message.content ? [{key:'copy', label:tr("Скопировать"), icon:'▢', run:handleCopy}] : []),
+    ...(canEdit ? [
+      {key:'edit', label:tr("Редактировать"), icon:'✎', run:handleEdit},
+      {key:'delete', label:tr("Удалить"), icon:'⌫', danger:true, run:handleDelete},
+    ] : []),
+  ];
+
   function openContextMenu(x,y) {
-    const itemCount = Number(Boolean(message.content)) + (canEdit ? 2 : 0);
+    const itemCount = actionItems.length;
     const menuHeight = itemCount * CONTEXT_MENU_ITEM_HEIGHT + CONTEXT_MENU_PADDING;
 
     const viewport = visibleViewport();
@@ -136,7 +153,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   }
 
   function handleContextMenu(event) {
-    if (!canEdit && !message.content) return;
+    if (!actionItems.length) return;
     event.preventDefault();
     event.stopPropagation();
     openContextMenu(event.clientX,event.clientY);
@@ -174,7 +191,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
             <time>{fmtWorkspaceTime(message.created_at)}</time>
           </div>}
           <div className={styles.bubbleRow}>
-            {message.id && !archived && (
+            {!compact && canReply && (
               <button className={styles.replyBtn} title={tr("Ответить")} onClick={handleReply}>↩</button>
             )}
 
@@ -215,7 +232,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
               )}
 
               <div className={styles.meta}>
-                {(canEdit || message.content) && <button type="button" className={styles.moreActions} aria-label={tr("Действия с сообщением")}
+                {!compact && actionItems.length > 0 && <button type="button" className={styles.moreActions} aria-label={tr("Действия с сообщением")} aria-haspopup="dialog" aria-expanded={ctxMenuState.open}
                   onClick={event => {event.stopPropagation();const rect=event.currentTarget.getBoundingClientRect();openContextMenu(rect.left,rect.bottom);}}>⋯</button>}
                 {isMe && currentChat?.type === 'direct' && (
                   <span data-read={read} title={read ? tr("Прочитано") : tr("Отправлено")} className={`${styles.status} ${read ? styles.read : ''}`}>
@@ -225,12 +242,12 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
               </div>
             </div>
 
-            {message.id && !archived && (
+            {!compact && canReply && (
               <button type="button" className={styles.reactBtn} title={tr("Добавить реакцию")} onClick={handleOpenPicker}>+</button>
             )}
           </div>
 
-          {onOpenThread && message.id && message.thread_root_id == null && (!archived || message.thread_reply_count > 0) && (
+          {canThread && (!compact || message.thread_reply_count > 0) && (
             <button type="button" className={styles.threadBtn} data-has-replies={Boolean(message.thread_reply_count)} title={tr(archived ? "Открыть тред" : "Ответить в треде")}
               onClick={() => onOpenThread(message.id)}>{message.thread_reply_count ? tr("Ответов: {}", message.thread_reply_count) : tr("Тред")}</button>
           )}
@@ -253,6 +270,9 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
             </div>
           )}
         </div>
+        {compact && actionItems.length > 0 && <button type="button" className={styles.compactActions} aria-label={tr("Действия с сообщением")}
+          aria-haspopup="dialog" aria-expanded={ctxMenuState.open}
+          onClick={event => {event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); openContextMenu(rect.left, rect.bottom);}}>⋯</button>}
       </div>
 
       {pickerState.open && !archived && (
@@ -263,15 +283,10 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
         />
       )}
 
-      {ctxMenuState.open && (canEdit || message.content) && (
-        <MessageContextMenu
-          position={{ top: ctxMenuState.top, left: ctxMenuState.left }}
-          canCopy={!!message.content}
-          onCopy={handleCopy}
-          onEdit={canEdit ? handleEdit : null}
-          onDelete={canEdit ? handleDelete : null}
-          onClose={() => setCtxMenuState((prev) => ({ ...prev, open: false }))}
-        />
+      {ctxMenuState.open && actionItems.length > 0 && (
+        <ActionMenu title={tr("Действия с сообщением")} compact={compact}
+          position={{ top: ctxMenuState.top, left: ctxMenuState.left }} actions={actionItems}
+          onClose={() => setCtxMenuState((prev) => ({ ...prev, open: false }))} />
       )}
 
       {lightboxUrl && (

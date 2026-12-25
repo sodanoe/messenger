@@ -7,7 +7,8 @@ import os
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import WEB, account, api, call, cleanup_users, user_password
+from tests.browser.support import message_action, WEB, account, api, call, cleanup_users, user_password, photo
+from tests.browser.workspace_style import screenshot
 
 
 VIEWPORT = """
@@ -59,7 +60,7 @@ def swipe(target, x1, x2):
     }""", [x1, x2])
 
 
-def scenario(browser, username, root_id, errors, profile):
+def scenario(browser, username, root_id, image_id, errors, profile):
     name, width, height, ua = profile
     page = browser.new_page(viewport={"width":width,"height":height}, is_mobile=True, has_touch=True, device_scale_factor=2, user_agent=ua)
     page.set_default_timeout(12000)
@@ -77,6 +78,32 @@ def scenario(browser, username, root_id, errors, profile):
         editor = page.locator(".chat-area textarea")
         expect(editor).to_be_visible()
         expect(editor).not_to_be_focused()
+        assert page.get_by_text("Закрытая группа", exact=True).evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+        row = page.locator(f'[data-msg-id="{root_id}"]')
+        expect(row.get_by_role("button", name="Действия с сообщением", exact=True)).to_be_visible()
+        expect(row.get_by_title("Ответить", exact=True)).to_have_count(0)
+        expect(row.get_by_title("Добавить реакцию", exact=True)).to_have_count(0)
+        expect(page.get_by_role("button", name="Добавить в избранное", exact=True)).to_have_count(0)
+        # One menu is present for media-only messages too, without unauthorized edit/delete.
+        image_row = page.locator(f'[data-msg-id="{image_id}"]')
+        image_row.get_by_role("button", name="Действия с сообщением", exact=True).tap()
+        menu = page.get_by_role("dialog", name="Действия с сообщением", exact=True)
+        expect(menu.get_by_role("button", name="Скопировать", exact=True)).to_have_count(0)
+        expect(menu.get_by_role("button", name="Удалить", exact=True)).to_have_count(0)
+        expect(menu.get_by_role("button", name="Ответить", exact=True)).to_be_visible()
+        screenshot(page, f"mobile-sheet-{width}")
+        menu.get_by_role("button", name="Закрыть меню", exact=True).tap()
+        expect(menu).to_have_count(0)
+        message_action(page, row, "Добавить реакцию").tap()
+        page.get_by_role("button", name="👍", exact=True).tap()
+        reaction = row.get_by_title("Снять реакцию 👍", exact=True)
+        expect(reaction).to_be_visible()
+        reaction.tap()
+        expect(reaction).to_have_count(0)
+        screenshot(page, f"mobile-clean-{width}")
+        message_action(page, row, "Ответить").tap()
+        expect(editor).to_be_focused()
+        page.get_by_role("button", name="Отменить ответ", exact=True).tap()
         editor.tap()
         expect(editor).to_be_focused()
         shortened, offset = 390, (48 if name == "iPhone" else 0)
@@ -111,7 +138,7 @@ def scenario(browser, username, root_id, errors, profile):
         page.locator("aside").get_by_text("Keyboard QA", exact=True).tap()
         expect(editor).not_to_be_focused()
         expect(editor).to_have_value("Mobile line\n")
-        page.locator(f'[data-msg-id="{root_id}"]').get_by_title("Ответить в треде").tap()
+        message_action(page, page.locator(f'[data-msg-id="{root_id}"]'), "Ответить в треде").tap()
         panel = page.get_by_role("region", name="Треды", exact=True)
         thread = panel.get_by_label("Ответ в треде")
         thread.tap()
@@ -124,7 +151,14 @@ def scenario(browser, username, root_id, errors, profile):
         thread.press("Enter")
         expect(thread).to_have_value("Thread mobile\n")
         thread_send.tap()
-        expect(panel.get_by_text("Thread mobile", exact=True)).to_be_visible()
+        expect(panel.get_by_text("Thread mobile", exact=True).last).to_be_visible()
+        own_reply = panel.locator("[data-thread-message-id]").filter(has_text="Thread mobile").last
+        own_reply.get_by_role("button", name="Действия с сообщением", exact=True).tap()
+        thread_menu = page.get_by_role("dialog", name="Действия с сообщением", exact=True)
+        expect(thread_menu.get_by_role("button", name="Редактировать", exact=True)).to_be_visible()
+        expect(thread_menu.get_by_role("button", name="Удалить", exact=True)).to_be_visible()
+        expect(thread_menu.get_by_role("button", name="Добавить реакцию", exact=True)).to_be_visible()
+        thread_menu.get_by_role("button", name="Закрыть меню", exact=True).tap()
         panel.get_by_role("button", name="Закрыть треды").tap()
         keyboard(page, height, 0)
         expect(editor).to_have_value("Mobile line\n")
@@ -146,6 +180,8 @@ def main():
     path = f"/chats/{cid}"
     for i in range(20):
         call(path+"/messages", b, json={"content":f"Keyboard history {i}"})
+    image = call("/media/upload", b, files={"file":("mobile.png",photo.getvalue(),"image/png")})
+    image_id = call(path+"/messages", b, json={"content":"","media_id":image["id"]})["id"]
     root = call(path+"/messages", b, json={"content":"Keyboard thread root"})["id"]
     errors = []
     try:
@@ -153,7 +189,7 @@ def main():
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
             try:
                 for profile in PROFILES:
-                    scenario(browser, alice, root, errors, profile)
+                    scenario(browser, alice, root, image_id, errors, profile)
                     print(f"PASS: {profile[0]} touch, visual keyboard resize/pan, login, draft, emoji, edge navigation and thread")
             finally:
                 browser.close()

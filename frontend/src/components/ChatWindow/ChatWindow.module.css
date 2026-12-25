@@ -313,3 +313,25 @@
   .headerBtn { min-height: 44px; }
   .searchBarInput { min-width: 0; }
 }
+
+@media (max-width: 767px) {
+  :global(:root) .header { gap: 6px; padding-inline: 8px; }
+  .headerActions { gap: 1px; }
+  .headerBtn { width: 42px; min-height: 44px; }
+  .chatName { font-size: 16px; }
+}
+@media (max-width: 767px) {
+  .header .status { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--work-secondary); }
+  .header .status.online { color: var(--green-dark); }
+  .headerBtn, .backBtn { color: var(--work-secondary); -webkit-tap-highlight-color: transparent; }
+  .headerBtn.active, .headerBtn.menuActive { color: var(--accent); }
+  .headerBtn:active, .backBtn:active { background: var(--bg2); }
+}
+@media (max-width: 360px) {
+  :global(:root) .header { gap: 4px; padding-inline: 5px; }
+  .backBtn { width: 30px; }
+  .avatar { width: 28px; height: 28px; font-size: 12px; }
+  .headerBtn { width: 36px; }
+  .chatName { font-size: 15px; }
+  .header .status { font-size: 11px; }
+}

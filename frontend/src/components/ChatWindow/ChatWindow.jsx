@@ -16,6 +16,7 @@ import MessageSearch from '../MessageSearch';
 import MessageInput from './MessageInput/MessageInput';
 import ThreadPanel from './ThreadPanel/ThreadPanel';
 import GroupInfoModal from '../RightPanel/GroupInfoModal/GroupInfoModal';
+import ActionMenu from '../ActionMenu/ActionMenu';
 import styles from './ChatWindow.module.css';
 
 function SearchIcon() {
@@ -73,6 +74,7 @@ export default function ChatWindow({
 
   const tailRequest = useAppStore(s => s.tailRequest);
   const [unreadBusy, setUnreadBusy] = useState(false);
+  const [chatActionsOpen, setChatActionsOpen] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -86,11 +88,11 @@ export default function ChatWindow({
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 767px)').matches);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 767px)');
-    const onChange = () => setNarrow(query.matches);
+    const onChange = () => { setNarrow(query.matches); setChatActionsOpen(false); };
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
   }, []);
-  const mobileOverlay = narrow && (threadSelection?.chatVersion === chatVersion || showContactPanel || showGroupInfo);
+  const mobileOverlay = narrow && (threadSelection?.chatVersion === chatVersion || showContactPanel || showGroupInfo || chatActionsOpen);
 
   const openThread = useCallback(rootId => {
     if (isTouchLayout() && document.activeElement?.matches("textarea, input")) document.activeElement.blur();
@@ -308,6 +310,15 @@ export default function ChatWindow({
     );
   }
 
+  const hasMessages = Boolean(messages.length || chats.find(chat => chat.id === currentChat.id)?.last_message_id);
+  const favoriteLabel = tr(currentChat.favorite ? 'Убрать из избранного' : 'Добавить в избранное');
+  const profileLabel = tr(currentChat.type === 'group' ? "Профиль группы" : "Профиль пользователя");
+  const chatActions = [
+    {key:'profile', label:profileLabel, icon:'◎', run:handleDotsClick},
+    {key:'favorite', label:favoriteLabel, icon:currentChat.favorite ? '★' : '☆', disabled:favoriteBusy, run:toggleFavorite},
+    ...(hasMessages ? [{key:'unread', label:tr("Отметить непрочитанным"), icon:'✉', disabled:unreadBusy, run:markUnread}] : []),
+  ];
+
   return (
     <div
       className={`${styles.area} chat-area`}
@@ -343,15 +354,15 @@ export default function ChatWindow({
         </div>
         <div className={styles.headerActions}>
           {draft ? <button type="button" className={styles.headerBtn} title={tr('Закрыть черновик')} aria-label={tr('Закрыть черновик')} onClick={goBack}>✕</button> : <>
-          <button type="button" className={styles.headerBtn} aria-pressed={Boolean(currentChat.favorite)}
+          {!narrow && <button type="button" className={styles.headerBtn} aria-pressed={Boolean(currentChat.favorite)}
             title={tr(currentChat.favorite ? 'Убрать из избранного' : 'Добавить в избранное')}
             aria-label={tr(currentChat.favorite ? 'Убрать из избранного' : 'Добавить в избранное')}
             disabled={favoriteBusy} onClick={toggleFavorite}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill={currentChat.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
               <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/>
             </svg>
-          </button>
-          {(messages.length > 0 || chats.find(chat => chat.id === currentChat.id)?.last_message_id) && <button type="button" className={styles.headerBtn}
+          </button>}
+          {!narrow && hasMessages && <button type="button" className={styles.headerBtn}
             aria-label={tr("Отметить непрочитанным")} title={tr("Отметить непрочитанным")} disabled={unreadBusy} onClick={markUnread}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
               <path d="M21 13v6H3V5h13M3 6l9 7 3-2.2"/><circle cx="20" cy="5" r="3" fill="currentColor" stroke="none"/>
@@ -367,14 +378,19 @@ export default function ChatWindow({
           </button>
             <button
               className={`${styles.headerBtn} ${showContactPanel ? styles.menuActive : ''}`}
-              onClick={handleDotsClick}
-              title={currentChat.type === 'group' ? tr("Профиль группы") : tr("Профиль пользователя")}
+              onClick={() => narrow ? setChatActionsOpen(true) : handleDotsClick()}
+              aria-label={narrow ? tr("Действия чата") : profileLabel}
+              aria-haspopup={narrow ? "dialog" : undefined}
+              aria-expanded={narrow ? chatActionsOpen : undefined}
+              title={narrow ? tr("Действия чата") : profileLabel}
             >
               <DotsIcon />
             </button>
           </>}
         </div>
       </div>
+
+      {narrow && !draft && chatActionsOpen && <ActionMenu compact title={tr("Действия чата")} actions={chatActions} onClose={() => setChatActionsOpen(false)} />}
 
       {!draft && searchOpen && (
         <div className={styles.searchBar}>
@@ -424,7 +440,7 @@ export default function ChatWindow({
         <MessageSearch query={searchQuery} chatId={chatId} onOpen={item => useAppStore.getState().requestMessageJump(chatId,item.message_id,item.thread_root_id)} />
       </div>}
       {jumpLoading === chatVersion && <div role="status" className={styles.jumpLoading}>{tr('Загружаю сообщение…')}</div>}
-      {draft ? <div className={styles.placeholder}>{tr("Первое сообщение создаст диалог")}</div> : <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion || Boolean(mobileOverlay)} key={`list-${chatVersion}`} senderAvatars={senderAvatars} onOpenThread={openThread} />}
+      {draft ? <div className={styles.placeholder}>{tr("Первое сообщение создаст диалог")}</div> : <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion || Boolean(mobileOverlay)} key={`list-${chatVersion}`} senderAvatars={senderAvatars} compact={narrow} onOpenThread={openThread} />}
       {currentChat.archived ? <div role="status" className={styles.archivedNotice}>{tr('Чат архивирован. Доступно только чтение.')}</div> :
         <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen || Boolean(mobileOverlay)} />}
 
@@ -440,7 +456,7 @@ export default function ChatWindow({
         </div>
       )}
 
-      {!draft && threadSelection?.chatVersion === chatVersion && <ThreadPanel key={`${chatVersion}-${threadSelection.rootId ?? 'directory'}-${threadSelection.nonce ?? ''}`} chatId={chatId} senderAvatars={senderAvatars} initialRootId={threadSelection.rootId} initialMessageId={threadSelection.targetId} onClose={closeThread} />}
+      {!draft && threadSelection?.chatVersion === chatVersion && <ThreadPanel key={`${chatVersion}-${threadSelection.rootId ?? 'directory'}-${threadSelection.nonce ?? ''}`} chatId={chatId} senderAvatars={senderAvatars} initialRootId={threadSelection.rootId} initialMessageId={threadSelection.targetId} compact={narrow} onClose={closeThread} />}
 
       {!draft && showGroupInfo && (
         <GroupInfoModal onClose={() => setShowGroupInfo(false)} />

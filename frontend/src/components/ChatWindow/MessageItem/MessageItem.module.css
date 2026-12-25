@@ -419,8 +419,18 @@
 }
 @media (max-width: 767px) {
   .workspaceGutter { flex-basis: 32px; }
-  :global(:root) .row[data-sender-group-start="false"] .bubbleRow { padding-bottom: 27px; }
-  :global(:root) .row[data-sender-group-start="false"] .replyBtn,
-  :global(:root) .row[data-sender-group-start="false"] .reactBtn { top: auto; bottom: 0; }
-  :global(:root) .row[data-sender-group-start="false"] .meta { top: auto; bottom: -27px; }
+  .workspaceSender { padding-right: 0; }
+  :global(:root) .row { gap: 6px; padding: 5px 0; }
+  :global(:root) .row[data-sender-group-start="false"] .bubbleRow { padding-bottom: 0; }
+  :global(:root) .row[data-sender-group-start="false"] .meta { top: 0; bottom: auto; }
+  .compactActions { flex: 0 0 36px; width: 36px; min-height: 36px; margin-top: -3px;
+    background: none; color: var(--work-secondary); border: 0; border-radius: 8px; font-size: 21px; cursor: pointer; }
+  .compactActions:focus-visible { outline: 2px solid var(--accent); }
+  .threadBtn { min-height: 32px; padding: 4px 8px; font-size: 12px; font-weight: 600; background: var(--bg2); }
+  .meta { position: static; justify-content: flex-end; min-height: 0; }
+  .meta:empty { display: none; }
+}
+@media (max-width: 767px) {
+  .compactActions { -webkit-tap-highlight-color: transparent; }
+  .compactActions:active { background: var(--bg2); }
 }

@@ -78,3 +78,19 @@ def assert_bounded_history_window(box):
     assert 0 < stats["count"] <= min(100, stats["loaded"]), stats
     assert stats["span"] <= stats["height"] + 1600 + 2 * stats["largest"] + 32, stats
     return stats["count"]
+
+
+def chat_action(page, name):
+    """Same action on wide header or through the narrow phone sheet."""
+    if page.evaluate("matchMedia('(max-width: 767px)').matches"):
+        page.get_by_role("button", name="Действия чата", exact=True).click()
+        return page.get_by_role("dialog", name="Действия чата", exact=True).get_by_role("button", name=name, exact=True)
+    return page.get_by_role("button", name=name, exact=True)
+
+
+def message_action(page, row, name):
+    """Open one phone sheet, keep the desktop direct actions."""
+    if page.evaluate("matchMedia('(max-width: 767px)').matches"):
+        row.get_by_role("button", name="Действия с сообщением", exact=True).click()
+        return page.get_by_role("dialog", name="Действия с сообщением", exact=True).get_by_role("button", name=name, exact=True)
+    return row.get_by_title(name, exact=True)

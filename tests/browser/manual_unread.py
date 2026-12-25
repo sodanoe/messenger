@@ -4,7 +4,7 @@ import time
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import cleanup_users, sign_in
+from tests.browser.support import chat_action, cleanup_users, sign_in
 from tests.browser.support import account, api, call
 
 
@@ -39,7 +39,7 @@ def main():
                     expect(page.locator("[data-msg-id]").filter(has_text="Already read message")).to_be_visible()
                 wait_for(lambda data: data["read_through"] == mid and not data["has_unread"])
                 first.set_viewport_size({"width": 375, "height": 720})
-                marker_button = first.get_by_role("button", name="Отметить непрочитанным", exact=True)
+                marker_button = chat_action(first, "Отметить непрочитанным")
                 expect(marker_button).to_be_visible()
                 box = marker_button.bounding_box()
                 assert box and 0 <= box["x"] < box["x"] + box["width"] <= 375

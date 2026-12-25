@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 
 const english = {
+  "Отменить ответ": "Cancel reply",
+  "Закрыть меню": "Close menu",
+  "Действия чата": "Conversation actions",
   "Закрыть эмодзи": "Close emoji picker",
   "О приложении": "About",
   "Версия и история изменений": "Version and release history",

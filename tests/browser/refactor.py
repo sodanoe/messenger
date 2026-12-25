@@ -3,7 +3,7 @@ import os
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import sign_in
+from tests.browser.support import chat_action, sign_in
 from tests.browser.support import account, api, call, users
 
 
@@ -46,7 +46,7 @@ def exercise(browser, alice, bob, a, bid):
         page.once("dialog",lambda dialog:dialog.accept("after mobile edit"))
         page.get_by_role("button",name="Редактировать",exact=True).click()
         expect(page.locator("[data-msg-id]").filter(has_text="after mobile edit")).to_be_visible()
-        page.get_by_title("Профиль группы",exact=True).click()
+        chat_action(page, "Профиль группы").click()
         page.get_by_text("Участники",exact=True).click()
         expect(page.get_by_role("dialog",name="Refactor QA")).to_be_visible()
         page.keyboard.press("Escape")
