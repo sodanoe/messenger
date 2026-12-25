@@ -24,7 +24,7 @@ from app.services.attachment import attachment_fields
 from app.services.contact_service import ContactService
 from app.services.file_cleanup import remove_files
 from app.services.message_renderer import MessageRenderer, decrypt_preview
-from app.services.thread_service import ensure_thread_anchor
+from app.services.thread_service import auto_follow_thread, ensure_thread_anchor
 from app.ws.notifier import ChatNotifier
 
 PAGE_SIZE = 50
@@ -129,6 +129,12 @@ class MessageService:
 
         if mentions:
             await self.mentions.replace(msg.id, mentions)
+        auto_followed = []
+        if thread_root_id is not None:
+            auto_followed = await auto_follow_thread(
+                self.db, chat_id, thread_root_id, member_ids,
+                {sender_id, *(item["user_id"] for item in mentions)}, include_root_author=True,
+            )
         version = await self.delivery.record(chat_id, msg.id, sender_id, client_id)
         thread_update = await self._thread_update(chat_id, thread_root_id)
         sender = await self.db.get(User, sender_id)
@@ -172,6 +178,8 @@ class MessageService:
             await self.notifier.chat_updated(cleared_markers, chat_id)
         if thread_update:
             await self.notifier.thread_updated(member_ids, chat_id, *thread_update)
+        if auto_followed:
+            await self.notifier.thread_follow_updated(auto_followed, chat_id, thread_root_id)
 
         return {
             "id": msg.id,
@@ -516,7 +524,7 @@ class MessageService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="Сообщение не найдено"
             )
 
-        await self._require_membership(chat_id, user_id)
+        _, member_ids_before = await self._require_membership(chat_id, user_id)
         require_active_chat(chat)
         if msg.sender_id != user_id:
             raise HTTPException(
@@ -536,6 +544,11 @@ class MessageService:
         if changed_mentions:
             await self.mentions.replace(msg.id, mentions)
         new_mentions = sorted({item["user_id"] for item in mentions} - {item["user_id"] for item in previous})
+        auto_followed = []
+        if msg.thread_root_id is not None and new_mentions:
+            auto_followed = await auto_follow_thread(
+                self.db, chat_id, msg.thread_root_id, member_ids_before, set(new_mentions),
+            )
         encrypted = await async_encrypt_text(new_content)
 
         await self.messages.update_content(msg.id, encrypted)
@@ -548,3 +561,5 @@ class MessageService:
             member_ids, chat_id, message_id, new_content, version,
             mentions=mentions if changed_mentions else None, new_mentions=new_mentions,
         )
+        if auto_followed:
+            await self.notifier.thread_follow_updated(auto_followed, chat_id, msg.thread_root_id)

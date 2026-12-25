@@ -94,3 +94,43 @@ def test_follow_event_is_actor_only(client, make_user):
             assert client.get("/threads/following", headers=b).json()["threads"] == []
     finally:
         client.delete(f"/chats/{cid}", headers=a).raise_for_status()
+
+
+def test_auto_follow_participants_mentions_and_explicit_opt_out(client, make_user):
+    owner, writer, mentioned, newcomer, outsider = [make_user() for _ in range(5)]
+    a, b, c, d, x = map(auth,(owner,writer,mentioned,newcomer,outsider))
+    cid = client.post("/chats/group", headers=a, json={
+        "name":"Automatic follows","member_ids":[user["id"] for user in (writer,mentioned,newcomer)],
+    }).raise_for_status().json()["id"]
+    path = f"/chats/{cid}"
+    def follows(headers):
+        return {item["root_id"] for item in client.get("/threads/following",headers=headers).raise_for_status().json()["threads"]}
+    def send(headers, content, **fields):
+        return client.post(path+"/messages", headers=headers, json={"content":content, **fields}).raise_for_status().json()["id"]
+    def unfollow(headers, rid):
+        client.patch(path+f"/threads/{rid}/follow",headers=headers,json={"following":False}).raise_for_status()
+    try:
+        root = send(a,"Root")
+        assert all(not follows(headers) for headers in (a,b,c,d,x))
+        message = {"content":f"@{mentioned['username']} @{outsider['username']}", "thread_root_id":root, "client_id":str(uuid4())}
+        reply = client.post(path+"/messages",headers=b,json=message).raise_for_status().json()["id"]
+        assert all(root in follows(headers) for headers in (a,b,c))
+        assert not follows(d) and not follows(x)
+        unfollow(c,root)
+        unfollow(a,root)
+        unfollow(b,root)
+        assert not follows(a) and not follows(b) and not follows(c)
+        # Repeated idempotent request and explicit opt-outs are never reverted.
+        assert client.post(path+"/messages",headers=b,json=message).raise_for_status().json()["id"] == reply
+        send(b,f"Again @{mentioned['username']}",thread_root_id=root)
+        assert not follows(a) and not follows(b) and not follows(c)
+        client.put(path+f"/messages/{reply}",headers=b,json={"new_content":f"@{newcomer['username']} @{mentioned['username']}"}).raise_for_status()
+        assert root in follows(d) and not follows(c)
+        client.delete(path+f"/members/{newcomer['id']}",headers=a).raise_for_status()
+        assert not follows(d)
+        client.post(path+"/members",headers=a,json={"user_id":newcomer["id"]}).raise_for_status()
+        assert not follows(d)
+        send(b,f"Welcome @{newcomer['username']}",thread_root_id=root)
+        assert root in follows(d) and not follows(x)
+    finally:
+        client.delete(path,headers=a).raise_for_status()

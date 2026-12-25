@@ -4,6 +4,7 @@ import asyncio
 from fastapi import HTTPException
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import aliased
 
 from app.crypto.service import async_decrypt_safe
@@ -34,6 +35,31 @@ async def ensure_thread_anchor(db: AsyncSession, chat_id: int, root_id: int) -> 
     await db.flush()
 
 
+async def auto_follow_thread(
+    db: AsyncSession, chat_id: int, root_id: int, member_ids: list[int],
+    candidates: set[int], *, include_root_author: bool = False,
+) -> list[int]:
+    """Only subscribe absent preferences, never override an explicit unfollow.
+
+    Called under the same conversation lock and write transaction as a reply
+    or edit; the membership FK also prevents retained access after removal.
+    """
+    if include_root_author:
+        root_author = await db.scalar(select(ChatMessage.sender_id).where(
+            ChatMessage.id == root_id, ChatMessage.chat_id == chat_id,
+            ChatMessage.is_deleted.is_(False),
+        ))
+        if root_author is not None:
+            candidates = candidates | {root_author}
+    targets = sorted(candidates.intersection(member_ids))
+    if not targets:
+        return []
+    query = insert(ThreadFollow).values([
+        {"chat_id":chat_id,"root_id":root_id,"user_id":uid,"following":True} for uid in targets
+    ]).on_conflict_do_nothing(index_elements=[ThreadFollow.user_id, ThreadFollow.root_id])
+    return list(await db.scalars(query.returning(ThreadFollow.user_id)))
+
+
 class ThreadService:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -54,7 +80,7 @@ class ThreadService:
         else:
             row.following = following
         await self.db.commit()
-        await self.notifier.thread_follow_updated(user_id, chat_id, root_id)
+        await self.notifier.thread_follow_updated([user_id], chat_id, root_id)
 
     async def list_followed(self, user_id: int, cursor: int | None, limit: int) -> dict:
         root = aliased(ChatMessage, name="thread_root")

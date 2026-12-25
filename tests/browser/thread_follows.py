@@ -34,6 +34,9 @@ def main():
                 expect(peer.get_by_text("Подписок на треды пока нет", exact=True)).to_be_visible()
                 reply = call(path + "/messages", b, json={"content":"Fresh followed reply","thread_root_id":root})["id"]
                 expect(inbox.get_by_text("Fresh followed reply", exact=True)).to_be_visible()
+                # Reply author is automatically subscribed; other members
+                # cannot access a peer's private subscription before replying.
+                expect(peer.get_by_role("region", name="Мои треды").get_by_text("Fresh followed reply", exact=True)).to_be_visible()
                 inbox.get_by_role("button").filter(has_text="Fresh followed reply").click()
                 expect(first.locator(f'[data-thread-message-id="{reply}"]')).to_be_visible()
                 first.get_by_role("button", name="Закрыть треды").click()
