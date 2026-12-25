@@ -27,3 +27,10 @@
 .directory button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .directoryHint { margin: 0 15px 9px; color: var(--text2); font-size: 12px; line-height: 1.4; }
+
+.searchInput {
+  margin: 4px 12px; min-width: 0; box-sizing: border-box;
+  background: var(--bg-input); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 8px 10px; outline: none;
+}
+.searchInput:focus { border-color: var(--accent); }

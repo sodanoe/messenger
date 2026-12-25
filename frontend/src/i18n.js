@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 
 const english = {
+  "Поиск каналов...": "Search channels...",
+  "Каналы не найдены": "No matching channels",
+  "Редактировать канал": "Edit channel",
+  "Переименовать группу": "Rename group",
+  "Название группы": "Group name",
+
   "Админ": "Admin",
   "Снять": "Remove role",
   "Назначить администратором": "Make admin",

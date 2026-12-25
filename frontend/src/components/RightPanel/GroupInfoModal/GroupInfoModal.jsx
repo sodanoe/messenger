@@ -8,10 +8,12 @@ import {
   leaveGroup,
   deleteGroup,
   setGroupMemberRole,
+  renameGroup,
 } from '../../../services/groups';
 import { api, IMAGE_ACCEPT } from '../../../services/api';
-import { leaveChannel, transferChannelOwnership } from '../../../services/channels';
+import { leaveChannel, transferChannelOwnership, updateChannel } from '../../../services/channels';
 import MemberInvitePanel from './MemberInvitePanel';
+import ConversationMetadataForm from './ConversationMetadataForm';
 import { Avatar } from '../../PrivateImage';
 import { initials } from '../../../utils/format';
 import { groupIcon, groupKind } from '../../../utils/chatPresentation';
@@ -25,6 +27,7 @@ export default function GroupInfoModal({ onClose }) {
   const modalRef=useRef(null);
   const [members, setMembers] = useState([]);
   const [transferBusy, setTransferBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [roleBusy, setRoleBusy] = useState(false);
   const membersRequest = useRef(null);
   const membershipRevision = useAppStore(s => s.membershipRevision);
@@ -73,6 +76,14 @@ export default function GroupInfoModal({ onClose }) {
       const data = await api('/chats/', 'GET');
       if (data?.chats) setChats(data.chats);
     } catch (error) { toast.error(error.message); }
+  }
+
+  async function saveMetadata(name, description) {
+    if (currentChat?.channel) await updateChannel(groupId, {name, description});
+    else await renameGroup(groupId, name);
+    await refreshChats();
+    setEditing(false);
+    toast.success(tr("Сохранено"));
   }
 
   async function uploadPhoto(event) {
@@ -199,6 +210,11 @@ export default function GroupInfoModal({ onClose }) {
           {groupKind(currentChat.channel,true)}
           {currentChat.channel.description && <p>{currentChat.channel.description}</p>}
         </div>}
+        {isAdmin && (editing
+          ? <ConversationMetadataForm key={groupId} chat={currentChat} onSave={saveMetadata} onCancel={() => setEditing(false)}/>
+          : <button type="button" className={styles.editMetadata} onClick={() => setEditing(true)}>
+              {tr(currentChat?.channel ? "Редактировать канал" : "Переименовать группу")}
+            </button>)}
         <div className={styles.groupPhoto}>
           <div className={styles.avatar}><Avatar path={currentChat?.avatar_url}>{groupIcon(currentChat?.channel)}</Avatar></div>
           {isAdmin && <label>

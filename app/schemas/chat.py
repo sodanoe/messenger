@@ -22,6 +22,10 @@ class CreateGroupChatRequest(BaseModel):
     member_ids: list[EntityId] = Field(default_factory=list, max_length=1000)
 
 
+class RenameGroupRequest(BaseModel):
+    name: str = Field(max_length=128, pattern=r"\S")
+
+
 class DirectChatVisibilityRequest(BaseModel):
     hidden: bool
 

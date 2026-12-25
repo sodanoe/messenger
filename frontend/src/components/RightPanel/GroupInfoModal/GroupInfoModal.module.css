@@ -285,3 +285,18 @@
 }
 .roleBtn:disabled { opacity: .6; cursor: default; }
 .adminHint { font-size: 12px; color: var(--text2); margin: 0; }
+
+.editMetadata, .metadataActions button {
+  padding: 8px; border: 1px solid var(--border); background: var(--bg);
+  color: var(--text); border-radius: 6px; cursor: pointer;
+}
+.metadataForm { display: flex; flex-direction: column; gap: 8px; }
+.metadataForm label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text2); }
+.metadataForm input, .metadataForm textarea {
+  width: 100%; min-width: 0; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: inherit;
+}
+.metadataForm textarea { resize: vertical; }
+.metadataActions { display: flex; justify-content: flex-end; gap: 8px; }
+.metadataActions .metadataSave { background: var(--accent); color: white; border-color: var(--accent); }
+.metadataActions button:disabled { opacity: .6; cursor: default; }

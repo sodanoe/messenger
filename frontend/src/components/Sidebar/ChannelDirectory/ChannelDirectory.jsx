@@ -8,10 +8,16 @@ const initialForm = { name: '', slug: '', visibility: 'public', description: '' 
 
 export default function ChannelDirectory({ onClose, onOpen }) {
   useLanguage();
-  const [channels, setChannels] = useState([]);
-  const [cursor, setCursor] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const term = query.trim();
+  const [page, setPage] = useState(null);
+  const [pending, setPending] = useState(true);
+  const [failure, setFailure] = useState(null);
+  const current = page?.term === term ? page : null;
+  const channels = current?.channels || [];
+  const cursor = current?.cursor ?? null;
+  const error = failure?.term === term ? failure.message : '';
+  const loading = pending || (!current && !error);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const request = useRef(null);
@@ -21,33 +27,36 @@ export default function ChannelDirectory({ onClose, onOpen }) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setLoading(true);
-    setError('');
+    setPending(true);
+    setFailure(null);
     try {
-      const page = await listChannels(next, controller.signal);
+      const result = await listChannels(next, controller.signal, term);
       if (request.current !== controller || controller.signal.aborted) return;
-      setChannels(previous => {
-        const merged = new Map((next == null ? [] : previous).map(channel => [channel.id, channel]));
-        for (const channel of page.channels || []) merged.set(channel.id, channel);
-        return [...merged.values()];
+      setPage(previous => {
+        const merged = new Map((next == null || previous?.term !== term ? [] : previous.channels).map(channel => [channel.id, channel]));
+        for (const channel of result.channels) merged.set(channel.id, channel);
+        return { term, channels: [...merged.values()], cursor: result.next_cursor ?? null };
       });
-      setCursor(page.next_cursor ?? null);
     } catch (e) {
-      if (!controller.signal.aborted && request.current === controller) setError(e.message);
+      if (!controller.signal.aborted && request.current === controller) setFailure({term, message:e.message, cursor:next});
     } finally {
-      if (request.current === controller) setLoading(false);
+      if (request.current === controller) setPending(false);
     }
-  }, []);
+  }, [term]);
 
   useEffect(() => {
-    load();
+    const timer = setTimeout(() => load(), term ? 250 : 0);
     return () => {
+      clearTimeout(timer);
       request.current?.abort();
       request.current = null;
-      action.current?.abort();
-      action.current = null;
     };
-  }, [load]);
+  }, [load, term]);
+
+  useEffect(() => () => {
+    action.current?.abort();
+    action.current = null;
+  }, []);
 
   async function open(id, join = false, channelForm = null) {
     if (action.current) return;
@@ -62,7 +71,9 @@ export default function ChannelDirectory({ onClose, onOpen }) {
       if (controller.signal.aborted) return;
       if (channelForm || join) {
         setForm(null);
-        setChannels(items => [channel, ...items.filter(item => item.id !== channel.id)]);
+        setPage(previous => previous?.term === term && (!channelForm || !term)
+          ? { ...previous, channels: [channel, ...previous.channels.filter(item => item.id !== channel.id)] }
+          : previous);
       }
       await onOpen(channel.id, controller.signal);
     } catch (e) {
@@ -92,6 +103,9 @@ export default function ChannelDirectory({ onClose, onOpen }) {
         <button type="button" className={styles.refresh} onClick={() => load()} disabled={loading || busy} title={tr('Обновить список каналов')}>↻</button>
       </header>
       <p className={styles.directoryHint}>{tr("Каналы имеют адрес и каталог. Обычные группы остаются закрытыми и видны в списке чатов.")}</p>
+      {!form && <input className={styles.searchInput} type="search" maxLength={128}
+        placeholder={tr('Поиск каналов...')} aria-label={tr('Поиск каналов...')}
+        value={query} disabled={busy} onChange={event => setQuery(event.target.value)} />}
       {!form ? (
         <button type="button" className={styles.create} onClick={() => setForm(initialForm)} disabled={busy}>
           <span aria-hidden="true">＋</span> {tr('Создать канал')}
@@ -122,8 +136,8 @@ export default function ChannelDirectory({ onClose, onOpen }) {
         </form>
       )}
       <div className={styles.list} aria-busy={loading}>
-        {error && <div role="alert" className={styles.error}>{error}<button onClick={() => load()}>{tr('Повторить')}</button></div>}
-        {!loading && !error && !channels.length && <div className={styles.empty}>{tr('Каналов пока нет')}</div>}
+        {error && <div role="alert" className={styles.error}>{error}<button onClick={() => load(failure?.cursor ?? null)}>{tr('Повторить')}</button></div>}
+        {!loading && !error && !channels.length && <div className={styles.empty}>{tr(term ? 'Каналы не найдены' : 'Каналов пока нет')}</div>}
         {channels.map(channel => (
           <article key={channel.id} className={styles.row}>
             <span className={styles.icon} aria-hidden="true">{channel.visibility === 'private' ? '🔒' : '#'}</span>

@@ -10,7 +10,7 @@ from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import (
     ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
     DirectChatCreatedResponse, DirectChatVisibilityRequest, DirectMessageRequest, GalleryResponse, GroupChatCreatedResponse,
-    SentMessageResponse,
+    SentMessageResponse, RenameGroupRequest,
 )
 from app.schemas.common import AvatarResponse, AvatarUploadResponse
 from app.repositories.media_repo import MediaRepository
@@ -94,6 +94,16 @@ async def get_user_chats(
 ):
     chats = await service.get_user_chats_list(current_user.id)
     return {"chats": chats}
+
+
+@router.patch("/{chat_id}/name", status_code=status.HTTP_204_NO_CONTENT)
+async def rename_group(
+    chat_id: PathId,
+    body: RenameGroupRequest,
+    current_user: User = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    await service.rename_group(chat_id, current_user.id, body.name.strip())
 
 
 @router.patch("/{chat_id}/visibility", status_code=status.HTTP_204_NO_CONTENT)

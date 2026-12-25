@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.redis_client import get_redis
 from app.crypto.service import async_decrypt_safe
 from app.models.chat import Chat, ChatMember, ChatRole, ChatType
+from app.models.channel import Channel
 from app.models.contact import Contact, ContactStatus
 from app.models.user import User
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
@@ -220,6 +221,21 @@ class ChatService:
                 detail="Аватарка доступна только для групп",
             )
         return chat
+
+    async def rename_group(self, chat_id: int, user_id: int, name: str) -> None:
+        chat = await self.chats.lock(chat_id)
+        member = await self.members.get_single_member(chat_id, user_id) if chat else None
+        if not member:
+            raise HTTPException(404, "Chat not found")
+        if member.role != ChatRole.admin:
+            raise HTTPException(403, "Only admins can edit groups")
+        if chat.type != ChatType.group or await self.db.get(Channel, chat_id):
+            raise HTTPException(400, "Only ordinary groups can be renamed here")
+        if chat.name != name:
+            chat.name = name
+            recipients = await self.members.get_member_ids(chat.id)
+            await self.db.commit()
+            await self.notifier.chat_updated(recipients, chat.id)
 
     async def set_direct_visibility(self, chat_id: int, user_id: int, hidden: bool) -> None:
         # Same write lock as send_message, so a newer committed message always

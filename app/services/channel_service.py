@@ -10,7 +10,7 @@ from app.models.channel import Channel
 from app.models.chat import Chat, ChatMember, ChatRole, ChatType
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
-from app.schemas.channel import CreateChannelRequest
+from app.schemas.channel import CreateChannelRequest, UpdateChannelRequest
 from app.services.member_service import MemberService
 from app.ws.notifier import ChatNotifier
 from app.ws.pubsub import publish_to_many
@@ -39,8 +39,13 @@ class ChannelService:
             .where(or_(Channel.visibility == "public", ChatMember.user_id.is_not(None)))
         )
 
-    async def list(self, user_id: int, cursor: int | None, limit: int) -> dict:
+    async def list(self, user_id: int, cursor: int | None, limit: int, q: str = "") -> dict:
         stmt = self._visible(user_id)
+        if q:
+            terms = [Chat.name.icontains(q, autoescape=True), Channel.description.icontains(q, autoescape=True)]
+            if address := q.removeprefix("#"):
+                terms.append(Channel.slug.icontains(address, autoescape=True))
+            stmt = stmt.where(or_(*terms))
         if cursor is not None:
             stmt = stmt.where(Channel.chat_id < cursor)
         rows = (await self.db.execute(stmt.order_by(Channel.chat_id.desc()).limit(limit + 1))).all()
@@ -76,6 +81,23 @@ class ChannelService:
         if not chat or not channel:
             raise HTTPException(404, "Channel not found")
         return channel, chat
+
+    async def update(self, channel_id: int, user_id: int, body: UpdateChannelRequest) -> dict:
+        channel, chat = await self._locked(channel_id)
+        member = await self.members.get_single_member(chat.id, user_id)
+        if not member and channel.visibility == "private":
+            raise HTTPException(404, "Channel not found")
+        if not member or member.role != ChatRole.admin or channel.owner_id != user_id:
+            raise HTTPException(403, "Only the channel owner can edit the channel")
+        name = body.name.strip() if body.name is not None else chat.name
+        description = body.description.strip() if body.description is not None else channel.description
+        if name != chat.name or description != channel.description:
+            chat.name = name
+            channel.description = description
+            recipients = await self.members.get_member_ids(chat.id)
+            await self.db.commit()
+            await self.notifier.chat_updated(recipients, chat.id)
+        return self.render(channel, chat, member.role)
 
     async def join(self, channel_id: int, user_id: int) -> dict:
         # Serialize against deletion, member removal and ownership transfer.
