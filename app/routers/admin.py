@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from app.core.config import settings
 from app.core.deps import get_admin_user
 from app.core.redis_client import get_redis
+from app.schemas.common import MediaSettingsResponse
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -18,7 +19,7 @@ class MediaSettings(BaseModel):
     colors: int | None = Field(None, ge=8, le=256)
 
 
-@router.get("/media-settings")
+@router.get("/media-settings", response_model=MediaSettingsResponse)
 async def get_media_settings(_=Depends(get_admin_user)):
     """Текущие настройки сжатия (Redis override или defaults из config)."""
     redis = get_redis()

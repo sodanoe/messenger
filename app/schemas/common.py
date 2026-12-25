@@ -1,0 +1,102 @@
+"""Public JSON response contracts shared by legacy HTTP and API v1."""
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, PlainSerializer, WithJsonSchema
+
+# Match FastAPI's existing jsonable_encoder datetime representation, including
+# the timezone offset (+00:00 rather than changing existing strings to Z).
+IsoDateTime = Annotated[
+    datetime,
+    PlainSerializer(lambda value: value.isoformat(), return_type=str),
+    WithJsonSchema({"type": "string", "format": "date-time"}, mode="serialization"),
+]
+
+
+class ApiResponse(BaseModel):
+    # Explicit response fields prevent accidental leaks of internal attributes.
+    model_config = ConfigDict(extra="forbid")
+
+
+class TokenResponse(ApiResponse):
+    access_token: str
+    token_type: Literal["bearer"]
+
+
+class InviteResponse(ApiResponse):
+    code: str
+
+
+class WsTicketResponse(ApiResponse):
+    ticket: str
+
+
+class UserProfileResponse(ApiResponse):
+    id: int
+    username: str
+    last_seen: IsoDateTime | None
+    avatar_url: str | None
+    avatar_id: int | None
+    is_admin: bool
+    status: str
+
+
+class UserSearchResponse(ApiResponse):
+    id: int
+    username: str
+    avatar_url: str | None
+
+
+class ContactCreatedResponse(ApiResponse):
+    id: int
+    contact_user_id: int
+    username: str
+
+
+class ContactResponse(ApiResponse):
+    id: int
+    contact_user_id: int
+    avatar_url: str | None
+    username: str | None
+    status: Literal["pending", "accepted", "blocked"]
+    has_unread: bool
+    is_online: bool
+    last_message: str | None
+
+
+class AvatarResponse(ApiResponse):
+    id: int
+    url: str
+    created_at: IsoDateTime
+
+
+class AvatarUploadResponse(ApiResponse):
+    id: int
+    url: str
+    size: int
+
+
+class MediaResponse(ApiResponse):
+    id: int
+    url: str
+    original_name: str
+    size: int
+
+
+class MediaSettingsResponse(ApiResponse):
+    quality: int
+    max_size: int
+    colors: int
+    ttl_days: int
+    max_upload_mb: int
+
+
+class EmojiResponse(ApiResponse):
+    id: int
+    shortcode: str
+    url: str
+
+
+class EmojiListResponse(ApiResponse):
+    emojis: list[EmojiResponse]

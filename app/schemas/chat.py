@@ -55,40 +55,6 @@ class AddReactionRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class AvatarResponse(BaseModel):
-    id: int
-    url: str
-    created_at: datetime
-
-
-class UserResponse(BaseModel):
-    id: int
-    username: str
-    last_seen: datetime
-
-
-class UserSearchResponse(BaseModel):
-    id: int
-    username: str
-
-
-class ContactResponse(BaseModel):
-    id: int
-    contact_user_id: int
-    username: str | None
-    status: str
-    has_unread: bool
-    is_online: bool
-    last_message: str | None = None
-
-
-class MediaResponse(BaseModel):
-    id: int
-    url: str
-    original_name: str
-    size: int
-
-
 class ChatResponse(BaseModel):
     read_through: int | None = None
     peer_read_through: int | None = None
@@ -150,16 +116,3 @@ class MemberResponse(BaseModel):
 
 class MemberListResponse(BaseModel):
     members: list[MemberResponse]
-
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str
-
-
-class InviteResponse(BaseModel):
-    code: str
-
-
-class WsTicketResponse(BaseModel):
-    ticket: str

@@ -8,6 +8,7 @@ from app.core.deps import bearer_scheme, get_admin_user, get_current_user
 from app.core.jwt import decode_access_token
 from app.core.redis_client import get_redis
 from app.models.user import User
+from app.schemas.common import InviteResponse, TokenResponse, WsTicketResponse
 from app.services.auth_service import AuthService
 from app.services.token_service import TokenService
 
@@ -32,11 +33,6 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str
     password: str
-
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str
 
 
 def _refresh_cookie_path(request: Request) -> str:
@@ -132,7 +128,7 @@ async def change_password(
     _clear_refresh_cookie(request, response)
 
 
-@router.post("/invite")
+@router.post("/invite", response_model=InviteResponse)
 async def create_invite(
     admin: User = Depends(get_admin_user),
     db: AsyncSession = Depends(get_db),
@@ -140,7 +136,7 @@ async def create_invite(
     return await AuthService(db).generate_invite(admin.id)
 
 
-@router.post("/ws/ticket")
+@router.post("/ws/ticket", response_model=WsTicketResponse)
 async def get_ws_ticket(
     credentials=Depends(bearer_scheme),
     current_user: User = Depends(get_current_user),

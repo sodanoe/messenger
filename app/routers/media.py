@@ -13,12 +13,13 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models import ChatAvatar, ChatMember, ChatMessage, MediaFile, UserAvatar
 from app.models.user import User
+from app.schemas.common import MediaResponse
 from app.services.media_service import MediaService
 
 router = APIRouter(prefix="/media", tags=["media"])
 
 
-@router.post("/upload")
+@router.post("/upload", response_model=MediaResponse)
 async def upload_media(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
@@ -28,7 +29,14 @@ async def upload_media(
     return await MediaService(db).upload(current_user.id, file)
 
 
-@router.get("/{path:path}")
+@router.get(
+    "/{path:path}",
+    response_class=FileResponse,
+    responses={200: {"content": {
+        mime: {"schema": {"type": "string", "format": "binary"}}
+        for mime in sorted(MediaService.ALLOWED_MIMES)
+    }}},
+)
 async def download_media(
     path: str,
     request: Request,

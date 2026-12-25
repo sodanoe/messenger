@@ -7,6 +7,7 @@ from app.models import ChatMessage, MediaFile
 from app.models.user import User
 from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import CreateDirectChatRequest, CreateGroupChatRequest
+from app.schemas.common import AvatarResponse, AvatarUploadResponse
 from app.services.avatar_service import AvatarService
 from app.services.chat_service import ChatService
 from app.ws.pubsub import publish_to_many
@@ -97,7 +98,7 @@ async def delete_chat(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{chat_id}/avatar", status_code=status.HTTP_201_CREATED)
+@router.post("/{chat_id}/avatar", status_code=status.HTTP_201_CREATED, response_model=AvatarUploadResponse)
 async def upload_chat_avatar(
     chat_id: int,
     file: UploadFile = File(...),
@@ -115,7 +116,7 @@ async def upload_chat_avatar(
     return avatar
 
 
-@router.get("/{chat_id}/avatar", dependencies=[Depends(require_member)])
+@router.get("/{chat_id}/avatar", dependencies=[Depends(require_member)], response_model=AvatarResponse)
 async def get_chat_avatar(
     chat_id: int,
     avatar_service: AvatarService = Depends(get_avatar_service),
@@ -126,7 +127,7 @@ async def get_chat_avatar(
     return {"id": avatar.id, "url": avatar.path, "created_at": avatar.created_at}
 
 
-@router.get("/{chat_id}/avatar/history", dependencies=[Depends(require_member)])
+@router.get("/{chat_id}/avatar/history", dependencies=[Depends(require_member)], response_model=list[AvatarResponse])
 async def get_chat_avatar_history(
     chat_id: int,
     avatar_service: AvatarService = Depends(get_avatar_service),

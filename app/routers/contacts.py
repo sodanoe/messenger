@@ -6,6 +6,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.redis_client import get_redis
 from app.models.user import User
+from app.schemas.common import ContactCreatedResponse, ContactResponse
 from app.services.contact_service import ContactService
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
@@ -15,7 +16,7 @@ class AddContactRequest(BaseModel):
     username: str
 
 
-@router.get("")
+@router.get("", response_model=list[ContactResponse])
 async def list_contacts(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -24,7 +25,7 @@ async def list_contacts(
     return await ContactService(db).list_contacts(current_user.id, redis)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=ContactCreatedResponse)
 async def add_contact(
     body: AddContactRequest,
     current_user: User = Depends(get_current_user),

@@ -29,6 +29,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(target.dependency_overrides.pop, get_db, None)
 
     async def request(self, method, path, body=None):
+        path, _, query = path.partition("?")
         send = AsyncMock()
         receive = AsyncMock(return_value={
             "type": "http.request", "body": json.dumps(body).encode() if body else b"",
@@ -36,7 +37,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         })
         await self.app({
             "type": "http", "asgi": {"version": "3.0"}, "method": method,
-            "path": path, "root_path": "", "query_string": b"", "scheme": "http",
+            "path": path, "root_path": "", "query_string": query.encode(), "scheme": "http",
             "server": ("test", 80), "client": ("127.0.0.1", 12345), "http_version": "1.1",
             "headers": [(b"content-type", b"application/json"), (b"host", b"test")],
         }, receive, send)
@@ -163,3 +164,123 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         body = events[1]["body"]
         self.assertEqual(json.loads(body)["error"]["code"], "internal_error")
         self.assertNotIn(b"sensitive-test-only", body)
+
+    async def test_successful_contracts_are_documented_on_both_surfaces(self):
+        targets = {
+            ("/auth/login", "post", "200"): "TokenResponse",
+            ("/auth/invite", "post", "200"): "InviteResponse",
+            ("/auth/ws/ticket", "post", "200"): "WsTicketResponse",
+            ("/users/me", "get", "200"): "UserProfileResponse",
+            ("/users/me", "patch", "200"): "UserProfileResponse",
+            ("/users/search", "get", "200"): "UserSearchResponse",
+            ("/users/me/avatar", "post", "201"): "AvatarUploadResponse",
+            ("/users/me/avatar", "get", "200"): "AvatarResponse",
+            ("/users/me/avatar/history", "get", "200"): "AvatarResponse",
+            ("/users/{user_id}/avatar", "get", "200"): "AvatarResponse",
+            ("/chats/{chat_id}/avatar", "get", "200"): "AvatarResponse",
+            ("/chats/{chat_id}/avatar", "post", "201"): "AvatarUploadResponse",
+            ("/chats/{chat_id}/avatar/history", "get", "200"): "AvatarResponse",
+            ("/contacts", "get", "200"): "ContactResponse",
+            ("/contacts", "post", "201"): "ContactCreatedResponse",
+            ("/admin/media-settings", "get", "200"): "MediaSettingsResponse",
+            ("/media/upload", "post", "200"): "MediaResponse",
+            ("/emojis/", "get", "200"): "EmojiListResponse",
+            ("/emojis/", "post", "201"): "EmojiResponse",
+        }
+        for prefix in ("", "/api/v1"):
+            status, _, body = await self.request("GET", prefix + "/openapi.json")
+            self.assertEqual(status, 200)
+            spec = json.loads(body)
+            for (path, method, code), name in targets.items():
+                schema = spec["paths"][path][method]["responses"][code]["content"]["application/json"]["schema"]
+                self.assertEqual(schema.get("items", schema)["$ref"], f"#/components/schemas/{name}", path)
+            avatar = spec["components"]["schemas"]["AvatarResponse"]["properties"]
+            self.assertEqual(avatar["created_at"]["format"], "date-time")
+            media = spec["paths"]["/media/{path}"]["get"]["responses"]["200"]["content"]
+            self.assertEqual(media["image/jpeg"]["schema"]["format"], "binary")
+            self.assertNotIn("application/json", media)
+
+    async def test_user_profile_search_and_contacts_preserve_payload(self):
+        from datetime import UTC, datetime
+        from types import SimpleNamespace
+        from app.core.deps import get_current_user
+        from app.models.contact import ContactStatus
+        from fastapi.encoders import jsonable_encoder
+
+        user = SimpleNamespace(id=6, username="alice", last_seen=datetime(2026, 12, 25, tzinfo=UTC))
+        avatar = SimpleNamespace(id=7, path="/media/avatars/users/test.jpg")
+        for target in (self.app, self.api_v1):
+            target.dependency_overrides[get_current_user] = lambda: user
+            self.addCleanup(target.dependency_overrides.pop, get_current_user, None)
+        profile = {"id": user.id, "username": user.username, "last_seen": user.last_seen,
+                   "avatar_url": avatar.path, "avatar_id": avatar.id, "is_admin": False, "status": "test"}
+        search = [{"id": 8, "username": "bob", "avatar_url": None}]
+        contacts = [{"id": 9, "contact_user_id": 8, "avatar_url": None, "username": "bob",
+                     "status": ContactStatus.accepted, "has_unread": False, "is_online": True, "last_message": None}]
+        created = {"id": 9, "contact_user_id": 8, "username": "bob"}
+        with (
+            patch("app.routers.users.AvatarService") as avatars,
+            patch("app.routers.users.get_redis") as redis,
+            patch("app.routers.users.ContactService") as users,
+            patch("app.routers.contacts.ContactService") as contact_service,
+            patch("app.routers.contacts.get_redis"),
+        ):
+            avatars.return_value.get_current_user_avatar = AsyncMock(return_value=avatar)
+            redis.return_value.get = AsyncMock(return_value="test")
+            users.return_value.search_users = AsyncMock(return_value=search)
+            contact_service.return_value.list_contacts = AsyncMock(return_value=contacts)
+            contact_service.return_value.add_contact = AsyncMock(return_value=created)
+            for prefix in ("", "/api/v1"):
+                for method, path, body, expected, code in (
+                    ("GET", "/users/me", None, profile, 200),
+                    ("GET", "/users/search?q=bob", None, search, 200),
+                    ("GET", "/contacts", None, contacts, 200),
+                    ("POST", "/contacts", {"username": "bob"}, created, 201),
+                ):
+                    status, _, response = await self.request(method, prefix + path, body)
+                    self.assertEqual(status, code)
+                    self.assertEqual(json.loads(response), jsonable_encoder(expected))
+
+    def test_base_success_contracts_serialize_existing_field_shapes(self):
+        from datetime import UTC, datetime
+        from fastapi.encoders import jsonable_encoder
+        from app.schemas.common import (
+            AvatarResponse, AvatarUploadResponse, EmojiResponse, EmojiListResponse,
+            MediaResponse, MediaSettingsResponse, UserSearchResponse, WsTicketResponse, InviteResponse,
+        )
+
+        avatar = {"id": 1, "url": "/media/avatars/users/a.jpg", "created_at": datetime(2026, 12, 25, tzinfo=UTC)}
+        emoji = {"id": 1, "shortcode": "cat", "url": "/media/emojis/cat.png"}
+        for model, payload in (
+            (AvatarResponse, avatar),
+            (AvatarUploadResponse, {"id": 1, "url": avatar["url"], "size": 1}),
+            (EmojiResponse, emoji), (EmojiListResponse, {"emojis": [emoji]}),
+            (MediaResponse, {"id": 1, "url": "/media/a.jpg", "original_name": "a.jpg", "size": 1}),
+            (MediaSettingsResponse, {"quality": 55, "max_size": 1024, "colors": 64, "ttl_days": 365, "max_upload_mb": 20}),
+            (UserSearchResponse, {"id": 1, "username": "alice", "avatar_url": None}),
+            (WsTicketResponse, {"ticket": "example"}), (InviteResponse, {"code": "example"}),
+        ):
+            self.assertEqual(model.model_validate(payload).model_dump(mode="json"), jsonable_encoder(payload), model.__name__)
+
+    async def test_avatar_endpoints_keep_iso_datetime_wire_representation(self):
+        from datetime import UTC, datetime
+        from types import SimpleNamespace
+        from app.core.deps import get_current_user
+        from app.routers.users import get_avatar_service
+        from fastapi.encoders import jsonable_encoder
+
+        avatar = SimpleNamespace(id=1, path="/media/avatars/users/a.jpg", created_at=datetime(2026, 12, 25, 12, 0, 0, 123, tzinfo=UTC))
+        payload = {"id": 1, "url": avatar.path, "created_at": avatar.created_at}
+        service = AsyncMock()
+        service.get_current_user_avatar.return_value = avatar
+        service.get_user_avatar_history.return_value = [avatar]
+        for target in (self.app, self.api_v1):
+            target.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=1)
+            target.dependency_overrides[get_avatar_service] = lambda: service
+            self.addCleanup(target.dependency_overrides.pop, get_current_user, None)
+            self.addCleanup(target.dependency_overrides.pop, get_avatar_service, None)
+        for prefix in ("", "/api/v1"):
+            for path, expected in (("/users/me/avatar", payload), ("/users/me/avatar/history", [payload]), ("/users/1/avatar", payload)):
+                status, _, body = await self.request("GET", prefix + path)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body), jsonable_encoder(expected))

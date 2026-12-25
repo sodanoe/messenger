@@ -6,6 +6,7 @@ from starlette.responses import FileResponse
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
+from app.schemas.common import EmojiListResponse, EmojiResponse
 from app.services.emoji_service import EmojiService
 
 router = APIRouter(prefix="/emojis", tags=["emojis"])
@@ -15,7 +16,7 @@ def get_service(db: AsyncSession = Depends(get_db)) -> EmojiService:
     return EmojiService(db)
 
 
-@router.get("/", status_code=status.HTTP_200_OK)
+@router.get("/", status_code=status.HTTP_200_OK, response_model=EmojiListResponse)
 async def list_emojis(
     current_user: User = Depends(get_current_user),
     service: EmojiService = Depends(get_service),
@@ -23,7 +24,11 @@ async def list_emojis(
     return {"emojis": await service.list_emojis()}
 
 
-@router.get("/{shortcode}.png")
+@router.get(
+    "/{shortcode}.png",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}}},
+)
 async def get_emoji_image(shortcode: str, db: AsyncSession = Depends(get_db)):
     """Отдача файла эмодзи по shortcode"""
     service = EmojiService(db)
@@ -42,7 +47,7 @@ async def get_emoji_image(shortcode: str, db: AsyncSession = Depends(get_db)):
     )
 
 
-@router.post("/", status_code=status.HTTP_201_CREATED)
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=EmojiResponse)
 async def upload_emoji(
     shortcode: str = Form(...),
     file: UploadFile = File(...),

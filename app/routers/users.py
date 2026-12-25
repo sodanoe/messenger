@@ -10,6 +10,9 @@ from app.core.deps import get_current_user
 from app.core.redis_client import get_redis
 from app.models import ChatMember
 from app.models.user import User
+from app.schemas.common import (
+    AvatarResponse, AvatarUploadResponse, UserProfileResponse, UserSearchResponse,
+)
 from app.services.avatar_service import AvatarService
 from app.services.contact_service import ContactService
 from app.services.user_service import UserService
@@ -36,7 +39,7 @@ def get_user_service(db: AsyncSession = Depends(get_db)) -> UserService:
     return UserService(db)
 
 
-@router.get("/me")
+@router.get("/me", response_model=UserProfileResponse)
 async def get_me(
     current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
@@ -57,7 +60,7 @@ class ProfileUpdate(BaseModel):
     status: str = Field(default="", max_length=160)
 
 
-@router.patch("/me")
+@router.patch("/me", response_model=UserProfileResponse)
 async def update_profile(
     body: ProfileUpdate,
     current_user: User = Depends(get_current_user),
@@ -81,7 +84,7 @@ async def update_profile(
     return await get_me(current_user, db)
 
 
-@router.get("/search")
+@router.get("/search", response_model=list[UserSearchResponse])
 async def search_users(
     q: str = Query(min_length=1),
     current_user: User = Depends(get_current_user),
@@ -103,7 +106,7 @@ async def delete_account(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/me/avatar", status_code=status.HTTP_201_CREATED)
+@router.post("/me/avatar", status_code=status.HTTP_201_CREATED, response_model=AvatarUploadResponse)
 async def upload_my_avatar(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
@@ -114,7 +117,7 @@ async def upload_my_avatar(
     return avatar
 
 
-@router.get("/me/avatar")
+@router.get("/me/avatar", response_model=AvatarResponse)
 async def get_my_avatar(
     current_user: User = Depends(get_current_user),
     service: AvatarService = Depends(get_avatar_service),
@@ -125,7 +128,7 @@ async def get_my_avatar(
     return {"id": avatar.id, "url": avatar.path, "created_at": avatar.created_at}
 
 
-@router.get("/me/avatar/history")
+@router.get("/me/avatar/history", response_model=list[AvatarResponse])
 async def get_my_avatar_history(
     current_user: User = Depends(get_current_user),
     service: AvatarService = Depends(get_avatar_service),
@@ -144,7 +147,7 @@ async def delete_my_avatar(
     await notify_profile(service.db, current_user.id)
 
 
-@router.get("/{user_id}/avatar")
+@router.get("/{user_id}/avatar", response_model=AvatarResponse)
 async def get_user_avatar(
     user_id: int,
     current_user: User = Depends(get_current_user),
