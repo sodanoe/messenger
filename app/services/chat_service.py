@@ -83,6 +83,12 @@ class ChatService:
             row.Chat.id for row in chats_data if row.Chat.type == ChatType.direct
         ]
 
+        # Observe Redis presence before reading persisted user activity.
+        # Cleanup commits last_activity_at before deleting the final lease,
+        # so an offline result cannot be paired with an older DB snapshot.
+        mutual = set(await self.contacts.mutual_ids(current_user_id)) if direct_chat_ids else set()
+        online = await online_ids(get_redis(), list(mutual))
+
         members_map: dict = {}
         if direct_chat_ids:
             stmt = (
@@ -132,14 +138,6 @@ class ChatService:
                 statuses[row.contact_user_id] = row.status
                 unread_map[row.contact_user_id] = row.has_unread
 
-        mutual = (
-            set(await self.contacts.mutual_ids(current_user_id))
-            if other_user_ids
-            else set()
-        )
-        online = await online_ids(
-            get_redis(), list(mutual.intersection(other_user_ids))
-        )
         decrypted = await asyncio.gather(
             *[async_decrypt_safe(row.last_msg_content) for row in chats_data]
         )

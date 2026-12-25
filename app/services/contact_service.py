@@ -75,12 +75,13 @@ class ContactService:
             return []
 
         contact_ids = [c.contact_user_id for c in rows]
-        users = {u.id: u for u in await self.users.get_by_ids(contact_ids)}
-
         # Batch presence check — один pipeline вместо N запросов
         avatars = await UserAvatarRepo(self.db).latest_paths(contact_ids)
         mutual = set(await self.contacts.mutual_ids(me))
         active = await online_ids(redis, list(mutual))
+        # Read the persisted timestamp after the offline observation (WS
+        # cleanup persists the final activity before removing its lease).
+        users = {u.id: u for u in await self.users.get_by_ids(contact_ids)}
 
         blocked = await self.blocks.own_ids(me)
         result = []

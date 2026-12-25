@@ -123,9 +123,12 @@ class WsSession:
         """
         await manager.disconnect(self.user_id, self.ws)
 
-        remaining = await self._presence(leave=True)
+        # Persist the observed disconnect before removing the last lease.
+        # Otherwise a concurrent API read can observe offline alongside an
+        # older persisted timestamp while cleanup is still in progress.
         if self.last_active_at is not None:
             await record_last_activity(self.user_id, self.last_active_at)
+        remaining = await self._presence(leave=True)
         if remaining == 0:
             await self.notifier.user_offline(
                 await get_accepted_contact_ids(self.user_id), self.user_id
