@@ -196,6 +196,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
             ("/chats/{chat_id}/avatar", "post", "201"): "AvatarUploadResponse",
             ("/chats/{chat_id}/avatar/history", "get", "200"): "AvatarResponse",
             ("/contacts", "get", "200"): "ContactResponse",
+            ("/contacts/blocked", "get", "200"): "BlockedUserResponse",
             ("/contacts", "post", "201"): "ContactCreatedResponse",
             ("/admin/media-settings", "get", "200"): "MediaSettingsResponse",
             ("/media/upload", "post", "200"): "MediaResponse",

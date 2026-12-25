@@ -1,5 +1,6 @@
 import process from "node:process";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -20,6 +21,7 @@ function resolveBuildCommit() {
 }
 
 const buildCommit = resolveBuildCommit();
+const { version } = JSON.parse(readFileSync(new URL("./src/release.json", import.meta.url), "utf8"));
 
 export default defineConfig({
   define: { 'import.meta.env.VITE_BUILD_SHA': JSON.stringify(buildCommit) },
@@ -29,7 +31,7 @@ export default defineConfig({
     generateBundle() {
       this.emitFile({
         type: 'asset', fileName: 'version.json',
-        source: JSON.stringify({ commit: buildCommit }) + '\n',
+        source: JSON.stringify({ version, commit: buildCommit }) + '\n',
       });
     },
   }],

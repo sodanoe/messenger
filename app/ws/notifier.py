@@ -124,6 +124,9 @@ class ChatNotifier:
             },
         )
 
+    async def contact_updated(self, user_id: int, other_id: int) -> None:
+        await publish(user_id, {"type": "contact_updated", "user_id": other_id})
+
     async def user_online(self, contact_ids: list[int], user_id: int) -> None:
         await publish_to_many(contact_ids, {"type": "user_online", "user_id": user_id})
 

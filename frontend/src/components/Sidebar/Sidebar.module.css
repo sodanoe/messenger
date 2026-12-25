@@ -762,3 +762,30 @@ button.subHeader { border-bottom:1px solid var(--border); }
 button.menuRow:hover,button.subHeader:hover { background:var(--bg2); }
 button.themeOption { background:transparent; border:0; color:inherit; font:inherit; cursor:pointer; padding:0; }
 button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+
+.blockedUsers {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  display: grid;
+  gap: 10px;
+}
+.blockedUsers p { font-size: 13px; color: var(--text2); margin: 0; }
+.blockedUser {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0;
+}
+.blockedUser span { overflow-wrap: anywhere; min-width: 0; flex: 1; }
+.blockedUsers button {
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.blockedUsers button:disabled { opacity: .6; cursor: default; }

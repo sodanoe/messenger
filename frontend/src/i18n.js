@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 
 const english = {
+  "Пароль и блокировки": "Password and blocked users",
+  "Заблокированные пользователи": "Blocked users",
+  "Нет заблокированных пользователей": "No blocked users",
+  "Не удалось загрузить список блокировок": "Could not load blocked users",
+  "Разблокировать пользователя {}": "Unblock user {}",
+
   "Показать пароль": "Show password",
   "Скрыть пароль": "Hide password",
   "Действия с сообщением": "Message actions",

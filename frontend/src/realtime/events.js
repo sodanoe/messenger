@@ -76,6 +76,11 @@ export function receive(msg, sync, notifyUser) {
     sync.reloadChats();
   }
 
+  if (msg.type === 'contact_updated') {
+    store.refreshContacts();
+    sync.reloadChats();
+  }
+
   if (msg.type === 'profile_updated' || msg.type === 'chat_updated') {
     sync.reloadChats();
   }

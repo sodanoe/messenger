@@ -7,7 +7,7 @@ from app.core.deps import get_current_user
 from app.core.redis_client import get_redis
 from app.models.user import User
 from app.schemas.ids import PathId
-from app.schemas.common import ContactCreatedResponse, ContactResponse
+from app.schemas.common import BlockedUserResponse, ContactCreatedResponse, ContactResponse
 from app.services.contact_service import ContactService
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
@@ -24,6 +24,14 @@ async def list_contacts(
 ):
     redis = get_redis()
     return await ContactService(db).list_contacts(current_user.id, redis)
+
+
+@router.get("/blocked", response_model=list[BlockedUserResponse])
+async def list_blocked_users(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await ContactService(db).list_blocked_users(current_user.id)
 
 
 @router.post("", status_code=201, response_model=ContactCreatedResponse)

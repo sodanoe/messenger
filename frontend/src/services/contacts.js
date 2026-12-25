@@ -1,5 +1,6 @@
 import { tr } from '../i18n';
 import { api } from './api';
+import useAppStore from '../store/useAppStore';
 
 export async function searchUsers(q, signal = undefined) {
   return api(`/users/search?q=${encodeURIComponent(q)}`, "GET", null, true, signal);
@@ -7,6 +8,25 @@ export async function searchUsers(q, signal = undefined) {
 
 export async function getContacts() {
   return api('/contacts');
+}
+
+export async function getBlockedUsers(signal) {
+  return api('/contacts/blocked', 'GET', null, true, signal);
+}
+
+export async function setUserBlocked(userId, blocked) {
+  const { sessionVersion } = useAppStore.getState();
+  await api(`/contacts/${userId}/${blocked ? 'block' : 'unblock'}`, 'POST');
+  const state = useAppStore.getState();
+  if (state.sessionVersion !== sessionVersion) return;
+  const update = chat => chat?.type === 'direct' && chat.other_user_id === userId
+    ? { ...chat, contact_status: blocked ? 'blocked' : 'accepted' }
+    : chat;
+  useAppStore.setState({
+    chats: state.chats.map(update),
+    currentChat: update(state.currentChat),
+    contactRevision: state.contactRevision + 1,
+  });
 }
 
 export async function ensureContact(username) {

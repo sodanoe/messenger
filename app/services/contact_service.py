@@ -27,6 +27,8 @@ class ContactService:
             if not removed and other in await self.contacts.mutual_ids(me):
                 active = await online_ids(get_redis(), [me, other])
             notifier = ChatNotifier()
+            # This private event updates the acting user’s other devices only.
+            await notifier.contact_updated(me, other)
             for uid, peer in [(me, other), (other, me)]:
                 send = notifier.user_online if uid in active else notifier.user_offline
                 await send([peer], uid)
@@ -64,6 +66,15 @@ class ContactService:
             )
 
         return result
+
+    async def list_blocked_users(self, me: int) -> list[dict]:
+        rows = await self.db.execute(
+            select(User.id, User.username)
+            .join(Contact, Contact.contact_user_id == User.id)
+            .where(Contact.user_id == me, Contact.status == ContactStatus.blocked)
+            .order_by(User.username, User.id)
+        )
+        return [{"user_id": row.id, "username": row.username} for row in rows]
 
     async def add_contact(self, me: int, username: str) -> dict:
         target = await self.users.get_by_username(username)

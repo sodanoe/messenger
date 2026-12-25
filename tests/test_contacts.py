@@ -88,3 +88,32 @@ def test_delete_contact(client, make_user):
 
     contacts = client.get("/contacts", headers=auth(alice["token"])).json()
     assert not any(c["contact_user_id"] == bob["id"] for c in contacts)
+
+
+def test_blocked_users_are_personal_and_do_not_require_chat(client, make_user):
+    alice, bob, carol = make_user(), make_user(), make_user()
+    a, b = auth(alice["token"]), auth(bob["token"])
+    # The shared test client carries cookies, so test without either credential.
+    import httpx
+
+    assert httpx.get(str(client.base_url).rstrip("/") + "/contacts/blocked").status_code == 401
+    for target in (bob, carol):
+        assert client.post("/contacts", json={"username": target["username"]}, headers=a).status_code == 201
+    assert client.post(f"/contacts/{bob['id']}/block", headers=a).status_code == 204
+    assert client.get("/contacts/blocked", headers=a).json() == [
+        {"user_id": bob["id"], "username": bob["username"]}
+    ]
+    assert client.get("/contacts/blocked", headers=b).json() == []
+    assert client.get("/chats/", headers=a).json()["chats"] == []
+    assert client.get(f"/users/search?q={bob['username']}", headers=a).json() == []
+    # The other user's block stays intact when Alice unblocks her side.
+    assert client.post(f"/contacts/{alice['id']}/block", headers=b).status_code == 204
+    assert client.post(f"/contacts/{bob['id']}/unblock", headers=a).status_code == 204
+    assert client.get("/contacts/blocked", headers=a).json() == []
+    assert client.get("/contacts/blocked", headers=b).json() == [
+        {"user_id": alice["id"], "username": alice["username"]}
+    ]
+    assert client.get(f"/users/search?q={bob['username']}", headers=a).json() == []
+    assert client.post(f"/contacts/{alice['id']}/unblock", headers=b).status_code == 204
+    assert client.get("/contacts/blocked", headers=b).json() == []
+    assert any(u["id"] == bob["id"] for u in client.get(f"/users/search?q={bob['username']}", headers=a).json())

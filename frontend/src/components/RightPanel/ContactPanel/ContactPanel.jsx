@@ -2,6 +2,7 @@ import { tr } from '../../../i18n';
 import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { api } from '../../../services/api';
+import { setUserBlocked } from '../../../services/contacts';
 import { initials } from '../../../utils/format';
 import { groupKind } from '../../../utils/chatPresentation';
 import { getAvatarColor } from '../../../utils/avatarColor';
@@ -70,7 +71,6 @@ export default function ContactPanel({ onClose, onMembers }) {
   const currentChat = useAppStore(s => s.currentChat);
   const chats = useAppStore(s => s.chats);
   const me = useAppStore(s => s.me);
-  const { setChats } = useAppStore.getState();
   const group = currentChat?.type === 'group';
   const [selected, select] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -80,7 +80,8 @@ export default function ContactPanel({ onClose, onMembers }) {
   const galleryVersion = useAppStore(s => s.galleryVersion);
   const muteKey = 'muted:' + me?.id + ':' + currentChat?.id;
   const [muted, setMuted] = useState(() => localStorage.getItem(muteKey) === 'yes');
-  const [blocked, setBlocked] = useState(currentChat?.contact_status === 'blocked');
+  const blocked = currentChat?.contact_status === 'blocked';
+  const [blockBusy, setBlockBusy] = useState(false);
 
   const isOnline = chats?.find((c) => c.id === currentChat?.id)?.is_online
     ?? currentChat?.is_online
@@ -120,30 +121,17 @@ export default function ContactPanel({ onClose, onMembers }) {
     toast.success(muted ? tr("Уведомления включены") : tr("Уведомления отключены"));
   }
 
-  // Баг 6 — тоггл блокировки/разблокировки
   async function handleBlock() {
-    if (blocked) {
-      // Разблокировать
-      if (!confirm(tr("Разблокировать {}?", currentChat?.name))) return;
-      try {
-        await api(`/contacts/${currentChat?.other_user_id}/unblock`, 'POST');
-        setBlocked(false);
-        setChats((await api('/chats/')).chats);
-        toast.success(tr("{} разблокирован", currentChat?.name));
-      } catch (e) {
-        toast.error(e.message);
-      }
-    } else {
-      // Заблокировать
-      if (!confirm(tr("Заблокировать {}?", currentChat?.name))) return;
-      try {
-        await api(`/contacts/${currentChat?.other_user_id}/block`, 'POST');
-        setBlocked(true);
-        setChats((await api('/chats/')).chats);
-        toast.success(tr("{} заблокирован", currentChat?.name));
-      } catch (e) {
-        toast.error(e.message);
-      }
+    if (blockBusy || !currentChat?.other_user_id) return;
+    if (!confirm(tr(blocked ? "Разблокировать {}?" : "Заблокировать {}?", currentChat.name))) return;
+    setBlockBusy(true);
+    try {
+      await setUserBlocked(currentChat.other_user_id, !blocked);
+      toast.success(tr(blocked ? "{} разблокирован" : "{} заблокирован", currentChat.name));
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBlockBusy(false);
     }
   }
 
@@ -182,7 +170,7 @@ export default function ContactPanel({ onClose, onMembers }) {
             <span className={styles.actionLabel}>{tr("Участники")}</span>
           </button>
         ) : (
-        <button className={styles.actionItem} onClick={handleBlock}>
+        <button className={styles.actionItem} onClick={handleBlock} disabled={blockBusy}>
           <div className={`${styles.actionIcon} ${styles.actionDanger}`}>
             <BlockIcon />
           </div>

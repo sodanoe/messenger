@@ -65,6 +65,11 @@ class ContactResponse(ApiResponse):
     last_message: str | None
 
 
+class BlockedUserResponse(ApiResponse):
+    user_id: int
+    username: str
+
+
 class AvatarResponse(ApiResponse):
     id: int
     url: str

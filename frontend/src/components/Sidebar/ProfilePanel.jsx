@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, IMAGE_ACCEPT, logoutSession, uploadAvatar } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
 import BuildVersion from '../BuildVersion';
+import BlockedUsersPanel from './BlockedUsersPanel';
 import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
@@ -166,7 +167,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                 </span>
                 <div className={styles.menuRowBody}>
                   <div className={styles.menuRowLabel}>{tr("Конфиденциальность")}</div>
-                  <div className={styles.menuRowSub}>{tr("Сменить пароль")}</div>
+                  <div className={styles.menuRowSub}>{tr("Пароль и блокировки")}</div>
                 </div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </button>
@@ -352,6 +353,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
               </div>
               <p className={styles.fieldHint}>{tr("После смены пароля нужно войти заново на всех устройствах.")}</p>
               <button className={styles.saveBtn} onClick={savePassword}>{tr("Сохранить")}</button>
+              <BlockedUsersPanel />
             </div>
           </div>
         </div>
