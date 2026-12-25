@@ -26,6 +26,8 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   const me = useAppStore(s => s.me);
   const workspace = useInterfaceStyle(s => s.mode === "workspace");
   const currentChat = useAppStore(s => s.currentChat);
+  const archived = Boolean(currentChat?.archived);
+  const canEdit = !archived && message.sender_id === me?.id;
   const customEmojis = useAppStore(s => s.customEmojis);
   const { setReplyTo, removeMessage } = useAppStore.getState();
   const [pickerState, setPickerState] = useState({ open: false, top: 0, left: 0 });
@@ -115,7 +117,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   };
 
   function openContextMenu(x,y) {
-    const itemCount = Number(Boolean(message.content)) + (isMe ? 2 : 0);
+    const itemCount = Number(Boolean(message.content)) + (canEdit ? 2 : 0);
     const menuHeight = itemCount * CONTEXT_MENU_ITEM_HEIGHT + CONTEXT_MENU_PADDING;
 
     let top = y;
@@ -133,7 +135,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   }
 
   function handleContextMenu(event) {
-    if (!isMe && !message.content) return;
+    if (!canEdit && !message.content) return;
     event.preventDefault();
     event.stopPropagation();
     openContextMenu(event.clientX,event.clientY);
@@ -171,7 +173,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
             <time>{fmtWorkspaceTime(message.created_at)}</time>
           </div>}
           <div className={styles.bubbleRow}>
-            {message.id && (
+            {message.id && !archived && (
               <button className={styles.replyBtn} title={tr("Ответить")} onClick={handleReply}>↩</button>
             )}
 
@@ -217,7 +219,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
 
               <div className={`${styles.meta} ${mediaOnly && !workspace ? styles.metaOverlay : ''}`}>
                 {!workspace && <span className={styles.time}>{fmtTime(message.created_at)}</span>}
-                {(isMe || message.content) && <button type="button" className={styles.moreActions} aria-label={tr("Действия с сообщением")}
+                {(canEdit || message.content) && <button type="button" className={styles.moreActions} aria-label={tr("Действия с сообщением")}
                   onClick={event => {event.stopPropagation();const rect=event.currentTarget.getBoundingClientRect();openContextMenu(rect.left,rect.bottom);}}>⋯</button>}
                 {isMe && currentChat?.type === 'direct' && (
                   <span data-read={read} title={read ? tr("Прочитано") : tr("Отправлено")} className={`${styles.status} ${read ? styles.read : ''}`}>
@@ -227,13 +229,13 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
               </div>
             </div>
 
-            {message.id && (
+            {message.id && !archived && (
               <button type="button" className={styles.reactBtn} title={tr("Добавить реакцию")} onClick={handleOpenPicker}>+</button>
             )}
           </div>
 
-          {onOpenThread && message.id && message.thread_root_id == null && (
-            <button type="button" className={styles.threadBtn} data-has-replies={Boolean(message.thread_reply_count)} title={tr("Ответить в треде")}
+          {onOpenThread && message.id && message.thread_root_id == null && (!archived || message.thread_reply_count > 0) && (
+            <button type="button" className={styles.threadBtn} data-has-replies={Boolean(message.thread_reply_count)} title={tr(archived ? "Открыть тред" : "Ответить в треде")}
               onClick={() => onOpenThread(message.id)}>{message.thread_reply_count ? tr("Ответов: {}", message.thread_reply_count) : tr("Тред")}</button>
           )}
           {grouped.length > 0 && (
@@ -244,7 +246,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                 return (
                   <button type="button" key={emoji}
                     className={`${styles.pill} ${mine ? styles.mine : ''}`}
-                    aria-pressed={mine} title={tr(mine ? 'Снять реакцию {}' : 'Добавить реакцию {}', emoji)}
+                    aria-pressed={mine} disabled={archived} title={tr(mine ? 'Снять реакцию {}' : 'Добавить реакцию {}', emoji)}
                     onClick={() => handleReact(emoji)}
                   >
                     {url ? <img src={url} className={styles.pillImg} alt={emoji} /> : emoji}
@@ -257,7 +259,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
         </div>
       </div>
 
-      {pickerState.open && (
+      {pickerState.open && !archived && (
         <ReactionPicker
           position={{ top: pickerState.top, left: pickerState.left }}
           onReact={handleReact}
@@ -265,13 +267,13 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
         />
       )}
 
-      {ctxMenuState.open && (
+      {ctxMenuState.open && (canEdit || message.content) && (
         <MessageContextMenu
           position={{ top: ctxMenuState.top, left: ctxMenuState.left }}
           canCopy={!!message.content}
           onCopy={handleCopy}
-          onEdit={isMe ? handleEdit : null}
-          onDelete={isMe ? handleDelete : null}
+          onEdit={canEdit ? handleEdit : null}
+          onDelete={canEdit ? handleDelete : null}
           onClose={() => setCtxMenuState((prev) => ({ ...prev, open: false }))}
         />
       )}

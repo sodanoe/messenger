@@ -46,6 +46,7 @@ class ChannelResponse(ChannelSummary):
     name: str
     created_at: IsoDateTime
     role: Literal["admin", "member"] | None
+    archived: bool = False
 
 
 class ChannelListResponse(ApiResponse):

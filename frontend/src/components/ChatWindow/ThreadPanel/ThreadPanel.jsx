@@ -25,6 +25,7 @@ const itemId = (item, root) => root == null ? item.root_id : item.id;
 const nearBottom = box => box && box.scrollHeight - box.clientHeight - box.scrollTop < 48;
 
 function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, senderAvatars, showSender = true }) {
+  const archived = useAppStore(s => Boolean(s.currentChat?.archived));
   const me = useAppStore(s => s.me);
   const workspace = useInterfaceStyle(s => s.mode === "workspace");
   const customEmojis = useAppStore(s => s.customEmojis);
@@ -55,22 +56,23 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
       {reactions.map(({emoji, count, mine, customUrl}) => {
         const url = customEmojis.find(item => `:${item.shortcode}:` === emoji)?.url || customUrl;
         return <button type="button" key={emoji} className={mine ? styles.reacted : ''} aria-pressed={mine}
-          disabled={reacting} title={tr(mine ? 'Снять реакцию {}' : 'Добавить реакцию {}', emoji)}
+          disabled={reacting || archived} title={tr(mine ? 'Снять реакцию {}' : 'Добавить реакцию {}', emoji)}
           onClick={() => handleReact(emoji)}>{url ? <img src={url} alt={emoji} className={styles.emoji} /> : emoji} {count}</button>;
       })}
-      <button type="button" title={tr('Добавить реакцию')} aria-label={tr('Добавить реакцию')} disabled={reacting}
-        onClick={event => setPicker(reactionPickerPosition(event.currentTarget.getBoundingClientRect(), window.innerWidth, window.innerHeight))}>+</button>
-      {!root && message.sender_id === me?.id && <>
+      {!archived && <button type="button" title={tr('Добавить реакцию')} aria-label={tr('Добавить реакцию')} disabled={reacting}
+        onClick={event => setPicker(reactionPickerPosition(event.currentTarget.getBoundingClientRect(), window.innerWidth, window.innerHeight))}>+</button>}
+      {!archived && !root && message.sender_id === me?.id && <>
         <button onClick={() => onEdit(message)}>{tr('Редактировать')}</button>
         <button onClick={() => onDelete(message.id)}>{tr('Удалить')}</button>
       </>}
     </footer>
-    {picker && <ReactionPicker position={picker} onReact={handleReact} onClose={() => setPicker(null)} />}
+    {picker && !archived && <ReactionPicker position={picker} onReact={handleReact} onClose={() => setPicker(null)} />}
   </article>;
 }
 
 export default function ThreadPanel({ chatId, senderAvatars, initialRootId, initialMessageId, onClose }) {
   useLanguage();
+  const archived = useAppStore(s => Boolean(s.currentChat?.archived));
   const [rootId, setRootId] = useState(initialRootId ?? null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -185,7 +187,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
   async function send(e) {
     e.preventDefault();
     const content = draft.content?.trim() || '';
-    if (busy || uploading || rootId == null || (!content && !draft.media)) return;
+    if (archived || busy || uploading || rootId == null || (!content && !draft.media)) return;
     if ([...content].length > 32768) return toast.error(tr('В сообщении больше 32 768 символов'));
     const request = newRequest(content, draft.media?.id ?? null, null, draft.retry, rootId);
     saveDraft({ retry: request });
@@ -204,7 +206,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
 
   async function attach(e) {
     const file = e.target.files?.[0]; e.target.value = '';
-    if (!file || uploading) return;
+    if (archived || !file || uploading) return;
     setUploading(true);
     try {
       const media = await uploadMedia(file);
@@ -257,7 +259,8 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       </>}
       {loading && <div className={styles.empty}>{tr('Загрузка…')}</div>}
     </div>
-    {rootId != null && (!error || liveData) && <form className={styles.composer} onSubmit={send}>
+    {rootId != null && archived && <div className={styles.empty}>{tr("Чат архивирован. Доступно только чтение.")}</div>}
+    {!archived && rootId != null && (!error || liveData) && <form className={styles.composer} onSubmit={send}>
       {draft.media && <div className={styles.pending}>{preview && <img src={preview} alt={tr('Фото')} />}<span>{draft.media.original_name || tr('Фото')}</span><button type="button" onClick={() => saveDraft({media:null,retry:null})}>✕</button></div>}
       <MentionSuggestions composer={mention} />
       <textarea ref={composerRef} aria-label={tr('Ответ в треде')} placeholder={tr('Ответ в треде')} value={draft.content || ''}

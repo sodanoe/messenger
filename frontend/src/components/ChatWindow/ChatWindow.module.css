@@ -300,3 +300,5 @@
 
 :global([data-interface-style="workspace"]) .area { background: var(--bg); }
 :global([data-interface-style="workspace"]) .header { height: 56px; }
+
+.archivedNotice { padding: 14px; text-align: center; color: var(--text2); background: var(--bg2); border-top: 1px solid var(--border); font-size: 13px; flex-shrink: 0; }

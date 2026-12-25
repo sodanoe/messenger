@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
@@ -63,6 +64,9 @@ class Chat(Base):
     created_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+
+    archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    __table_args__ = (CheckConstraint("type = 'group' OR NOT archived", name="ck_chat_archive_group"),)
 
     # ORM relationships
     members: Mapped[list["ChatMember"]] = relationship(

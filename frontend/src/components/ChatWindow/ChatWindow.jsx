@@ -223,7 +223,7 @@ export default function ChatWindow({
 
   function onDragEnter(e) {
     e.preventDefault();
-    if ([...(e.dataTransfer?.types || [])].includes('Files')) {
+    if (!currentChat?.archived && [...(e.dataTransfer?.types || [])].includes('Files')) {
       dragCounterRef.current++;
       setIsDragging(true);
     }
@@ -242,7 +242,7 @@ export default function ChatWindow({
     dragCounterRef.current = 0;
     setIsDragging(false);
     const f = e.dataTransfer?.files?.[0];
-    if (f)
+    if (f && !currentChat?.archived)
       mediaUpload.handleFile(f);
   }
 
@@ -359,9 +359,10 @@ export default function ChatWindow({
       </div>}
       {jumpLoading === chatVersion && <div role="status" className={styles.jumpLoading}>{tr('Загружаю сообщение…')}</div>}
       {draft ? <div className={styles.placeholder}>{tr("Первое сообщение создаст диалог")}</div> : <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion} key={`list-${chatVersion}`} senderAvatars={senderAvatars} onOpenThread={openThread} />}
-      <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen} />
+      {currentChat.archived ? <div role="status" className={styles.archivedNotice}>{tr('Чат архивирован. Доступно только чтение.')}</div> :
+        <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen} />}
 
-      {isDragging && (
+      {isDragging && !currentChat.archived && (
         <div className={styles.dropOverlay}>
           <div className={styles.dropBox}>
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

@@ -4,6 +4,10 @@ export async function createGroup(name, memberIds = []) {
   return api('/chats/group', 'POST', { name, member_ids: memberIds });
 }
 
+export async function setGroupArchived(groupId, archived) {
+  return api('/chats/' + groupId + '/archive', 'PATCH', { archived });
+}
+
 export async function renameGroup(groupId, name) {
   return api(`/chats/${groupId}/name`, "PATCH", { name: name.trim() });
 }

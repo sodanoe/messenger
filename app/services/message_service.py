@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.crypto.service import (
     async_encrypt_text,
 )
+from app.services.chat_policy import require_active_chat
 from app.models.chat import Chat, ChatMessage, ChatType
 from app.models.media_file import MediaFile
 from app.models.thread import MessageThread
@@ -86,6 +87,7 @@ class MessageService:
                     thread_root_id,
                 )
 
+        require_active_chat(chat)
         if thread_root_id is not None:
             await self._ensure_thread(chat_id, thread_root_id)
         orig = await self._validate_reply_target(chat_id, reply_to_id)
@@ -452,7 +454,7 @@ class MessageService:
     # ── delete / edit ─────────────────────────────────────────────────────
 
     async def delete_message(self, chat_id: int, user_id: int, message_id: int) -> None:
-        await self.chats.lock(chat_id)
+        chat = await self.chats.lock(chat_id)
         msg = await self.messages.get_by_id(message_id)
         if not msg or msg.chat_id != chat_id:
             raise HTTPException(
@@ -460,6 +462,7 @@ class MessageService:
             )
 
         await self._require_membership(chat_id, user_id)
+        require_active_chat(chat)
         if msg.sender_id != user_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -487,7 +490,7 @@ class MessageService:
     async def edit_message(
         self, chat_id: int, user_id: int, message_id: int, new_content: str
     ) -> None:
-        await self.chats.lock(chat_id)
+        chat = await self.chats.lock(chat_id)
         msg = await self.messages.get_by_id(message_id)
         if not msg or msg.chat_id != chat_id:
             raise HTTPException(
@@ -495,6 +498,7 @@ class MessageService:
             )
 
         await self._require_membership(chat_id, user_id)
+        require_active_chat(chat)
         if msg.sender_id != user_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

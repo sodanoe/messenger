@@ -8,7 +8,7 @@ from app.models.user import User
 from app.schemas.ids import PathId, CursorId
 from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import (
-    ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
+    ChatArchiveRequest, ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
     DirectChatCreatedResponse, DirectChatVisibilityRequest, DirectMessageRequest, GalleryResponse, GroupChatCreatedResponse,
     SentMessageResponse, RenameGroupRequest,
 )
@@ -96,6 +96,16 @@ async def get_user_chats(
     return {"chats": chats}
 
 
+@router.patch("/{chat_id}/archive", status_code=status.HTTP_204_NO_CONTENT)
+async def set_chat_archive(
+    chat_id: PathId,
+    body: ChatArchiveRequest,
+    current_user: User = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    await service.set_archived(chat_id, current_user.id, body.archived)
+
+
 @router.patch("/{chat_id}/name", status_code=status.HTTP_204_NO_CONTENT)
 async def rename_group(
     chat_id: PathId,
@@ -138,8 +148,7 @@ async def upload_chat_avatar(
     chat_service: ChatService = Depends(get_chat_service),
     avatar_service: AvatarService = Depends(get_avatar_service),
 ):
-    await chat_service.require_group(chat_id)
-    await chat_service.require_admin(chat_id, current_user.id)
+    await chat_service.require_group_write(chat_id, current_user.id)
     await rate_limit(get_redis(), f"media:upload-attempts:{current_user.id}", 120)
     avatar = await avatar_service.upload_chat_avatar(chat_id, file)
     await publish_to_many(
@@ -177,8 +186,7 @@ async def delete_chat_avatar(
     chat_service: ChatService = Depends(get_chat_service),
     avatar_service: AvatarService = Depends(get_avatar_service),
 ):
-    await chat_service.require_group(chat_id)
-    await chat_service.require_admin(chat_id, current_user.id)
+    await chat_service.require_group_write(chat_id, current_user.id)
     await avatar_service.delete_chat_avatar(avatar_id, chat_id)
     await publish_to_many(
         await chat_service.members.get_member_ids(chat_id),

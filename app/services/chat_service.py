@@ -8,6 +8,7 @@ from app.core.redis_client import get_redis
 from app.crypto.service import async_decrypt_safe
 from app.models.chat import Chat, ChatMember, ChatRole, ChatType
 from app.models.channel import Channel
+from app.services.chat_policy import require_active_chat
 from app.models.contact import Contact, ContactStatus
 from app.models.user import User
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
@@ -161,6 +162,9 @@ class ChatService:
                 "other_user_id": None,
             }
 
+            if chat.type == ChatType.group:
+                chat_info["archived"] = chat.archived
+
             if row.Channel is not None:
                 chat_info["channel"] = {
                     "slug": row.Channel.slug, "visibility": row.Channel.visibility,
@@ -208,19 +212,30 @@ class ChatService:
                 status_code=status.HTTP_403_FORBIDDEN, detail="Admins only"
             )
 
-    async def require_group(self, chat_id: int) -> Chat:
-        """Бросает 404 если чат не найден, 400 если это не группа."""
-        chat = await self.chats.get_by_id(chat_id)
-        if not chat:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Чат не найден"
-            )
+    async def set_archived(self, chat_id: int, user_id: int, archived: bool) -> None:
+        chat = await self.chats.lock(chat_id)
+        member = await self.members.get_single_member(chat_id, user_id) if chat else None
+        if not member:
+            raise HTTPException(404, "Chat not found")
         if chat.type != ChatType.group:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Аватарка доступна только для групп",
-            )
-        return chat
+            raise HTTPException(400, "Only groups and channels can be archived")
+        channel = await self.db.get(Channel, chat_id)
+        if member.role != ChatRole.admin or (channel and channel.owner_id != user_id):
+            raise HTTPException(403, "Only group admins or channel owner can archive")
+        if chat.archived != archived:
+            chat.archived = archived
+            recipients = await self.members.get_member_ids(chat.id)
+            await self.db.commit()
+            await self.notifier.chat_updated(recipients, chat.id)
+
+    async def require_group_write(self, chat_id: int, user_id: int) -> None:
+        chat = await self.chats.lock(chat_id)
+        if not chat:
+            raise HTTPException(404, "Chat not found")
+        if chat.type != ChatType.group:
+            raise HTTPException(400, "Аватарка доступна только для групп")
+        await self.require_admin(chat_id, user_id)
+        require_active_chat(chat)
 
     async def rename_group(self, chat_id: int, user_id: int, name: str) -> None:
         chat = await self.chats.lock(chat_id)
@@ -231,6 +246,7 @@ class ChatService:
             raise HTTPException(403, "Only admins can edit groups")
         if chat.type != ChatType.group or await self.db.get(Channel, chat_id):
             raise HTTPException(400, "Only ordinary groups can be renamed here")
+        require_active_chat(chat)
         if chat.name != name:
             chat.name = name
             recipients = await self.members.get_member_ids(chat.id)
@@ -268,6 +284,7 @@ class ChatService:
                     status_code=status.HTTP_403_FORBIDDEN, detail="Not a member"
                 )
 
+        require_active_chat(chat)
         member_ids = await self.members.get_member_ids(chat_id)
         paths = []
         if chat.type == ChatType.group:

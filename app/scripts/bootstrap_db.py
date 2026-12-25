@@ -15,14 +15,14 @@ from app.core.database import engine
 from app.models import Base, User
 from app.services.auth_service import _hash_password
 
-REVISION = "21_user_blocks"
+REVISION = "22_chat_archive"
 
 
 def initialize(conn):
     ctx = MigrationContext.configure(conn)
     tables = set(inspect(conn).get_table_names())
     if tables:
-        if ctx.get_current_revision() in {"12_add_avatars", "13_delivery", "14_read_positions", "15_media_access_indexes", "16_channels", "17_message_threads", "18_message_mentions", "19_emoji_ownership", "20_direct_visibility"}:
+        if ctx.get_current_revision() in {"12_add_avatars", "13_delivery", "14_read_positions", "15_media_access_indexes", "16_channels", "17_message_threads", "18_message_mentions", "19_emoji_ownership", "20_direct_visibility", "21_user_blocks"}:
             raise RuntimeError("Сначала выполните python -m alembic upgrade head")
         if (
             ctx.get_current_revision() != REVISION

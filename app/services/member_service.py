@@ -9,6 +9,7 @@ from app.repositories.avatar_repo import UserAvatarRepo
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.services import group_reads
+from app.services.chat_policy import require_active_chat
 from app.ws.notifier import ChatNotifier
 
 
@@ -49,6 +50,9 @@ class MemberService:
                 detail="Only admins can add members",
             )
 
+        if not chat:
+            raise HTTPException(404, "Chat not found")
+        require_active_chat(chat)
         if await self.members.get_single_member(chat_id, user_id):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

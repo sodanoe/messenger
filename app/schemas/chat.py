@@ -1,7 +1,7 @@
 from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from app.schemas.channel import ChannelSummary
 from app.schemas.common import ApiResponse, IsoDateTime
@@ -24,6 +24,11 @@ class CreateGroupChatRequest(BaseModel):
 
 class RenameGroupRequest(BaseModel):
     name: str = Field(max_length=128, pattern=r"\S")
+
+
+class ChatArchiveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    archived: StrictBool
 
 
 class DirectChatVisibilityRequest(BaseModel):
@@ -117,6 +122,7 @@ class ChatResponse(ApiResponse):
     status: str | None = None
     # Channels retain the legacy group type; metadata is additive.
     channel: ChannelSummary | None = None
+    archived: bool = False
 
 
 class ChatListResponse(ApiResponse):

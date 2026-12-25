@@ -12,6 +12,7 @@ from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.channel import CreateChannelRequest, UpdateChannelRequest
 from app.services.member_service import MemberService
+from app.services.chat_policy import require_active_chat
 from app.ws.notifier import ChatNotifier
 from app.ws.pubsub import publish_to_many
 
@@ -28,7 +29,7 @@ class ChannelService:
         return {
             "id": chat.id, "name": chat.name, "created_at": chat.created_at,
             "slug": channel.slug, "visibility": channel.visibility,
-            "description": channel.description, "role": role,
+            "description": channel.description, "role": role, "archived": chat.archived,
         }
 
     def _visible(self, user_id: int):
@@ -89,6 +90,7 @@ class ChannelService:
             raise HTTPException(404, "Channel not found")
         if not member or member.role != ChatRole.admin or channel.owner_id != user_id:
             raise HTTPException(403, "Only the channel owner can edit the channel")
+        require_active_chat(chat)
         name = body.name.strip() if body.name is not None else chat.name
         description = body.description.strip() if body.description is not None else channel.description
         if name != chat.name or description != channel.description:
@@ -107,6 +109,7 @@ class ChannelService:
             return self.render(channel, chat, member.role)
         if channel.visibility != "public":
             raise HTTPException(404, "Channel not found")
+        require_active_chat(chat)
         try:
             await self.members.add(chat.id, user_id, ChatRole.member)
             recipients = await self.members.get_member_ids(chat.id)

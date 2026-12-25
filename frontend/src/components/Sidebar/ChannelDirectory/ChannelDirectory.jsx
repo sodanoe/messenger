@@ -143,10 +143,10 @@ export default function ChannelDirectory({ onClose, onOpen }) {
             <span className={styles.icon} aria-hidden="true">{channel.visibility === 'private' ? '🔒' : '#'}</span>
             <div className={styles.info}>
               <strong>{channel.name}</strong>
-              <span className={styles.slug}>#{channel.slug} · {tr(channel.visibility === 'private' ? 'Приватный' : 'Публичный')}</span>
+              <span className={styles.slug}>#{channel.slug} · {tr(channel.visibility === 'private' ? 'Приватный' : 'Публичный')}{channel.archived && ' · ' + tr('В архиве')}</span>
               {channel.description && <span className={styles.description}>{channel.description}</span>}
             </div>
-            <button type="button" className={styles.rowAction} disabled={busy}
+            <button type="button" className={styles.rowAction} disabled={busy || (channel.archived && !channel.role)}
               aria-label={tr(channel.role ? 'Открыть #{}' : 'Вступить в #{}', channel.slug)}
               onClick={() => open(channel.id, !channel.role)}>
               {tr(channel.role ? 'Открыть' : 'Вступить')}

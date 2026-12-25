@@ -7,7 +7,7 @@ import useAppStore from '../../../../store/useAppStore';
 import styles from './ChatListItem.module.css';
 
 export default function ChatListItem({
-  type, channel, avatarUrl, name, isOnline, lastMessage, mediaId, fileName, time, hasUnread, isActive, onClick,
+  type, channel, archived, avatarUrl, name, isOnline, lastMessage, mediaId, fileName, time, hasUnread, isActive, onClick,
 }) {
   const language = useLanguage();
   const customEmojis = useAppStore(s => s.customEmojis);
@@ -49,7 +49,7 @@ export default function ChatListItem({
   }
 
   return (
-    <button type="button" data-channel={channel ? "true" : undefined} aria-current={isActive ? "true" : undefined}
+    <button type="button" data-archived={archived || undefined} data-channel={channel ? "true" : undefined} aria-current={isActive ? "true" : undefined}
       className={`${styles.item} ${isActive ? styles.active : ''} ${hasUnread ? styles.unread : ''}`}
       onClick={onClick}
     >

@@ -9,6 +9,7 @@ import {
   deleteGroup,
   setGroupMemberRole,
   renameGroup,
+  setGroupArchived,
 } from '../../../services/groups';
 import { api, IMAGE_ACCEPT } from '../../../services/api';
 import { leaveChannel, transferChannelOwnership, updateChannel } from '../../../services/channels';
@@ -27,6 +28,8 @@ export default function GroupInfoModal({ onClose }) {
   const modalRef=useRef(null);
   const [members, setMembers] = useState([]);
   const [transferBusy, setTransferBusy] = useState(false);
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const archived = Boolean(currentChat?.archived);
   const [editing, setEditing] = useState(false);
   const [roleBusy, setRoleBusy] = useState(false);
   const membersRequest = useRef(null);
@@ -84,6 +87,18 @@ export default function GroupInfoModal({ onClose }) {
     await refreshChats();
     setEditing(false);
     toast.success(tr("Сохранено"));
+  }
+
+  async function doArchive() {
+    if (archiveBusy || !confirm(tr(archived ? 'Восстановить чат из архива?' : 'Архивировать чат? История сохранится, отправка будет отключена.'))) return;
+    setArchiveBusy(true);
+    try {
+      await setGroupArchived(groupId, !archived);
+      setEditing(false);
+      await refreshChats();
+      toast.success(tr(archived ? 'Чат восстановлен' : 'Чат архивирован'));
+    } catch (error) { toast.error(error.message); }
+    finally { setArchiveBusy(false); }
   }
 
   async function uploadPhoto(event) {
@@ -210,18 +225,19 @@ export default function GroupInfoModal({ onClose }) {
           {groupKind(currentChat.channel,true)}
           {currentChat.channel.description && <p>{currentChat.channel.description}</p>}
         </div>}
-        {isAdmin && (editing
+        {archived && <p className={styles.adminHint}>{tr("Чат архивирован. Доступно только чтение.")}</p>}
+        {isAdmin && !archived && (editing
           ? <ConversationMetadataForm key={groupId} chat={currentChat} onSave={saveMetadata} onCancel={() => setEditing(false)}/>
           : <button type="button" className={styles.editMetadata} onClick={() => setEditing(true)}>
               {tr(currentChat?.channel ? "Редактировать канал" : "Переименовать группу")}
             </button>)}
         <div className={styles.groupPhoto}>
           <div className={styles.avatar}><Avatar path={currentChat?.avatar_url}>{groupIcon(currentChat?.channel)}</Avatar></div>
-          {isAdmin && <label>
+          {isAdmin && !archived && <label>
             {currentChat?.avatar_url ? tr("Сменить фото группы") : tr("Добавить фото группы")}
             <input type="file" accept={IMAGE_ACCEPT} hidden onChange={uploadPhoto} />
           </label>}
-          {isAdmin && currentChat?.avatar_url && (
+          {isAdmin && !archived && currentChat?.avatar_url && (
             <button type="button" className={styles.removeBtn} onClick={deletePhoto} title={tr("Удалить фото группы")}>✕</button>
           )}
         </div>
@@ -260,14 +276,17 @@ export default function GroupInfoModal({ onClose }) {
           })}
         </div>
 
-        {isAdmin && <MemberInvitePanel memberIds={memberIds} onInvite={doInvite} />}
+        {isAdmin && !archived && <MemberInvitePanel memberIds={memberIds} onInvite={doInvite} />}
 
         <div className={styles.footerActions}>
           {isAdmin && legacyGroup && adminCount === 1 && <p className={styles.adminHint}>{tr("Назначьте другого администратора, чтобы покинуть группу.")}</p>}
           {canLeave && <button className={styles.leaveBtn} onClick={doLeave}>
             {tr(currentChat?.channel ? "Покинуть канал" : "Покинуть группу")}
           </button>}
-          {isAdmin && (
+          {isAdmin && <button type="button" className={styles.archiveBtn} disabled={archiveBusy} onClick={doArchive}>
+            {tr(archived ? 'Восстановить из архива' : 'Архивировать чат')}
+          </button>}
+          {isAdmin && !archived && (
             <button className={styles.deleteBtn} onClick={doDelete}>
               {tr("🗑 Удалить")}
             </button>

@@ -11,6 +11,9 @@ export default function ChatList({ chats }) {
 
   const items = Array.isArray(chats) ? chats.filter(chat => !chat.hidden) : [];
 
+  const archived = items.filter(chat => chat.archived);
+  const active = items.filter(chat => !chat.archived);
+
   if (items.length === 0) {
     return (
       <div className={styles.list}>
@@ -27,6 +30,7 @@ export default function ChatList({ chats }) {
           key={`${chat.type}-${chat.id}`}
           type={chat.type}
           channel={chat.channel}
+          archived={chat.archived}
           id={chat.id}
           name={chat.name || (chat.type === 'group' ? tr("Безымянная группа") : tr("Пользователь"))}
           isOnline={chat.is_online}
@@ -43,9 +47,9 @@ export default function ChatList({ chats }) {
   }
 
   const sections = [
-    { label: tr("Каналы"), chats: items.filter(chat => chat.channel) },
-    { label: tr("Группы"), chats: items.filter(chat => chat.type === 'group' && !chat.channel) },
-    { label: tr("Личные диалоги"), chats: items.filter(chat => chat.type === 'direct') },
+    { label: tr("Каналы"), chats: active.filter(chat => chat.channel) },
+    { label: tr("Группы"), chats: active.filter(chat => chat.type === 'group' && !chat.channel) },
+    { label: tr("Личные диалоги"), chats: active.filter(chat => chat.type === 'direct') },
   ];
   return <div className={styles.list}>
     {workspace ? sections.filter(section => section.chats.length).map(section =>
@@ -53,7 +57,11 @@ export default function ChatList({ chats }) {
         <h3>{section.label}</h3>
         {section.chats.map(renderChat)}
       </section>
-    ) : items.map(renderChat)}
+    ) : active.map(renderChat)}
+    {archived.length > 0 && <section className={styles.section} aria-label={tr("Архив")}>
+      <h3>{tr("Архив")}</h3>
+      {archived.map(renderChat)}
+    </section>}
   </div>;
 }
 

@@ -11,6 +11,7 @@ from app.repositories.chat.message_repo import MessageRepo
 from app.repositories.chat.reaction_repo import ReactionRepo
 from app.ws.notifier import ChatNotifier
 from app.services.reaction_presenter import render_reactions
+from app.services.chat_policy import require_active_chat
 
 
 MAX_REACTIONS_PER_USER = 20
@@ -27,7 +28,7 @@ class ReactionService:
     async def add_reaction(
         self, chat_id: int, message_id: int, user_id: int, emoji: str
     ) -> None:
-        await ChatRepo(self.db).lock(chat_id)
+        chat = await ChatRepo(self.db).lock(chat_id)
         msg = await self.messages.get_by_id(message_id)
         if not msg or msg.chat_id != chat_id or msg.is_deleted:
             raise HTTPException(
@@ -38,6 +39,7 @@ class ReactionService:
                 status_code=status.HTTP_403_FORBIDDEN, detail="Not a member"
             )
 
+        require_active_chat(chat)
         existing = await self.reactions.for_user(msg.id, user_id)
         if emoji in existing:
             return
@@ -71,7 +73,7 @@ class ReactionService:
     async def remove_reaction(
         self, chat_id: int, message_id: int, user_id: int, emoji: str
     ) -> None:
-        await ChatRepo(self.db).lock(chat_id)
+        chat = await ChatRepo(self.db).lock(chat_id)
         msg = await self.messages.get_by_id(message_id)
         if not msg or msg.chat_id != chat_id or msg.is_deleted:
             raise HTTPException(
@@ -80,6 +82,7 @@ class ReactionService:
 
         if not await self.members.get_single_member(chat_id, user_id):
             raise HTTPException(403, "Not a member")
+        require_active_chat(chat)
         if not await self.reactions.remove(msg.id, user_id, emoji):
             return
         version = await DeliveryRepo(self.db).record(chat_id, message_id)

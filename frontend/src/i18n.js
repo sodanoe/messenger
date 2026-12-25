@@ -1,6 +1,17 @@
 import { create } from 'zustand';
 
 const english = {
+  "Архив": "Archive",
+  "В архиве": "Archived",
+  "Архивировать чат": "Archive conversation",
+  "Восстановить из архива": "Restore from archive",
+  "Восстановить чат из архива?": "Restore this conversation?",
+  "Архивировать чат? История сохранится, отправка будет отключена.": "Archive this conversation? History is kept; sending is disabled.",
+  "Чат восстановлен": "Conversation restored",
+  "Чат архивирован": "Conversation archived",
+  "Чат архивирован. Доступно только чтение.": "Conversation archived. Read-only.",
+  "Открыть тред": "Open thread",
+
   "Поиск каналов...": "Search channels...",
   "Каналы не найдены": "No matching channels",
   "Редактировать канал": "Edit channel",

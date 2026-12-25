@@ -121,3 +121,5 @@
 @media (max-width: 767px) {
   :global([data-interface-style="workspace"]) .item { min-height: 42px; }
 }
+
+.item[data-archived="true"]:not(.active) { opacity: .78; }
