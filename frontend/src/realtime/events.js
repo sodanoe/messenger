@@ -82,6 +82,7 @@ export function receive(msg, sync, notifyUser) {
   }
 
   if (msg.type === 'profile_updated' || msg.type === 'chat_updated') {
+    if (msg.type === 'chat_updated' && chat?.id === msg.chat_id && chat.type === 'group') store.refreshMembers();
     sync.reloadChats();
   }
 

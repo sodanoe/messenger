@@ -63,6 +63,10 @@ class AddMemberRequest(BaseModel):
     user_id: EntityId
 
 
+class MemberRoleRequest(BaseModel):
+    role: Literal["admin", "member"]
+
+
 class AddReactionRequest(BaseModel):
     emoji: str = Field(max_length=32, pattern=r"\S")
 

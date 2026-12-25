@@ -6,7 +6,8 @@ from app.models.user import User
 from app.schemas.ids import PathId
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.chat.mention_repo import MentionRepo
-from app.schemas.chat import AddMemberRequest, MemberListResponse
+from app.schemas.chat import AddMemberRequest, MemberListResponse, MemberRoleRequest
+from app.models.chat import ChatRole
 from app.schemas.mention import MentionCandidateResponse
 from app.services.member_service import MemberService
 
@@ -34,6 +35,17 @@ async def add_member(
     service: MemberService = Depends(get_member_service),
 ):
     return await service.add_member(chat_id, body.user_id, current_user.id)
+
+
+@router.patch("/{chat_id}/members/{user_id}/role", status_code=status.HTTP_204_NO_CONTENT)
+async def set_member_role(
+    chat_id: PathId,
+    user_id: PathId,
+    body: MemberRoleRequest,
+    current_user: User = Depends(get_current_user),
+    service: MemberService = Depends(get_member_service),
+):
+    await service.set_role(chat_id, user_id, current_user.id, ChatRole(body.role))
 
 
 @router.delete(

@@ -1,6 +1,19 @@
 import { create } from 'zustand';
 
 const english = {
+  "Админ": "Admin",
+  "Снять": "Remove role",
+  "Назначить администратором": "Make admin",
+  "Снять права администратора": "Remove admin role",
+  "Назначить администратором {}": "Make {} an admin",
+  "Снять права администратора у {}": "Remove admin role from {}",
+  "Назначить {} администратором?": "Make {} an admin?",
+  "Снять права администратора у {}?": "Remove admin role from {}?",
+  "Администратор назначен": "Admin appointed",
+  "Права администратора сняты": "Admin role removed",
+  "Назначьте другого администратора, чтобы покинуть группу.": "Appoint another admin before leaving the group.",
+  "Удалить {} из группы": "Remove {} from the group",
+
   "Группы": "Groups",
   "Стиль интерфейса": "Interface style",
   "Классический": "Classic",

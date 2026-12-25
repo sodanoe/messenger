@@ -1,6 +1,6 @@
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, exists, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.chat import ChatMember, ChatRole
+from app.models.chat import Chat, ChatMember, ChatRole, ChatType
 
 
 class MemberRepo:
@@ -47,6 +47,29 @@ class MemberRepo:
             )
         )
         return result.scalar_one_or_none()
+
+    async def count_admins(self, chat_id: int) -> int:
+        return int(await self.db.scalar(select(func.count()).select_from(ChatMember).where(
+            ChatMember.chat_id == chat_id, ChatMember.role == ChatRole.admin,
+        )) or 0)
+
+    async def last_admin_group(self, user_id: int) -> int | None:
+        peer = ChatMember.__table__.alias("other_admin")
+        return await self.db.scalar(
+            select(ChatMember.chat_id)
+            .join(Chat, Chat.id == ChatMember.chat_id)
+            .where(
+                Chat.type == ChatType.group,
+                ChatMember.user_id == user_id,
+                ChatMember.role == ChatRole.admin,
+                ~exists(select(peer.c.id).where(
+                    peer.c.chat_id == ChatMember.chat_id,
+                    peer.c.user_id != user_id,
+                    peer.c.role == ChatRole.admin,
+                )),
+            )
+            .limit(1)
+        )
 
     async def get_member_ids(self, chat_id: int) -> list[int]:
         """Возвращает только список ID пользователей (удобно для нотификатора)."""

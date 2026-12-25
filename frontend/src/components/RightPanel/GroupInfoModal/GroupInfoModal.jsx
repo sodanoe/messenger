@@ -7,6 +7,7 @@ import {
   removeMember,
   leaveGroup,
   deleteGroup,
+  setGroupMemberRole,
 } from '../../../services/groups';
 import { api, IMAGE_ACCEPT } from '../../../services/api';
 import { leaveChannel, transferChannelOwnership } from '../../../services/channels';
@@ -24,6 +25,9 @@ export default function GroupInfoModal({ onClose }) {
   const modalRef=useRef(null);
   const [members, setMembers] = useState([]);
   const [transferBusy, setTransferBusy] = useState(false);
+  const [roleBusy, setRoleBusy] = useState(false);
+  const membersRequest = useRef(null);
+  const membershipRevision = useAppStore(s => s.membershipRevision);
 
   const groupId = currentChat?.id;
 
@@ -46,14 +50,23 @@ export default function GroupInfoModal({ onClose }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const loadMembers = useCallback(() => getGroupMembers(groupId)
-    .then(data => setMembers(data?.members || (Array.isArray(data) ? data : [])))
-    .catch(error => toast.error(error.message)), [groupId]);
+  const loadMembers = useCallback(async () => {
+    membersRequest.current?.abort();
+    const controller = new AbortController();
+    membersRequest.current = controller;
+    try {
+      const data = await getGroupMembers(groupId, controller.signal);
+      if (!controller.signal.aborted) setMembers(data.members);
+    } catch (error) {
+      if (!controller.signal.aborted) toast.error(error.message);
+    }
+  }, [groupId]);
 
   useEffect(() => {
     if (!groupId) return;
     loadMembers();
-  }, [groupId, loadMembers]);
+    return () => membersRequest.current?.abort();
+  }, [groupId, loadMembers, membershipRevision]);
 
   async function refreshChats() {
     try {
@@ -146,9 +159,27 @@ export default function GroupInfoModal({ onClose }) {
     finally { setTransferBusy(false); }
   }
 
+  async function doSetRole(member) {
+    if (roleBusy) return;
+    const promote = member.role !== 'admin';
+    const name = member.username || tr('Неизвестный');
+    if (!confirm(tr(promote ? 'Назначить {} администратором?' : 'Снять права администратора у {}?', name))) return;
+    setRoleBusy(true);
+    try {
+      await setGroupMemberRole(groupId, member.id, promote ? 'admin' : 'member');
+      toast.success(tr(promote ? 'Администратор назначен' : 'Права администратора сняты'));
+      await loadMembers();
+    } catch (error) {
+      toast.error(error.message);
+    } finally { setRoleBusy(false); }
+  }
+
   const safeMembers = Array.isArray(members) ? members : [];
   const myMember = safeMembers.find((m) => m.id === me?.id);
   const isAdmin = myMember?.role === 'admin';
+  const legacyGroup = !currentChat?.channel;
+  const adminCount = safeMembers.filter(member => member.role === 'admin').length;
+  const canLeave = Boolean(myMember) && (!isAdmin || (legacyGroup && adminCount > 1));
   const memberIds = new Set(safeMembers.map((m) => m.id));
 
   return (
@@ -191,20 +222,23 @@ export default function GroupInfoModal({ onClose }) {
                 <span className={styles.memberName}>
                   {uName}
                   {m.role === 'admin' && (
-                    <span className={styles.adminBadge}>admin</span>
+                    <span className={styles.adminBadge}>{tr("Админ")}</span>
                   )}
                 </span>
-                {uId === me?.id ? (
-                  <span className={styles.youLabel}>{tr("вы")}</span>
-                ) : (
-                  isAdmin && (
-                    <>
-                      {currentChat?.channel && <button type="button" className={styles.transferBtn}
-                        disabled={transferBusy} onClick={() => doTransfer(uId, uName)} title={tr("Передать владение")}>{tr("Передать владение")}</button>}
-                      <button className={styles.removeBtn} onClick={() => doRemove(uId, uName)}>✕</button>
-                    </>
-                  )
-                )}
+                {uId === me?.id && <span className={styles.youLabel}>{tr("вы")}</span>}
+                {isAdmin && legacyGroup && (m.role !== 'admin' || adminCount > 1) &&
+                  <button type="button" className={styles.roleBtn} disabled={roleBusy}
+                    title={tr(m.role === 'admin' ? "Снять права администратора" : "Назначить администратором")}
+                    aria-label={tr(m.role === 'admin' ? "Снять права администратора у {}" : "Назначить администратором {}", uName)}
+                    onClick={() => doSetRole(m)}>
+                    {tr(m.role === 'admin' ? "Снять" : "Админ")}
+                  </button>}
+                {isAdmin && uId !== me?.id && <>
+                  {currentChat?.channel && <button type="button" className={styles.transferBtn}
+                    disabled={transferBusy} onClick={() => doTransfer(uId, uName)} title={tr("Передать владение")}>{tr("Передать владение")}</button>}
+                  {m.role !== 'admin' && <button type="button" className={styles.removeBtn}
+                    aria-label={tr("Удалить {} из группы", uName)} onClick={() => doRemove(uId, uName)}>✕</button>}
+                </>}
               </div>
             );
           })}
@@ -213,7 +247,8 @@ export default function GroupInfoModal({ onClose }) {
         {isAdmin && <MemberInvitePanel memberIds={memberIds} onInvite={doInvite} />}
 
         <div className={styles.footerActions}>
-          {!isAdmin && <button className={styles.leaveBtn} onClick={doLeave}>
+          {isAdmin && legacyGroup && adminCount === 1 && <p className={styles.adminHint}>{tr("Назначьте другого администратора, чтобы покинуть группу.")}</p>}
+          {canLeave && <button className={styles.leaveBtn} onClick={doLeave}>
             {tr(currentChat?.channel ? "Покинуть канал" : "Покинуть группу")}
           </button>}
           {isAdmin && (

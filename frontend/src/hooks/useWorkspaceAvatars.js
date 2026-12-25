@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useInterfaceStyle } from '../store/interfaceStyle';
 import { getGroupMembers } from '../services/groups';
+import useAppStore from '../store/useAppStore';
 
 const EMPTY = new Map();
 
@@ -8,6 +9,7 @@ const EMPTY = new Map();
 // request instead of a request per message. Departed users use initials.
 export function useWorkspaceAvatars(chat) {
   const workspace = useInterfaceStyle(s => s.mode === 'workspace');
+  const revision = useAppStore(s => s.membershipRevision);
   const id = workspace && chat?.type === 'group' ? chat.id : null;
   const [roster, setRoster] = useState(null);
   useEffect(() => {
@@ -19,6 +21,6 @@ export function useWorkspaceAvatars(chat) {
       }
     }).catch(() => { /* names and initials remain usable */ });
     return () => controller.abort();
-  }, [id]);
+  }, [id, revision]);
   return id && roster?.id === id ? roster.avatars : EMPTY;
 }

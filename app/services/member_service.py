@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.chat import ChatRole, ChatType
+from app.models.channel import Channel
 from app.models.user import User
 from app.repositories.avatar_repo import UserAvatarRepo
 from app.repositories.chat.chat_repo import ChatRepo
@@ -61,8 +62,31 @@ class MemberService:
         except IntegrityError:
             await self.db.rollback()
             raise HTTPException(409, "Не удалось добавить участника")
+        recipients = await self.members.get_member_ids(chat_id)
         await self.db.commit()
         await self.notifier.member_added(user_id, chat_id, chat.name if chat else None)
+        await self.notifier.chat_updated([uid for uid in recipients if uid != user_id], chat_id)
+
+    async def set_role(self, chat_id: int, user_id: int, requester_id: int, role: ChatRole) -> None:
+        chat = await self.chats.lock(chat_id)
+        requester = await self.members.get_single_member(chat_id, requester_id)
+        if not chat or not requester:
+            raise HTTPException(404, "Chat not found")
+        if requester.role != ChatRole.admin:
+            raise HTTPException(403, "Only admins can change roles")
+        if chat.type != ChatType.group or await self.db.get(Channel, chat_id):
+            raise HTTPException(400, "Only ordinary group roles can be changed here")
+        member = await self.members.get_single_member(chat_id, user_id)
+        if not member:
+            raise HTTPException(404, "Not a member")
+        if member.role == role:
+            return
+        if member.role == ChatRole.admin and await self.members.count_admins(chat_id) <= 1:
+            raise HTTPException(409, "Назначьте другого администратора группы")
+        member.role = role
+        recipients = await self.members.get_member_ids(chat_id)
+        await self.db.commit()
+        await self.notifier.chat_updated(recipients, chat_id)
 
     async def remove_member(self, chat_id: int, user_id: int, remover_id: int) -> None:
         chat = await self.chats.lock(chat_id)
@@ -79,12 +103,16 @@ class MemberService:
         if not member:
             raise HTTPException(404, "Not a member")
         if member.role == ChatRole.admin:
-            raise HTTPException(
-                409, "Администратор не может оставить группу без управления"
-            )
+            channel = await self.db.get(Channel, chat_id)
+            if channel or user_id != remover_id or await self.members.count_admins(chat_id) <= 1:
+                raise HTTPException(
+                    409, "Администратор не может оставить группу без управления"
+                )
         await self.members.remove(chat_id, user_id)
+        recipients = await self.members.get_member_ids(chat_id)
         await self.db.commit()
         await group_reads.forget(chat_id, user_id)
         await self.notifier.member_removed(
             user_id, chat_id, chat.name if chat else None
         )
+        await self.notifier.chat_updated(recipients, chat_id)

@@ -6,7 +6,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Chat, ChatMessage, ChatMessageReaction
+from app.models import Chat, ChatMember, ChatMessage, ChatMessageReaction
 from app.models.delivery import MessageDelivery as Delivery
 
 
@@ -66,7 +66,8 @@ class DeliveryRepo:
             )
         ).all()
 
-    async def account_removed(self, user_id: int) -> None:
+    @staticmethod
+    def account_affected(user_id: int):
         # Cascades also remove the user's reactions on other people's messages.
         affected = select(ChatMessage.chat_id, ChatMessage.id).where(
             (ChatMessage.sender_id == user_id)
@@ -80,10 +81,23 @@ class DeliveryRepo:
         affected = affected.union(select(ChatMessage.chat_id, ChatMessage.thread_root_id).where(
             ChatMessage.sender_id == user_id, ChatMessage.thread_root_id.is_not(None),
         ))
-        ids = select(affected.subquery().c.chat_id)
-        await self.db.execute(
-            select(Chat.id).where(Chat.id.in_(ids)).order_by(Chat.id).with_for_update()
-        )
+        return affected
+
+    async def account_chat_ids(self, user_id: int, *, lock: bool = False) -> set[int]:
+        # Lock memberships and delivery history together in ascending order,
+        # not in separate passes that could deadlock account removals.
+        affected = self.account_affected(user_id)
+        statement = select(Chat.id).where(
+            Chat.id.in_(select(affected.subquery().c.chat_id))
+            | Chat.id.in_(select(ChatMember.chat_id).where(ChatMember.user_id == user_id))
+        ).order_by(Chat.id)
+        if lock:
+            statement = statement.with_for_update()
+        return set(await self.db.scalars(statement))
+
+    async def account_removed(self, user_id: int) -> None:
+        # The account removal service locks every affected conversation first.
+        affected = self.account_affected(user_id)
         stmt = insert(Delivery).from_select(["chat_id", "message_id"], affected)
         await self.db.execute(
             stmt.on_conflict_do_update(

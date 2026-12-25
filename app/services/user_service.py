@@ -5,8 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.channel import Channel
 from app.models.media_file import MediaFile
+from app.models.user import User
 from app.repositories.avatar_repo import UserAvatarRepo
 from app.repositories.chat.delivery_repo import DeliveryRepo
+from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.user_repo import UserRepository
 from app.services.file_cleanup import remove_files
 
@@ -26,9 +28,20 @@ class UserService:
         Удаляем файлы только после подтверждения транзакции.
         """
 
+        delivery = DeliveryRepo(self.db)
+        # Conversation changes all lock the chat first. Lock all affected
+        # chats in sorted order before the user row; then detect memberships
+        # created while acquiring the locks rather than risking an orphan.
+        locked = await delivery.account_chat_ids(user_id, lock=True)
+        if await self.db.scalar(select(User.id).where(User.id == user_id).with_for_update()) is None:
+            return
+        if not (await delivery.account_chat_ids(user_id)) <= locked:
+            raise HTTPException(409, "Членство изменилось. Повторите удаление аккаунта.")
         owns_channel = select(Channel.chat_id).where(Channel.owner_id == user_id).limit(1)
         if await self.db.scalar(owns_channel) is not None:
             raise HTTPException(409, "Transfer ownership or delete your channels before deleting account")
+        if await MemberRepo(self.db).last_admin_group(user_id) is not None:
+            raise HTTPException(409, "Назначьте другого администратора или удалите свои группы перед удалением аккаунта")
 
         # Собираем пути медиафайлов
         result = await self.db.execute(
@@ -48,7 +61,7 @@ class UserService:
             from app.services.token_service import revoke_all
 
             await revoke_all(get_redis(), user_id)
-            await DeliveryRepo(self.db).account_removed(user_id)
+            await delivery.account_removed(user_id)
             await self.db.delete(user)
             try:
                 await self.db.commit()

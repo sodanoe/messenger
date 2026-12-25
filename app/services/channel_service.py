@@ -87,11 +87,13 @@ class ChannelService:
             raise HTTPException(404, "Channel not found")
         try:
             await self.members.add(chat.id, user_id, ChatRole.member)
+            recipients = await self.members.get_member_ids(chat.id)
             await self.db.commit()
         except IntegrityError:
             await self.db.rollback()
             raise HTTPException(409, "Channel membership changed; retry") from None
         await self.notifier.member_added(user_id, chat.id, chat.name)
+        await self.notifier.chat_updated([uid for uid in recipients if uid != user_id], chat.id)
         return self.render(channel, chat, ChatRole.member)
 
     async def leave(self, channel_id: int, user_id: int) -> None:

@@ -20,6 +20,10 @@ export async function removeMember(groupId, userId) {
   return api(`/chats/${groupId}/members/${userId}`, 'DELETE');
 }
 
+export async function setGroupMemberRole(groupId, userId, role) {
+  return api(`/chats/${groupId}/members/${userId}/role`, "PATCH", { role });
+}
+
 export async function leaveGroup(groupId, myUserId) {
   return api(`/chats/${groupId}/members/${myUserId}`, 'DELETE');
 }
