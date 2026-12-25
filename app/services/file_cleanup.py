@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
+from app.repositories.media_repo import MediaRepository
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,16 @@ async def reserve_upload(db, directory: Path, size: int) -> None:
     usage = await asyncio.to_thread(shutil.disk_usage, directory)
     if usage.free < size + settings.MEDIA_MIN_FREE_MB * 1024**2:
         raise HTTPException(507, "Insufficient free space")
+
+
+async def enforce_media_quota(repo: MediaRepository, size: int, user_id: int | None = None) -> None:
+    """Check all ordinary managed media under the shared upload lock."""
+    if await repo.get_total_size() + size > settings.MEDIA_STORAGE_LIMIT_MB * 1024**2:
+        raise HTTPException(507, "Attachment storage full")
+    if user_id is not None and settings.MEDIA_USER_LIMIT_MB and (
+        await repo.get_total_size(user_id) + size > settings.MEDIA_USER_LIMIT_MB * 1024**2
+    ):
+        raise HTTPException(413, "Attachment quota exceeded")
 
 
 def _write_new(path: Path, data: bytes) -> None:

@@ -8,8 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.avatar import ChatAvatar, UserAvatar
+from app.repositories.media_repo import MediaRepository
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
-from app.services.file_cleanup import commit_upload, remove_files, reserve_upload
+from app.services.file_cleanup import commit_upload, enforce_media_quota, remove_files, reserve_upload
 from app.services.media_service import _IMAGE_EXECUTOR, MediaService
 
 logger = logging.getLogger(__name__)
@@ -114,11 +115,8 @@ class AvatarService:
                 AVATAR_COLORS,
                 AVATAR_QUALITY,
             )
-        except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid image: {e}",
-            )
+        except Exception:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid image") from None
 
         # Сохраняем в avatars/users/<uuid>.jpg или avatars/chats/<uuid>.jpg
         target_dir = AVATAR_DIR / subfolder
@@ -129,6 +127,7 @@ class AvatarService:
         relative_path = f"/media/avatars/{subfolder}/{filename}"
 
         await reserve_upload(self.db, target_dir, len(processed_content))
+        await enforce_media_quota(MediaRepository(self.db), len(processed_content), owner_id if subfolder == "users" else None)
 
         avatar = await repo.add(
             owner_id=owner_id,

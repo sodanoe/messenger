@@ -111,6 +111,17 @@ async def validation_error(_request: Request, exc: RequestValidationError) -> Re
     return _response(422, errors)
 
 
+async def legacy_validation_error(_request: Request, exc: RequestValidationError) -> Response:
+    # Preserve the old error shape and validator text, never echo raw inputs
+    # or exception context (e.g. passwords/keys in JSON request bodies).
+    errors = [
+        {"loc": list(issue.get("loc", ())), "msg": str(issue.get("msg", "Invalid value")),
+         "type": str(issue.get("type", "validation_error"))}
+        for issue in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail":errors})
+
+
 async def internal_error(_request: Request, _exc: Exception) -> Response:
     # Starlette's server error middleware continues to log the exception.
     return _response(500, "Internal Server Error")

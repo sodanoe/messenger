@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.channel import ChannelSummary
 from app.schemas.common import ApiResponse, IsoDateTime
+from app.schemas.ids import EntityId
 from app.schemas.mention import MentionResponse
 
 # ---------------------------------------------------------------------------
@@ -13,20 +14,20 @@ from app.schemas.mention import MentionResponse
 
 
 class CreateDirectChatRequest(BaseModel):
-    user_id: int
+    user_id: EntityId
 
 
 class CreateGroupChatRequest(BaseModel):
     name: str = Field(max_length=128, pattern=r"\S")
-    member_ids: list[int] = Field(default_factory=list)
+    member_ids: list[EntityId] = Field(default_factory=list, max_length=1000)
 
 
 class SendMessageRequest(BaseModel):
     client_id: UUID | None = None
     content: str | None = Field(default=None, max_length=32768)
-    media_id: int | None = None
-    reply_to_id: int | None = Field(default=None, gt=0)
-    thread_root_id: int | None = Field(default=None, ge=1, le=2147483647)
+    media_id: EntityId | None = None
+    reply_to_id: EntityId | None = None
+    thread_root_id: EntityId | None = None
 
     @model_validator(mode="after")
     def check_content_or_media(self) -> Self:
@@ -39,7 +40,7 @@ class SendMessageRequest(BaseModel):
 
 
 class ReadRequest(BaseModel):
-    message_id: int = Field(gt=0, le=2147483647)
+    message_id: EntityId
 
 
 class EditMessageRequest(BaseModel):
@@ -47,7 +48,7 @@ class EditMessageRequest(BaseModel):
 
 
 class AddMemberRequest(BaseModel):
-    user_id: int
+    user_id: EntityId
 
 
 class AddReactionRequest(BaseModel):

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -10,6 +10,7 @@ from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
 from app.models.user import User
 from app.schemas.common import InviteResponse, TokenResponse, WsTicketResponse
+from app.schemas.identity import normalize_username
 from app.services.auth_service import AuthService
 from app.services.token_service import TokenService
 
@@ -29,6 +30,11 @@ class RegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=64)
     password: str = Field(min_length=6, max_length=128)
     invite_code: str = Field(min_length=1, max_length=128)
+
+    @field_validator("username")
+    @classmethod
+    def valid_username(cls, value: str) -> str:
+        return normalize_username(value)
 
 
 class LoginRequest(BaseModel):

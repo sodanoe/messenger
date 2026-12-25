@@ -4,9 +4,10 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 
 from app.core.api_docs import install_docs
-from app.core.api_errors import ERROR_RESPONSES, install_v1_error_handlers
+from app.core.api_errors import ERROR_RESPONSES, install_v1_error_handlers, legacy_validation_error
 from app.core.redis_client import close_redis
 from app.core.public_stickers import PublicStickers
 from app.core.security_headers import SecurityHeadersMiddleware
@@ -88,6 +89,7 @@ def _include_application_routes(target: FastAPI) -> None:
 
 app = FastAPI(title="Messenger API (legacy)", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_exception_handler(RequestValidationError, legacy_validation_error)
 install_docs(app)
 app.include_router(health.router)
 os.makedirs(EMOJI_DIR, exist_ok=True)

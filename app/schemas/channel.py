@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.common import ApiResponse, IsoDateTime
+from app.schemas.ids import EntityId
 
 Visibility = Literal["public", "private"]
 
@@ -17,7 +18,7 @@ class CreateChannelRequest(BaseModel):
 
 
 class TransferOwnershipRequest(BaseModel):
-    user_id: int = Field(gt=0, le=2147483647)
+    user_id: EntityId
 
 
 class ChannelSummary(ApiResponse):

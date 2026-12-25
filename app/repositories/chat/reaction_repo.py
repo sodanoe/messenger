@@ -26,14 +26,21 @@ class ReactionRepo:
         await self.db.refresh(chat_message_reaction)
         return chat_message_reaction
 
-    async def remove(self, message_id: int, user_id: int, emoji: str) -> None:
-        await self.db.execute(
+    async def for_user(self, message_id: int, user_id: int) -> set[str]:
+        rows = await self.db.scalars(select(ChatMessageReaction.emoji).where(
+            ChatMessageReaction.message_id == message_id, ChatMessageReaction.user_id == user_id
+        ))
+        return set(rows)
+
+    async def remove(self, message_id: int, user_id: int, emoji: str) -> bool:
+        deleted = await self.db.scalar(
             delete(ChatMessageReaction).where(
                 ChatMessageReaction.message_id == message_id,
                 ChatMessageReaction.user_id == user_id,
                 ChatMessageReaction.emoji == emoji,
-            )
+            ).returning(ChatMessageReaction.id)
         )
+        return deleted is not None
 
     async def get_by_message(self, message_id: int) -> list[ChatMessageReaction]:
         result = await self.db.execute(

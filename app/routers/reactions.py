@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Path, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
+from app.schemas.ids import PathId
 from app.schemas.chat import AddReactionRequest, OkResponse
 from app.services.reaction_service import ReactionService
 
@@ -19,8 +20,8 @@ def get_reaction_service(db: AsyncSession = Depends(get_db)) -> ReactionService:
     response_model=OkResponse,
 )
 async def add_reaction(
-    chat_id: int,
-    message_id: int,
+    chat_id: PathId,
+    message_id: PathId,
     body: AddReactionRequest,
     current_user: User = Depends(get_current_user),
     service: ReactionService = Depends(get_reaction_service),
@@ -34,9 +35,9 @@ async def add_reaction(
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def remove_reaction(
-    chat_id: int,
-    message_id: int,
-    emoji: str,
+    chat_id: PathId,
+    message_id: PathId,
+    emoji: str = Path(min_length=1, max_length=32),
     current_user: User = Depends(get_current_user),
     service: ReactionService = Depends(get_reaction_service),
 ):

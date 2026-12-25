@@ -14,6 +14,9 @@ from app.repositories.chat.reaction_repo import ReactionRepo
 from app.ws.notifier import ChatNotifier
 
 
+MAX_REACTIONS_PER_USER = 20
+
+
 class ReactionService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -36,6 +39,11 @@ class ReactionService:
                 status_code=status.HTTP_403_FORBIDDEN, detail="Not a member"
             )
 
+        existing = await self.reactions.for_user(msg.id, user_id)
+        if emoji in existing:
+            return
+        if len(existing) >= MAX_REACTIONS_PER_USER:
+            raise HTTPException(409, "Too many reactions on this message")
         custom_emoji_id = None
         if emoji.startswith(":") and emoji.endswith(":"):
             shortcode = emoji[1:-1]
@@ -43,8 +51,9 @@ class ReactionService:
                 select(CustomEmoji).where(CustomEmoji.shortcode == shortcode)
             )
             custom_emoji = result.scalar_one_or_none()
-            if custom_emoji:
-                custom_emoji_id = custom_emoji.id
+            if not custom_emoji:
+                raise HTTPException(404, "Sticker not found")
+            custom_emoji_id = custom_emoji.id
 
         try:
             await self.reactions.add(msg.id, user_id, emoji, custom_emoji_id)
@@ -73,7 +82,8 @@ class ReactionService:
 
         if not await self.members.get_single_member(chat_id, user_id):
             raise HTTPException(403, "Not a member")
-        await self.reactions.remove(msg.id, user_id, emoji)
+        if not await self.reactions.remove(msg.id, user_id, emoji):
+            return
         version = await DeliveryRepo(self.db).record(chat_id, message_id)
         await self.db.commit()
 

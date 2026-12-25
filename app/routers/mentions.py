@@ -7,6 +7,7 @@ from app.core.deps import get_current_user, get_db
 from app.crypto.service import async_decrypt_safe
 from app.models.chat import ChatType
 from app.models.user import User
+from app.schemas.ids import CursorId
 from app.repositories.chat.mention_repo import MentionRepo
 from app.schemas.mention import MentionListResponse
 from app.services import group_reads
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/mentions", tags=["mentions"])
 
 @router.get("/", response_model=MentionListResponse)
 async def list_mentions(
-    cursor: int | None = Query(None, ge=1, le=2147483647),
+    cursor: CursorId = None,
     limit: int = Query(50, ge=1, le=100),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

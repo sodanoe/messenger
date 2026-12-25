@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
+from app.schemas.ids import PathId, CursorId
 from app.schemas.channel import (
     ChannelListResponse, ChannelResponse, CreateChannelRequest, TransferOwnershipRequest,
 )
@@ -17,7 +18,7 @@ def get_channel_service(db: AsyncSession = Depends(get_db)) -> ChannelService:
 
 @router.get("/", response_model=ChannelListResponse)
 async def list_channels(
-    cursor: int | None = Query(None, ge=1, le=2147483647),
+    cursor: CursorId = None,
     limit: int = Query(50, ge=1, le=100),
     user: User = Depends(get_current_user),
     service: ChannelService = Depends(get_channel_service),
@@ -36,7 +37,7 @@ async def create_channel(
 
 @router.get("/{channel_id}", response_model=ChannelResponse)
 async def get_channel(
-    channel_id: int,
+    channel_id: PathId,
     user: User = Depends(get_current_user),
     service: ChannelService = Depends(get_channel_service),
 ):
@@ -45,7 +46,7 @@ async def get_channel(
 
 @router.post("/{channel_id}/join", response_model=ChannelResponse)
 async def join_channel(
-    channel_id: int,
+    channel_id: PathId,
     user: User = Depends(get_current_user),
     service: ChannelService = Depends(get_channel_service),
 ):
@@ -54,7 +55,7 @@ async def join_channel(
 
 @router.delete("/{channel_id}/membership", status_code=status.HTTP_204_NO_CONTENT)
 async def leave_channel(
-    channel_id: int,
+    channel_id: PathId,
     user: User = Depends(get_current_user),
     service: ChannelService = Depends(get_channel_service),
 ):
@@ -63,7 +64,7 @@ async def leave_channel(
 
 @router.patch("/{channel_id}/ownership", response_model=ChannelResponse)
 async def transfer_ownership(
-    channel_id: int,
+    channel_id: PathId,
     body: TransferOwnershipRequest,
     user: User = Depends(get_current_user),
     service: ChannelService = Depends(get_channel_service),

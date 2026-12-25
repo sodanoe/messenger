@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,8 @@ from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
 from app.models import ChatMember
 from app.models.user import User
+from app.schemas.ids import PathId
+from app.schemas.identity import normalize_username
 from app.schemas.common import (
     AvatarResponse, AvatarUploadResponse, UserProfileResponse, UserSearchResponse,
 )
@@ -60,6 +62,11 @@ class ProfileUpdate(BaseModel):
     username: str = Field(min_length=3, max_length=64)
     status: str = Field(default="", max_length=160)
 
+    @field_validator("username")
+    @classmethod
+    def valid_username(cls, value: str) -> str:
+        return normalize_username(value)
+
 
 @router.patch("/me", response_model=UserProfileResponse)
 async def update_profile(
@@ -67,9 +74,7 @@ async def update_profile(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    name = body.username.strip()
-    if len(name) < 3:
-        raise HTTPException(422, "Слишком короткое имя")
+    name = body.username
     if current_user.username != name:
         if settings.ADMIN_USERNAME in (current_user.username, name):
             raise HTTPException(403, "Имя администратора зарезервировано")
@@ -143,7 +148,7 @@ async def get_my_avatar_history(
 
 @router.delete("/me/avatar/{avatar_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_my_avatar(
-    avatar_id: int,
+    avatar_id: PathId,
     current_user: User = Depends(get_current_user),
     service: AvatarService = Depends(get_avatar_service),
 ):
@@ -153,7 +158,7 @@ async def delete_my_avatar(
 
 @router.get("/{user_id}/avatar", response_model=AvatarResponse)
 async def get_user_avatar(
-    user_id: int,
+    user_id: PathId,
     current_user: User = Depends(get_current_user),
     service: AvatarService = Depends(get_avatar_service),
 ):

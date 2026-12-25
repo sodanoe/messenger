@@ -7,6 +7,7 @@ from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
 from app.models import ChatMessage, MediaFile
 from app.models.user import User
+from app.schemas.ids import PathId, CursorId
 from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import (
     ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
@@ -22,7 +23,7 @@ router = APIRouter(prefix="/chats", tags=["chats"])
 
 
 async def require_member(
-    chat_id: int,
+    chat_id: PathId,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -32,7 +33,7 @@ async def require_member(
 
 @router.get("/{chat_id}/media", dependencies=[Depends(require_member)], response_model=GalleryResponse)
 async def gallery(
-    chat_id: int, cursor: int | None = None, limit: int = Query(100, ge=1, le=100),
+    chat_id: PathId, cursor: CursorId = None, limit: int = Query(100, ge=1, le=100),
     db: AsyncSession = Depends(get_db)
 ):
     query = (
@@ -93,7 +94,7 @@ async def get_user_chats(
 
 @router.delete("/{chat_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_chat(
-    chat_id: int,
+    chat_id: PathId,
     current_user: User = Depends(get_current_user),
     service: ChatService = Depends(get_chat_service),
 ):
@@ -107,7 +108,7 @@ async def delete_chat(
 
 @router.post("/{chat_id}/avatar", status_code=status.HTTP_201_CREATED, response_model=AvatarUploadResponse)
 async def upload_chat_avatar(
-    chat_id: int,
+    chat_id: PathId,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     chat_service: ChatService = Depends(get_chat_service),
@@ -126,7 +127,7 @@ async def upload_chat_avatar(
 
 @router.get("/{chat_id}/avatar", dependencies=[Depends(require_member)], response_model=AvatarResponse)
 async def get_chat_avatar(
-    chat_id: int,
+    chat_id: PathId,
     avatar_service: AvatarService = Depends(get_avatar_service),
 ):
     avatar = await avatar_service.get_current_chat_avatar(chat_id)
@@ -137,7 +138,7 @@ async def get_chat_avatar(
 
 @router.get("/{chat_id}/avatar/history", dependencies=[Depends(require_member)], response_model=list[AvatarResponse])
 async def get_chat_avatar_history(
-    chat_id: int,
+    chat_id: PathId,
     avatar_service: AvatarService = Depends(get_avatar_service),
 ):
     avatars = await avatar_service.get_chat_avatar_history(chat_id)
@@ -146,8 +147,8 @@ async def get_chat_avatar_history(
 
 @router.delete("/{chat_id}/avatar/{avatar_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_chat_avatar(
-    chat_id: int,
-    avatar_id: int,
+    chat_id: PathId,
+    avatar_id: PathId,
     current_user: User = Depends(get_current_user),
     chat_service: ChatService = Depends(get_chat_service),
     avatar_service: AvatarService = Depends(get_avatar_service),

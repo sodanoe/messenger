@@ -1,10 +1,11 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
+from app.schemas.ids import PathId, CursorId
 from app.schemas.chat import (
     EditMessageRequest, MessageChangesResponse, MessageHistoryResponse, OkResponse,
     ReadRequest, ReadResponse, SendMessageRequest, SentMessageResponse, ThreadHistoryResponse, ThreadListResponse,
@@ -20,8 +21,8 @@ def get_message_service(db: AsyncSession = Depends(get_db)) -> MessageService:
 
 @router.get("/{chat_id}/messages", response_model=MessageHistoryResponse, response_model_exclude_unset=True)
 async def get_history(
-    chat_id: int,
-    cursor: int | None = None,
+    chat_id: PathId,
+    cursor: CursorId = None,
     mark_read: bool = True,
     scope: Literal["all", "timeline"] = "all",
     limit: int = Query(50, ge=1, le=100),
@@ -33,8 +34,8 @@ async def get_history(
 
 @router.get("/{chat_id}/threads/", response_model=ThreadListResponse, response_model_exclude_unset=True)
 async def list_threads(
-    chat_id: int,
-    cursor: int | None = Query(None, ge=1, le=2147483647),
+    chat_id: PathId,
+    cursor: CursorId = None,
     limit: int = Query(50, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
@@ -44,9 +45,9 @@ async def list_threads(
 
 @router.get("/{chat_id}/threads/{root_id}/messages", response_model=ThreadHistoryResponse, response_model_exclude_unset=True)
 async def get_thread(
-    chat_id: int,
-    root_id: int = Path(ge=1, le=2147483647),
-    cursor: int | None = Query(None, ge=1, le=2147483647),
+    chat_id: PathId,
+    root_id: PathId,
+    cursor: CursorId = None,
     limit: int = Query(50, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
@@ -56,7 +57,7 @@ async def get_thread(
 
 @router.get("/{chat_id}/changes", response_model=MessageChangesResponse, response_model_exclude_unset=True)
 async def changes(
-    chat_id: int,
+    chat_id: PathId,
     after: int = Query(ge=0, le=2**63 - 1),
     through: int | None = Query(None, ge=0, le=2**63 - 1),
     limit: int = Query(50, ge=1, le=100),
@@ -68,7 +69,7 @@ async def changes(
 
 @router.post("/{chat_id}/read", response_model=ReadResponse)
 async def mark_read(
-    chat_id: int,
+    chat_id: PathId,
     body: ReadRequest,
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
@@ -78,7 +79,7 @@ async def mark_read(
 
 @router.post("/{chat_id}/messages", status_code=status.HTTP_201_CREATED, response_model=SentMessageResponse, response_model_exclude_unset=True)
 async def send_message(
-    chat_id: int,
+    chat_id: PathId,
     body: SendMessageRequest,
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
@@ -99,8 +100,8 @@ async def send_message(
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def delete_message(
-    chat_id: int,
-    message_id: int,
+    chat_id: PathId,
+    message_id: PathId,
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
 ):
@@ -109,8 +110,8 @@ async def delete_message(
 
 @router.put("/{chat_id}/messages/{message_id}", response_model=OkResponse)
 async def edit_message(
-    chat_id: int,
-    message_id: int,
+    chat_id: PathId,
+    message_id: PathId,
     body: EditMessageRequest,
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status, HTTPException
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status, HTTPException, Path as ApiPath
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import FileResponse
 
@@ -9,6 +9,7 @@ from app.core.deps import get_current_user, get_db
 from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
 from app.models.user import User
+from app.schemas.ids import PathId
 from app.schemas.common import EmojiListResponse, EmojiResponse
 from app.services.emoji_service import ALLOWED_MIME_EXT, EMOJI_DIR, EmojiService
 
@@ -32,7 +33,7 @@ async def list_emojis(
     response_class=FileResponse,
     responses={200: {"content": {mime: {"schema": {"type": "string", "format": "binary"}} for mime in ALLOWED_MIME_EXT}}},
 )
-async def get_emoji_image(shortcode: str, db: AsyncSession = Depends(get_db)):
+async def get_emoji_image(shortcode: str = ApiPath(min_length=1, max_length=64), db: AsyncSession = Depends(get_db)):
     """Отдача файла эмодзи по shortcode"""
     service = EmojiService(db)
     emoji = await service.get_by_shortcode(shortcode)
@@ -64,7 +65,7 @@ async def upload_emoji(
 
 @router.delete("/{emoji_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_emoji(
-    emoji_id: int,
+    emoji_id: PathId,
     current_user: User = Depends(get_current_user),
     service: EmojiService = Depends(get_service),
 ):

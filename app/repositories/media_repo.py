@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime
 from app.models.media_file import MediaFile
 from app.models.chat import ChatMessage
+from app.models.avatar import ChatAvatar, UserAvatar
 
 
 class MediaRepository:
@@ -92,7 +93,12 @@ class MediaRepository:
         return list(paths)
 
     async def get_total_size(self, user_id: int | None = None) -> int:
-        query = select(func.sum(MediaFile.size))
+        attachments = select(func.coalesce(func.sum(MediaFile.size), 0))
+        user_avatars = select(func.coalesce(func.sum(UserAvatar.size), 0))
         if user_id is not None:
-            query = query.where(MediaFile.uploader_id == user_id)
-        return await self.db.scalar(query) or 0
+            attachments = attachments.where(MediaFile.uploader_id == user_id)
+            user_avatars = user_avatars.where(UserAvatar.user_id == user_id)
+        total = attachments.scalar_subquery() + user_avatars.scalar_subquery()
+        if user_id is None:
+            total += select(func.coalesce(func.sum(ChatAvatar.size), 0)).scalar_subquery()
+        return await self.db.scalar(select(total)) or 0

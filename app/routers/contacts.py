@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.redis_client import get_redis
 from app.models.user import User
+from app.schemas.ids import PathId
 from app.schemas.common import ContactCreatedResponse, ContactResponse
 from app.services.contact_service import ContactService
 
@@ -13,7 +14,7 @@ router = APIRouter(prefix="/contacts", tags=["contacts"])
 
 
 class AddContactRequest(BaseModel):
-    username: str
+    username: str = Field(min_length=1, max_length=64)
 
 
 @router.get("", response_model=list[ContactResponse])
@@ -36,7 +37,7 @@ async def add_contact(
 
 @router.delete("/{contact_user_id}", status_code=204)
 async def delete_contact(
-    contact_user_id: int,
+    contact_user_id: PathId,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -45,7 +46,7 @@ async def delete_contact(
 
 @router.post("/{contact_user_id}/block", status_code=204)
 async def block_contact(
-    contact_user_id: int,
+    contact_user_id: PathId,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -54,7 +55,7 @@ async def block_contact(
 
 @router.post("/{contact_user_id}/unblock", status_code=204)
 async def unblock_contact(
-    contact_user_id: int,
+    contact_user_id: PathId,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.repositories.media_repo import MediaRepository
 from app.services.attachment import FILE_EXTENSION, attachment_name, check_file_content
-from app.services.file_cleanup import commit_upload, remove_files, reserve_upload
+from app.services.file_cleanup import commit_upload, enforce_media_quota, remove_files, reserve_upload
 
 # Ограниченный пул для обработки изображений (2 потока максимум)
 _IMAGE_EXECUTOR = ThreadPoolExecutor(max_workers=2)
@@ -50,7 +50,7 @@ class MediaService:
             val = await get_redis().get(f"admin:media:{key}")
             return int(val) if val else default
         except Exception as e:
-            logger.warning(f"Redis unavailable for {key}: {e}")
+            logger.warning("Redis unavailable for %s (%s)", key, type(e).__name__)
             return default
 
     async def _get_settings_bulk(
@@ -67,7 +67,7 @@ class MediaService:
                 k: (int(v) if v else keys_defaults[k]) for k, v in zip(keys, values)
             }
         except Exception as e:
-            logger.warning(f"Redis unavailable for bulk settings: {e}")
+            logger.warning("Redis unavailable for bulk settings (%s)", type(e).__name__)
             return dict(keys_defaults)
 
     @classmethod
@@ -116,10 +116,8 @@ class MediaService:
                 quality,
             )
         except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid image: {str(e)}",
-            )
+            logger.warning("Image processing rejected (%s)", type(e).__name__)
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid image") from None
 
         return await self._store(user_id, processed_content, ext, (file.filename or "unknown")[:256])
 
@@ -146,17 +144,7 @@ class MediaService:
         relative_path = f"/media/{date_path}/{filename}"
 
         await reserve_upload(self.db, target_dir, len(processed_content))
-        size = len(processed_content)
-        if (
-            await self.repo.get_total_size() + size
-            > settings.MEDIA_STORAGE_LIMIT_MB * 1024**2
-        ):
-            raise HTTPException(507, "Attachment storage full")
-        if settings.MEDIA_USER_LIMIT_MB and (
-            await self.repo.get_total_size(user_id) + size
-            > settings.MEDIA_USER_LIMIT_MB * 1024**2
-        ):
-            raise HTTPException(413, "Attachment quota exceeded")
+        await enforce_media_quota(self.repo, len(processed_content), user_id)
 
         media = await self.repo.create(
             uploader_id=user_id,

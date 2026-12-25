@@ -3,12 +3,13 @@
 from pydantic import BaseModel, Field
 
 from app.schemas.common import ApiResponse, IsoDateTime
+from app.schemas.ids import EntityId
 
 
 class MessageSearchRequest(BaseModel):
     q: str = Field(min_length=1, max_length=128, pattern=r"\S")
-    chat_id: int | None = Field(default=None, ge=1, le=2147483647)
-    cursor: int | None = Field(default=None, ge=1, le=2147483647)
+    chat_id: EntityId | None = None
+    cursor: EntityId | None = None
     limit: int = Field(default=30, ge=1, le=100)
 
 

@@ -110,6 +110,15 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(body)["error"]["code"], "method_not_allowed")
         self.assertIn(b"POST", dict(headers)[b"allow"])
 
+    async def test_legacy_validation_does_not_echo_password_input(self):
+        status, _, body = await self.request("POST", "/auth/login", {
+            "username": "alice", "password": {"invalid": "secret-legacy-test-only"},
+        })
+        self.assertEqual(status, 422)
+        self.assertNotIn(b"secret-legacy-test-only", body)
+        self.assertNotIn(b'"input"', body)
+        self.assertIn("detail", json.loads(body))
+
     async def test_v1_validation_does_not_echo_password_input(self):
         status, _, body = await self.request("POST", "/api/v1/auth/login", {
             "username": "alice", "password": {"invalid": "secret-marker-test-only"},
