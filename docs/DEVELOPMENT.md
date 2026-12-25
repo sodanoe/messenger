@@ -25,7 +25,7 @@ bash setup_local.sh
 
 1. Проверяет версию Python.
 2. Если `.env` отсутствует, создаёт его из `.env.example`, подставляя случайные значения вместо `REPLACE_DB_PASSWORD`, `REPLACE_JWT_SECRET`, `REPLACE_CRYPTO_KEY`.
-3. Создаёт `.venv` и ставит `requirements-test.txt` (включает `requirements.txt`).
+3. Создаёт `.venv`, ставит `requirements-test.txt` (включает `requirements.txt`) и скачивает закреплённые версии локальных Swagger UI и ReDoc с проверкой SHA-512. При ручном запуске выполните `python -m app.scripts.fetch_api_docs` один раз.
 4. Проверяет, что `DATABASE_URL` и `REDIS_URL` указывают на localhost, а `COOKIE_SECURE=false`.
 5. Запускает PostgreSQL 16 и Redis 7 через `docker-compose.yml`.
 6. Выполняет `python -m app.scripts.bootstrap_db`.

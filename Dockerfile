@@ -14,6 +14,9 @@ RUN pip install --no-cache-dir \
     --root-user-action=ignore \
     --prefix=/install -r requirements.txt
 
+COPY app/scripts/fetch_api_docs.py /tmp/fetch_api_docs.py
+RUN python /tmp/fetch_api_docs.py /docs-assets
+
 # ── Stage 2: Финальный образ ──────────────────────────────────
 FROM python:3.12-alpine
 
@@ -35,6 +38,7 @@ RUN python -m pip check
 COPY alembic.ini ./
 COPY alembic/ alembic/
 COPY app/ app/
+COPY --from=builder /docs-assets app/_docs_assets/
 
 # Настройка прав
 RUN adduser -D appuser && mkdir -p /app/media && chown -R appuser:appuser /app

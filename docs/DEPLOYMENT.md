@@ -22,6 +22,26 @@ docker compose -p messenger-selfhost --env-file .env.selfhost -f compose.selfhos
 
 Для отдельной тестовой установки задайте `MESSENGER_PROJECT` и `MESSENGER_ENV_FILE` (вне репозитория), а также отдельный порт. Прогон чистой установки (Python 3 + websockets>=13): `bash tests/install_smoke.sh` создаёт случайный изолированный проект, проверяет SPA, API, создание сообщения и повторную установку, удаляет только его тома.
 
+### Установка без доступа к интернету
+
+На машине с интернетом и той же архитектурой процессора, в checkout нужного коммита:
+
+```bash
+bash install.sh --prepare-images
+docker save postgres:16-alpine redis:7-alpine messenger-selfhost-api:local messenger-selfhost-web:local | gzip > messenger-images.tar.gz
+sha256sum messenger-images.tar.gz > messenger-images.tar.gz.sha256
+```
+
+Перенесите архив, контрольную сумму и checkout того же коммита на изолированный сервер. **Не переносите `.env.selfhost` с машины сборки**: установка создаст независимые ключи. Docker и Compose v2 должны быть установлены заранее.
+
+```bash
+sha256sum -c messenger-images.tar.gz.sha256
+docker load -i messenger-images.tar.gz
+bash install.sh --offline
+```
+
+`--offline` проверяет наличие всех четырёх образов и никогда не собирает их и не обращается к registry. Документация Swagger UI и ReDoc (включая JS, CSS и иконки) входит в backend-образ; обращения к CDN и Google Fonts не нужны. В чатах внешние ссылки, если пользователи их отправляют, могут вести в интернет; сам сервис не требует исходящего подключения для штатной работы.
+
 Ниже — прежняя схема VPS. Она не изменяется установщиком.
 
 ## 1. Production-топология

@@ -16,3 +16,5 @@
 **/.jwt-secret
 **/*.pem
 **/*.key
+
+app/_docs_assets/

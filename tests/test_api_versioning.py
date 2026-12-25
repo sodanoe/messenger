@@ -57,6 +57,12 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         status, _, page = await self.request("GET", "/api/v1/docs")
         self.assertEqual(status, 200)
         self.assertIn(b"/api/v1/openapi.json", page)
+        self.assertIn(b"/api/v1/docs/assets/swagger-ui-bundle.js", page)
+        self.assertNotIn(b"cdn.jsdelivr", page)
+        status, _, page = await self.request("GET", "/api/v1/redoc")
+        self.assertEqual(status, 200)
+        self.assertIn(b"/api/v1/docs/assets/redoc.standalone.js", page)
+        self.assertNotIn(b"fonts.googleapis", page)
 
     async def test_login_and_logout_cookies_have_matching_path(self):
         with (

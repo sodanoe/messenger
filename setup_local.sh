@@ -28,6 +28,7 @@ if "REPLACE_" in env.read_text():
 PY
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-test.txt
+.venv/bin/python -m app.scripts.fetch_api_docs
 .venv/bin/python - <<'PY'
 from urllib.parse import urlparse
 from app.core.config import settings

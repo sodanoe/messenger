@@ -24,7 +24,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-bash install.sh
+bash install.sh --prepare-images
+bash install.sh --offline
 "$python" - <<'PY'
 import json
 import os
@@ -46,6 +47,12 @@ def fetch(path, data=None, token=None):
 assert b'<div id="root">' in fetch('/')
 assert json.loads(fetch('/health/ready'))['status'] == 'ready'
 assert '$defs' in json.loads(fetch('/api/v1/ws/schema.json'))
+page = fetch('/api/v1/docs')
+assert b'/api/v1/docs/assets/swagger-ui-bundle.js' in page
+assert b'cdn.jsdelivr' not in page
+for filename in ('swagger-ui-bundle.js', 'swagger-ui.css', 'redoc.standalone.js'):
+    assert len(fetch('/api/v1/docs/assets/' + filename)) > 10000
+assert b'fonts.googleapis' not in fetch('/api/v1/redoc')
 try:
     fetch('/api/v1/media/private.jpg')
 except urllib.error.HTTPError as error:
@@ -65,10 +72,10 @@ with connect(base.replace('http:', 'ws:', 1) + '/api/v1/ws?ticket=' + ticket, op
 chat = json.loads(fetch('/api/v1/chats/group', {'name': 'Install smoke', 'member_ids': []}, token))['id']
 fetch(f'/api/v1/chats/{chat}/messages', {'content': 'Persisted test message'}, token)
 assert json.loads(fetch(f'/api/v1/chats/{chat}/messages?mark_read=false', token=token))['messages'][0]['content'] == 'Persisted test message'
-print('PASS: SPA, health, schema, private media, admin login, WebSocket, chat and message')
+print('PASS: offline install, local API docs, SPA, health, schema, private media, admin login, WebSocket, chat and message')
 PY
 before=$(sha256sum "$MESSENGER_ENV_FILE" | cut -d' ' -f1)
-bash install.sh
+bash install.sh --offline
 [[ "$before" == "$(sha256sum "$MESSENGER_ENV_FILE" | cut -d' ' -f1)" ]]
 "$python" - <<'PY'
 import json

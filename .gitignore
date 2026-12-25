@@ -32,3 +32,6 @@ pre_for_github.py
 .DS_Store
 
 .venv-tests/
+
+# Generated pinned API documentation assets
+app/_docs_assets/
