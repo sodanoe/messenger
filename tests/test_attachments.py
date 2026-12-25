@@ -81,3 +81,22 @@ def test_private_file_upload_download_reply_thread_and_revoke(client, make_user)
         assert client.get(url,headers=a).status_code == 404
     finally:
         client.delete(path,headers=a).raise_for_status()
+
+
+def test_reused_attachment_survives_until_last_chat_or_message_deleted(client, make_user):
+    owner = make_user()
+    a = auth(owner)
+    chats = [client.post("/chats/group", headers=a, json={"name": "Reuse file", "member_ids":[]}).raise_for_status().json()["id"] for _ in range(2)]
+    try:
+        media = client.post("/media/files", headers=a, files={"file": ("reuse.txt", b"reuse", "text/plain")}).raise_for_status().json()
+        first, second = [client.post(f"/chats/{cid}/messages", headers=a, json={"media_id":media["id"]}).raise_for_status().json()["id"] for cid in chats]
+        client.delete(f"/chats/{chats[0]}/messages/{first}", headers=a).raise_for_status()
+        assert client.get(media["url"], headers=a).raise_for_status().content == b"reuse"
+        client.delete(f"/chats/{chats[1]}", headers=a).raise_for_status()
+        chats.pop()
+        assert client.get(media["url"], headers=a).status_code == 404
+        assert client.post(f"/chats/{chats[0]}/messages", headers=a,json={"media_id": media["id"]}).status_code == 404
+        assert second > first
+    finally:
+        for cid in chats:
+            client.delete(f"/chats/{cid}", headers=a).raise_for_status()

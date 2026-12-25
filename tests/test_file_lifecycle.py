@@ -36,7 +36,7 @@ def test_failed_db_commit_keeps_image(monkeypatch, tmp_path, kind):
     if kind == "media":
         service = MediaService(db)
         service.repo = AsyncMock()
-        service.repo.delete_old_files.return_value = [row]
+        service.repo.prune_expired.return_value = [row.path]
         service.repo.get_total_size.return_value = 0
         action = service.cleanup_old_files()
     elif kind == "emoji":

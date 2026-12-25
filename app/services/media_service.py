@@ -294,15 +294,10 @@ class MediaService:
         )
         if not locked:
             return 0
-        paths = []
-        ttl_days = settings.MEDIA_TTL_DAYS
-
-        cutoff = datetime.now(timezone.utc) - timedelta(days=ttl_days)
-        expired_files = await self.repo.delete_old_files(cutoff)
-
-        for media in expired_files:
-            paths.append(media.path)
-            await self.repo.delete_media(media.id)
+        now = datetime.now(timezone.utc)
+        cutoff = now - timedelta(days=settings.MEDIA_TTL_DAYS)
+        abandoned_cutoff = now - timedelta(hours=settings.MEDIA_UNATTACHED_TTL_HOURS)
+        paths = await self.repo.prune_expired(cutoff, abandoned_cutoff)
 
         await self.db.commit()
         await remove_files(paths)

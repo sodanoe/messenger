@@ -152,10 +152,12 @@ class RuntimeGuards(unittest.IsolatedAsyncioTestCase):
         service = MediaService(self.db)
         service.repo = AsyncMock()
         self.db.scalar.return_value = True
-        service.repo.delete_old_files.return_value = []
+        service.repo.prune_expired.return_value = []
         service.repo.get_total_size.return_value = 3 * 1024**2
         self.assertEqual(await service.cleanup_old_files(), 0)
-        service.repo.delete_media.assert_not_awaited()
+        service.repo.prune_expired.assert_awaited_once()
+        live_cutoff, abandoned_cutoff = service.repo.prune_expired.await_args.args
+        self.assertLess(live_cutoff, abandoned_cutoff)
         service.repo.get_total_size.assert_not_awaited()
 
     async def test_files(self):

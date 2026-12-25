@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 async def _media_cleanup_loop() -> None:
-    """Удаляет медиафайлы старше MEDIA_TTL_DAYS раз в 24 часа."""
+    """Reclaim expired and abandoned uploads every hour."""
     await asyncio.sleep(10)
     while True:
         try:
@@ -45,7 +45,7 @@ async def _media_cleanup_loop() -> None:
                     logger.info("Media cleanup: removed %s files", deleted)
         except Exception:
             logger.exception("Media cleanup error")
-        await asyncio.sleep(86400)
+        await asyncio.sleep(3600)
 
 
 @asynccontextmanager

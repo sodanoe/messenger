@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     MEDIA_QUALITY: int = 55
 
     MEDIA_TTL_DAYS: int = Field(365, ge=1, le=36500)
+    MEDIA_UNATTACHED_TTL_HOURS: int = Field(24, ge=1, le=168)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

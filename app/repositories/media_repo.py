@@ -1,7 +1,8 @@
-from sqlalchemy import select, delete, func, update
+from sqlalchemy import select, delete, func, update, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime
 from app.models.media_file import MediaFile
+from app.models.chat import ChatMessage
 
 
 class MediaRepository:
@@ -36,14 +37,59 @@ class MediaRepository:
             .values(message_id=message_id)
         )
 
-    async def delete_old_files(self, cutoff: datetime) -> list[MediaFile]:
-        result = await self.db.execute(
-            select(MediaFile).where(MediaFile.created_at < cutoff)
-        )
-        return list(result.scalars().all())
+    @staticmethod
+    def _live_reference():
+        return select(ChatMessage.id).where(
+            ChatMessage.media_id == MediaFile.id, ChatMessage.is_deleted.is_(False)
+        ).exists()
 
-    async def delete_media(self, media_id: int) -> None:
-        await self.db.execute(delete(MediaFile).where(MediaFile.id == media_id))
+    async def lock_files(self, ids: list[int]) -> list[int]:
+        # Match the send path (which takes a shared row lock), lock in ID order.
+        if not ids:
+            return []
+        rows = await self.db.scalars(
+            select(MediaFile.id).where(MediaFile.id.in_(ids))
+            .order_by(MediaFile.id).with_for_update()
+        )
+        return list(rows)
+
+    async def lock_chat_files(self, chat_id: int) -> list[int]:
+        rows = await self.db.scalars(
+            select(MediaFile.id).where(
+                MediaFile.id.in_(select(ChatMessage.media_id).where(ChatMessage.chat_id == chat_id))
+            ).order_by(MediaFile.id).with_for_update()
+        )
+        return list(rows)
+
+    async def remove_unreferenced(self, locked_ids: list[int]) -> list[str]:
+        if not locked_ids:
+            return []
+        rows = await self.db.scalars(
+            delete(MediaFile).where(MediaFile.id.in_(locked_ids), ~self._live_reference())
+            .returning(MediaFile.path)
+        )
+        return list(rows)
+
+    async def prune_expired(self, cutoff: datetime, abandoned_cutoff: datetime) -> list[str]:
+        # Old uploads with no messages and historical soft-deleted messages
+        # can be reclaimed faster than the retention of live attachments.
+        had_reference = select(ChatMessage.id).where(ChatMessage.media_id == MediaFile.id).exists()
+        eligible = or_(
+            MediaFile.created_at < cutoff,
+            and_(~self._live_reference(), or_(had_reference, MediaFile.created_at < abandoned_cutoff)),
+        )
+        ids = list(await self.db.scalars(
+            select(MediaFile.id).where(eligible).order_by(MediaFile.id)
+            .limit(1000).with_for_update(skip_locked=True)
+        ))
+        if not ids:
+            return []
+        # Re-evaluate in a new statement after locks. A send concurrent with
+        # the initial snapshot may have committed a live reference.
+        paths = await self.db.scalars(
+            delete(MediaFile).where(MediaFile.id.in_(ids), eligible).returning(MediaFile.path)
+        )
+        return list(paths)
 
     async def get_total_size(self, user_id: int | None = None) -> int:
         query = select(func.sum(MediaFile.size))

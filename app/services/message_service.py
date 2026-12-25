@@ -25,6 +25,7 @@ from app.repositories.contact_repo import ContactRepository
 from app.repositories.media_repo import MediaRepository
 from app.services import group_reads
 from app.services.attachment import attachment_fields
+from app.services.file_cleanup import remove_files
 from app.ws.notifier import ChatNotifier
 
 PAGE_SIZE = 50
@@ -605,10 +606,13 @@ class MessageService:
             # Уже удалено — идемпотентно, повторно не уведомляем.
             return
 
+        locked_media = await self.media.lock_files([msg.media_id]) if msg.media_id is not None else []
         await self.messages.soft_delete(msg.id)
+        paths = await self.media.remove_unreferenced(locked_media)
         await self.delivery.record(chat_id, msg.id)
         thread_update = await self._thread_update(chat_id, msg.thread_root_id)
         await self.db.commit()
+        await remove_files(paths)
 
         member_ids = await self.members.get_member_ids(msg.chat_id)
 

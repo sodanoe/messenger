@@ -13,6 +13,7 @@ from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.contact_repo import ContactRepository
+from app.repositories.media_repo import MediaRepository
 from app.services import group_reads
 from app.services.file_cleanup import remove_files
 from app.services.presence import online_ids
@@ -255,9 +256,12 @@ class ChatService:
             await self.contacts.lock_pair(first, second)
             await self.contacts.set_unread(first, second, False)
             await self.contacts.set_unread(second, first, False)
+        media = MediaRepository(self.db)
+        locked_media = await media.lock_chat_files(chat_id)
         await self.db.execute(delete(Chat).where(Chat.id == chat_id))
+        paths.extend(await media.remove_unreferenced(locked_media))
         await self.db.commit()
+        await remove_files(paths)
         await self.notifier.chat_deleted(member_ids, chat_id)
         if chat.type == ChatType.group:
             await group_reads.forget(chat_id)
-        await remove_files(paths)
