@@ -3,7 +3,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
-from app.schemas.chat import EditMessageRequest, ReadRequest, SendMessageRequest
+from app.schemas.chat import (
+    EditMessageRequest, MessageChangesResponse, MessageHistoryResponse, OkResponse,
+    ReadRequest, ReadResponse, SendMessageRequest, SentMessageResponse,
+)
 from app.services.message_service import MessageService
 
 router = APIRouter(prefix="/chats", tags=["messages"])
@@ -13,7 +16,7 @@ def get_message_service(db: AsyncSession = Depends(get_db)) -> MessageService:
     return MessageService(db)
 
 
-@router.get("/{chat_id}/messages")
+@router.get("/{chat_id}/messages", response_model=MessageHistoryResponse, response_model_exclude_unset=True)
 async def get_history(
     chat_id: int,
     cursor: int | None = None,
@@ -24,7 +27,7 @@ async def get_history(
     return await service.get_history(chat_id, current_user.id, cursor, mark_read)
 
 
-@router.get("/{chat_id}/changes")
+@router.get("/{chat_id}/changes", response_model=MessageChangesResponse, response_model_exclude_unset=True)
 async def changes(
     chat_id: int,
     after: int = Query(ge=0, le=2**63 - 1),
@@ -35,7 +38,7 @@ async def changes(
     return await service.changes(chat_id, current_user.id, after, through)
 
 
-@router.post("/{chat_id}/read")
+@router.post("/{chat_id}/read", response_model=ReadResponse)
 async def mark_read(
     chat_id: int,
     body: ReadRequest,
@@ -45,7 +48,7 @@ async def mark_read(
     return await service.mark_read(chat_id, current_user.id, body.message_id)
 
 
-@router.post("/{chat_id}/messages", status_code=status.HTTP_201_CREATED)
+@router.post("/{chat_id}/messages", status_code=status.HTTP_201_CREATED, response_model=SentMessageResponse, response_model_exclude_unset=True)
 async def send_message(
     chat_id: int,
     body: SendMessageRequest,
@@ -75,7 +78,7 @@ async def delete_message(
     await service.delete_message(chat_id, current_user.id, message_id)
 
 
-@router.put("/{chat_id}/messages/{message_id}")
+@router.put("/{chat_id}/messages/{message_id}", response_model=OkResponse)
 async def edit_message(
     chat_id: int,
     message_id: int,

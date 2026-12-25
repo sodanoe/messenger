@@ -6,7 +6,10 @@ from app.core.deps import get_current_user, get_db
 from app.models import ChatMessage, MediaFile
 from app.models.user import User
 from app.repositories.chat.member_repo import MemberRepo
-from app.schemas.chat import CreateDirectChatRequest, CreateGroupChatRequest
+from app.schemas.chat import (
+    ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
+    DirectChatCreatedResponse, GalleryResponse, GroupChatCreatedResponse,
+)
 from app.schemas.common import AvatarResponse, AvatarUploadResponse
 from app.services.avatar_service import AvatarService
 from app.services.chat_service import ChatService
@@ -24,7 +27,7 @@ async def require_member(
         raise HTTPException(403, "Not a member")
 
 
-@router.get("/{chat_id}/media", dependencies=[Depends(require_member)])
+@router.get("/{chat_id}/media", dependencies=[Depends(require_member)], response_model=GalleryResponse)
 async def gallery(
     chat_id: int, cursor: int | None = None, db: AsyncSession = Depends(get_db)
 ):
@@ -50,7 +53,7 @@ def get_avatar_service(db: AsyncSession = Depends(get_db)) -> AvatarService:
     return AvatarService(db)
 
 
-@router.post("/direct", status_code=status.HTTP_201_CREATED)
+@router.post("/direct", status_code=status.HTTP_201_CREATED, response_model=DirectChatCreatedResponse)
 async def create_direct_chat(
     body: CreateDirectChatRequest,
     current_user: User = Depends(get_current_user),
@@ -60,7 +63,7 @@ async def create_direct_chat(
     return {"id": chat.id, "type": chat.type, "created_at": chat.created_at}
 
 
-@router.post("/group", status_code=status.HTTP_201_CREATED)
+@router.post("/group", status_code=status.HTTP_201_CREATED, response_model=GroupChatCreatedResponse)
 async def create_group_chat(
     body: CreateGroupChatRequest,
     current_user: User = Depends(get_current_user),
@@ -75,7 +78,7 @@ async def create_group_chat(
     }
 
 
-@router.get("/", status_code=status.HTTP_200_OK)
+@router.get("/", status_code=status.HTTP_200_OK, response_model=ChatListResponse, response_model_exclude_unset=True)
 async def get_user_chats(
     current_user: User = Depends(get_current_user),
     service: ChatService = Depends(get_chat_service),

@@ -1,8 +1,9 @@
-from datetime import datetime
-from typing import Self
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
+
+from app.schemas.common import ApiResponse, IsoDateTime
 
 # ---------------------------------------------------------------------------
 # Requests
@@ -55,64 +56,124 @@ class AddReactionRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class ChatResponse(BaseModel):
-    read_through: int | None = None
-    peer_read_through: int | None = None
-    last_incoming_id: int | None = None
-    last_message_id: int | None = None
-    last_sender_id: int | None = None
+class DirectChatCreatedResponse(ApiResponse):
     id: int
-    type: str
+    type: Literal["direct"]
+    created_at: IsoDateTime
+
+
+class GroupChatCreatedResponse(ApiResponse):
+    id: int
+    type: Literal["group"]
+    name: str
+    created_at: IsoDateTime
+
+
+class ChatResponse(ApiResponse):
+    id: int
+    type: Literal["direct", "group"]
     name: str | None
+    avatar_url: str | None
     last_message: str | None
+    last_message_id: int | None
+    last_sender_id: int | None
+    last_incoming_id: int | None
+    read_through: int | None
     last_msg_media_id: int | None
-    updated_at: datetime
+    updated_at: IsoDateTime
     is_online: bool
     has_unread: bool
     other_user_id: int | None
+    # These keys are only emitted for direct chats with the relevant data.
+    # exclude_unset preserves omission vs explicit null on the wire.
+    peer_read_through: int | None = None
+    contact_status: Literal["pending", "accepted", "blocked"] | None = None
+    status: str | None = None
 
 
-class ChatListResponse(BaseModel):
+class ChatListResponse(ApiResponse):
     chats: list[ChatResponse]
 
 
-class ReactionResponse(BaseModel):
+class GalleryItem(ApiResponse):
+    id: int
+    url: str
+
+
+class GalleryResponse(ApiResponse):
+    media: list[GalleryItem]
+    next_cursor: int | None
+
+
+class ReactionResponse(ApiResponse):
     emoji: str
     user_id: int
     custom_emoji_url: str | None = None
 
 
-class ReplyResponse(BaseModel):
+class ReplyResponse(ApiResponse):
     id: int
     sender_id: int
-    sender_username: str | None = None
+    sender_username: str | None
     content: str
-    media_url: str | None = None
+    media_url: str | None
 
 
-class MessageResponse(BaseModel):
+class MessageFields(ApiResponse):
     id: int
+    change_version: int
+    sender_id: int
+    content: str
+    created_at: IsoDateTime
+    reactions: list[ReactionResponse]
+    reply_to: ReplyResponse | None
+    media_url: str | None
+
+
+class MessageResponse(MessageFields):
+    # History/changes always include sender_username, even when null.
+    sender_username: str | None
+
+
+class SentMessageResponse(MessageFields):
     chat_id: int
-    sender_id: int
+    client_id: UUID | None
+    reply_to_id: int | None
+    # An idempotent retry uses _render and marks the result; a fresh send
+    # lacks these keys. Do not insert defaults in its JSON.
     sender_username: str | None = None
-    content: str
-    created_at: datetime
-    reactions: list[ReactionResponse] = []
-    reply_to: ReplyResponse | None = None
-    reply_to_id: int | None = Field(default=None, gt=0)
-    media_url: str | None = None
+    deduplicated: Literal[True] | None = None
 
 
-class MessageHistoryResponse(BaseModel):
+class MessageHistoryResponse(ApiResponse):
     messages: list[MessageResponse]
     next_cursor: int | None
+    sync_cursor: int | None
 
 
-class MemberResponse(BaseModel):
+class MessageChangesResponse(ApiResponse):
+    messages: list[MessageResponse]
+    deleted_ids: list[int]
+    sync_cursor: int
+    through: int
+    has_more: bool
+
+
+class ReadResponse(ApiResponse):
+    has_unread: bool
+    read_through: int
+
+
+class OkResponse(ApiResponse):
+    ok: Literal[True]
+
+
+class MemberResponse(ApiResponse):
     id: int
+    avatar_url: str | None
     username: str | None
-    role: str
+    role: Literal["admin", "member"]
 
 
-class MemberListResponse(BaseModel):
+class MemberListResponse(ApiResponse):
     members: list[MemberResponse]

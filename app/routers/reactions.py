@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
-from app.schemas.chat import AddReactionRequest
+from app.schemas.chat import AddReactionRequest, OkResponse
 from app.services.reaction_service import ReactionService
 
 router = APIRouter(prefix="/chats", tags=["reactions"])
@@ -16,6 +16,7 @@ def get_reaction_service(db: AsyncSession = Depends(get_db)) -> ReactionService:
 @router.post(
     "/{chat_id}/messages/{message_id}/reactions",
     status_code=status.HTTP_201_CREATED,
+    response_model=OkResponse,
 )
 async def add_reaction(
     chat_id: int,

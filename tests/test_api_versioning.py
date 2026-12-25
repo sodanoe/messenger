@@ -284,3 +284,113 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
                 status, _, body = await self.request("GET", prefix + path)
                 self.assertEqual(status, 200)
                 self.assertEqual(json.loads(body), jsonable_encoder(expected))
+
+    async def test_chat_and_delivery_success_contracts_preserve_exact_payloads(self):
+        from datetime import UTC, datetime
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from uuid import UUID
+        from fastapi.encoders import jsonable_encoder
+        from app.core.database import get_db
+        from app.core.deps import get_current_user
+        from app.routers.chat import get_chat_service, require_member
+        from app.routers.members import get_member_service
+        from app.routers.messages import get_message_service
+        from app.routers.reactions import get_reaction_service
+
+        now = datetime(2026, 12, 25, 12, 0, 0, 123, tzinfo=UTC)
+        client_id = UUID("550e8400-e29b-41d4-a716-446655440000")
+        empty_group = {"id": 7, "type": "group", "name": "Team", "avatar_url": None,
+                       "last_message": "", "last_message_id": None, "last_sender_id": None,
+                       "last_incoming_id": None, "read_through": None, "last_msg_media_id": None,
+                       "updated_at": now, "is_online": False, "has_unread": False, "other_user_id": None}
+        direct = {**empty_group, "id": 8, "type": "direct", "name": "bob", "other_user_id": 2,
+                  "contact_status": "accepted", "status": None, "peer_read_through": None}
+        blocked_direct = {**direct, "id": 9, "contact_status": "blocked"}
+        del blocked_direct["peer_read_through"]
+        reply = {"id": 5, "sender_id": 2, "sender_username": "bob", "content": "original", "media_url": None}
+        reactions = [{"emoji": "👍", "user_id": 2}, {"emoji": ":cat:", "user_id": 1, "custom_emoji_url": "/media/emojis/cat.png"}]
+        message = {"id": 6, "change_version": 42, "sender_id": 1, "sender_username": "alice", "content": "hello",
+                   "created_at": now, "reactions": reactions, "reply_to": reply, "media_url": None}
+        new = {**message, "chat_id": 7, "client_id": client_id, "reply_to_id": 5}
+        del new["sender_username"]
+        retry = {**new, "deduplicated": True, "sender_username": "alice"}
+        page = {"messages": [message], "next_cursor": 5, "sync_cursor": None}
+        delta = {"messages": [message], "deleted_ids": [4], "sync_cursor": 42, "through": 42, "has_more": False}
+        member_list = {"members": [{"id": 1, "avatar_url": None, "username": "alice", "role": "admin"}]}
+        gallery = {"media": [{"id": 6, "url": "/media/photo.jpg"}], "next_cursor": None}
+        read = {"has_unread": False, "read_through": 6}
+        direct_created = {"id": 8, "type": "direct", "created_at": now}
+        group_created = {"id": 7, "type": "group", "name": "Team", "created_at": now}
+        chat_service = AsyncMock()
+        message_service = AsyncMock()
+        member_service = AsyncMock()
+        reaction_service = AsyncMock()
+        chat_service.get_user_chats_list.return_value = [empty_group, direct, blocked_direct]
+        chat_service.create_direct_chat.return_value = SimpleNamespace(**direct_created)
+        chat_service.create_group_chat.return_value = SimpleNamespace(**group_created)
+        message_service.get_history.return_value = page
+        message_service.changes.return_value = delta
+        message_service.mark_read.return_value = read
+        message_service.send_message.side_effect = [new, retry, new, retry]
+        member_service.get_members.return_value = member_list
+        member_service.add_member.return_value = None
+        database = AsyncMock()
+        database.execute.return_value = Mock(all=lambda: [(6, "/media/photo.jpg")])
+        dependencies = {
+            get_current_user: lambda: SimpleNamespace(id=1),
+            get_chat_service: lambda: chat_service,
+            get_message_service: lambda: message_service,
+            get_member_service: lambda: member_service,
+            get_reaction_service: lambda: reaction_service,
+            get_db: lambda: database,
+            require_member: lambda: None,
+        }
+        for target in (self.app, self.api_v1):
+            for dependency, override in dependencies.items():
+                target.dependency_overrides[dependency] = override
+                self.addCleanup(target.dependency_overrides.pop, dependency, None)
+        for prefix in ("", "/api/v1"):
+            request_message = {"client_id": str(client_id), "content": "hello", "reply_to_id": 5}
+            for method, path, body, expected, code in (
+                ("GET", "/chats/", None, {"chats": [empty_group, direct, blocked_direct]}, 200),
+                ("POST", "/chats/direct", {"user_id": 2}, direct_created, 201),
+                ("POST", "/chats/group", {"name": "Team"}, group_created, 201),
+                ("GET", "/chats/7/media", None, gallery, 200),
+                ("GET", "/chats/7/messages?cursor=20&mark_read=false", None, page, 200),
+                ("GET", "/chats/7/changes?after=30&through=42", None, delta, 200),
+                ("POST", "/chats/7/read", {"message_id": 6}, read, 200),
+                ("POST", "/chats/7/messages", request_message, new, 201),
+                ("POST", "/chats/7/messages", request_message, retry, 201),
+                ("PUT", "/chats/7/messages/6", {"new_content": "edited"}, {"ok": True}, 200),
+                ("GET", "/chats/7/members", None, member_list, 200),
+                ("POST", "/chats/7/members", {"user_id": 2}, None, 201),
+                ("POST", "/chats/7/messages/6/reactions", {"emoji": "👍"}, {"ok": True}, 201),
+            ):
+                status, _, response = await self.request(method, prefix + path, body)
+                self.assertEqual(status, code, path)
+                self.assertEqual(json.loads(response), jsonable_encoder(expected), path)
+
+    async def test_chat_and_delivery_openapi_response_types(self):
+        contracts = {
+            ("/chats/", "get", "200"): "ChatListResponse",
+            ("/chats/direct", "post", "201"): "DirectChatCreatedResponse",
+            ("/chats/group", "post", "201"): "GroupChatCreatedResponse",
+            ("/chats/{chat_id}/media", "get", "200"): "GalleryResponse",
+            ("/chats/{chat_id}/messages", "get", "200"): "MessageHistoryResponse",
+            ("/chats/{chat_id}/changes", "get", "200"): "MessageChangesResponse",
+            ("/chats/{chat_id}/read", "post", "200"): "ReadResponse",
+            ("/chats/{chat_id}/messages", "post", "201"): "SentMessageResponse",
+            ("/chats/{chat_id}/messages/{message_id}", "put", "200"): "OkResponse",
+            ("/chats/{chat_id}/members", "get", "200"): "MemberListResponse",
+            ("/chats/{chat_id}/messages/{message_id}/reactions", "post", "201"): "OkResponse",
+        }
+        for prefix in ("", "/api/v1"):
+            status, _, body = await self.request("GET", prefix + "/openapi.json")
+            self.assertEqual(status, 200)
+            paths = json.loads(body)["paths"]
+            for (path, method, code), name in contracts.items():
+                schema = paths[path][method]["responses"][code]["content"]["application/json"]["schema"]
+                self.assertEqual(schema["$ref"], f"#/components/schemas/{name}", path)
+            schema = paths["/chats/{chat_id}/members"]["post"]["responses"]["201"]["content"]["application/json"]["schema"]
+            self.assertEqual(schema["type"], "null")
