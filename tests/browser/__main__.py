@@ -15,7 +15,7 @@ REGRESSION = (
     "chat_archive", "chat_favorites", "conversation_metadata",
     "direct_visibility", "emoji_acl", "group_roles", "independent_blocks",
     "manual_unread", "mentions", "refactor", "search", "threads", "thread_follows",
-    "user_directory", "workspace_style", "build_update", "about", "mobile_viewport",
+    "user_directory", "workspace_style", "build_update", "about", "mobile_viewport", "message_permalink",
 )
 SUITES = {
     "smoke": SMOKE,

@@ -1,10 +1,12 @@
 import { tr, useLanguage } from '../../i18n';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { api } from '../../services/api';
 import { useBuildUpdate } from '../../hooks/useBuildUpdate';
 import { freshPageUrl, hasActiveComposerWork, hasUnsavedComposerWork } from '../../utils/buildUpdate';
 import { setDirectChatHidden } from '../../services/chats';
+import { locateMessage } from '../../services/messages';
+import { parseMessagePermalink } from '../../utils/messagePermalink';
 import { Avatar } from '../PrivateImage';
 import ChatList from './ChatList/ChatList';
 import ChannelDirectory from './ChannelDirectory/ChannelDirectory';
@@ -67,16 +69,18 @@ export default function Sidebar() {
     }
   }, [theme]);
 
-  async function openChatFromDirectory(id, signal, messageTarget = null) {
-    const { onlineIds } = useAppStore.getState();
+  const openChatFromDirectory = useCallback(async (id, signal, messageTarget = null, expectedChatVersion = null) => {
+    const { onlineIds, sessionVersion } = useAppStore.getState();
+    const stale = () => signal.aborted || useAppStore.getState().sessionVersion !== sessionVersion ||
+      (expectedChatVersion != null && useAppStore.getState().chatVersion !== expectedChatVersion);
     const data = await api('/chats/', 'GET', null, true, signal);
-    if (signal.aborted) return;
+    if (stale()) return;
     setChats(data?.chats || [], onlineIds);
     let chat = useAppStore.getState().chats.find(item => item.id === id);
     if (!chat) throw new Error(tr("Чат недоступен. Обновите список."));
     if (chat.type === 'direct' && chat.hidden) {
       await setDirectChatHidden(id, false);
-      if (signal.aborted) return;
+      if (stale()) return;
       chat = useAppStore.getState().chats.find(item => item.id === id);
       if (!chat) throw new Error(tr("Чат недоступен. Обновите список."));
     }
@@ -84,7 +88,49 @@ export default function Sidebar() {
     setCurrentChat(chat);
     if (messageTarget) useAppStore.getState().requestMessageJump(id, messageTarget.message_id, messageTarget.thread_root_id);
     setScreen('chats');
-  }
+  }, [setChats, setCurrentChat]);
+
+  useEffect(() => {
+    if (!me?.id) return;
+    let active;
+    const consume = hash => {
+      if (window.location.hash === hash) {
+        history.replaceState(history.state, '', window.location.pathname + window.location.search);
+      }
+    };
+    async function openLink() {
+      active?.abort();
+      const hash = window.location.hash;
+      if (!hash.startsWith('#message/')) return;
+      const link = parseMessagePermalink(hash);
+      if (!link) { toast.error(tr("Сообщение недоступно")); consume(hash); return; }
+      const controller = new AbortController();
+      active = controller;
+      const {sessionVersion, chatVersion} = useAppStore.getState();
+      const obsolete = () => controller.signal.aborted || window.location.hash !== hash ||
+        useAppStore.getState().sessionVersion !== sessionVersion;
+      try {
+        const location = await locateMessage(link.chatId, link.messageId, controller.signal);
+        if (obsolete()) return;
+        // A later manual chat selection wins over a slow link resolution.
+        if (useAppStore.getState().chatVersion !== chatVersion) { consume(hash); return; }
+        await openChatFromDirectory(link.chatId, controller.signal, location, chatVersion);
+        if (!obsolete()) consume(hash);
+      } catch (error) {
+        if (obsolete()) return;
+        if ([403, 404, 422].includes(error.status)) {
+          toast.error(tr("Сообщение недоступно"));
+          consume(hash);
+        } else {
+          toast.error(tr("Не удалось открыть ссылку. Обновите страницу для повторной попытки."));
+        }
+      }
+    }
+    openLink();
+    window.addEventListener('hashchange', openLink);
+    return () => {active?.abort(); window.removeEventListener('hashchange', openLink);};
+  }, [me?.id, openChatFromDirectory]);
+
 
   function updateApplication() {
     if (!availableBuild) return;

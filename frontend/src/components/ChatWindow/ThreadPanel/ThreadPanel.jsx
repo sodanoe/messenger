@@ -8,7 +8,7 @@ import { startsSenderGroup } from '../../../utils/chatPresentation';
 import { ATTACHMENT_ACCEPT, uploadMedia } from '../../../services/api';
 import { getThread, listThreads, setThreadFollow, markThreadRead } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
-import { deleteMessage, promptEditMessage } from '../../../services/messages';
+import { deleteMessage, promptEditMessage, copyMessageLink } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
@@ -27,6 +27,7 @@ const nearBottom = box => box && box.clientHeight > 0 && box.scrollHeight - box.
 
 function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, senderAvatars, showSender = true, compact = false }) {
   const archived = useAppStore(s => Boolean(s.currentChat?.archived));
+  const chatId = useAppStore(s => s.currentChat?.id);
   const me = useAppStore(s => s.me);
   const customEmojis = useAppStore(s => s.customEmojis);
   const image = usePrivateImage(message?.attachment ? null : message?.media_url);
@@ -55,6 +56,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
   const actions = [
     ...(!archived ? [{key:'react', label:tr("Добавить реакцию"), icon:'☺', disabled:reacting, run:() => openReaction(messageRef.current?.getBoundingClientRect())}] : []),
     ...(message.content ? [{key:'copy', label:tr("Скопировать"), icon:'▢', run:copy}] : []),
+    ...(chatId && message.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(chatId, message.id)}] : []),
     ...(canEdit ? [
       {key:'edit', label:tr("Редактировать"), icon:'✎', run:() => onEdit(message)},
       {key:'delete', label:tr("Удалить"), icon:'⌫', danger:true, run:() => onDelete(message.id)},
@@ -73,7 +75,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     </div>}
     {compact && actions.length > 0 && <button type="button" className={styles.compactActions} aria-label={tr("Действия с сообщением")}
       aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)}>⋯</button>}
-    {(reactions.length > 0 || !compact && !archived) && <footer className={styles.messageActions}>
+    {(reactions.length > 0 || !compact) && <footer className={styles.messageActions}>
       {reactions.map(({emoji, count, mine, customUrl}) => {
         const url = customEmojis.find(item => `:${item.shortcode}:` === emoji)?.url || customUrl;
         return <button type="button" key={emoji} className={mine ? styles.reacted : ''} aria-pressed={mine}
@@ -82,6 +84,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
       })}
       {!compact && !archived && <button type="button" title={tr('Добавить реакцию')} aria-label={tr('Добавить реакцию')} disabled={reacting}
         onClick={event => openReaction(event.currentTarget.getBoundingClientRect())}>+</button>}
+      {!compact && chatId && <button type="button" title={tr("Скопировать ссылку")} aria-label={tr("Скопировать ссылку")} onClick={() => copyMessageLink(chatId, message.id)}>↗</button>}
       {!compact && canEdit && <>
         <button onClick={() => onEdit(message)}>{tr('Редактировать')}</button>
         <button onClick={() => onDelete(message.id)}>{tr('Удалить')}</button>

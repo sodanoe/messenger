@@ -7,7 +7,7 @@ from app.core.deps import get_current_user, get_db
 from app.models.user import User
 from app.schemas.ids import PathId, CursorId
 from app.schemas.chat import (
-    EditMessageRequest, MessageChangesResponse, MessageHistoryResponse, OkResponse,
+    EditMessageRequest, MessageChangesResponse, MessageHistoryResponse, MessageLocationResponse, OkResponse,
     ReadRequest, ReadResponse, SendMessageRequest, SentMessageResponse, ThreadHistoryResponse, ThreadListResponse,
 )
 from app.services.message_service import MessageService
@@ -30,6 +30,16 @@ async def get_history(
     service: MessageService = Depends(get_message_service),
 ):
     return await service.get_history(chat_id, current_user.id, cursor, mark_read, limit=limit, timeline_only=scope == "timeline")
+
+
+@router.get("/{chat_id}/messages/{message_id}/location", response_model=MessageLocationResponse)
+async def locate_message(
+    chat_id: PathId,
+    message_id: PathId,
+    current_user: User = Depends(get_current_user),
+    service: MessageService = Depends(get_message_service),
+):
+    return await service.locate_message(chat_id, current_user.id, message_id)
 
 
 @router.get("/{chat_id}/threads/", response_model=ThreadListResponse, response_model_exclude_unset=True)

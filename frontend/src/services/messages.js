@@ -1,10 +1,27 @@
 import { api } from './api';
 import { tr } from '../i18n';
+import { messagePermalink } from '../utils/messagePermalink';
+import toast from 'react-hot-toast';
 
 // Direct chats, groups and channels use the same timeline and ACL.
 export function getTimeline(chatId, cursor = null, signal = undefined) {
   const query = cursor == null ? 'scope=timeline&mark_read=false' : 'scope=timeline&cursor=' + cursor;
   return api(`/chats/${chatId}/messages?${query}`, 'GET', null, true, signal);
+}
+
+export function locateMessage(chatId, messageId, signal) {
+  return api(`/chats/${chatId}/messages/${messageId}/location`, 'GET', null, true, signal);
+}
+
+export async function copyMessageLink(chatId, messageId) {
+  const link = messagePermalink(chatId, messageId);
+  try {
+    await navigator.clipboard.writeText(link);
+    toast.success(tr("Ссылка скопирована"));
+  } catch {
+    // Older/non-secure browsers can still copy the selected text manually.
+    window.prompt(tr("Ссылка на сообщение"), link);
+  }
 }
 
 export function deleteMessage(chatId, messageId) {

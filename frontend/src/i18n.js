@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 
 const english = {
+  "Скопировать ссылку": "Copy link",
+  "Ссылка скопирована": "Link copied",
+  "Ссылка на сообщение": "Message link",
+  "Не удалось открыть ссылку. Обновите страницу для повторной попытки.": "Could not open link. Reload the page to try again.",
   "Отменить ответ": "Cancel reply",
   "Закрыть меню": "Close menu",
   "Действия чата": "Conversation actions",

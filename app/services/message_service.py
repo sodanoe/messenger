@@ -327,6 +327,13 @@ class MessageService:
 
     # ── get_history: orchestrator ───────────────────────────────────────
 
+    async def locate_message(self, chat_id: int, user_id: int, message_id: int) -> dict:
+        row = await self.messages.locate_visible(chat_id, message_id, user_id)
+        if row is None:
+            # Same response for nonexistent/deleted, cross-chat or unauthorized content.
+            raise HTTPException(404, "Message not found")
+        return {"chat_id": chat_id, "message_id": row.id, "thread_root_id": row.thread_root_id}
+
     async def get_history(
         self, chat_id: int, user_id: int, cursor: int | None, mark_read: bool = True, *, limit: int = PAGE_SIZE, timeline_only: bool = False
     ) -> dict:

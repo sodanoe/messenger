@@ -2,7 +2,7 @@ from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MediaFile, MessageThread, User
-from app.models.chat import ChatMessage
+from app.models.chat import ChatMember, ChatMessage
 from app.models.delivery import MessageDelivery
 
 
@@ -38,6 +38,15 @@ class MessageRepo:
             select(ChatMessage).where(ChatMessage.id == message_id)
         )
         return result.scalar_one_or_none()
+
+    async def locate_visible(self, chat_id: int, message_id: int, user_id: int):
+        """Resolve only a live message in a conversation the caller belongs to."""
+        result = await self.db.execute(
+            select(ChatMessage.id, ChatMessage.thread_root_id)
+            .join(ChatMember, and_(ChatMember.chat_id == ChatMessage.chat_id, ChatMember.user_id == user_id))
+            .where(ChatMessage.chat_id == chat_id, ChatMessage.id == message_id, ChatMessage.is_deleted.is_(False))
+        )
+        return result.one_or_none()
 
     async def get_by_ids(self, message_ids: list[int]) -> list[ChatMessage]:
         if not message_ids:

@@ -5,7 +5,7 @@ import { useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { senderDisplayName } from '../../../utils/chatPresentation';
-import { deleteMessage, promptEditMessage } from '../../../services/messages';
+import { deleteMessage, promptEditMessage, copyMessageLink } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { fmtTime, fmtWorkspaceTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
@@ -127,6 +127,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
       if (rect) setPickerState({open:true, ...reactionPickerPosition(rect, viewport.width, viewport.height, viewport.top)});
     }}] : []),
     ...(message.content ? [{key:'copy', label:tr("Скопировать"), icon:'▢', run:handleCopy}] : []),
+    ...(message.id && currentChat?.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(currentChat.id, message.id)}] : []),
     ...(canEdit ? [
       {key:'edit', label:tr("Редактировать"), icon:'✎', run:handleEdit},
       {key:'delete', label:tr("Удалить"), icon:'⌫', danger:true, run:handleDelete},

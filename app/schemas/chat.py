@@ -209,6 +209,12 @@ class SentMessageResponse(MessageFields):
     deduplicated: Literal[True] | None = None
 
 
+class MessageLocationResponse(ApiResponse):
+    chat_id: int
+    message_id: int
+    thread_root_id: int | None
+
+
 class MessageHistoryResponse(ApiResponse):
     messages: list[MessageResponse]
     next_cursor: int | None
