@@ -58,9 +58,6 @@ export const composerSlice = (set, get) => ({
   activeTab: 'all',
   setActiveTab: (activeTab) => set({ activeTab }),
 
-  lastInvite: null,
-  setLastInvite: (lastInvite) => set({ lastInvite }),
-
   replyTo: null,
   setReplyTo: (replyTo) => set(state => ({ replyTo: state.deletedIds.has(replyTo?.id) ? null : replyTo })),
   clearReplyTo: () => set({ replyTo: null }),

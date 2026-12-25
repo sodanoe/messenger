@@ -105,7 +105,7 @@ export const authSlice = (set, get) => ({
       chatVersion: state.chatVersion + 1,
       token: null, me: null, isAdmin: false, filesVersion: 0, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0, notificationRevision:0,
       currentChat: null, onlineIds: null, chats: [], chatsLoaded:false,
-      lastInvite: null, customEmojis: [], inputRef: null,
+      customEmojis: [], inputRef: null,
     }));
   },
 });

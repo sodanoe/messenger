@@ -1,7 +1,6 @@
 import asyncio
 import hashlib
-import secrets
-import string
+from datetime import datetime, timezone
 
 import bcrypt
 from fastapi import HTTPException, status
@@ -20,6 +19,7 @@ from app.core.jwt import (
 )
 from app.models.user import User
 from app.repositories.invite_repo import InviteRepository
+from app.services.invite_service import InviteService
 from app.repositories.user_repo import UserRepository
 
 
@@ -90,6 +90,10 @@ class AuthService:
 
         loop = asyncio.get_running_loop()
         pw_hash = await loop.run_in_executor(None, _hash_password, password)
+        # Password hashing can take time. Revalidate expiry while retaining
+        # the same row lock before consuming the invitation.
+        if invite.expires_at is not None and invite.expires_at <= datetime.now(timezone.utc):
+            raise HTTPException(400,"Invalid or used invite code")
         try:
             user = await self.users.create(username, pw_hash)
         except IntegrityError:
@@ -139,8 +143,5 @@ class AuthService:
         await self.db.commit()
 
     async def generate_invite(self, admin_user_id: int) -> dict:
-        alphabet = string.ascii_letters + string.digits
-        code = "".join(secrets.choice(alphabet) for _ in range(8))
-        invite = await self.invites.create(code, admin_user_id)
-        await self.db.commit()
+        invite = await InviteService(self.db).create(admin_user_id)
         return {"code": invite.code}

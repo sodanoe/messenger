@@ -8,6 +8,7 @@ import useAppStore from '../../store/useAppStore';
 import BuildVersion from '../BuildVersion';
 import BlockedUsersPanel from './BlockedUsersPanel';
 import AboutPanel from './AboutPanel';
+import AdminInvitesPanel from './AdminInvitesPanel';
 import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
@@ -19,8 +20,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
   const language = useLanguage();
   const me = useAppStore(s => s.me);
   const isAdmin = useAppStore(s => s.isAdmin);
-  const lastInvite = useAppStore(s => s.lastInvite);
-  const { setMe, setLastInvite } = useAppStore.getState();
+  const { setMe } = useAppStore.getState();
   const fileInputRef = useRef(null);
 
   const notifications = notificationLevel(me);
@@ -119,22 +119,6 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
     }
   }
 
-  async function genInvite() {
-    try {
-      const r = await api('/auth/invite', 'POST');
-      setLastInvite(r.code);
-      toast.success(tr("Инвайт создан"));
-    } catch (error) { toast.error(error.message); }
-  }
-
-  async function copyInvite() {
-    if (!lastInvite) return;
-    try {
-      await navigator.clipboard.writeText(lastInvite);
-      toast.success(tr("Скопировано"));
-    } catch { prompt(tr("Скопируй код:"),lastInvite); }
-  }
-
   function renderProfileSummary(editable = false) {
     return <div className={styles.profileCard}>
       <div className={styles.profileAvatar} style={!me?.avatar_url ? {background:getAvatarColor(me?.username)} : {}}>
@@ -213,7 +197,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
             </div>
             {isAdmin && (
               <div className={styles.profileSection}>
-                <div className={styles.menuRow}>
+                <button type="button" className={styles.menuRow} onClick={() => setScreen('admin')}>
                   <span className={styles.menuRowIcon} style={{ color: '#F2D900' }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M2 4l3 12h14l3-12-6 5-4-7-4 7-6-5zm3 16h14" />
@@ -221,20 +205,10 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                   </span>
                   <div className={styles.menuRowBody}>
                     <div className={styles.menuRowLabel}>{tr("Админ-панель")}</div>
-                    <div className={styles.menuRowSub}>{tr("Управление пользователями")}</div>
+                    <div className={styles.menuRowSub}>{tr("Управление приглашениями")}</div>
                   </div>
                   <span className={styles.menuRowChevron}><ChevronRight /></span>
-                </div>
-                <button type="button" className={styles.menuRow} onClick={genInvite}>
-                  <span className={styles.menuRowIcon}>🔗</span>
-                  <div className={styles.menuRowBody}><div className={styles.menuRowLabel}>{tr("Создать инвайт")}</div></div>
                 </button>
-                {lastInvite && (
-                  <button type="button" className={styles.menuRow} onClick={copyInvite}>
-                    <span className={styles.menuRowIcon}>📋</span>
-                    <div className={styles.menuRowBody}><div className={styles.menuRowLabel}>{tr("Скопировать:")} {lastInvite}</div></div>
-                  </button>
-                )}
               </div>
             )}
             <div className={styles.profileSection}>
@@ -254,6 +228,19 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
         </div>
       </aside>
     );
+  }
+
+  if (screen === 'admin') {
+    return <aside className={styles.sidebar + ' sidebar'}>
+      {header}
+      <div className={styles.panel}>
+        <button type="button" className={styles.subHeader} onClick={() => setScreen('profile')} aria-label={tr("Назад к профилю")}>
+          <span className={styles.subHeaderBack}><ChevronLeft /></span>
+          <span className={styles.subHeaderTitle}>{tr("Админ-панель")}</span>
+        </button>
+        {isAdmin && <AdminInvitesPanel />}
+      </div>
+    </aside>;
   }
 
   if (screen === 'about') {

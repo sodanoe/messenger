@@ -15,14 +15,14 @@ from app.core.database import engine
 from app.models import Base, User
 from app.services.auth_service import _hash_password
 
-REVISION = "30_notification_preferences"
+REVISION = "31_invite_management"
 
 
 def initialize(conn):
     ctx = MigrationContext.configure(conn)
     tables = set(inspect(conn).get_table_names())
     if tables:
-        if ctx.get_current_revision() in {"12_add_avatars", "13_delivery", "14_read_positions", "15_media_access_indexes", "16_channels", "17_message_threads", "18_message_mentions", "19_emoji_ownership", "20_direct_visibility", "21_user_blocks", "22_chat_archive", "23_chat_favorites", "24_manual_unread", "25_thread_follows", "26_thread_reads", "27_last_seen", "28_saved_messages", "29_pinned_messages"}:
+        if ctx.get_current_revision() in {"12_add_avatars", "13_delivery", "14_read_positions", "15_media_access_indexes", "16_channels", "17_message_threads", "18_message_mentions", "19_emoji_ownership", "20_direct_visibility", "21_user_blocks", "22_chat_archive", "23_chat_favorites", "24_manual_unread", "25_thread_follows", "26_thread_reads", "27_last_seen", "28_saved_messages", "29_pinned_messages", "30_notification_preferences"}:
             raise RuntimeError("Сначала выполните python -m alembic upgrade head")
         if (
             ctx.get_current_revision() != REVISION

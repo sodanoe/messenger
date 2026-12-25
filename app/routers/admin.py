@@ -1,11 +1,19 @@
 """
-Admin API — настройки медиа (хранятся в Redis, переопределяют config.py).
+Admin API — приглашения и настройки медиа (Redis overrides).
 """
 
-from fastapi import APIRouter, Depends
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.database import get_db
+from app.models.user import User
+from app.schemas.ids import CursorId, PathId
+from app.schemas.invites import AdminInviteResponse, AdminInvitesResponse, InviteCreateRequest, InviteFilter, InviteRevokeResponse
+from app.services.invite_service import InviteService
 from app.core.deps import get_admin_user
 from app.core.redis_client import get_redis
 from app.schemas.common import MediaSettingsResponse
@@ -49,3 +57,30 @@ async def update_media_settings(body: MediaSettings, _=Depends(get_admin_user)):
         if body.colors is not None:
             pipe.set("admin:media:colors", body.colors)
         await pipe.execute()
+
+
+@router.get("/invites",response_model=AdminInvitesResponse)
+async def list_invites(
+    status: InviteFilter = "active",
+    cursor: CursorId = None,
+    limit: int = Query(50,ge=1,le=100),
+    _=Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await InviteService(db).list(status,cursor,limit)
+
+
+@router.post("/invites",status_code=201,response_model=AdminInviteResponse)
+async def create_invite(
+    body: InviteCreateRequest,
+    admin: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = InviteService(db)
+    invite = await service.create(admin.id,body.ttl_hours)
+    return service.serialize(invite,admin.username,None,datetime.now(timezone.utc))
+
+
+@router.patch("/invites/{invite_id}/revoke",response_model=InviteRevokeResponse)
+async def revoke_invite(invite_id: PathId,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    return await InviteService(db).revoke(invite_id)
