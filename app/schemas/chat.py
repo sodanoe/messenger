@@ -171,6 +171,19 @@ class AttachmentResponse(ApiResponse):
     size: int
 
 
+class ChatFileItem(ApiResponse):
+    message_id: int
+    thread_root_id: int | None
+    sender_username: str | None
+    created_at: IsoDateTime
+    attachment: AttachmentResponse
+
+
+class ChatFilesResponse(ApiResponse):
+    files: list[ChatFileItem]
+    next_cursor: int | None
+
+
 class ReplyResponse(ApiResponse):
     id: int
     sender_id: int

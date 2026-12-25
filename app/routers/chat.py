@@ -8,7 +8,7 @@ from app.models.user import User
 from app.schemas.ids import PathId, CursorId
 from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import (
-    ChatArchiveRequest, ChatFavoriteRequest, ChatUnreadRequest, ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
+    ChatArchiveRequest, ChatFavoriteRequest, ChatUnreadRequest, ChatListResponse, ChatFilesResponse, CreateDirectChatRequest, CreateGroupChatRequest,
     DirectChatCreatedResponse, DirectChatVisibilityRequest, DirectMessageRequest, GalleryResponse, GroupChatCreatedResponse,
     SentMessageResponse, RenameGroupRequest, ManualUnreadResponse,
 )
@@ -40,6 +40,26 @@ async def gallery(
     return {
         "media": [{"id": mid, "url": path} for mid, path in rows[:limit]],
         "next_cursor": rows[limit - 1].id if len(rows) > limit else None,
+    }
+
+
+@router.get("/{chat_id}/files", dependencies=[Depends(require_member)], response_model=ChatFilesResponse)
+async def conversation_files(
+    chat_id: PathId,
+    cursor: CursorId = None,
+    limit: int = Query(50, ge=1, le=100),
+    q: str = Query("", max_length=128),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    rows = await MediaRepository(db).list_files(chat_id, current_user.id, cursor, limit + 1, q.strip())
+    return {
+        "files": [
+            {"message_id": row.message_id, "thread_root_id": row.thread_root_id, "sender_username": row.sender_username,
+             "created_at": row.created_at, "attachment": {"url": row.path, "name": row.original_name, "size": row.size}}
+            for row in rows[:limit]
+        ],
+        "next_cursor": rows[limit - 1].message_id if len(rows) > limit else None,
     }
 
 

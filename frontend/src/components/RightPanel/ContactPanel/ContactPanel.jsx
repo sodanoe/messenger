@@ -9,6 +9,7 @@ import { initials } from '../../../utils/format';
 import { groupKind } from '../../../utils/chatPresentation';
 import { getAvatarColor } from '../../../utils/avatarColor';
 import PrivateImage, { Avatar } from '../../PrivateImage';
+import ChatFiles from './ChatFiles';
 import toast from 'react-hot-toast';
 import styles from './ContactPanel.module.css';
 
@@ -75,6 +76,7 @@ export default function ContactPanel({ onClose, onMembers }) {
   const chats = useAppStore(s => s.chats);
   const me = useAppStore(s => s.me);
   const group = currentChat?.type === 'group';
+  const [tab, setTab] = useState("media");
   const [selected, select] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [gallery, setGallery] = useState(null);
@@ -92,13 +94,13 @@ export default function ContactPanel({ onClose, onMembers }) {
   const lastActivity = !isOnline && !group ? formatLastActivity(liveChat?.last_seen_at, language) : null;
 
   useEffect(() => {
-    if (!currentChat?.id) return;
+    if (!currentChat?.id || tab !== "media") return;
     const controller = new AbortController();
     api('/chats/' + currentChat.id + '/media', 'GET', null, true, controller.signal)
       .then(data => { if (!controller.signal.aborted) setGallery(data); })
       .catch(() => { if (!controller.signal.aborted) setGallery({ error: true }); });
     return () => controller.abort();
-  }, [currentChat?.id, galleryVersion]);
+  }, [currentChat?.id, galleryVersion, tab]);
 
   async function loadMore() {
     if (loadingMore || !gallery?.next_cursor) return;
@@ -210,7 +212,14 @@ export default function ContactPanel({ onClose, onMembers }) {
       </div>
 
       <div className={styles.mediaSection}>
-        <div className={styles.mediaSectionHeader}>{tr("Медиа")}</div>
+        <div className={styles.mediaTabs} role="group" aria-label={tr("Вложения чата")}>
+          <button type="button" aria-pressed={tab === "media"} onClick={() => setTab("media")}>{tr("Медиа")}</button>
+          <button type="button" aria-pressed={tab === "files"} onClick={() => {select(null); setTab("files");}}>{tr("Файлы")}</button>
+        </div>
+        {tab === "files" ? <ChatFiles key={currentChat.id} chatId={currentChat.id} onJump={item => {
+          useAppStore.getState().requestMessageJump(currentChat.id,item.message_id,item.thread_root_id);
+          onClose();
+        }} /> : <>
         {!gallery ? <div className={styles.mediaEmpty}>{tr("Загрузка…")}</div>
           : gallery.error ? <div className={styles.mediaEmpty}>{tr("Не удалось загрузить медиа")}</div>
           : media.length === 0 ? (
@@ -227,6 +236,7 @@ export default function ContactPanel({ onClose, onMembers }) {
         )}
         {gallery?.next_cursor && <button className={styles.more} disabled={loadingMore} onClick={loadMore}>{tr("Показать ещё")}</button>}
         {index >= 0 && <MediaViewer media={media} index={index} select={select} close={() => select(null)} />}
+        </>}
       </div>
     </div>
   );

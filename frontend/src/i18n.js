@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 
 const english = {
+  "Файлы": "Files",
+  "Вложения чата": "Conversation attachments",
+  "Поиск по имени файла": "Search by filename",
+  "Файлов пока нет": "No files yet",
+  "Файлы не найдены": "No matching files",
+  "Перейти к сообщению": "Go to message",
+  "Ещё файлы": "More files",
+
   "Закреплённые сообщения": "Pinned messages",
   "Закрепить сообщение": "Pin message",
   "Открепить сообщение": "Unpin message",

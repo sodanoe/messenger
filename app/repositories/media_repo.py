@@ -2,7 +2,8 @@ from sqlalchemy import select, delete, func, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime
 from app.models.media_file import MediaFile
-from app.models.chat import ChatMessage
+from app.models.chat import ChatMember, ChatMessage
+from app.models.user import User
 from app.models.avatar import ChatAvatar, UserAvatar
 from app.core.media_types import FILE_EXTENSION
 
@@ -92,6 +93,22 @@ class MediaRepository:
             ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False),
             ~MediaFile.path.endswith(FILE_EXTENSION),
         )
+        if cursor is not None:
+            query = query.where(ChatMessage.id < cursor)
+        return (await self.db.execute(query.order_by(ChatMessage.id.desc()).limit(limit))).all()
+
+    async def list_files(self, chat_id: int, user_id: int, cursor: int | None, limit: int, q: str):
+        query = (
+            select(ChatMessage.id.label("message_id"), ChatMessage.thread_root_id, ChatMessage.created_at,
+                   User.username.label("sender_username"), MediaFile.path, MediaFile.original_name, MediaFile.size)
+            .join(MediaFile, MediaFile.id == ChatMessage.media_id)
+            .join(ChatMember, and_(ChatMember.chat_id == ChatMessage.chat_id, ChatMember.user_id == user_id))
+            .join(User, User.id == ChatMessage.sender_id)
+            .where(ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False),
+                   MediaFile.path.endswith(FILE_EXTENSION))
+        )
+        if q:
+            query = query.where(func.lower(MediaFile.original_name).contains(q.lower(), autoescape=True))
         if cursor is not None:
             query = query.where(ChatMessage.id < cursor)
         return (await self.db.execute(query.order_by(ChatMessage.id.desc()).limit(limit))).all()

@@ -244,3 +244,8 @@
 .dismiss { right: 12px; top: 12px; }
 .prev { left: 12px; }
 .next { right: 12px; }
+
+.mediaTabs { display:flex; border-bottom:1px solid var(--border); padding:0 12px; gap:4px; background:var(--bg); }
+.mediaTabs button { flex:1; min-height:44px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--work-secondary); font:inherit; font-size:14px; cursor:pointer; }
+.mediaTabs button[aria-pressed="true"] { border-color:var(--accent); color:var(--text); font-weight:650; }
+.mediaTabs button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }

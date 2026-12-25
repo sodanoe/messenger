@@ -83,6 +83,7 @@ export const messageSlice = (set) => ({
         threadCounts, threadRevision: state.threadRevision + 1,
         syncCursor, nextCursor, hasMore: nextCursor != null,
         galleryVersion: state.galleryVersion + 1,
+        filesVersion: state.filesVersion + 1,
         replyTo: byId.has(state.replyTo?.id) ? state.replyTo : null,
       };
     }),
@@ -125,18 +126,21 @@ export const messageSlice = (set) => ({
       || page.deleted_ids.some(id => !state.deletedIds.has(id));
     const galleryChanged = page.messages.some(isImageMedia) ||
       page.deleted_ids.some(id => !state.deletedIds.has(id) && (!before.has(id) || isImageMedia(before.get(id))));
+    const filesChanged = page.messages.some(msg => Boolean(msg.attachment)) ||
+      page.deleted_ids.some(id => !state.deletedIds.has(id) && (!before.has(id) || Boolean(before.get(id)?.attachment)));
     return { syncCursor, deletedIds, messages, replyTo, threadCounts,
       threadRevision: state.threadRevision + (relevant ? 1 : 0),
-      galleryVersion: state.galleryVersion + (galleryChanged ? 1 : 0) };
+      galleryVersion: state.galleryVersion + (galleryChanged ? 1 : 0),
+      filesVersion: state.filesVersion + (filesChanged ? 1 : 0) };
   }),
 
   addMessage: (msg) =>
     set((state) => {
-      if (msg.thread_root_id != null) return { ...bumpThreadRoot(state,msg.thread_root_id), galleryVersion: state.galleryVersion + (isImageMedia(msg) ? 1 : 0) };
+      if (msg.thread_root_id != null) return { ...bumpThreadRoot(state,msg.thread_root_id), galleryVersion: state.galleryVersion + (isImageMedia(msg) ? 1 : 0), filesVersion: state.filesVersion + (msg.attachment ? 1 : 0) };
       if (state.deletedIds.has(msg.id) || state.messages.some((m) => m.id === msg.id)) return state;
       const messages = [...state.messages, decorateThreadCount(hideDeletedQuote(msg, state.deletedIds), state.threadCounts)];
       if (messages.at(-2)?.id > msg.id) messages.sort((a, b) => a.id - b.id);
-      return { messages, galleryVersion: state.galleryVersion + (isImageMedia(msg) ? 1 : 0) };
+      return { messages, galleryVersion: state.galleryVersion + (isImageMedia(msg) ? 1 : 0), filesVersion: state.filesVersion + (msg.attachment ? 1 : 0) };
     }),
 
   removeMessage: (msgId) =>
@@ -144,10 +148,12 @@ export const messageSlice = (set) => ({
       if (state.deletedIds.has(msgId)) return state;
       const deletedIds = new Set(state.deletedIds).add(msgId);
       const threadCounts = new Map(state.threadCounts);
+      const removed = state.messages.find(m => m.id === msgId);
       threadCounts.delete(msgId);
       return {
         deletedIds, threadCounts, threadRevision: state.threadRevision + 1,
         galleryVersion: state.galleryVersion + 1,
+        filesVersion: state.filesVersion + (!removed || removed.attachment ? 1 : 0),
         replyTo: state.replyTo?.id === msgId ? null : state.replyTo,
         messages: state.messages.filter(m => m.id !== msgId)
           .map(m => hideDeletedQuote(m, deletedIds)),

@@ -15,6 +15,12 @@ export function fmtTime(iso) {
   });
 }
 
+export function fmtDateTime(iso) {
+  return new Date(normalizeDate(iso)).toLocaleString(useLanguage.getState(), {
+    day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit',
+  });
+}
+
 export function fmtWorkspaceTime(iso) {
   return new Date(normalizeDate(iso)).toLocaleTimeString(useLanguage.getState(), {
     hour: '2-digit',

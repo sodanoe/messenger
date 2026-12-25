@@ -25,6 +25,7 @@ export const authSlice = (set, get) => ({
   sessionVersion: 0,
   chatVersion: 0,
   galleryVersion: 0,
+  filesVersion: 0,
   mentionRevision: 0,
   threadInboxRevision: 0,
   savedInboxRevision: 0,
@@ -37,6 +38,7 @@ export const authSlice = (set, get) => ({
   refreshThreadInbox: () => set(state => ({threadInboxRevision: state.threadInboxRevision + 1})),
   refreshSavedInbox: () => set(state => ({savedInboxRevision: state.savedInboxRevision + 1})),
   refreshPins: () => set(state => ({pinRevision: state.pinRevision + 1})),
+  refreshFiles: () => set(state => ({filesVersion: state.filesVersion + 1})),
   onlineIds: null,
 
   setToken: (token) => {
@@ -67,7 +69,7 @@ export const authSlice = (set, get) => ({
       drafts: {}, failedSends: {}, retries: {}, directDraftSends: {}, composerOperations: 0, readThrough: {}, threadDrafts: {},
       sessionVersion: state.sessionVersion + 1,
       chatVersion: state.chatVersion + 1,
-      token: null, me: null, isAdmin: false, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0,
+      token: null, me: null, isAdmin: false, filesVersion: 0, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0,
       currentChat: null, onlineIds: null, chats: [],
       lastInvite: null, customEmojis: [], inputRef: null,
     }));

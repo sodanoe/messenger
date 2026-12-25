@@ -108,6 +108,7 @@ export function createSync() {
     useAppStore.getState().refreshThreadInbox();
     useAppStore.getState().refreshSavedInbox();
     useAppStore.getState().refreshPins();
+    useAppStore.getState().refreshFiles();
     useAppStore.getState().refreshContacts();
     reloadChats();
     restoreHistory();
