@@ -841,3 +841,6 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
 }
 .directoryBlock:hover { background: var(--bg2); }
 .directoryBlock:disabled { opacity: .6; cursor: default; }
+
+.filters { display:flex; align-items:center; gap:8px; padding: 8px 12px 4px; color: var(--text2); font-size:12px; }
+.filters select { flex:1; min-width:0; color:var(--text); background:var(--bg2); border:1px solid var(--border); border-radius:6px; padding:5px 8px; font:inherit; }

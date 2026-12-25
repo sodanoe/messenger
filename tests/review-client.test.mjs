@@ -986,3 +986,42 @@ test('Измерение начала серии не применяется к 
   assert.equal(layoutRows([{message:{id:1},showSender:true}], measured, false, 40).offset[1], 12+73);
   assert.equal(layoutRows([{message:{id:1},showSender:false}], measured, false, 40).offset[1], 12+40);
 });
+
+test('Избранное и фильтры не дублируют чаты, не раскрывают закрытые DM и сохраняют архив отдельно', async () => {
+  const env = await setup();
+  const { partitionConversations } = await env.load('utils/chatListFilters.js');
+  const chats = [
+    {id:1,type:'direct',favorite:true},
+    {id:2,type:'group',channel:{slug:'team'},favorite:true,has_unread:true},
+    {id:3,type:'group',favorite:true,archived:true},
+    {id:4,type:'direct',favorite:true,hidden:true,has_unread:true},
+    {id:5,type:'group',has_unread:true},
+  ];
+  const ids = result => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(result).map(([k,v])=>[k,v.map(c=>c.id)]))));
+  assert.deepEqual(ids(partitionConversations(chats)), {favorites:[1,2],active:[5],archived:[3]});
+  assert.deepEqual(ids(partitionConversations(chats,'unread')), {favorites:[2],active:[5],archived:[]});
+  assert.deepEqual(ids(partitionConversations(chats,'channel')), {favorites:[2],active:[],archived:[]});
+  assert.deepEqual(ids(partitionConversations(chats,'archive')), {favorites:[],active:[],archived:[3]});
+  assert.deepEqual(ids(partitionConversations(chats,'group')), {favorites:[],active:[5],archived:[3]});
+});
+
+test('Добавление в избранное не перезаписывает новые сообщения другого устройства', async () => {
+  let reply;
+  const env = await setup((url, opts) => {
+    if (url === '/chats/11/favorite') {
+      assert.equal(JSON.parse(opts.body).favorite,true);
+      return new Response(null,{status:204});
+    }
+    if (url === '/chats/') return new Promise(resolve => {reply=resolve;});
+    throw new Error(url);
+  });
+  const {setChatFavorite} = await env.load('services/chats.js');
+  env.get().setCurrentChat(env.direct);
+  const favorite = setChatFavorite(11,true);
+  await tick();
+  env.get().updateChatLastMessage(11,'new','2026-12-25T12:00:00Z',42,2);
+  reply(Response.json({chats:[{id:11,favorite:true,last_message_id:10}]}));
+  await favorite;
+  assert.equal(env.get().currentChat.favorite,true);
+  assert.equal(env.get().chats.find(c=>c.id===11).last_message_id,42);
+});

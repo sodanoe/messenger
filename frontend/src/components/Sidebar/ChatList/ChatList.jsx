@@ -1,24 +1,22 @@
 import { tr } from '../../../i18n';
 import useAppStore from '../../../store/useAppStore';
+import { partitionConversations } from '../../../utils/chatListFilters';
 import { useInterfaceStyle } from '../../../store/interfaceStyle';
 import ChatListItem from './ChatListItem/ChatListItem';
 import styles from './ChatList.module.css';
 
-export default function ChatList({ chats }) {
+export default function ChatList({ chats, filter = "all" }) {
   const currentChat = useAppStore(s => s.currentChat);
   const workspace = useInterfaceStyle(s => s.mode === "workspace");
   const { setCurrentChat } = useAppStore.getState();
 
-  const items = Array.isArray(chats) ? chats.filter(chat => !chat.hidden) : [];
+  const { favorites, active, archived } = partitionConversations(chats, filter);
 
-  const archived = items.filter(chat => chat.archived);
-  const active = items.filter(chat => !chat.archived);
-
-  if (items.length === 0) {
+  if (!favorites.length && !active.length && !archived.length) {
     return (
       <div className={styles.list}>
         <div className={styles.empty}>
-          {tr("Чатов пока нет.")}<br />{tr("Найди кого-нибудь через поиск.")}
+          {filter === "all" ? <>{tr("Чатов пока нет.")}<br />{tr("Найди кого-нибудь через поиск.")}</> : tr("Нет чатов по выбранному фильтру")}
         </div>
       </div>
     );
@@ -52,6 +50,10 @@ export default function ChatList({ chats }) {
     { label: tr("Личные диалоги"), chats: active.filter(chat => chat.type === 'direct') },
   ];
   return <div className={styles.list}>
+    {favorites.length > 0 && <section className={styles.section} aria-label={tr("Избранное")}>
+      <h3>{tr("Избранное")}</h3>
+      {favorites.map(renderChat)}
+    </section>}
     {workspace ? sections.filter(section => section.chats.length).map(section =>
       <section key={section.label} className={styles.section} aria-label={section.label}>
         <h3>{section.label}</h3>

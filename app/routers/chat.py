@@ -8,7 +8,7 @@ from app.models.user import User
 from app.schemas.ids import PathId, CursorId
 from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import (
-    ChatArchiveRequest, ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
+    ChatArchiveRequest, ChatFavoriteRequest, ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
     DirectChatCreatedResponse, DirectChatVisibilityRequest, DirectMessageRequest, GalleryResponse, GroupChatCreatedResponse,
     SentMessageResponse, RenameGroupRequest,
 )
@@ -94,6 +94,16 @@ async def get_user_chats(
 ):
     chats = await service.get_user_chats_list(current_user.id)
     return {"chats": chats}
+
+
+@router.patch("/{chat_id}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+async def set_chat_favorite(
+    chat_id: PathId,
+    body: ChatFavoriteRequest,
+    current_user: User = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    await service.set_favorite(chat_id, current_user.id, body.favorite)
 
 
 @router.patch("/{chat_id}/archive", status_code=status.HTTP_204_NO_CONTENT)

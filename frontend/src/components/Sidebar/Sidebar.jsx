@@ -31,6 +31,7 @@ export default function Sidebar() {
   const { setChats, setCurrentChat } = useAppStore.getState();
 
   const [screen, setScreen] = useState('chats');
+  const [filter, setFilter] = useState('all');
   const [theme, setTheme] = useState(
     () => localStorage.getItem('theme') || 'system',
   );
@@ -75,6 +76,7 @@ export default function Sidebar() {
       chat = useAppStore.getState().chats.find(item => item.id === id);
       if (!chat) throw new Error(tr("Чат недоступен. Обновите список."));
     }
+    setFilter('all');
     setCurrentChat(chat);
     if (messageTarget) useAppStore.getState().requestMessageJump(id, messageTarget.message_id, messageTarget.thread_root_id);
     setScreen('chats');
@@ -116,8 +118,17 @@ export default function Sidebar() {
         <button type="button" className={styles.channelEntry} onClick={() => setScreen('mentions')}>
           <span aria-hidden="true">@</span> {tr("Упоминания")} <ChevronRight />
         </button>
+        <div className={styles.filters}>
+          <label htmlFor="chat-list-filter">{tr("Показать")}</label>
+          <select id="chat-list-filter" value={filter} onChange={event => setFilter(event.target.value)} aria-label={tr("Фильтр чатов")}>
+            {[
+              ['all', 'Все чаты'], ['unread', 'Непрочитанные'], ['direct', 'Личные диалоги'],
+              ['channel', 'Каналы'], ['group', 'Группы'], ['archive', 'Архив'],
+            ].map(([value,label]) => <option key={value} value={value}>{tr(label)}</option>)}
+          </select>
+        </div>
         <div className={styles.chatListContainer}>
-          <ChatList chats={chats || []} />
+          <ChatList chats={chats || []} filter={filter} />
         </div>
       </aside>
     );

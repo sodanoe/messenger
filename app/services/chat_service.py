@@ -160,6 +160,7 @@ class ChatService:
                 "is_online": False,
                 "has_unread": False,
                 "other_user_id": None,
+                "favorite": row.favorite,
             }
 
             if chat.type == ChatType.group:
@@ -211,6 +212,17 @@ class ChatService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Admins only"
             )
+
+    async def set_favorite(self, chat_id: int, user_id: int, favorite: bool) -> None:
+        chat = await self.chats.lock(chat_id)
+        member = await self.members.get_single_member(chat_id, user_id) if chat else None
+        if not member:
+            raise HTTPException(404, "Chat not found")
+        if member.favorite != favorite:
+            member.favorite = favorite
+            await self.db.commit()
+            # This preference is private, including its websocket notification.
+            await self.notifier.chat_updated([user_id], chat_id)
 
     async def set_archived(self, chat_id: int, user_id: int, archived: bool) -> None:
         chat = await self.chats.lock(chat_id)

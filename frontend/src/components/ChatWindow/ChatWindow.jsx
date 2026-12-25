@@ -2,6 +2,7 @@ import { tr } from '../../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { getTimeline } from '../../services/messages';
+import { setChatFavorite } from '../../services/chats';
 import { groupIcon, groupKind } from '../../utils/chatPresentation';
 import toast from 'react-hot-toast';
 import { Avatar } from '../PrivateImage';
@@ -70,6 +71,7 @@ export default function ChatWindow({
   const senderAvatars = useWorkspaceAvatars(currentChat);
 
   const tailRequest = useAppStore(s => s.tailRequest);
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [fullSearch, setFullSearch] = useState(false);
@@ -205,6 +207,14 @@ export default function ChatWindow({
     }
   }
 
+  async function toggleFavorite() {
+    if (!currentChat || draft || favoriteBusy) return;
+    setFavoriteBusy(true);
+    try { await setChatFavorite(currentChat.id, !currentChat.favorite); }
+    catch (error) { toast.error(error.message); }
+    finally { setFavoriteBusy(false); }
+  }
+
   function goBack() { clearCurrentChat(); }
 
   function handleTouchStart(e) {
@@ -291,6 +301,14 @@ export default function ChatWindow({
         </div>
         <div className={styles.headerActions}>
           {draft ? <button type="button" className={styles.headerBtn} title={tr('Закрыть черновик')} aria-label={tr('Закрыть черновик')} onClick={goBack}>✕</button> : <>
+          <button type="button" className={styles.headerBtn} aria-pressed={Boolean(currentChat.favorite)}
+            title={tr(currentChat.favorite ? 'Убрать из избранного' : 'Добавить в избранное')}
+            aria-label={tr(currentChat.favorite ? 'Убрать из избранного' : 'Добавить в избранное')}
+            disabled={favoriteBusy} onClick={toggleFavorite}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill={currentChat.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+              <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/>
+            </svg>
+          </button>
           <button type="button" className={styles.headerBtn} title={tr("Треды")} aria-label={tr("Треды")} onClick={() => openThread(null)}>☰</button>
           <button
             className={`${styles.headerBtn} ${searchOpen ? styles.active : ''}`}

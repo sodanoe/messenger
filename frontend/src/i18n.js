@@ -1,6 +1,15 @@
 import { create } from 'zustand';
 
 const english = {
+  "Избранное": "Favorites",
+  "Добавить в избранное": "Add to favorites",
+  "Убрать из избранного": "Remove from favorites",
+  "Фильтр чатов": "Conversation filter",
+  "Показать": "Show",
+  "Все чаты": "All conversations",
+  "Непрочитанные": "Unread",
+  "Нет чатов по выбранному фильтру": "No conversations match this filter",
+
   "Архив": "Archive",
   "В архиве": "Archived",
   "Архивировать чат": "Archive conversation",

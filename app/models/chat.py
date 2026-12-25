@@ -88,6 +88,7 @@ class ChatMember(Base):
     last_read_message_id: Mapped[int | None] = mapped_column(nullable=True)
     # Personal sidebar visibility, not membership or history access.
     hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    favorite: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
     id: Mapped[int] = mapped_column(primary_key=True)
     chat_id: Mapped[int] = mapped_column(

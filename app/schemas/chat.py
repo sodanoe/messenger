@@ -26,6 +26,11 @@ class RenameGroupRequest(BaseModel):
     name: str = Field(max_length=128, pattern=r"\S")
 
 
+class ChatFavoriteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    favorite: StrictBool
+
+
 class ChatArchiveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     archived: StrictBool
@@ -123,6 +128,7 @@ class ChatResponse(ApiResponse):
     # Channels retain the legacy group type; metadata is additive.
     channel: ChannelSummary | None = None
     archived: bool = False
+    favorite: bool = False
 
 
 class ChatListResponse(ApiResponse):

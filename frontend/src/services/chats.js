@@ -19,3 +19,18 @@ export async function setDirectChatHidden(chatId, hidden) {
     currentChat: update(state.currentChat),
   });
 }
+
+export async function setChatFavorite(chatId, favorite) {
+  const { sessionVersion } = useAppStore.getState();
+  await api('/chats/' + chatId + '/favorite', 'PATCH', { favorite });
+  const data = await api('/chats/').catch(() => null);
+  const state = useAppStore.getState();
+  if (state.sessionVersion !== sessionVersion) return;
+  const fresh = data?.chats.find(chat => chat.id === chatId);
+  if (data && !fresh) return;
+  const update = chat => chat?.id === chatId ? { ...chat, favorite: fresh?.favorite ?? favorite } : chat;
+  useAppStore.setState({
+    chats: state.chats.map(update),
+    currentChat: update(state.currentChat),
+  });
+}
