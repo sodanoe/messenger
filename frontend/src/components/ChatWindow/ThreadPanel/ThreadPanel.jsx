@@ -6,6 +6,8 @@ import { getThread, listThreads } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
+import { useMentionComposer } from '../../../hooks/useMentionComposer';
+import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
 import { fmtTime } from '../../../utils/format';
 import CodeBlock from '../MessageItem/CodeBlock/CodeBlock';
@@ -39,7 +41,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact }) {
     {message.content && <div className={styles.content}>
       {splitCodeBlocks(message.content).map((part, i) => part.type === 'code'
         ? <CodeBlock key={i} lang={part.lang} code={part.content} />
-        : <span key={i}>{formatMessageContent(part.content, customEmojis, { emoji: styles.emoji, link: styles.link })}</span>)}
+        : <span key={i}>{formatMessageContent(part.content, customEmojis, { emoji: styles.emoji, link: styles.link, mention: styles.mention, mentions: message.mentions })}</span>)}
     </div>}
     <footer className={styles.messageActions}>
       {reactions.map(({emoji, count, mine, customUrl}) => {
@@ -59,7 +61,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact }) {
   </article>;
 }
 
-export default function ThreadPanel({ chatId, initialRootId, onClose }) {
+export default function ThreadPanel({ chatId, initialRootId, initialMessageId, onClose }) {
   useLanguage();
   const [rootId, setRootId] = useState(initialRootId ?? null);
   const [data, setData] = useState(null);
@@ -71,8 +73,10 @@ export default function ThreadPanel({ chatId, initialRootId, onClose }) {
   const request = useRef(null);
   const scroll = useRef(null);
   const scrollAdjust = useRef(null);
+  const requestedTarget = useRef(initialMessageId ?? null);
   const mounted = useRef(false);
   const readInFlight = useRef(false);
+  const composerRef = useRef(null);
   const chatVersion = useAppStore(s => s.chatVersion);
   const sessionVersion = useAppStore(s => s.sessionVersion);
   const revision = useAppStore(s => s.threadRevision);
@@ -81,6 +85,7 @@ export default function ThreadPanel({ chatId, initialRootId, onClose }) {
   const draft = useAppStore(s => s.threadDrafts[draftKey] || EMPTY_DRAFT);
   const preview = usePrivateImage(draft.media?.url);
   const saveDraft = patch => useAppStore.getState().saveThreadDraft(draftKey, patch, sessionVersion);
+  const mention = useMentionComposer(chatId, draftKey, composerRef, value => saveDraft({content:value}));
   const liveData = data?.key === key ? data : null;
 
   const load = useCallback(async (more = false) => {
@@ -99,7 +104,7 @@ export default function ThreadPanel({ chatId, initialRootId, onClose }) {
       let cursor = more ? old.cursor : null;
       let root = old?.root ?? null, count = old?.count ?? 0;
       const entries = new Map((more ? old.items : []).map(item => [itemId(item, rootId), item]));
-      const oldest = !more && old?.items.length ? itemId(old.items.at(-1), rootId) : null;
+      const oldest = !more && old?.items.length ? itemId(old.items.at(-1), rootId) : rootId != null && !more ? requestedTarget.current : null;
       do {
         const page = await fetch(cursor);
         if (controller.signal.aborted || request.current !== controller || useAppStore.getState().chatVersion !== chatVersion) return;
@@ -108,7 +113,11 @@ export default function ThreadPanel({ chatId, initialRootId, onClose }) {
         cursor = page.next_cursor ?? null;
       } while (!more && cursor != null && oldest != null && cursor > oldest);
       const result = { key, root, count, cursor, items: [...entries.values()].sort((a,b) => itemId(b, rootId) - itemId(a, rootId)) };
-      scrollAdjust.current = follow && !more ? 'tail' : restoreTop;
+      if (rootId != null && !more && requestedTarget.current != null) {
+        if (entries.has(requestedTarget.current)) scrollAdjust.current = {target:requestedTarget.current};
+        else { toast.error(tr('Сообщение недоступно')); scrollAdjust.current = follow ? 'tail' : null; }
+        requestedTarget.current = null;
+      } else scrollAdjust.current = follow && !more ? 'tail' : restoreTop;
       snapshot.current = result;
       setData(result);
     } catch (e) {
@@ -134,6 +143,7 @@ export default function ThreadPanel({ chatId, initialRootId, onClose }) {
     if (!box || !adjust) return;
     const frame = requestAnimationFrame(() => {
       if (adjust === 'tail') box.scrollTop = box.scrollHeight;
+      else if (adjust.target != null) box.querySelector(`[data-thread-message-id="${adjust.target}"]`)?.scrollIntoView({block:'center'});
       else box.scrollTop = adjust.top + (box.scrollHeight - adjust.height);
       scrollAdjust.current = null;
     });
@@ -176,6 +186,7 @@ export default function ThreadPanel({ chatId, initialRootId, onClose }) {
       const state = useAppStore.getState();
       if (state.sessionVersion !== sessionVersion) return;
       state.clearThreadDraft(draftKey, sessionVersion);
+      mention.close();
       state.updateChatLastMessage(chatId, msg.content || tr('Файл'), msg.created_at, msg.id, msg.sender_id);
       if (state.chatVersion === chatVersion) state.refreshThreads();
     } catch (e) { if (mounted.current) toast.error(e.message); }
@@ -239,8 +250,11 @@ export default function ThreadPanel({ chatId, initialRootId, onClose }) {
     </div>
     {rootId != null && (!error || liveData) && <form className={styles.composer} onSubmit={send}>
       {draft.media && <div className={styles.pending}>{preview && <img src={preview} alt={tr('Фото')} />}<span>{draft.media.original_name || tr('Фото')}</span><button type="button" onClick={() => saveDraft({media:null,retry:null})}>✕</button></div>}
-      <textarea aria-label={tr('Ответ в треде')} placeholder={tr('Ответ в треде')} value={draft.content || ''} onChange={e => saveDraft({content:e.target.value})}
-        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} rows={2} />
+      <MentionSuggestions composer={mention} />
+      <textarea ref={composerRef} aria-label={tr('Ответ в треде')} placeholder={tr('Ответ в треде')} value={draft.content || ''}
+        onChange={e => { saveDraft({content:e.target.value}); mention.update(e.target.value,e.target.selectionStart); }}
+        onClick={e => mention.update(e.currentTarget.value,e.currentTarget.selectionStart)} onBlur={mention.close}
+        onKeyDown={e => { if (mention.handleKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} rows={2} />
       <div className={styles.composerActions}>
         <label className={styles.attach}>{tr('Прикрепить картинку')}<input type="file" accept="image/*,.heic,.heif" onChange={attach} disabled={uploading || busy} hidden /></label>
         <button type="submit" disabled={busy || uploading || (!draft.content?.trim() && !draft.media)}>{tr('Отправить')}</button>

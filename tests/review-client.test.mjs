@@ -790,3 +790,32 @@ test('Main and thread reactions share correct add/remove behavior', async () => 
   assert.equal(groups[0].mine,true);
   assert.equal(groups[0].count,2);
 });
+
+test('Mention autocomplete works at the caret and ignores email addresses', async () => {
+  const env = await setup(() => Response.json([{user_id:2,username:'John Doe',token:'@{John Doe}'}]));
+  const {findMentionQuery,insertMention,mentionSuggestions} = await env.load('services/mentions.js');
+  const value = 'Hello @jo and tail';
+  const match = findMentionQuery(value,9);
+  assert.equal(match.query,'jo');
+  assert.equal(insertMention(value,match,'@{John Doe}').value,'Hello @{John Doe} and tail');
+  assert.equal(findMentionQuery('mail foo@bar',12),null);
+  assert.equal(findMentionQuery('@{John D',8).query,'John D');
+  await mentionSuggestions(22,'jo');
+  assert.equal(env.calls[0].url,'/chats/22/mentionable?q=jo&limit=20');
+});
+
+test('Mention inbox refreshes from live mention and handles navigation requests', async t => {
+  const env = await setup();
+  const state = env.get();
+  const ws = await env.connect(t);
+  const before = state.mentionRevision;
+  ws.receive({type:'new_message',chat_id:22,id:80,sender_id:2,content:'@me',mentions:[{user_id:1,username:'me'}]});
+  assert.equal(env.get().mentionRevision,before+1);
+  state.setCurrentChat(env.group);
+  state.requestMessageJump(22,80,null);
+  const jump = env.get().messageJump;
+  assert.equal(jump.messageId,80);
+  state.requestMessageJump(22,81,70);
+  state.clearMessageJump(jump.nonce);
+  assert.equal(env.get().messageJump.threadRootId,70);
+});

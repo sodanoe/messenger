@@ -292,3 +292,5 @@
   animation: highlightFade 1s ease-out;
   border-radius: 12px;
 }
+
+.jumpLoading { text-align: center; padding: 6px; background: var(--bg); color: var(--text2); font-size: 12px; }

@@ -384,3 +384,5 @@
 .threadBtn { align-self: flex-start; margin: 3px 4px 0; padding: 2px 6px; font: inherit; font-size: 11px; color: var(--accent); background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
 .me .threadBtn { align-self: flex-end; }
 .threadBtn:hover { background: var(--bg3); }
+
+.mention { font-weight: 700; color: inherit; background: var(--accent-muted); border-radius: 4px; padding: 0 2px; }

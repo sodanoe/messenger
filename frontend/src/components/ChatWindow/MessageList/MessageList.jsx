@@ -9,7 +9,7 @@ import MessageItem from '../MessageItem/MessageItem';
 import { useHistoryWindow } from './useHistoryWindow';
 import styles from './MessageList.module.css';
 
-export default function MessageList({ matchId, query, onOpenThread }) {
+export default function MessageList({ matchId, query, onOpenThread, jumpNonce, suppressRead = false }) {
   const messages = useAppStore((s) => s.messages);
   const nextCursor = useAppStore((s) => s.nextCursor);
   const hasMore = useAppStore((s) => s.hasMore);
@@ -19,7 +19,7 @@ export default function MessageList({ matchId, query, onOpenThread }) {
   const loading = useRef(false);
   const tailRequest = useAppStore(s => s.tailRequest);
   const { wrapRef, itemsRef, away, before, after, visibleRows, scroll, tail, jump, highlight } =
-    useHistoryWindow(messages, hasMore, matchId, tailRequest);
+    useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNonce);
   const latest = messages.at(-1);
   const id = latest?.id;
   const chatId = currentChat?.id;
@@ -31,7 +31,7 @@ export default function MessageList({ matchId, query, onOpenThread }) {
   const needsRead = Boolean(id > through && (incoming || unread || currentChat?.last_incoming_id > through));
 
   useEffect(() => {
-    if (!needsRead || !chatId || latest?.replay) return;
+    if (!needsRead || !chatId || latest?.replay || suppressRead) return;
     let active = true;
     let sending = false;
     let timer;
@@ -77,7 +77,7 @@ export default function MessageList({ matchId, query, onOpenThread }) {
       document.removeEventListener('visibilitychange', schedule);
       window.removeEventListener('online', schedule);
     };
-  }, [chatId, chatVersion, id, latest?.replay, needsRead, away, incoming, unread, isLive, wrapRef, itemsRef]);
+  }, [chatId, chatVersion, id, latest?.replay, needsRead, away, incoming, unread, isLive, wrapRef, itemsRef, suppressRead]);
 
   async function loadMore() {
     if (!hasMore || !nextCursor || !currentChat || loading.current) return;

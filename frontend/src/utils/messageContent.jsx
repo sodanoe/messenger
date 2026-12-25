@@ -27,8 +27,23 @@ export function highlightMatches(text, query, selected) {
 export function formatMessageContent(text, customEmojis = [], classNames = {}) {
   if (!text) return '';
 
-  const { emoji: emojiClassName, link: linkClassName, query, selected } = classNames;
+  const { emoji: emojiClassName, link: linkClassName, query, selected, mentions, mention: mentionClassName } = classNames;
   const highlight = chunk => highlightMatches(chunk, query, selected);
+  const mentioned = new Set((mentions || []).map(item => item.username));
+  function highlightMentions(chunk, key) {
+    if (!mentioned.size) return highlight(chunk);
+    const pattern = /(?<![\p{L}\p{N}_.+\-/@])@(?:\{([^{}\r\n]{1,64})\}|([\p{L}\p{N}_](?:[\p{L}\p{N}_.-]{0,62}[\p{L}\p{N}_])?))(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}_])/gu;
+    const pieces = [];
+    let last = 0;
+    for (const match of chunk.matchAll(pattern)) {
+      if (!mentioned.has(match[1] ?? match[2])) continue;
+      pieces.push(highlight(chunk.slice(last,match.index)));
+      pieces.push(<span key={`${key}-mention-${match.index}`} className={mentionClassName} data-mention={match[1] ?? match[2]}>{highlight(match[0])}</span>);
+      last = match.index + match[0].length;
+    }
+    pieces.push(highlight(chunk.slice(last)));
+    return pieces;
+  }
 
   // Сначала разбиваем по кастомным эмодзи :shortcode:
   const emojiParts = text.split(/(:[a-zA-Z0-9_]+:)/g);
@@ -88,7 +103,7 @@ export function formatMessageContent(text, customEmojis = [], classNames = {}) {
 
         if (trailing) result.push(highlight(trailing));
       } else {
-        result.push(highlight(chunk));
+        result.push(highlightMentions(chunk, `${pi}-${ci}`));
       }
     });
   });

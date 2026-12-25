@@ -7,6 +7,7 @@ import { ensureContact, searchUsers } from '../../services/contacts';
 import { Avatar } from '../PrivateImage';
 import ChatList from './ChatList/ChatList';
 import ChannelDirectory from './ChannelDirectory/ChannelDirectory';
+import MentionInbox from './MentionInbox/MentionInbox';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
 import { createGroup } from '../../services/groups';
@@ -273,7 +274,7 @@ export default function Sidebar() {
     }
   }
 
-  async function openChannel(id, signal) {
+  async function openChatFromDirectory(id, signal, messageTarget = null) {
     const { onlineIds } = useAppStore.getState();
     const data = await api('/chats/', 'GET', null, true, signal);
     if (signal.aborted) return;
@@ -281,6 +282,7 @@ export default function Sidebar() {
     const chat = useAppStore.getState().chats.find(item => item.id === id);
     if (!chat) throw new Error(tr("Канал недоступен. Обновите список."));
     setCurrentChat(chat);
+    if (messageTarget) useAppStore.getState().requestMessageJump(id, messageTarget.message_id, messageTarget.thread_root_id);
     setScreen('chats');
   }
 
@@ -387,6 +389,9 @@ export default function Sidebar() {
         <button type="button" className={styles.channelEntry} onClick={() => setScreen('channels')}>
           <span aria-hidden="true">#</span> {tr("Каналы")} <ChevronRight />
         </button>
+        <button type="button" className={styles.channelEntry} onClick={() => setScreen('mentions')}>
+          <span aria-hidden="true">@</span> {tr("Упоминания")} <ChevronRight />
+        </button>
         <div className={styles.chatListContainer}>
           <ChatList chats={chats || []} />
         </div>
@@ -394,8 +399,12 @@ export default function Sidebar() {
     );
   }
 
+  if (screen === 'mentions') {
+    return <aside className={`${styles.sidebar} sidebar`}><MentionInbox onClose={() => setScreen('chats')} onOpen={(item, signal) => openChatFromDirectory(item.chat_id, signal, item)} /></aside>;
+  }
+
   if (screen === 'channels') {
-    return <aside className={`${styles.sidebar} sidebar`}><ChannelDirectory onClose={() => setScreen('chats')} onOpen={openChannel} /></aside>;
+    return <aside className={`${styles.sidebar} sidebar`}><ChannelDirectory onClose={() => setScreen('chats')} onOpen={openChatFromDirectory} /></aside>;
   }
 
   if (screen === 'search') {

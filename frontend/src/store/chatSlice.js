@@ -4,6 +4,13 @@ export const chatSlice = (set, get) => ({
   // ── Current Active Chat ───────────────────────────────
   currentChat: null,
   tailRequest: 0,
+  messageJump: null,
+  jumpNonce: 0,
+  requestMessageJump: (chatId, messageId, threadRootId = null) => set(state => ({
+    jumpNonce: state.jumpNonce + 1,
+    messageJump: {chatId, messageId, threadRootId, nonce: state.jumpNonce + 1},
+  })),
+  clearMessageJump: nonce => set(state => state.messageJump?.nonce === nonce ? {messageJump:null} : state),
 
   setCurrentChat: (chat) => {
     if (chat) {

@@ -1,6 +1,16 @@
 import { create } from 'zustand';
 
 const english = {
+  "Загружаю сообщение…": "Loading message\u2026",
+  "Сообщение недоступно": "Message unavailable",
+  "Обновить": "Refresh",
+  "Чат": "Chat",
+  "Вас упомянули в {}": "You were mentioned in {}",
+  "Не прочитано": "Unread",
+  "Ещё упоминания": "More mentions",
+  "Упоминаний пока нет": "No mentions yet",
+  "Упоминания": "Mentions",
+  "Упомянуть участника": "Mention a member",
   "Снять реакцию {}": "Remove {} reaction",
   "Добавить реакцию {}": "Add {} reaction",
   "Отправить": "Send",

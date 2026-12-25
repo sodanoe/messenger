@@ -81,6 +81,10 @@ export default function ChatWindow({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [threadSelection, setThreadSelection] = useState(null);
+  const messageJump = useAppStore(s => s.messageJump);
+  const [externalJump, setExternalJump] = useState(null);
+  const [jumpLoading, setJumpLoading] = useState(null);
+  const initialHistory = useRef(null);
   const openThread = useCallback(rootId => setThreadSelection({ chatVersion, rootId }), [chatVersion]);
   const closeThread = useCallback(() => setThreadSelection(null), []);
 
@@ -101,13 +105,62 @@ export default function ChatWindow({
     if (!chatId || !userId) return;
     let active = true;
     const load = chatType === 'direct' ? getMessages : getGroupMessages;
-    load(chatId).then(data => {
+    const task = load(chatId).then(data => {
       if (active) mergeHistory(chatVersion, data.messages, data.next_cursor, data.sync_cursor);
     }).catch(error => {
       if (active) toast.error(error.message || tr("Не удалось загрузить историю"));
     });
+    initialHistory.current = {version:chatVersion, task};
     return () => { active = false; };
   }, [chatId, chatType, chatVersion, userId, mergeHistory]);
+
+  // Mention/search navigation pages through the real timeline instead of
+  // inserting an isolated older message and corrupting the scroll cursor.
+  useEffect(() => {
+    if (!messageJump || messageJump.chatId !== chatId) return;
+    const { messageId, threadRootId, nonce } = messageJump;
+    setSearchOpen(false); setSearchQuery(''); setSelectedId(null);
+    const state = useAppStore.getState();
+    if (threadRootId != null) {
+      setThreadSelection({chatVersion, rootId:threadRootId, targetId:messageId, nonce});
+      state.clearMessageJump(nonce);
+      return;
+    }
+    const controller = new AbortController();
+    const obsolete = () => controller.signal.aborted || useAppStore.getState().chatVersion !== chatVersion || useAppStore.getState().messageJump?.nonce !== nonce;
+    async function jump() {
+      setJumpLoading(chatVersion);
+      setThreadSelection(null);
+      try {
+        if (initialHistory.current?.version === chatVersion) await initialHistory.current.task;
+        if (obsolete()) return;
+        const load = chatType === 'direct' ? getMessages : getGroupMessages;
+        let live = useAppStore.getState();
+        if (live.syncCursor == null) {
+          const page = await load(chatId, null, controller.signal);
+          if (obsolete()) return;
+          mergeHistory(chatVersion,page.messages,page.next_cursor,page.sync_cursor);
+          live = useAppStore.getState();
+        }
+        while (!live.messages.some(msg => msg.id === messageId) && live.hasMore && live.nextCursor > messageId) {
+          const cursor = live.nextCursor;
+          const page = await load(chatId,cursor,controller.signal);
+          if (obsolete()) return;
+          // Do not move the cursor backwards if normal scrolling fetched this page too.
+          if (useAppStore.getState().nextCursor === cursor) mergeHistory(chatVersion,page.messages,page.next_cursor);
+          live = useAppStore.getState();
+          if (live.nextCursor != null && live.nextCursor >= cursor) break;
+        }
+        if (live.messages.some(msg => msg.id === messageId)) setExternalJump({chatVersion,id:messageId,nonce});
+        else toast.error(tr('Сообщение недоступно'));
+      } catch (error) { if (!obsolete()) toast.error(error.message || tr('Сообщение недоступно')); }
+      finally {
+        if (!obsolete()) { setJumpLoading(null); useAppStore.getState().clearMessageJump(nonce); }
+      }
+    }
+    jump();
+    return () => controller.abort();
+  }, [messageJump, chatId, chatType, chatVersion, mergeHistory, setSearchOpen]);
 
   const q = searchOpen ? searchQuery.trim().toLowerCase() : "";
   const searchResults = q ? messages.filter(m => m.content?.toLowerCase().includes(q)) : [];
@@ -311,7 +364,8 @@ export default function ChatWindow({
         </div>
       )}
 
-      <MessageList query={q} matchId={matchId} key={`list-${chatVersion}`} onOpenThread={openThread} />
+      {jumpLoading === chatVersion && <div role="status" className={styles.jumpLoading}>{tr('Загружаю сообщение…')}</div>}
+      <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion} key={`list-${chatVersion}`} onOpenThread={openThread} />
       <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen} />
 
       {isDragging && (
@@ -326,7 +380,7 @@ export default function ChatWindow({
         </div>
       )}
 
-      {threadSelection?.chatVersion === chatVersion && <ThreadPanel key={`${chatVersion}-${threadSelection.rootId ?? 'directory'}`} chatId={chatId} initialRootId={threadSelection.rootId} onClose={closeThread} />}
+      {threadSelection?.chatVersion === chatVersion && <ThreadPanel key={`${chatVersion}-${threadSelection.rootId ?? 'directory'}-${threadSelection.nonce ?? ''}`} chatId={chatId} initialRootId={threadSelection.rootId} initialMessageId={threadSelection.targetId} onClose={closeThread} />}
 
       {showGroupInfo && (
         <GroupInfoModal onClose={() => setShowGroupInfo(false)} />

@@ -25,6 +25,8 @@ export const authSlice = (set, get) => ({
   sessionVersion: 0,
   chatVersion: 0,
   galleryVersion: 0,
+  mentionRevision: 0,
+  refreshMentions: () => set(state => ({mentionRevision: state.mentionRevision + 1})),
   onlineIds: null,
 
   setToken: (token) => {
@@ -55,7 +57,7 @@ export const authSlice = (set, get) => ({
       drafts: {}, failedSends: {}, retries: {}, readThrough: {}, threadDrafts: {},
       sessionVersion: state.sessionVersion + 1,
       chatVersion: state.chatVersion + 1,
-      token: null, me: null, isAdmin: false,
+      token: null, me: null, isAdmin: false, mentionRevision: 0,
       currentChat: null, onlineIds: null, chats: [], contacts: [],
       lastInvite: null, customEmojis: [], inputRef: null,
     }));

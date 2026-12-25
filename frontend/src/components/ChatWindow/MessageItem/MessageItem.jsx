@@ -35,7 +35,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
 
   const formatContent = (text) => formatMessageContent(text, customEmojis, {
     emoji: styles.inlineEmoji,
-    link: styles.link, query, selected,
+    link: styles.link, query, selected, mention: styles.mention, mentions: message.mentions,
   });
 
   const trimmed = message.content?.trim() || '';

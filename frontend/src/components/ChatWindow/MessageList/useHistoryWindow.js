@@ -3,7 +3,7 @@ import { useLanguage } from '../../../i18n';
 import { fmtDay, normalizeDate } from '../../../utils/format';
 import { anchorAt, layoutRows, windowFor, DIVIDER } from './historyLayout';
 
-export function useHistoryWindow(messages, hasMore, matchId, tailRequest) {
+export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNonce) {
   const wrapRef = useRef(null);
   const itemsRef = useRef(null);
   const applied = useRef(null);
@@ -66,7 +66,7 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest) {
       setHighlight(matchId);
     });
     return () => cancelAnimationFrame(frame);
-  }, [matchId]);
+  }, [matchId, jumpNonce]);
 
   // Keep the first visible message in place as rows before it resize or are prepended.
   useLayoutEffect(() => {

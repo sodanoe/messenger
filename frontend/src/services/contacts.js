@@ -21,11 +21,11 @@ export async function ensureContact(username) {
   }
 }
 
-export async function getMessages(chatId, cursor = null) {
+export async function getMessages(chatId, cursor = null, signal = undefined) {
   const url = cursor
     ? `/chats/${chatId}/messages?scope=timeline&cursor=${cursor}`
     : `/chats/${chatId}/messages?scope=timeline&mark_read=false`;
-  return api(url);
+  return api(url, 'GET', null, true, signal);
 }
 
 export { postMessage as sendDM } from './sendMessage';

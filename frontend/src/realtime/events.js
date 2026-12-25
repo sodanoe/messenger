@@ -21,6 +21,7 @@ export function receive(msg, sync, notifyUser) {
   }
   if (msg.type === 'chat_read') {
     store.markRead(msg.chat_id, msg.message_id);
+    store.refreshMentions();
     return;
   }
 
@@ -29,6 +30,8 @@ export function receive(msg, sync, notifyUser) {
     if (msg.replay && store.syncCursor != null) return;
     const chatId = msg.chat_id;
     const target = store.chats.find(c => c.id === chatId);
+    const mentioned = msg.mentions?.some(item => item.user_id === myId);
+    if (mentioned) store.refreshMentions();
     if (chat?.id === chatId && store.deletedIds.has(msg.id)) return;
     const newer = !(target?.last_message_id >= msg.id);
     if (chat?.id === chatId) {
@@ -41,7 +44,7 @@ export function receive(msg, sync, notifyUser) {
       store.setChatUnread(chatId, true);
       if (localStorage.getItem('notifications:' + myId) !== 'off' &&
           localStorage.getItem('muted:' + myId + ':' + chatId) !== 'yes') {
-        notifyUser(target?.name || tr("Новое сообщение"), msg.content || '');
+        notifyUser(mentioned ? tr("Вас упомянули в {}", target?.name || tr("Чат")) : target?.name || tr("Новое сообщение"), msg.content || '');
       }
     }
     if (!msg.replay && newer) {
@@ -57,12 +60,19 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Удаление сообщения ───────────────────────────────
   if (msg.type === 'message_deleted' || msg.type === 'group_message_deleted') {
+    store.refreshMentions();
     if (msg.chat_id === chat?.id) store.removeMessage(msg.message_id);
     sync.reloadChats();
   }
 
   if (msg.type === 'message_edited') {
-    if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version);
+    if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version, msg.mentions);
+    if (Array.isArray(msg.mentions)) store.refreshMentions();
+    if (msg.chat_id !== chat?.id && msg.new_mention_user_ids?.includes(myId) &&
+        localStorage.getItem('notifications:' + myId) !== 'off' && localStorage.getItem('muted:' + myId + ':' + msg.chat_id) !== 'yes') {
+      const target = store.chats.find(c => c.id === msg.chat_id);
+      notifyUser(tr('Вас упомянули в {}', target?.name || tr('Чат')), msg.content || '');
+    }
     sync.reloadChats();
   }
 
@@ -72,6 +82,7 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Удаление группы (для всех участников) ────────────
   if (msg.type === 'chat_deleted') {
+    store.refreshMentions();
     const targetChat = store.chats.find(c => c.id === msg.chat_id);
     if (targetChat?.type === 'group') {
       toast(tr("Группа «{}» удалена", targetChat.name));
@@ -85,6 +96,7 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Тебя удалили из группы ───────────────────────────
   if (msg.type === 'member_removed') {
+    store.refreshMentions();
     const targetChat = store.chats.find(c => c.id === msg.chat_id);
     const name = msg.chat_name || targetChat?.name || tr("Группа");
     toast(tr("Вас удалили из группы «{}»", name));

@@ -16,11 +16,11 @@ export async function deleteGroup(groupId) {
   return api(`/chats/${groupId}`, 'DELETE');
 }
 
-export async function getGroupMessages(groupId, cursor = null) {
+export async function getGroupMessages(groupId, cursor = null, signal = undefined) {
   const url = cursor
     ? `/chats/${groupId}/messages?scope=timeline&cursor=${cursor}`
     : `/chats/${groupId}/messages?scope=timeline&mark_read=false`;
-  return api(url);
+  return api(url, 'GET', null, true, signal);
 }
 
 export { postMessage as sendGroupMessage } from './sendMessage';

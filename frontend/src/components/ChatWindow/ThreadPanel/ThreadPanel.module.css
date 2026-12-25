@@ -23,7 +23,7 @@
 .empty, .deleted, .error { padding: 14px; }
 .error { color: var(--danger); display: flex; gap: 8px; flex-direction: column; }
 .more { display: block; margin: 10px auto; }
-.composer { border-top: 1px solid var(--border); padding: 10px; flex-shrink: 0; }
+.composer { position: relative; border-top: 1px solid var(--border); padding: 10px; flex-shrink: 0; }
 .composer textarea { box-sizing: border-box; width: 100%; color: var(--text); background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: inherit; resize: vertical; }
 .composerActions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .attach { cursor: pointer; color: var(--accent); font-size: 12px; }
@@ -33,3 +33,5 @@
 .pending img { width: 48px; height: 48px; object-fit: contain; border-radius: 6px; }
 .pending span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pending button { background: transparent; border: 0; color: var(--text2); cursor: pointer; }
+
+.mention { font-weight: 700; color: var(--accent); background: var(--accent-muted); border-radius: 4px; padding: 0 2px; }

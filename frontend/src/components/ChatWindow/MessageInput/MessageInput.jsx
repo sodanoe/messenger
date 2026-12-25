@@ -1,3 +1,5 @@
+import { useMentionComposer } from '../../../hooks/useMentionComposer';
+import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { tr } from '../../../i18n';
 import { useRef, useState, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
@@ -24,6 +26,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   const { pendingMedia, isUploading, handleFile, removePending } =
     mediaUpload;
   const chatId = currentChat.id;
+  const mention = useMentionComposer(chatId, chatVersion, inputRef, value => { inputRef.current.value = value; autoGrow(); });
   const failed = failedSends[chatId]?.[0];
   const [emojiBarOpen, setEmojiBarOpen] = useState(false);
   const [emojiBarPos, setEmojiBarPos] = useState({ top: 0, left: 0 });
@@ -121,6 +124,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
 
     if (inputRef.current) {
       inputRef.current.value = '';
+      mention.close();
       autoGrow();
       inputRef.current.focus();
     }
@@ -198,7 +202,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
 
   function handleKey(e) {
     const isMobile = window.innerWidth < 768;
-    if (e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing || mention.handleKey(e)) return;
     if (e.key === 'Enter') {
       if (!isMobile && !e.shiftKey) {
         e.preventDefault();
@@ -312,13 +316,16 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
         <div
           className={`${styles.inputArea} ${isDragOver ? styles.dragOver : ''}`}
         >
+          <MentionSuggestions composer={mention} />
           <textarea
             ref={inputRef}
             className={styles.textarea}
             rows={1}
             placeholder={tr("Сообщение…")}
             onKeyDown={handleKey}
-            onInput={autoGrow}
+            onInput={e => { autoGrow(); mention.update(e.currentTarget.value, e.currentTarget.selectionStart); }}
+            onClick={e => mention.update(e.currentTarget.value, e.currentTarget.selectionStart)}
+            onBlur={mention.close}
           />
           <button
             className={styles.emojiBtn}

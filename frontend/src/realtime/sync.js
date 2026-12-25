@@ -101,6 +101,7 @@ export function createSync() {
     if (cancelled) return;
     clearTimeout(retryTimer);
     retryTimer = null;
+    useAppStore.getState().refreshMentions();
     reloadChats();
     restoreHistory();
   }
