@@ -12,7 +12,7 @@ port() { "$python" -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));p
 export ORIGIN_PORT=$(port)
 export RESTORED_PORT=$(port)
 [[ "$ORIGIN_PORT" != "$RESTORED_PORT" ]]
-unset POSTGRES_PASSWORD JWT_SECRET CRYPTO_KEY ADMIN_USERNAME COOKIE_SECURE
+unset POSTGRES_PASSWORD JWT_SECRET CRYPTO_KEY ADMIN_USERNAME COOKIE_SECURE MESSAGE_WRITE_LIMIT_PER_MINUTE OUTGOING_WEBHOOK_ALLOWED_HOSTS
 export ADMIN_PASSWORD=$(openssl rand -hex 16)
 export MESSENGER_BIND=127.0.0.1
 cleanup() {
@@ -57,7 +57,12 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     peer_token = client.post('/auth/register',json={'username':peer_name,'password':peer_password,'invite_code':invite}).raise_for_status().json()['access_token']
     peer_headers = {'Authorization':'Bearer '+peer_token}
     peer_id = client.get('/users/me',headers=peer_headers).raise_for_status().json()['id']
-    chat = client.post('/chats/group',json={'name':'Restore test','member_ids':[peer_id]}).raise_for_status().json()['id']
+    bot = client.post('/admin/bots',json={'username':'restore-bot'}).raise_for_status().json()
+    bot_id = bot['id']
+    chat = client.post('/chats/group',json={'name':'Restore test','member_ids':[peer_id,bot_id]}).raise_for_status().json()['id']
+    bot_path = f'/admin/bots/{bot_id}'
+    bot_token = client.post(bot_path+'/tokens',json={'name':'Backup bot','scopes':['chats:read','messages:write']}).raise_for_status().json()['token']
+    hook_token = client.post(bot_path+'/webhooks',json={'name':'Backup incoming','chat_id':chat}).raise_for_status().json()['token']
     image = io.BytesIO()
     Image.new('RGB',(16,16),(50,100,150)).save(image,format='JPEG')
     media = client.post('/media/upload', files={'file':('test.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
@@ -67,9 +72,43 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     thread=client.post(f'/chats/{chat}/messages',json={'content':f'Follow up @{peer_name}','media_id':attachment['id'],'thread_root_id':message['id']}).raise_for_status().json()
     image.seek(0)
     sticker=client.post('/emojis/',headers=peer_headers,data={'shortcode':'restore_sticker'},files={'file':('sticker.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
-    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'sha':hashlib.sha256(actual).hexdigest(),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id']}))
+    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'sha':hashlib.sha256(actual).hexdigest(),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id'],'bot_id':bot_id,'bot_token':bot_token,'hook_token':hook_token}))
 PY
+# Create an outgoing configuration and abandoned queued event in the
+# isolated database while the running API has outgoing egress disabled.
+# Avoid selecting a real external destination or executing a network send.
+docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml run --rm --no-deps --pull never -T app python - <<'PY'
+import asyncio
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import select
+from app.core.config import settings
+from app.core.database import AsyncSessionLocal, engine
+from app.crypto.service import encrypt_text
+from app.models import User, Chat, ChatMessage, OutgoingWebhook, OutgoingDelivery
+assert not settings.OUTGOING_WEBHOOK_ALLOWED_HOSTS
+async def seed():
+    async with AsyncSessionLocal() as db:
+        bot=await db.scalar(select(User).where(User.username=="restore-bot"))
+        chat=await db.scalar(select(Chat).where(Chat.name=="Restore test"))
+        message=await db.scalar(select(ChatMessage).where(ChatMessage.chat_id==chat.id).order_by(ChatMessage.id).limit(1))
+        hook=OutgoingWebhook(chat_id=chat.id,bot_id=bot.id,name="Backup outgoing",
+                             target_url="https://hooks.example.invalid/restore",trigger="!never-send",
+                             secret_encrypted=encrypt_text("synthetic-restoration-key"),expires_at=datetime.now(timezone.utc)+timedelta(days=7))
+        db.add(hook)
+        await db.flush()
+        db.add(OutgoingDelivery(webhook_id=hook.id,message_id=message.id,state="sending",attempts=1))
+        await db.commit()
+    await engine.dispose()
+asyncio.run(seed())
+PY
+# Preserve a nonempty allowlist in the backup fixture only. The existing
+# API container is started with an empty list; backup stops/starts that
+# same container (does not recreate it). No external recipient is contacted.
+sed -i 's/^OUTGOING_WEBHOOK_ALLOWED_HOSTS=.*/OUTGOING_WEBHOOK_ALLOWED_HOSTS=hooks.example.invalid/' "$qa/$origin.env"
 bash install.sh backup "$qa/backup"
+grep -Fxq 'OUTGOING_WEBHOOK_ALLOWED_HOSTS=hooks.example.invalid' "$qa/backup/installation.env"
+sed -i 's/^OUTGOING_WEBHOOK_ALLOWED_HOSTS=.*/OUTGOING_WEBHOOK_ALLOWED_HOSTS=/' "$qa/$origin.env"
+
 # Restore to a new project with the same already-built images. Existing source
 # stays online; restore refuses to touch it.
 docker tag "$origin-api:local" "$restored-api:local"
@@ -82,6 +121,10 @@ if bash install.sh restore "$qa/backup"; then echo 'FAIL: accepted corrupted bac
 [[ ! -e "$MESSENGER_ENV_FILE" ]]
 truncate -s -1 "$qa/backup/redis.json"
 bash install.sh restore "$qa/backup"
+grep -Fxq 'OUTGOING_WEBHOOK_ALLOWED_HOSTS=' "$qa/$restored.env"
+[[ "$(docker compose --project-name "$restored" --env-file "$qa/$restored.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc 'SELECT state FROM outgoing_deliveries')" == cancelled ]]
+# The original queue and credential metadata remain intact.
+[[ "$(docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc 'SELECT state FROM outgoing_deliveries')" == sending ]]
 # A same-schema update must make a pre-migration backup and preserve data.
 MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT" bash install.sh update "$qa/update-backup"
 "$python" - <<'PY'
@@ -113,5 +156,22 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
         assert any(item['message_id']==fixture['thread'] for item in client.get('/mentions/',headers=peer_headers).raise_for_status().json()['mentions'])
         assert any(item['message_id']==fixture['id'] for item in client.post('/search/messages',headers=peer_headers,json={'q':'Encrypted restore fixture'}).raise_for_status().json()['results'])
         assert next(item for item in client.get('/emojis/',headers=peer_headers).raise_for_status().json()['emojis'] if item['id']==fixture['sticker'])['can_delete'] is True
-print('PASS: consistent backup; restored encrypted history, media, ordinary file, thread, mention, search, sticker ownership, profile, settings; old sessions rejected; original remained intact after update')
+        bot_path=f'/admin/bots/{fixture["bot_id"]}'
+        restored_copy=port=='RESTORED_PORT'
+        bot_headers={'Authorization':'Bearer '+fixture['bot_token']}
+        incoming_headers={'Authorization':'Bearer '+fixture['hook_token']}
+        assert client.get('/bot/chats',headers=bot_headers).status_code==(401 if restored_copy else 200)
+        assert client.post('/hooks/incoming',headers=incoming_headers,json={'event_id':'after-restore','text':'Synthetic integration event'}).status_code==(401 if restored_copy else 201)
+        expected='revoked' if restored_copy else 'active'
+        assert client.get(bot_path+'/tokens').raise_for_status().json()['tokens'][0]['status']==expected
+        assert client.get(bot_path+'/webhooks').raise_for_status().json()['webhooks'][0]['status']==expected
+        outgoing=client.get(bot_path+'/outgoing-webhooks').raise_for_status().json()
+        assert outgoing['allowed_hosts']==[]
+        assert outgoing['webhooks'][0]['status']==('revoked' if restored_copy else 'blocked')
+        if restored_copy:
+            new_key=client.post(bot_path+'/tokens',json={'name':'new key','scopes':['chats:read']}).raise_for_status().json()['token']
+            assert client.get('/bot/chats',headers={'Authorization':'Bearer '+new_key}).status_code==200
+            new_hook=client.post(bot_path+'/webhooks',json={'name':'new hook','chat_id':fixture['chat']}).raise_for_status().json()['token']
+            assert client.post('/hooks/incoming',headers={'Authorization':'Bearer '+new_hook},json={'event_id':'new','text':'New integration event'}).status_code==201
+print('PASS: consistent backup; restored encrypted history, media, file, thread, mention, search, sticker, profile and settings; old human and machine credentials rejected, outgoing queue cancelled and disabled, fresh keys usable; original remained intact after update')
 PY

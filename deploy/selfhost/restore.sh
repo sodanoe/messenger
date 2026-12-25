@@ -38,17 +38,44 @@ done
 for image in postgres:16-alpine redis:7-alpine "$MESSENGER_PROJECT-api:local" "$MESSENGER_PROJECT-web:local"; do
     docker image inspect "$image" >/dev/null 2>&1 || fail "Нет образа $image; загрузите совместимые образы"
 done
-# Preserve database and signing/encryption keys, but default to local HTTP until
-# the operator explicitly configures TLS and a suitable port on this host.
+# Preserve the database and encryption key, but default to local HTTP and
+# disabled outbound integrations. A restored copy must not replay old events
+# or start contacting the original installation's recipients.
 bind=127.0.0.1
 port=${MESSENGER_PORT:-8080}
 [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )) || fail 'Недопустимый порт'
 umask 077
-(set -o noclobber; { grep -vE '^(MESSENGER_BIND|MESSENGER_PORT|COOKIE_SECURE)=' "$source_dir/installation.env"; printf 'MESSENGER_BIND=%s\nMESSENGER_PORT=%s\nCOOKIE_SECURE=false\n' "$bind" "$port"; } > "$env_file") || fail 'Не удалось создать файл установки'
+(set -o noclobber; { grep -vE '^[[:space:]]*(export[[:space:]]+)?(MESSENGER_BIND|MESSENGER_PORT|COOKIE_SECURE|OUTGOING_WEBHOOK_ALLOWED_HOSTS)[[:space:]]*=' "$source_dir/installation.env"; printf 'MESSENGER_BIND=%s\nMESSENGER_PORT=%s\nCOOKIE_SECURE=false\nOUTGOING_WEBHOOK_ALLOWED_HOSTS=\n' "$bind" "$port"; } > "$env_file") || fail 'Не удалось создать файл установки'
 unset MESSENGER_BIND MESSENGER_PORT
 "${compose[@]}" config -q
 "${compose[@]}" up -d --wait --no-build --pull never db redis
 "${compose[@]}" exec -T db pg_restore --exit-on-error --single-transaction --no-owner --no-acl -U messenger -d messenger < "$source_dir/database.dump"
+# Revoke only credentials in the newly restored database, before API startup.
+# Match old session behavior: history and configuration survive, credentials
+# from the original instance cannot authenticate to the copy and queued
+# external deliveries are permanently cancelled. Table guards tolerate old
+# compatible schemas; any SQL failure stops restore before exposing the API.
+"${compose[@]}" exec -T db psql -v ON_ERROR_STOP=1 -U messenger -d messenger <<'SQL'
+BEGIN;
+DO $$
+BEGIN
+    IF to_regclass('public.bot_tokens') IS NOT NULL THEN
+        UPDATE public.bot_tokens SET revoked_at=now() WHERE revoked_at IS NULL;
+    END IF;
+    IF to_regclass('public.incoming_webhooks') IS NOT NULL THEN
+        UPDATE public.incoming_webhooks SET revoked_at=now() WHERE revoked_at IS NULL;
+    END IF;
+    IF to_regclass('public.outgoing_webhooks') IS NOT NULL THEN
+        UPDATE public.outgoing_webhooks SET revoked_at=now() WHERE revoked_at IS NULL;
+    END IF;
+    IF to_regclass('public.outgoing_deliveries') IS NOT NULL THEN
+        UPDATE public.outgoing_deliveries SET state='cancelled', next_attempt_at=now()
+        WHERE state IN ('pending', 'sending');
+    END IF;
+END $$;
+COMMIT;
+SQL
+
 run_app python -m app.scripts.selfhost_state restore-media < "$source_dir/media.tar.gz"
 run_app python -m app.scripts.selfhost_state restore-redis < "$source_dir/redis.json"
 # Check the actual restored database revision, encryption key and media volume.
@@ -56,3 +83,4 @@ run_app python -m app.scripts.check_ready
 "${compose[@]}" up -d --wait --no-build --pull never app web
 check_stack_ready
 printf 'Восстановление завершено: http://127.0.0.1:%s\n' "$port"
+printf 'Машинные токены и вебхуки отозваны; исходящие доставки выключены. Выдайте новые ключи при необходимости.\n'
