@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 const english = {
+  "Не удалось загрузить раздел. Обновите приложение и попробуйте снова.": "Unable to load this section. Update the application and try again.",
   "Слишком много действий с сообщениями. Повторите через {} с.": "Too many message actions. Try again in {} seconds.",
   "Слишком много действий с сообщениями. Повторите позже.": "Too many message actions. Try again later.",
   "Входящие": "Incoming",

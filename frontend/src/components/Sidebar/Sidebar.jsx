@@ -3,9 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { api } from '../../services/api';
 import { useBuildUpdate } from '../../hooks/useBuildUpdate';
-import { draftStorage } from '../../utils/draftStorage';
 import { migrateLegacyNotifications } from '../../services/notificationPreferences';
-import { freshPageUrl, hasActiveComposerWork, hasUnsavedComposerWork } from '../../utils/buildUpdate';
+import { requestApplicationReload } from '../../services/appReload';
 import { setDirectChatHidden } from '../../services/chats';
 import { locateMessage } from '../../services/messages';
 import { parseMessagePermalink } from '../../utils/messagePermalink';
@@ -138,14 +137,7 @@ export default function Sidebar() {
 
 
   function updateApplication() {
-    if (!availableBuild) return;
-    const state = useAppStore.getState();
-    if (hasActiveComposerWork(state)) {
-      toast(tr("Дождитесь завершения отправки или загрузки"));
-      return;
-    }
-    if (hasUnsavedComposerWork(state,draftStorage.flush()) && !window.confirm(tr("Несохранённый текст, вложения или неотправленные сообщения могут потеряться при обновлении. Продолжить?"))) return;
-    window.location.replace(freshPageUrl(window.location.href, availableBuild));
+    if (availableBuild) requestApplicationReload(availableBuild);
   }
 
   // ─── Хедер ───────────────────────────────────────────────

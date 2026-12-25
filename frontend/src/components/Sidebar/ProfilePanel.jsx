@@ -1,21 +1,36 @@
 import { tr, useLanguage, setLanguage } from '../../i18n';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { notificationLevel } from '../../utils/notificationPreferences';
 import { setAccountNotifications } from '../../services/notificationPreferences';
 import { useNotificationPermission } from '../../hooks/useNotifications';
 import { api, IMAGE_ACCEPT, logoutSession, uploadAvatar } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
 import BuildVersion from '../BuildVersion';
-import BlockedUsersPanel from './BlockedUsersPanel';
-import AboutPanel from './AboutPanel';
-import AdminPanel from './AdminPanel';
-import SessionsPanel from './SessionsPanel';
+import DeferredBoundary from '../DeferredBoundary';
+import { requestApplicationReload } from '../../services/appReload';
 import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
 import { ChevronLeft, ChevronRight } from './SidebarIcons';
 import toast from 'react-hot-toast';
 import styles from './Sidebar.module.css';
+
+const BlockedUsersPanel = lazy(() => import('./BlockedUsersPanel'));
+const AboutPanel = lazy(() => import('./AboutPanel'));
+const AdminPanel = lazy(() => import('./AdminPanel'));
+const SessionsPanel = lazy(() => import('./SessionsPanel'));
+
+function DeferredPanel({children}) {
+  const fallback = <div role="alert" className={styles.deferredPanel}>
+    <p>{tr("Не удалось загрузить раздел. Обновите приложение и попробуйте снова.")}</p>
+    <button className={styles.saveBtn} type="button" onClick={() => requestApplicationReload()}>{tr("Обновить приложение")}</button>
+  </div>;
+  return <DeferredBoundary fallback={fallback}>
+    <Suspense fallback={<p role="status" className={styles.deferredPanel}>{tr("Загрузка…")}</p>}>
+      {children}
+    </Suspense>
+  </DeferredBoundary>;
+}
 
 export default function ProfilePanel({ screen, setScreen, theme, setTheme, header }) {
   const language = useLanguage();
@@ -251,7 +266,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
           <span className={styles.subHeaderBack}><ChevronLeft /></span>
           <span className={styles.subHeaderTitle}>{tr("Активные сеансы")}</span>
         </button>
-        <SessionsPanel />
+        <DeferredPanel><SessionsPanel /></DeferredPanel>
       </div>
     </aside>;
   }
@@ -264,7 +279,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
           <span className={styles.subHeaderBack}><ChevronLeft /></span>
           <span className={styles.subHeaderTitle}>{tr("Админ-панель")}</span>
         </button>
-        {isAdmin && <AdminPanel />}
+        {isAdmin && <DeferredPanel><AdminPanel /></DeferredPanel>}
       </div>
     </aside>;
   }
@@ -277,7 +292,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
           <span className={styles.subHeaderBack}><ChevronLeft /></span>
           <span className={styles.subHeaderTitle}>{tr("О приложении")}</span>
         </button>
-        <AboutPanel />
+        <DeferredPanel><AboutPanel /></DeferredPanel>
       </div>
     </aside>;
   }
@@ -432,7 +447,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
               </div>
               <p className={styles.fieldHint}>{tr("После смены пароля нужно войти заново на всех устройствах.")}</p>
               <button className={styles.saveBtn} onClick={savePassword}>{tr("Сохранить")}</button>
-              <BlockedUsersPanel />
+              <DeferredPanel><BlockedUsersPanel /></DeferredPanel>
             </div>
           </div>
         </div>

@@ -858,3 +858,10 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
 
 .permissionBtn { background:var(--bg2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 12px; font:inherit; cursor:pointer; flex-shrink:0; }
 .permissionState { color:var(--work-secondary); font-size:12px; text-align:right; }
+
+.deferredPanel {
+  padding: 16px;
+  color: var(--text2);
+  font-size: 13px;
+  line-height: 1.5;
+}

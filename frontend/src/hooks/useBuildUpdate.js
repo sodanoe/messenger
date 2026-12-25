@@ -32,6 +32,8 @@ export function useBuildUpdate() {
     document.addEventListener('visibilitychange', check);
     window.addEventListener('focus', check);
     window.addEventListener('online', check);
+    window.addEventListener('msng:lazy-load-error', check);
+    window.addEventListener('vite:preloadError', check);
     return () => {
       active = false;
       pending?.abort();
@@ -39,6 +41,8 @@ export function useBuildUpdate() {
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
       window.removeEventListener('online', check);
+      window.removeEventListener('msng:lazy-load-error', check);
+      window.removeEventListener('vite:preloadError', check);
     };
   }, []);
   return available;

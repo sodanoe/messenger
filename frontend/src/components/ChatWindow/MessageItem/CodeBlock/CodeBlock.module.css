@@ -67,3 +67,10 @@
   background: rgba(255, 255, 255, 0.15);
   border-radius: 3px;
 }
+/* Keep the supported-language placeholder as close to the highlighted layout
+   as possible, including long lines, while the optional chunk loads. */
+.wrapPlain {
+  composes: plain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
