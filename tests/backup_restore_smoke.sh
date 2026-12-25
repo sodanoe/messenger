@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Real portable backup/restore test using two randomly-named disposable projects.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+python=${PYTHON:-python3}
+"$python" -c 'import httpx, PIL'
+qa=$(mktemp -d "${TMPDIR:-/tmp}/messenger-backup-qa.XXXXXXXX")
+export QA_PATH="$qa"
+origin="messenger-backup-qa-$(openssl rand -hex 8)"
+restored="${origin}-restored"
+port() { "$python" -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])'; }
+export ORIGIN_PORT=$(port)
+export RESTORED_PORT=$(port)
+[[ "$ORIGIN_PORT" != "$RESTORED_PORT" ]]
+unset POSTGRES_PASSWORD JWT_SECRET CRYPTO_KEY ADMIN_USERNAME COOKIE_SECURE
+export ADMIN_PASSWORD=$(openssl rand -hex 16)
+export MESSENGER_BIND=127.0.0.1
+cleanup() {
+    local failed=0
+    for project in "$origin" "$restored"; do
+        if [[ -f "$qa/$project.env" ]]; then
+            MESSENGER_PROJECT="$project" docker compose --project-name "$project" --env-file "$qa/$project.env" -f compose.selfhost.yml down -v --remove-orphans || failed=1
+        fi
+        docker image rm "$project-api:local" "$project-web:local" >/dev/null 2>&1 || true
+        for role in api web; do
+            while IFS= read -r tag; do
+                [[ -z "$tag" ]] || docker image rm "$tag" >/dev/null 2>&1 || true
+            done < <(docker image ls --filter "reference=$project-$role:pre-update-*" --format '{{.Repository}}:{{.Tag}}')
+        done
+    done
+    if (( failed )); then
+        printf 'Cleanup failed; isolated projects %s and %s; %s\n' "$origin" "$restored" "$qa" >&2
+        return 1
+    fi
+    rm -rf -- "$qa"
+}
+trap cleanup EXIT
+export MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT"
+bash install.sh
+"$python" - <<'PY'
+import io
+import json
+import os
+from pathlib import Path
+import hashlib
+
+import httpx
+from PIL import Image
+
+with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v1', timeout=10) as client:
+    token = client.post('/auth/login', json={'username':'admin','password':os.environ['ADMIN_PASSWORD']}).raise_for_status().json()['access_token']
+    client.headers['Authorization'] = 'Bearer '+token
+    client.patch('/users/me',json={'username':'admin','status':'Restored status'}).raise_for_status()
+    client.patch('/admin/media-settings',json={'quality':77}).raise_for_status()
+    chat = client.post('/chats/group',json={'name':'Restore test','member_ids':[]}).raise_for_status().json()['id']
+    image = io.BytesIO()
+    Image.new('RGB',(16,16),(50,100,150)).save(image,format='JPEG')
+    media = client.post('/media/upload', files={'file':('test.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
+    message = client.post(f'/chats/{chat}/messages',json={'content':'Encrypted restore fixture','media_id':media['id']}).raise_for_status().json()
+    actual = client.get(media['url']).raise_for_status().content
+    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'sha':hashlib.sha256(actual).hexdigest()}))
+PY
+bash backup.sh "$qa/backup"
+# Restore to a new project with the same already-built images. Existing source
+# stays online; restore refuses to touch it.
+docker tag "$origin-api:local" "$restored-api:local"
+docker tag "$origin-web:local" "$restored-web:local"
+if bash restore.sh "$qa/backup"; then echo 'FAIL: restored over existing origin' >&2; exit 1; fi
+export MESSENGER_PROJECT="$restored" MESSENGER_ENV_FILE="$qa/$restored.env" MESSENGER_PORT="$RESTORED_PORT"
+# Corruption must be detected before creating an env or any resource.
+printf 'x' >> "$qa/backup/redis.json"
+if bash restore.sh "$qa/backup"; then echo 'FAIL: accepted corrupted backup' >&2; exit 1; fi
+[[ ! -e "$MESSENGER_ENV_FILE" ]]
+truncate -s -1 "$qa/backup/redis.json"
+bash restore.sh "$qa/backup"
+# A same-schema update must make a pre-migration backup and preserve data.
+MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT" bash update.sh "$qa/update-backup"
+"$python" - <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import httpx
+
+fixture=json.loads(Path(os.environ['QA_PATH'],'fixture.json').read_text())
+for port in ('ORIGIN_PORT','RESTORED_PORT'):
+    with httpx.Client(base_url='http://127.0.0.1:'+os.environ[port]+'/api/v1',timeout=10) as client:
+        previous={'Authorization':'Bearer '+fixture['token']}
+        assert client.get('/users/me',headers=previous).status_code == (200 if port=='ORIGIN_PORT' else 401)
+        token=client.post('/auth/login',json={'username':'admin','password':os.environ['ADMIN_PASSWORD']}).raise_for_status().json()['access_token']
+        client.headers['Authorization']='Bearer '+token
+        assert client.get('/users/me').raise_for_status().json()['status']=='Restored status'
+        assert client.get('/admin/media-settings').raise_for_status().json()['quality']==77
+        history=client.get(f'/chats/{fixture["chat"]}/messages?mark_read=false').raise_for_status().json()['messages']
+        assert history[0]['content']=='Encrypted restore fixture' and history[0]['id']==fixture['id']
+        assert hashlib.sha256(client.get(fixture['url']).raise_for_status().content).hexdigest()==fixture['sha']
+print('PASS: consistent backup; restored encrypted history, media, profile, settings; old sessions rejected; original remained intact after update')
+PY

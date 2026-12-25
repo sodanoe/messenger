@@ -1,0 +1,32 @@
+# Shared backup/restore helpers, sourced from this repository's scripts.
+set -euo pipefail
+fail() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+cd -- "$root"
+export MESSENGER_PROJECT=${MESSENGER_PROJECT:-messenger-selfhost}
+[[ "$MESSENGER_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail 'Недопустимое имя проекта'
+env_file=${MESSENGER_ENV_FILE:-.env.selfhost}
+# The private persisted configuration is authoritative.
+unset POSTGRES_PASSWORD JWT_SECRET CRYPTO_KEY ADMIN_USERNAME COOKIE_SECURE
+compose=(docker compose --project-name "$MESSENGER_PROJECT" --env-file "$env_file" -f compose.selfhost.yml)
+files=(installation.env database.dump media.tar.gz redis.json metadata.txt)
+
+check_docker() {
+    docker compose version >/dev/null 2>&1 || fail 'Нужен Docker Compose v2'
+    docker info >/dev/null 2>&1 || fail 'Нет доступа к Docker Engine'
+}
+
+check_stack_ready() {
+    local address
+    address=$("${compose[@]}" port web 80)
+    if [[ "$address" == 0.0.0.0:* ]]; then address="127.0.0.1:${address##*:}"; fi
+    READY_ATTEMPTS=40 bash deploy/check-ready.sh "http://$address"
+}
+
+run_app() {
+    "${compose[@]}" run --rm --no-deps --pull never -T app "$@"
+}
+
+outside_checkout() {
+    [[ "$1" != "$root" && "$1" != "$root/"* ]] || fail 'Храните бэкапы вне Git-репозитория'
+}
