@@ -19,7 +19,9 @@ class SelfhostState(unittest.TestCase):
             media_state(root, False, buffer)
             buffer.seek(0)
             media_state(Path(destination), True, buffer)
-            self.assertEqual((Path(destination) / "avatars" / "file.jpg").read_bytes(), b"private-test-content")
+            restored = Path(destination) / "avatars" / "file.jpg"
+            self.assertEqual(restored.read_bytes(), b"private-test-content")
+            self.assertEqual(restored.stat().st_mode & 0o777, 0o600)
             with self.assertRaises(RuntimeError):
                 media_state(Path(destination), True, buffer)
 

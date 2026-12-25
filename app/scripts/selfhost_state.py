@@ -7,7 +7,9 @@ The restore caller must target a fresh isolated stack.
 import argparse
 import asyncio
 import json
+import os
 import re
+import shutil
 import sys
 import tarfile
 from pathlib import Path, PurePosixPath
@@ -87,8 +89,22 @@ def media_state(root: Path, restore: bool, stream):
         if not root.is_dir() or any(root.iterdir()):
             raise RuntimeError("Restore requires an empty media directory")
         with tarfile.open(fileobj=stream, mode="r|gz") as archive:
-            for member in archive:
-                archive.extract(safe_member(member), path=root, filter="data")
+            root = root.resolve()
+            for info in archive:
+                member = safe_member(info)
+                target = root.joinpath(*PurePosixPath(member.name).parts)
+                if not target.resolve().is_relative_to(root):
+                    raise ValueError("Invalid media archive path")
+                if member.isdir():
+                    target.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                # Explicit streaming extraction is compatible with older QA
+                # Python versions and never applies archive ownership/modes.
+                with archive.extractfile(member) as source, os.fdopen(
+                    os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb"
+                ) as destination:
+                    shutil.copyfileobj(source, destination)
     else:
         if not root.is_dir():
             raise RuntimeError("Media directory is missing")
