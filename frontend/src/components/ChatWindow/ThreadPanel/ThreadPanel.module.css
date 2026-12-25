@@ -48,3 +48,12 @@
 :global(:root) .message[data-sender-group-start="false"] { padding-top: 3px; padding-bottom: 3px; margin: 2px 0; }
 :global(:root) .message[data-sender-group-start="false"] header { position: absolute; top: 3px; left: 3px; margin: 0; }
 :global(:root) .message[data-sender-group-start="false"] time { font-size: 10px; white-space: nowrap; }
+
+@media (max-width: 767px) {
+  .header { padding-top: env(safe-area-inset-top); }
+  .composer { padding: 8px 10px max(8px, env(safe-area-inset-bottom)); }
+  .composer textarea { max-height: calc(var(--app-height) * .28); min-height: 42px; resize: none; }
+  .composerActions button, .header button, .attach { min-height: 44px; }
+  .attach { display: flex; align-items: center; }
+  .scroll { overscroll-behavior: contain; }
+}

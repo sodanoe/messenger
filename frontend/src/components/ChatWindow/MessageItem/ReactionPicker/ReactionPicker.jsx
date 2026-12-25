@@ -34,7 +34,7 @@ export default function ReactionPicker({ onReact, onClose, position }) {
     <div
       ref={ref}
       className={styles.picker}
-      style={{ position: 'fixed', top: position.top, left: position.left, zIndex: 1000 }}
+      style={{ position: 'fixed', top: `clamp(calc(var(--app-top) + 8px), ${position.top}px, calc(var(--app-top) + var(--app-height) - 60px))`, left: position.left, zIndex: 1000 }}
     >
       <div className={styles.row}>
         {STANDARD_EMOJIS.map((emoji) => (

@@ -1,5 +1,6 @@
 import FileAttachment from '../../FileAttachment';
 import { tr, useLanguage } from '../../../i18n';
+import { visibleViewport } from '../../../utils/viewport';
 import { useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
@@ -111,23 +112,25 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   }
 
   const handleOpenPicker = (e) => {
-    setPickerState({ open: true, ...reactionPickerPosition(e.currentTarget.getBoundingClientRect(), window.innerWidth, window.innerHeight) });
+    const viewport = visibleViewport();
+    setPickerState({ open: true, ...reactionPickerPosition(e.currentTarget.getBoundingClientRect(), viewport.width, viewport.height, viewport.top) });
   };
 
   function openContextMenu(x,y) {
     const itemCount = Number(Boolean(message.content)) + (canEdit ? 2 : 0);
     const menuHeight = itemCount * CONTEXT_MENU_ITEM_HEIGHT + CONTEXT_MENU_PADDING;
 
+    const viewport = visibleViewport();
     let top = y;
     let left = x;
-    if (left + CONTEXT_MENU_WIDTH > window.innerWidth - CONTEXT_MENU_MARGIN) {
-      left = window.innerWidth - CONTEXT_MENU_WIDTH - CONTEXT_MENU_MARGIN;
+    if (left + CONTEXT_MENU_WIDTH > viewport.width - CONTEXT_MENU_MARGIN) {
+      left = viewport.width - CONTEXT_MENU_WIDTH - CONTEXT_MENU_MARGIN;
     }
-    if (top + menuHeight > window.innerHeight - CONTEXT_MENU_MARGIN) {
-      top = window.innerHeight - menuHeight - CONTEXT_MENU_MARGIN;
+    if (top + menuHeight > viewport.top + viewport.height - CONTEXT_MENU_MARGIN) {
+      top = viewport.top + viewport.height - menuHeight - CONTEXT_MENU_MARGIN;
     }
     if (left < CONTEXT_MENU_MARGIN) left = CONTEXT_MENU_MARGIN;
-    if (top < CONTEXT_MENU_MARGIN) top = CONTEXT_MENU_MARGIN;
+    if (top < viewport.top + CONTEXT_MENU_MARGIN) top = viewport.top + CONTEXT_MENU_MARGIN;
 
     if (itemCount) setCtxMenuState({ open: true, top, left });
   }

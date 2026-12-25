@@ -37,7 +37,7 @@
   --shadow-sm:     0 1px 4px rgba(27, 53, 80, 0.10);
   --shadow-md:     0 4px 16px rgba(27, 53, 80, 0.14);
   --shadow-lg:     0 8px 32px rgba(27, 53, 80, 0.18);
-  --vh: 1vh;
+
 }
 
 /* ─── Тёмная тема ─── */
@@ -70,7 +70,7 @@
   --shadow-sm:     0 1px 4px rgba(0, 0, 0, 0.4);
   --shadow-md:     0 4px 16px rgba(0, 0, 0, 0.5);
   --shadow-lg:     0 8px 32px rgba(0, 0, 0, 0.6);
-  --vh: 1vh;
+
 }
 
 /* ─── Пурпурная тема (заглушка) ─── */
@@ -97,7 +97,7 @@
   --shadow-sm:     0 1px 4px rgba(0,0,0,0.4);
   --shadow-md:     0 4px 16px rgba(0,0,0,0.5);
   --shadow-lg:     0 8px 32px rgba(0,0,0,0.6);
-  --vh: 1vh;
+
 }
 
 /* ─── Системная тема — только когда нет явного выбора ─── */
@@ -130,9 +130,25 @@
 }
 
 /* ─── База ─── */
-html, body, #root {
-  height: calc(var(--vh, 1vh) * 100);
+/* Keep one app-sized viewport. Individual panels own their scrolling. */
+:root {
+  --app-height: 100vh;
+  --app-top: 0px;
+}
+@supports (height: 100dvh) {
+  :root { --app-height: 100dvh; }
+}
+html, body {
+  height: 100%;
+  overflow: hidden;
   overscroll-behavior: none;
+}
+#root {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--app-top);
+  height: var(--app-height);
+  overflow: hidden;
 }
 
 body {

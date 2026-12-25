@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
   z-index: 10;
   border-right: 1px solid var(--border);
@@ -838,3 +838,9 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
 .updateNotice > span { font-size:18px; line-height:1; color:var(--accent); }
 .updateNotice > small { font-size:11px; opacity:.9; }
 .updateNotice:hover { filter:brightness(1.08); }
+
+@media (max-width: 767px) {
+  .header { padding-top: env(safe-area-inset-top); height: calc(62px + env(safe-area-inset-top)); }
+  .sidebar { padding-bottom: env(safe-area-inset-bottom); }
+  .searchBtn, .myAvatarBtn { min-width: 44px; min-height: 44px; }
+}

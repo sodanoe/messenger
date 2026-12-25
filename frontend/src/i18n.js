@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 const english = {
+  "Закрыть эмодзи": "Close emoji picker",
   "О приложении": "About",
   "Версия и история изменений": "Version and release history",
   "История версий": "Release history",

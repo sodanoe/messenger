@@ -19,12 +19,12 @@ export function groupReactions(reactions = [], userId) {
   return [...groups.values()];
 }
 
-export function reactionPickerPosition(rect, viewportWidth, viewportHeight) {
+export function reactionPickerPosition(rect, viewportWidth, viewportHeight, viewportTop = 0) {
   const margin = 12;
   const width = Math.min(320, viewportWidth - margin * 2);
   const height = 60;
   let top = rect.top - height - margin;
-  if (top < margin) top = Math.min(rect.bottom + margin, viewportHeight - height - margin);
+  if (top < viewportTop + margin) top = Math.min(rect.bottom + margin, viewportTop + viewportHeight - height - margin);
   const left = Math.max(margin, Math.min(rect.left + rect.width / 2 - width / 2, viewportWidth - width - margin));
-  return { top: Math.max(margin, top), left };
+  return { top: Math.max(viewportTop + margin, Math.min(top, viewportTop + viewportHeight - height - margin)), left };
 }

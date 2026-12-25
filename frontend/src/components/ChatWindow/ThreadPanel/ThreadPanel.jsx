@@ -1,6 +1,7 @@
 import FileAttachment from '../../FileAttachment';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../../i18n';
+import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { startsSenderGroup } from '../../../utils/chatPresentation';
@@ -58,7 +59,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
           onClick={() => handleReact(emoji)}>{url ? <img src={url} alt={emoji} className={styles.emoji} /> : emoji} {count}</button>;
       })}
       {!archived && <button type="button" title={tr('Добавить реакцию')} aria-label={tr('Добавить реакцию')} disabled={reacting}
-        onClick={event => setPicker(reactionPickerPosition(event.currentTarget.getBoundingClientRect(), window.innerWidth, window.innerHeight))}>+</button>}
+        onClick={event => { const viewport = visibleViewport(); setPicker(reactionPickerPosition(event.currentTarget.getBoundingClientRect(), viewport.width, viewport.height, viewport.top)); }}>+</button>}
       {!archived && !root && message.sender_id === me?.id && <>
         <button onClick={() => onEdit(message)}>{tr('Редактировать')}</button>
         <button onClick={() => onDelete(message.id)}>{tr('Удалить')}</button>
@@ -81,6 +82,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
   const snapshot = useRef(null);
   const request = useRef(null);
   const scroll = useRef(null);
+  const pinnedToTail = useRef(true);
   const scrollAdjust = useRef(null);
   const requestedTarget = useRef(initialMessageId ?? null);
   const mounted = useRef(false);
@@ -152,13 +154,26 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     const box = scroll.current, adjust = scrollAdjust.current;
     if (!box || !adjust) return;
     const frame = requestAnimationFrame(() => {
-      if (adjust === 'tail') box.scrollTop = box.scrollHeight;
-      else if (adjust.target != null) box.querySelector(`[data-thread-message-id="${adjust.target}"]`)?.scrollIntoView({block:'center'});
+      if (adjust === 'tail') { pinnedToTail.current = true; box.scrollTop = box.scrollHeight; }
+      else if (adjust.target != null) {
+        pinnedToTail.current = false;
+        box.querySelector(`[data-thread-message-id="${adjust.target}"]`)?.scrollIntoView({block:'center'});
+      }
       else box.scrollTop = adjust.top + (box.scrollHeight - adjust.height);
       scrollAdjust.current = null;
     });
     return () => cancelAnimationFrame(frame);
   }, [data]);
+
+  useEffect(() => {
+    const box = scroll.current;
+    if (!box || rootId == null) return;
+    const observer = new ResizeObserver(() => {
+      if (pinnedToTail.current) box.scrollTop = box.scrollHeight;
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [rootId]);
 
   const markRead = useCallback(async () => {
     const latest = liveData?.items[0]?.id;
@@ -270,7 +285,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
         onClick={toggleFollow} disabled={followBusy}>{liveData.following ? '★' : '☆'}</button>}
       <button title={tr('Закрыть треды')} aria-label={tr('Закрыть треды')} onClick={onClose}>✕</button>
     </header>
-    <div ref={scroll} className={styles.scroll} onScroll={markRead} aria-busy={loading}>
+    <div ref={scroll} className={styles.scroll} onScroll={() => { pinnedToTail.current = nearBottom(scroll.current); markRead(); }} aria-busy={loading}>
       {error && <div role="alert" className={styles.error}>{error}<button onClick={() => load()}>{tr('Повторить')}</button></div>}
       {rootId == null ? <>
         {liveData?.items.map(thread => <button key={thread.root_id} className={styles.threadRow} onClick={() => setRootId(thread.root_id)}>
@@ -294,7 +309,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       <textarea ref={composerRef} aria-label={tr('Ответ в треде')} placeholder={tr('Ответ в треде')} value={draft.content || ''}
         onChange={e => { saveDraft({content:e.target.value}); mention.update(e.target.value,e.target.selectionStart); }}
         onClick={e => mention.update(e.currentTarget.value,e.currentTarget.selectionStart)} onBlur={mention.close}
-        onKeyDown={e => { if (mention.handleKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} rows={2} />
+        onKeyDown={e => { if (mention.handleKey(e)) return; if (e.key === 'Enter' && !isTouchLayout() && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} rows={2} />
       <div className={styles.composerActions}>
         <label className={styles.attach}>{tr('Прикрепить файл')}<input type="file" accept={ATTACHMENT_ACCEPT} onChange={attach} disabled={uploading || busy} hidden /></label>
         <button type="submit" disabled={busy || uploading || (!draft.content?.trim() && !draft.media)}>{tr('Отправить')}</button>

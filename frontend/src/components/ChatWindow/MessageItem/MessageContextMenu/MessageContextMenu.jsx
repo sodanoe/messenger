@@ -46,7 +46,7 @@ export default function MessageContextMenu({ position, onCopy, onEdit, onDelete,
     <div
       ref={ref}
       className={styles.menu}
-      style={{ position: 'fixed', top: position.top, left: position.left, zIndex: 1000 }}
+      style={{ position: 'fixed', top: `clamp(calc(var(--app-top) + 8px), ${position.top}px, calc(var(--app-top) + var(--app-height) - 48px))`, left: position.left, zIndex: 1000 }}
     >
       {canCopy && (
         <button className={styles.item} onClick={onCopy}>

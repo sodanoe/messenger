@@ -216,3 +216,12 @@
 :global(:root) .sendBtn { border-radius: 5px; }
 :global(:root) .inputArea { min-width: 0; }
 :global(:root) .textarea { min-width: 0; }
+
+@media (max-width: 767px) {
+  .wrap { padding: 6px 8px max(6px, env(safe-area-inset-bottom)); }
+  .row { gap: 5px; }
+  .attachBtn, .emojiBtn, .sendBtn { width: 44px; height: 44px; }
+  .inputArea { min-width: 0; gap: 2px; }
+  .textarea { min-width: 0; max-height: min(120px, calc(var(--app-height) * .30)); }
+  .removeMedia { width: 32px; height: 32px; }
+}

@@ -2,6 +2,7 @@ import { ATTACHMENT_ACCEPT } from '../../../services/api';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { tr } from '../../../i18n';
+import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
 import { useRef, useState, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { ensureContact } from '../../../services/contacts';
@@ -14,7 +15,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   const inputRef = useRef(null);
   const tailRequest = useAppStore(s => s.tailRequest);
   useEffect(() => {
-    if (!searchOpen) inputRef.current?.focus({ preventScroll: true });
+    if (!searchOpen && !isTouchLayout()) inputRef.current?.focus({ preventScroll: true });
   }, [tailRequest, searchOpen]);
   const currentChat = useAppStore(s => s.currentChat);
   const chatVersion = useAppStore(s => s.chatVersion);
@@ -85,12 +86,10 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
     const pickerHeight = 450;
     const pickerWidth = 352;
     const margin = 16;
-    const isMobile = window.innerWidth < 768;
-    if (isMobile) {
-      setEmojiBarPos({
-        top: (window.innerHeight - pickerHeight) / 2,
-        left: (window.innerWidth - pickerWidth) / 2,
-      });
+    const viewport = visibleViewport();
+    if (isTouchLayout()) {
+      inputRef.current?.blur();
+      setEmojiBarPos({ top: viewport.top + margin, left: margin });
     } else {
       const rect = e.currentTarget.getBoundingClientRect();
       let top = rect.top - pickerHeight - margin;
@@ -110,7 +109,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
     const end = el.selectionEnd;
     el.value = el.value.slice(0, start) + emoji + el.value.slice(end);
     el.selectionStart = el.selectionEnd = start + emoji.length;
-    el.focus();
+    if (!isTouchLayout()) el.focus({preventScroll:true});
     autoGrow();
   }
 
@@ -130,7 +129,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
       inputRef.current.value = '';
       mention.close();
       autoGrow();
-      inputRef.current.focus();
+      if (!isTouchLayout() || document.activeElement === inputRef.current) inputRef.current.focus({preventScroll:true});
     }
 
     const sentMedia = pendingMedia ? { ...pendingMedia } : null;
@@ -216,7 +215,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   }
 
   function handleKey(e) {
-    const isMobile = window.innerWidth < 768;
+    const isMobile = isTouchLayout();
     if (e.nativeEvent.isComposing || mention.handleKey(e)) return;
     if (e.key === 'Enter') {
       if (!isMobile && !e.shiftKey) {
@@ -372,6 +371,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
           className={styles.sendBtn}
           title={tr("Отправить")}
           aria-label={tr("Отправить")}
+          onPointerDown={event => { if (document.activeElement === inputRef.current) event.preventDefault(); }}
           onClick={sendMessage}
           disabled={isUploading || starting}
         >

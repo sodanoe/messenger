@@ -1,3 +1,22 @@
+.popover {
+  position: fixed;
+  z-index: 1000;
+  top: clamp(calc(var(--app-top) + 8px), var(--picker-top), calc(var(--app-top) + var(--app-height) - 80px));
+  left: var(--picker-left);
+  max-width: calc(100vw - 16px);
+  max-height: calc(var(--app-height) - 16px);
+  overflow: auto;
+  border-radius: 12px;
+}
+@media (max-width: 767px) {
+  .popover {
+    top: calc(var(--app-top) + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(352px, calc(100vw - 16px));
+  }
+  .popover :global(em-emoji-picker) { width: 100%; max-width: 100%; }
+}
 .uploadRow {
   display: flex;
   justify-content: center;
@@ -22,7 +41,7 @@
 
 /* Менеджер стикеров */
 .manager {
-  width: 352px;
+  width: min(352px, calc(100vw - 16px));
   background: var(--bg2);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -200,3 +219,6 @@
 }
 .uploadSubmitBtn:hover { opacity: 0.9; }
 .uploadSubmitBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+.pickerHeader { position: sticky; top: 0; z-index: 1; background: var(--bg2); color: var(--text); border: 1px solid var(--border); border-radius: 12px 12px 0 0; padding: 0 8px 0 14px; display:flex; align-items:center; justify-content:space-between; }
+.pickerHeader strong { font-size: 13px; font-weight: 600; }
+.pickerHeader button { border:0; background:transparent; color:var(--text2); cursor:pointer; font-size:18px; width:44px; height:44px; }

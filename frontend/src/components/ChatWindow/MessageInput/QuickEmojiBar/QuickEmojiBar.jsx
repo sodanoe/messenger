@@ -119,8 +119,10 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
     const onClick = (e) => {
       if (ref.current && !ref.current.contains(e.target)) onClose();
     };
+    const onKey = e => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onClick); document.removeEventListener('keydown', onKey); };
   }, [onClose]);
 
   const handleSelect = (emoji) => {
@@ -135,8 +137,10 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
   return (
     <div
       ref={ref}
-      style={{ position: 'fixed', top: position.top, left: position.left, zIndex: 1000 }}
+      className={styles.popover}
+      style={{ "--picker-top": position.top + "px", "--picker-left": position.left + "px" }}
     >
+      <div className={styles.pickerHeader}><strong>{tr("Эмодзи")}</strong><button type="button" aria-label={tr("Закрыть эмодзи")} onClick={onClose}>✕</button></div>
       {!showManager ? (
         <>
           <EmojiPicker key={language} language={language} custom={customEmojis} onSelect={handleSelect} />

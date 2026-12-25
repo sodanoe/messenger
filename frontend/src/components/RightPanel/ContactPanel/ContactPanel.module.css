@@ -20,7 +20,8 @@
 @media (max-width: 767px) {
   .panel {
     position: fixed;
-    inset: 0;
+    inset: var(--app-top) 0 auto;
+    height: var(--app-height);
     width: 100%;
     z-index: 100;
     animation: slideUp 0.22s ease;
@@ -217,9 +218,9 @@
 }
 .viewer {
   position: fixed;
-  inset: 0;
+  inset: var(--app-top) 0 auto;
+  height: var(--app-height);
   width: 100vw;
-  height: 100dvh;
   max-width: none;
   max-height: none;
   margin: 0;
@@ -230,7 +231,7 @@
 }
 .viewer[open] { display: grid; place-items: center; }
 .viewer::backdrop { background: rgb(0 0 0 / 90%); }
-.viewer img { max-width: 100%; max-height: calc(100dvh - 100px); object-fit: contain; }
+.viewer img { max-width: 100%; max-height: calc(var(--app-height) - 100px); object-fit: contain; }
 .viewer button, .viewer span {
   position: absolute;
   border: 0;

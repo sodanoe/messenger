@@ -1,4 +1,5 @@
 import { tr } from '../../i18n';
+import { isTouchLayout } from '../../utils/viewport';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { getTimeline } from '../../services/messages';
@@ -82,7 +83,19 @@ export default function ChatWindow({
   const [externalJump, setExternalJump] = useState(null);
   const [jumpLoading, setJumpLoading] = useState(null);
   const initialHistory = useRef(null);
-  const openThread = useCallback(rootId => setThreadSelection({ chatVersion, rootId }), [chatVersion]);
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 767px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px)');
+    const onChange = () => setNarrow(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+  const mobileOverlay = narrow && (threadSelection?.chatVersion === chatVersion || showContactPanel || showGroupInfo);
+
+  const openThread = useCallback(rootId => {
+    if (isTouchLayout() && document.activeElement?.matches("textarea, input")) document.activeElement.blur();
+    setThreadSelection({ chatVersion, rootId });
+  }, [chatVersion]);
   const closeThread = useCallback(() => setThreadSelection(null), []);
 
   const touchStartX = useRef(null);
@@ -231,9 +244,22 @@ export default function ChatWindow({
     finally { setFavoriteBusy(false); }
   }
 
-  function goBack() { clearCurrentChat(); }
+  function goBack() {
+    if (document.activeElement?.matches("textarea, input")) document.activeElement.blur();
+    clearCurrentChat();
+  }
+
+  function cancelTouch() {
+    touchStartX.current = null;
+    touchStartY.current = null;
+  }
 
   function handleTouchStart(e) {
+    cancelTouch();
+    // Only an intentional edge gesture navigates back; swiping across
+    // text, code, images, controls or reaction pickers does not close chat.
+    if (!isTouchLayout() || e.touches.length !== 1 || e.touches[0].clientX > 24 ||
+        e.target.closest('button, input, textarea, a, pre, code, [contenteditable], [role="dialog"]')) return;
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
   }
@@ -242,9 +268,8 @@ export default function ChatWindow({
     if (touchStartX.current === null) return;
     const dx = e.changedTouches[0].clientX - touchStartX.current;
     const dy = Math.abs(e.changedTouches[0].clientY - touchStartY.current);
-    if (dx > 80 && dy < 60) goBack();
-    touchStartX.current = null;
-    touchStartY.current = null;
+    cancelTouch();
+    if (dx > 90 && dy < Math.min(60, dx / 2)) goBack();
   }
 
   function onDragEnter(e) {
@@ -288,6 +313,7 @@ export default function ChatWindow({
       className={`${styles.area} chat-area`}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={cancelTouch}
       onDragEnter={onDragEnter}
       onDragLeave={onDragLeave}
       onDragOver={onDragOver}
@@ -398,9 +424,9 @@ export default function ChatWindow({
         <MessageSearch query={searchQuery} chatId={chatId} onOpen={item => useAppStore.getState().requestMessageJump(chatId,item.message_id,item.thread_root_id)} />
       </div>}
       {jumpLoading === chatVersion && <div role="status" className={styles.jumpLoading}>{tr('Загружаю сообщение…')}</div>}
-      {draft ? <div className={styles.placeholder}>{tr("Первое сообщение создаст диалог")}</div> : <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion} key={`list-${chatVersion}`} senderAvatars={senderAvatars} onOpenThread={openThread} />}
+      {draft ? <div className={styles.placeholder}>{tr("Первое сообщение создаст диалог")}</div> : <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion || Boolean(mobileOverlay)} key={`list-${chatVersion}`} senderAvatars={senderAvatars} onOpenThread={openThread} />}
       {currentChat.archived ? <div role="status" className={styles.archivedNotice}>{tr('Чат архивирован. Доступно только чтение.')}</div> :
-        <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen} />}
+        <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen || Boolean(mobileOverlay)} />}
 
       {isDragging && !currentChat.archived && (
         <div className={styles.dropOverlay}>

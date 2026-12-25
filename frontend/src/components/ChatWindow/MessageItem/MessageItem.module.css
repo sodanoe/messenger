@@ -268,7 +268,8 @@
 /* ─── Лайтбокс ─── */
 .lightbox {
   position: fixed;
-  inset: 0;
+  inset: var(--app-top) 0 auto;
+  height: var(--app-height);
   background: rgba(0, 0, 0, 0.88);
   z-index: 300;
   display: flex;
@@ -279,7 +280,7 @@
 
 .lightbox img {
   max-width: 92vw;
-  max-height: 92vh;
+  max-height: calc(var(--app-height) * .92);
   border-radius: 8px;
   object-fit: contain;
   cursor: default;
