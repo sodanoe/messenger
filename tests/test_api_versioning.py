@@ -188,6 +188,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
             ("/users/me", "get", "200"): "UserProfileResponse",
             ("/users/me", "patch", "200"): "UserProfileResponse",
             ("/users/search", "get", "200"): "UserSearchResponse",
+            ("/users/directory", "get", "200"): "UserDirectoryResponse",
             ("/users/me/avatar", "post", "201"): "AvatarUploadResponse",
             ("/users/me/avatar", "get", "200"): "AvatarResponse",
             ("/users/me/avatar/history", "get", "200"): "AvatarResponse",

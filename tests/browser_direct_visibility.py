@@ -39,7 +39,7 @@ def main():
                 first.reload()
                 expect(first.locator("aside").get_by_text(bob, exact=True)).to_have_count(0)
                 first.get_by_title("Поиск", exact=True).click()
-                first.get_by_placeholder("Поиск контактов и пользователей...").fill(bob)
+                first.get_by_placeholder("Поиск сотрудников...").fill(bob)
                 expect(first.get_by_text("Диалог закрыт", exact=True)).to_be_visible()
                 first.locator("aside").get_by_text(bob, exact=True).first.click()
                 expect(first.get_by_title("К последнему сообщению")).to_have_text(bob)

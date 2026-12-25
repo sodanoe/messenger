@@ -1,6 +1,16 @@
 import { create } from 'zustand';
 
 const english = {
+  "Каталог сотрудников": "People directory",
+  "Люди": "People",
+  "Личные диалоги": "Direct conversations",
+  "Поиск сотрудников...": "Search people...",
+  "Не удалось загрузить каталог": "Could not load directory",
+  "Ещё сотрудники": "More people",
+  "Профиль пользователя": "User profile",
+  "Назад к людям": "Back to people",
+  "Удалённый пользователь": "Deleted user",
+
   "Закрыть диалог": "Close conversation",
   "Диалог закрыт": "Conversation closed",
   "Диалог закрывается только у вас, история сохраняется": "Close only on your side; history is kept",

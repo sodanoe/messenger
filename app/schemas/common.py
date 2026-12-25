@@ -48,6 +48,11 @@ class UserSearchResponse(ApiResponse):
     avatar_url: str | None
 
 
+class UserDirectoryResponse(ApiResponse):
+    users: list[UserSearchResponse]
+    next_cursor: str | None
+
+
 class ContactCreatedResponse(ApiResponse):
     id: int
     contact_user_id: int

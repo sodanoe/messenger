@@ -2,7 +2,7 @@ import logging
 
 from fastapi import HTTPException, status
 from redis.exceptions import RedisError
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis_client import get_redis
@@ -12,6 +12,7 @@ from app.repositories.avatar_repo import UserAvatarRepo
 from app.repositories.contact_repo import ContactRepository
 from app.repositories.user_repo import UserRepository
 from app.services.presence import online_ids
+from app.services.user_directory import UserDirectoryService
 from app.ws.notifier import ChatNotifier
 
 
@@ -135,39 +136,4 @@ class ContactService:
         await self._refresh_pair(me, contact_user_id)
 
     async def search_users(self, me: int, q: str) -> list[dict]:
-        # Один запрос вместо двух: ищем все заблокированные связи
-        # в обе стороны через OR
-        blocked_res = await self.db.execute(
-            select(
-                Contact.contact_user_id,
-                Contact.user_id,
-            ).where(
-                Contact.status == ContactStatus.blocked,
-                or_(
-                    Contact.user_id == me,
-                    Contact.contact_user_id == me,
-                ),
-            )
-        )
-        blocked_ids: set[int] = set()
-        for row in blocked_res.all():
-            # Добавляем того, кто не является нами
-            blocked_ids.add(row.contact_user_id if row.user_id == me else row.user_id)
-
-        result = await self.db.execute(
-            select(User)
-            .where(
-                User.username.icontains(q, autoescape=True),
-                User.id != me,
-                User.id.not_in(blocked_ids),
-            )
-            .order_by(User.username)
-            .limit(50)
-        )
-        users = result.scalars().all()
-        paths = await UserAvatarRepo(self.db).latest_paths([u.id for u in users])
-        return [
-            {"id": u.id, "username": u.username, "avatar_url": paths.get(u.id)}
-            for u in users
-            if u.id not in blocked_ids
-        ]
+        return await UserDirectoryService(self.db).search(me, q)

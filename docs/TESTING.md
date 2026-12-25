@@ -81,7 +81,9 @@ export SECOND_BASE_URL=http://127.0.0.1:8001
 | `test_chats.py` | Личные и групповые чаты, список, участники |
 | `test_cleanup.py` | Удаление учётной записи и связанных данных |
 | `test_runtime_guards.py` | Квоты, файлы, ключ, HTTP-пробы, Redis и проверка webhook. Локальный запуск через `python -m unittest tests.test_runtime_guards` |
-| `test_contacts.py` | Контакты, блокировка, поиск |
+| `test_contacts.py` | Контакты, личный список блокировок, поиск |
+| `test_direct_visibility.py` | Закрытие диалога, ACL, история и повторное открытие |
+| `test_user_directory.py` | Каталог: приватность, пагинация и отсутствие побочных эффектов |
 | `test_delivery_v2.py`, `test_delivery_v3.py` | Идемпотентность, версии доставки, `/changes`, два процесса |
 | `test_emoji.py` | Кастомные стикеры, uploader/admin ACL, REST/WS реакции |
 | `test_security_boundaries.py`, `test_security_headers.py`, `test_rate_limit.py`, `test_jwt_compat.py` | Границы ID, токены, заголовки, атомарные лимиты, реакции |

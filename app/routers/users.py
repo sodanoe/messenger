@@ -14,11 +14,12 @@ from app.models.user import User
 from app.schemas.ids import PathId
 from app.schemas.identity import normalize_username
 from app.schemas.common import (
-    AvatarResponse, AvatarUploadResponse, UserProfileResponse, UserSearchResponse,
+    AvatarResponse, AvatarUploadResponse, UserDirectoryResponse, UserProfileResponse, UserSearchResponse,
 )
 from app.services.avatar_service import AvatarService
 from app.services.contact_service import ContactService
 from app.services.user_service import UserService
+from app.services.user_directory import UserDirectoryService
 from app.ws.pubsub import publish_to_many
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -88,6 +89,17 @@ async def update_profile(
     await get_redis().set(f"profile:status:{current_user.id}", body.status.strip())
     await notify_profile(db, current_user.id)
     return await get_me(current_user, db)
+
+
+@router.get("/directory", response_model=UserDirectoryResponse)
+async def directory(
+    q: str = Query(default="", max_length=64),
+    cursor: str | None = Query(default=None, min_length=1, max_length=64),
+    limit: int = Query(default=50, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await UserDirectoryService(db).list(current_user.id, q.strip(), cursor, limit)
 
 
 @router.get("/search", response_model=list[UserSearchResponse])

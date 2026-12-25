@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.redis_client import get_redis
 from app.crypto.service import async_decrypt_safe
 from app.models.chat import Chat, ChatMember, ChatRole, ChatType
-from app.models.contact import Contact
+from app.models.contact import Contact, ContactStatus
 from app.models.user import User
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
 from app.repositories.chat.chat_repo import ChatRepo
@@ -62,6 +62,11 @@ class ChatService:
         existing = result.scalar_one_or_none()
         if existing:
             return existing
+
+        for first, second in ((user_a_id, user_b_id), (user_b_id, user_a_id)):
+            contact = await self.contacts.get(first, second)
+            if contact and contact.status == ContactStatus.blocked:
+                raise HTTPException(403, "Contact unavailable")
 
         chat = await self.chats.create(ChatType.direct, None, user_a_id)
         await self.members.add(chat.id, user_a_id, ChatRole.member)
