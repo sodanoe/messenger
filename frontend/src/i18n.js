@@ -1,6 +1,19 @@
 import { create } from 'zustand';
 
 const english = {
+  "Отправить": "Send",
+  "Редактировать сообщение": "Edit message",
+  "Добавить реакцию": "Add reaction",
+  "Ответ в треде": "Reply in thread",
+  "Ещё треды": "More threads",
+  "Тредов пока нет": "No threads yet",
+  "Закрыть треды": "Close threads",
+  "К списку тредов": "Back to threads",
+  "Исходное сообщение удалено": "Original message deleted",
+  "Ответов: {}": "Replies: {}",
+  "Ответить в треде": "Reply in thread",
+  "Тред": "Thread",
+  "Треды": "Threads",
   "Повторить": "Retry",
   "Отмена": "Cancel",
   "Открыть": "Open",

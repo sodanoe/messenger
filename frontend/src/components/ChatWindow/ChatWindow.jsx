@@ -10,6 +10,7 @@ import { getAvatarColor } from '../../utils/avatarColor';
 import { useMediaUpload } from '../../hooks/useMediaUpload';
 import MessageList from './MessageList/MessageList';
 import MessageInput from './MessageInput/MessageInput';
+import ThreadPanel from './ThreadPanel/ThreadPanel';
 import GroupInfoModal from '../RightPanel/GroupInfoModal/GroupInfoModal';
 import styles from './ChatWindow.module.css';
 
@@ -79,6 +80,9 @@ export default function ChatWindow({
   const [isDragging, setIsDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
+  const [threadSelection, setThreadSelection] = useState(null);
+  const openThread = useCallback(rootId => setThreadSelection({ chatVersion, rootId }), [chatVersion]);
+  const closeThread = useCallback(() => setThreadSelection(null), []);
 
   const touchStartX = useRef(null);
   const touchStartY = useRef(null);
@@ -238,6 +242,7 @@ export default function ChatWindow({
           )}
         </div>
         <div className={styles.headerActions}>
+          <button type="button" className={styles.headerBtn} title={tr("Треды")} aria-label={tr("Треды")} onClick={() => openThread(null)}>☰</button>
           <button
             className={`${styles.headerBtn} ${searchOpen ? styles.active : ''}`}
             onClick={handleSearchClick}
@@ -306,7 +311,7 @@ export default function ChatWindow({
         </div>
       )}
 
-      <MessageList query={q} matchId={matchId} key={`list-${chatVersion}`} />
+      <MessageList query={q} matchId={matchId} key={`list-${chatVersion}`} onOpenThread={openThread} />
       <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen} />
 
       {isDragging && (
@@ -320,6 +325,8 @@ export default function ChatWindow({
           </div>
         </div>
       )}
+
+      {threadSelection?.chatVersion === chatVersion && <ThreadPanel key={`${chatVersion}-${threadSelection.rootId ?? 'directory'}`} chatId={chatId} initialRootId={threadSelection.rootId} onClose={closeThread} />}
 
       {showGroupInfo && (
         <GroupInfoModal onClose={() => setShowGroupInfo(false)} />

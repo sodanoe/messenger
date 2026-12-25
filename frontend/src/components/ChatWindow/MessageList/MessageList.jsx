@@ -9,7 +9,7 @@ import MessageItem from '../MessageItem/MessageItem';
 import { useHistoryWindow } from './useHistoryWindow';
 import styles from './MessageList.module.css';
 
-export default function MessageList({ matchId, query }) {
+export default function MessageList({ matchId, query, onOpenThread }) {
   const messages = useAppStore((s) => s.messages);
   const nextCursor = useAppStore((s) => s.nextCursor);
   const hasMore = useAppStore((s) => s.hasMore);
@@ -115,7 +115,7 @@ export default function MessageList({ matchId, query }) {
           {visibleRows.map(({ message, day }) => (
             <div key={message.id} className={styles.item} data-row-id={message.id} data-day={day ? '1' : ''}>
               {day && <div className={styles.dayDivider}>{day}</div>}
-              <MessageItem message={message} query={query} selected={matchId === message.id} onJump={jump} highlighted={highlight === message.id} />
+              <MessageItem message={message} query={query} selected={matchId === message.id} onJump={jump} highlighted={highlight === message.id} onOpenThread={onOpenThread} />
             </div>
           ))}
         </div>

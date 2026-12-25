@@ -11,6 +11,10 @@ export function receive(msg, sync, notifyUser) {
     sync.refresh();
     return;
   }
+  if (msg.type === 'thread_updated') {
+    if (msg.chat_id === chat?.id) store.updateThreadCount(msg.root_id, msg.reply_count, msg.change_version);
+    return;
+  }
   if (msg.type === 'messages_read') {
     store.recordPeerRead(msg.chat_id, msg.message_id);
     return;
@@ -29,6 +33,9 @@ export function receive(msg, sync, notifyUser) {
     const newer = !(target?.last_message_id >= msg.id);
     if (chat?.id === chatId) {
       store.addMessage({ ...msg, content: msg.content || '', reactions: msg.reactions || [] });
+      if (msg.thread_root_id != null && msg.sender_id !== myId && !(store.readThrough[chatId] >= msg.id)) {
+        store.setChatUnread(chatId, true);
+      }
     } else if (newer && msg.sender_id !== myId && !msg.replay &&
                !(store.readThrough[chatId] >= msg.id)) {
       store.setChatUnread(chatId, true);

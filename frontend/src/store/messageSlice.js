@@ -2,9 +2,25 @@ function hideDeletedQuote(msg, deletedIds) {
   return deletedIds.has(msg.reply_to?.id) ? { ...msg, reply_to: null } : msg;
 }
 
+function rememberThreadCount(counts, msg) {
+  if (msg.thread_root_id != null || !Number.isInteger(msg.thread_reply_count)) return;
+  const version = msg.change_version ?? 0;
+  if (!counts.has(msg.id) || counts.get(msg.id).version <= version) {
+    counts.set(msg.id, { count: msg.thread_reply_count, version });
+  }
+}
+
+function decorateThreadCount(msg, counts) {
+  const entry = counts.get(msg.id);
+  return entry && entry.count !== msg.thread_reply_count ? { ...msg, thread_reply_count: entry.count } : msg;
+}
+
 export const messageSlice = (set) => ({
   // ── Messages ──────────────────────────────────────────
   messages: [],
+  threadCounts: new Map(),
+  threadRevision: 0,
+  threadDrafts: {},
   syncCursor: null,
   deletedIds: new Set(),
   nextCursor: null,
@@ -14,15 +30,18 @@ export const messageSlice = (set) => ({
   mergeHistory: (version, messages, nextCursor, syncCursor) =>
     set((state) => {
       if (state.chatVersion !== version) return state;
+      const threadCounts = new Map(state.threadCounts);
       const byId = new Map(state.messages.map(m => [m.id, m]));
       for (const msg of messages) {
-        if (state.deletedIds.has(msg.id)) continue;
+        if (state.deletedIds.has(msg.id) || msg.thread_root_id != null) continue;
+        rememberThreadCount(threadCounts, msg);
         if (!byId.has(msg.id) || byId.get(msg.id).replay) {
           byId.set(msg.id, hideDeletedQuote(msg, state.deletedIds));
         }
       }
       return {
-        messages: [...byId.values()].sort((a, b) => a.id - b.id),
+        messages: [...byId.values()].sort((a, b) => a.id - b.id).map(msg => decorateThreadCount(msg, threadCounts)),
+        threadCounts,
         nextCursor,
         syncCursor: state.syncCursor ?? syncCursor ?? null,
         hasMore: nextCursor != null,
@@ -35,7 +54,9 @@ export const messageSlice = (set) => ({
     set(state => {
       if (version !== state.chatVersion) return state;
       const old = new Map(before.map(m => [m.id, m]));
-      const byId = new Map(restored.filter(m => !state.deletedIds.has(m.id))
+      const threadCounts = new Map(state.threadCounts);
+      for (const msg of restored) rememberThreadCount(threadCounts, msg);
+      const byId = new Map(restored.filter(m => !state.deletedIds.has(m.id) && m.thread_root_id == null)
         .map(m => [m.id, hideDeletedQuote(m, state.deletedIds)]));
       let loadedOlder = false;
       for (const msg of state.messages) {
@@ -46,7 +67,8 @@ export const messageSlice = (set) => ({
       }
       const nextCursor = loadedOlder ? state.nextCursor : cursor;
       return {
-        messages: [...byId.values()].sort((a,b) => a.id - b.id),
+        messages: [...byId.values()].sort((a,b) => a.id - b.id).map(msg => decorateThreadCount(msg, threadCounts)),
+        threadCounts, threadRevision: state.threadRevision + 1,
         syncCursor, nextCursor, hasMore: nextCursor != null,
         galleryVersion: state.galleryVersion + 1,
         replyTo: byId.has(state.replyTo?.id) ? state.replyTo : null,
@@ -61,15 +83,19 @@ export const messageSlice = (set) => ({
       return state.syncCursor === syncCursor ? state : { syncCursor };
     }
     const deletedIds = new Set([...state.deletedIds, ...page.deleted_ids]);
+    const threadCounts = new Map(state.threadCounts);
+    for (const id of page.deleted_ids) threadCounts.delete(id);
     const changes = new Map(page.messages.map(m => [m.id, m]));
     const items = new Map(state.messages.filter(m => !deletedIds.has(m.id)).map(m => [m.id, m]));
     for (const [id, msg] of changes) {
+      if (msg.thread_root_id != null) continue;
+      rememberThreadCount(threadCounts, msg);
       const current = items.get(id);
       if (deletedIds.has(id) || (!current && state.hasMore && id < state.nextCursor)) continue;
       if (current?.change_version > msg.change_version) continue;
       items.set(id, msg);
     }
-    const messages = [...items.values()].sort((a, b) => a.id - b.id).map(msg => {
+    const messages = [...items.values()].sort((a, b) => a.id - b.id).map(m => decorateThreadCount(m, threadCounts)).map(msg => {
       if (!msg.reply_to) return msg;
       const id = msg.reply_to.id;
       if (deletedIds.has(id)) return { ...msg, reply_to: null };
@@ -82,22 +108,25 @@ export const messageSlice = (set) => ({
     if (replyTo && changes.has(replyTo.id)) {
       replyTo = { ...replyTo, content: (items.get(replyTo.id) || changes.get(replyTo.id)).content };
     }
-    return { syncCursor, deletedIds, messages, replyTo, galleryVersion: state.galleryVersion + 1 };
+    return { syncCursor, deletedIds, messages, replyTo, threadCounts, threadRevision: state.threadRevision + 1, galleryVersion: state.galleryVersion + 1 };
   }),
 
   addMessage: (msg) =>
     set((state) => {
+      if (msg.thread_root_id != null) return { threadRevision: state.threadRevision + 1, galleryVersion: state.galleryVersion + (msg.media_url ? 1 : 0) };
       if (state.deletedIds.has(msg.id) || state.messages.some((m) => m.id === msg.id)) return state;
-      const messages = [...state.messages, hideDeletedQuote(msg, state.deletedIds)];
+      const messages = [...state.messages, decorateThreadCount(hideDeletedQuote(msg, state.deletedIds), state.threadCounts)];
       if (messages.at(-2)?.id > msg.id) messages.sort((a, b) => a.id - b.id);
-      return { messages, galleryVersion: state.galleryVersion + (msg.media_url ? 1 : 0) };
+      return { messages, threadRevision: state.threadRevision + 1, galleryVersion: state.galleryVersion + (msg.media_url ? 1 : 0) };
     }),
 
   removeMessage: (msgId) =>
     set((state) => {
       const deletedIds = new Set(state.deletedIds).add(msgId);
+      const threadCounts = new Map(state.threadCounts);
+      threadCounts.delete(msgId);
       return {
-        deletedIds,
+        deletedIds, threadCounts, threadRevision: state.threadRevision + 1,
         galleryVersion: state.galleryVersion + 1,
         replyTo: state.replyTo?.id === msgId ? null : state.replyTo,
         messages: state.messages.filter(m => m.id !== msgId)
@@ -108,6 +137,7 @@ export const messageSlice = (set) => ({
   editMessage: (id, content, version) => set(state => {
     if (state.messages.find(m => m.id === id)?.change_version > version) return state;
     return {
+      threadRevision: state.threadRevision + 1,
       messages: state.messages.map(m => {
         if (m.id === id) return { ...m, content, change_version: version ?? m.change_version };
         if (m.reply_to?.id === id) return { ...m, reply_to: { ...m.reply_to, content: content.slice(0, 120) } };
@@ -119,8 +149,29 @@ export const messageSlice = (set) => ({
 
   updateMessageReactions: (msgId, reactions, version) =>
     set((state) => ({
+      threadRevision: state.threadRevision + 1,
       messages: state.messages.map((m) =>
         m.id === msgId && !(m.change_version > version) ? { ...m, reactions, change_version: version ?? m.change_version } : m
       ),
     })),
+  updateThreadCount: (rootId, count, version) => set(state => {
+    if (state.threadCounts.get(rootId)?.version > version) return state;
+    const threadCounts = new Map(state.threadCounts);
+    threadCounts.set(rootId, { count, version });
+    return {
+      threadCounts, threadRevision: state.threadRevision + 1,
+      messages: state.messages.map(msg => decorateThreadCount(msg, threadCounts)),
+    };
+  }),
+  refreshThreads: () => set(state => ({ threadRevision: state.threadRevision + 1 })),
+  saveThreadDraft: (key, patch, sessionVersion) => set(state => {
+    if (sessionVersion !== state.sessionVersion) return state;
+    return { threadDrafts: { ...state.threadDrafts, [key]: { ...state.threadDrafts[key], ...patch } } };
+  }),
+  clearThreadDraft: (key, sessionVersion) => set(state => {
+    if (sessionVersion !== state.sessionVersion) return state;
+    const threadDrafts = { ...state.threadDrafts };
+    delete threadDrafts[key];
+    return { threadDrafts };
+  }),
 });

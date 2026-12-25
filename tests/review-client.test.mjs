@@ -341,7 +341,7 @@ test('Отложенные события не затирают превью и 
 test('После восстановления связи даже пустой чат догружается с цитатами', async t => {
   const env = await setup(url => {
     if (url === '/chats/') return Response.json({ chats: [env.group] });
-    if (url === '/chats/22/messages?mark_read=false') return Response.json({
+    if (url === '/chats/22/messages?scope=timeline&mark_read=false') return Response.json({
       messages: [{ id: 3, content: 'ответ', reply_to: { id: 1, content: 'источник' } }],
       next_cursor: null,
     });
@@ -369,7 +369,7 @@ test('Открытие и фоновая загрузка чата не подт
   await getGroupMessages(env.group.id);
   await getMessages(env.direct.id);
   assert.equal(env.get().chats.find(c => c.id === env.group.id).has_unread, true);
-  assert.ok(env.calls.every(c => c.url.endsWith('?mark_read=false')));
+  assert.ok(env.calls.every(c => c.url.endsWith('?scope=timeline&mark_read=false')));
 });
 
 test('Удаление чата и выход сбрасывают черновики и очередь ошибок', async () => {
@@ -723,4 +723,52 @@ test('Channel service uses v1 membership and ownership routes without changing c
   ]);
   assert.deepEqual(JSON.parse(env.calls[1].opts.body), {name:'Team',slug:'team-chat',visibility:'private',description:'Desc'});
   assert.deepEqual(JSON.parse(env.calls[4].opts.body), {user_id:3});
+});
+
+test('Thread replies update the chat checkpoint but never enter the timeline', async () => {
+  const env = await setup();
+  const state = env.get();
+  state.setCurrentChat(env.group);
+  const version = env.get().chatVersion;
+  state.mergeHistory(version, [{id:10,content:'root',change_version:1}], null, 1);
+  state.addMessage({id:11,thread_root_id:10,content:'reply',change_version:2});
+  state.updateThreadCount(10,1,3);
+  state.updateThreadCount(10,9,2); // delayed event must not undo newer count
+  assert.deepEqual(Array.from(env.get().messages, m => m.id), [10]);
+  assert.equal(env.get().messages[0].thread_reply_count,1);
+  state.applyChanges(version,1,{messages:[{id:10,content:'root',change_version:5,thread_reply_count:2},{id:12,content:'second reply',change_version:4,thread_root_id:10}],deleted_ids:[],sync_cursor:5});
+  assert.deepEqual(Array.from(env.get().messages, m => m.id), [10]);
+  assert.equal(env.get().messages[0].thread_reply_count,2);
+  assert.equal(env.get().syncCursor,5);
+  state.updateThreadCount(10,1,4);
+  assert.equal(env.get().messages[0].thread_reply_count,2);
+  state.mergeHistory(version,[{id:11,thread_root_id:10,content:'late page reply',change_version:2}],null);
+  assert.equal(env.get().messages.length,1);
+});
+
+test('Thread drafts are isolated by root and cleared on logout', async () => {
+  const env = await setup();
+  const s = env.get();
+  s.saveThreadDraft('22:10',{content:'draft A'},s.sessionVersion);
+  s.saveThreadDraft('22:11',{content:'draft B'},s.sessionVersion);
+  assert.equal(env.get().threadDrafts['22:10'].content,'draft A');
+  assert.equal(env.get().threadDrafts['22:11'].content,'draft B');
+  s.logout();
+  s.saveThreadDraft('22:10',{content:'stale'},s.sessionVersion);
+  assert.equal(Object.keys(env.get().threadDrafts).length,0);
+});
+
+test('Thread requests preserve the root in idempotency keys and API routes', async () => {
+  const env = await setup(() => Response.json({id:99}));
+  const {newRequest,postMessage} = await env.load('services/sendMessage.js');
+  const {listThreads,getThread} = await env.load('services/threads.js');
+  const a = newRequest('reply',null,null,null,10);
+  assert.equal(newRequest('reply',null,null,a,10).client_id,a.client_id);
+  assert.notEqual(newRequest('reply',null,null,a,11).client_id,a.client_id);
+  await postMessage(22,'reply',null,null,a.client_id,10);
+  await listThreads(22,5);
+  await getThread(22,10,7);
+  assert.deepEqual(JSON.parse(env.calls[0].opts.body), {content:'reply',media_id:null,reply_to_id:null,client_id:a.client_id,thread_root_id:10});
+  assert.equal(env.calls[1].url,'/chats/22/threads/?limit=50&cursor=5');
+  assert.equal(env.calls[2].url,'/chats/22/threads/10/messages?limit=50&cursor=7');
 });

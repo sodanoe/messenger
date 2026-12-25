@@ -9,15 +9,15 @@ function requestId() {
   return Array.from(data, b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function newRequest(content, mediaId = null, replyId = null, prior = null) {
-  if (prior && prior.content === content && prior.media_id === mediaId && prior.reply_to_id === replyId) {
+export function newRequest(content, mediaId = null, replyId = null, prior = null, threadRootId = null) {
+  if (prior && prior.content === content && prior.media_id === mediaId && prior.reply_to_id === replyId && (prior.thread_root_id ?? null) === threadRootId) {
     return prior;
   }
-  return { content, media_id: mediaId, reply_to_id: replyId, client_id: requestId() };
+  return { content, media_id: mediaId, reply_to_id: replyId, client_id: requestId(), ...(threadRootId != null ? {thread_root_id: threadRootId} : {}) };
 }
 
-export async function postMessage(chatId, content, mediaId = null, replyId = null, key = requestId()) {
-  const request = { content: content || '', media_id: mediaId, reply_to_id: replyId, client_id: key };
+export async function postMessage(chatId, content, mediaId = null, replyId = null, key = requestId(), threadRootId = null) {
+  const request = { content: content || '', media_id: mediaId, reply_to_id: replyId, client_id: key, ...(threadRootId != null ? {thread_root_id: threadRootId} : {}) };
   const { sessionVersion } = useAppStore.getState();
   const send = () => api('/chats/' + chatId + '/messages', 'POST', request, true, AbortSignal.timeout(30000));
   try {

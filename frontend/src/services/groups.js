@@ -18,8 +18,8 @@ export async function deleteGroup(groupId) {
 
 export async function getGroupMessages(groupId, cursor = null) {
   const url = cursor
-    ? `/chats/${groupId}/messages?cursor=${cursor}`
-    : `/chats/${groupId}/messages?mark_read=false`;
+    ? `/chats/${groupId}/messages?scope=timeline&cursor=${cursor}`
+    : `/chats/${groupId}/messages?scope=timeline&mark_read=false`;
   return api(url);
 }
 

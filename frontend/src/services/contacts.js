@@ -23,8 +23,8 @@ export async function ensureContact(username) {
 
 export async function getMessages(chatId, cursor = null) {
   const url = cursor
-    ? `/chats/${chatId}/messages?cursor=${cursor}`
-    : `/chats/${chatId}/messages?mark_read=false`;
+    ? `/chats/${chatId}/messages?scope=timeline&cursor=${cursor}`
+    : `/chats/${chatId}/messages?scope=timeline&mark_read=false`;
   return api(url);
 }
 

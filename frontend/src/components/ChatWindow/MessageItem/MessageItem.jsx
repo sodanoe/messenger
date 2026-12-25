@@ -18,7 +18,7 @@ const CONTEXT_MENU_ITEM_HEIGHT = 40;
 const CONTEXT_MENU_PADDING = 8;
 const CONTEXT_MENU_MARGIN = 8;
 
-function MessageItem({ message, onJump, highlighted, query, selected }) {
+function MessageItem({ message, onJump, highlighted, query, selected, onOpenThread }) {
   useLanguage();
   const me = useAppStore(s => s.me);
   const currentChat = useAppStore(s => s.currentChat);
@@ -224,6 +224,10 @@ function MessageItem({ message, onJump, highlighted, query, selected }) {
             )}
           </div>
 
+          {onOpenThread && message.id && message.thread_root_id == null && (
+            <button type="button" className={styles.threadBtn} title={tr("Ответить в треде")}
+              onClick={() => onOpenThread(message.id)}>{message.thread_reply_count ? tr("Ответов: {}", message.thread_reply_count) : tr("Тред")}</button>
+          )}
           {Object.keys(grouped).length > 0 && (
             <div className={styles.reactions}>
               {Object.entries(grouped).map(([emoji, { count, mine }]) => {

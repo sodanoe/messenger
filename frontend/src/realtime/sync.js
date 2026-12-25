@@ -55,7 +55,7 @@ export function createSync() {
       let cursor = null;
       let checkpoint = null;
       do {
-        const page = await fetchPage(path + '/messages' + (cursor ? '?cursor=' + cursor : '?mark_read=false'));
+        const page = await fetchPage(path + '/messages' + (cursor ? '?scope=timeline&cursor=' + cursor : '?scope=timeline&mark_read=false'));
         if (obsolete()) return;
         if (cursor == null) checkpoint = page.sync_cursor ?? null;
         restored.push(...page.messages);
@@ -82,6 +82,7 @@ export function createSync() {
           through = page.through;
         }
       }
+      state.refreshThreads();
       delay = 2000;
     } catch (error) {
       if (obsolete()) return;

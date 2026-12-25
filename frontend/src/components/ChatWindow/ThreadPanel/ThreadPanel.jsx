@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { tr, useLanguage } from '../../../i18n';
+import useAppStore from '../../../store/useAppStore';
+import { api, uploadMedia } from '../../../services/api';
+import { getThread, listThreads } from '../../../services/threads';
+import { newRequest, postMessage } from '../../../services/sendMessage';
+import { usePrivateImage } from '../../../hooks/usePrivateImage';
+import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
+import { fmtTime } from '../../../utils/format';
+import CodeBlock from '../MessageItem/CodeBlock/CodeBlock';
+import toast from 'react-hot-toast';
+import styles from './ThreadPanel.module.css';
+
+const EMPTY_DRAFT = Object.freeze({ content: '', media: null, retry: null });
+const itemId = (item, root) => root == null ? item.root_id : item.id;
+const nearBottom = box => box && box.scrollHeight - box.clientHeight - box.scrollTop < 48;
+
+function ThreadMessage({ message, root = false, onDelete, onEdit, onReact }) {
+  const me = useAppStore(s => s.me);
+  const customEmojis = useAppStore(s => s.customEmojis);
+  const image = usePrivateImage(message?.media_url);
+  if (!message) return <div className={styles.deleted}>{tr('Исходное сообщение удалено')}</div>;
+  const reactions = new Map();
+  for (const reaction of message.reactions || []) {
+    const item = reactions.get(reaction.emoji) || { count: 0, mine: false };
+    item.count++; item.mine ||= reaction.user_id === me?.id;
+    reactions.set(reaction.emoji, item);
+  }
+  return <article className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id}>
+    <header><strong>{message.sender_username || tr('Неизвестный')}</strong><time>{fmtTime(message.created_at)}</time></header>
+    {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {message.reply_to.content || tr('Фото')}</div>}
+    {message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
+    {message.content && <div className={styles.content}>
+      {splitCodeBlocks(message.content).map((part, i) => part.type === 'code'
+        ? <CodeBlock key={i} lang={part.lang} code={part.content} />
+        : <span key={i}>{formatMessageContent(part.content, customEmojis, { emoji: styles.emoji, link: styles.link })}</span>)}
+    </div>}
+    {!root && <footer className={styles.messageActions}>
+      {[...reactions].map(([emoji, value]) => <button key={emoji} className={value.mine ? styles.reacted : ''} onClick={() => onReact(message.id, emoji)}>{emoji} {value.count}</button>)}
+      {!reactions.has('👍') && <button title={tr('Добавить реакцию')} onClick={() => onReact(message.id, '👍')}>👍</button>}
+      {message.sender_id === me?.id && <>
+        <button onClick={() => onEdit(message)}>{tr('Редактировать')}</button>
+        <button onClick={() => onDelete(message.id)}>{tr('Удалить')}</button>
+      </>}
+    </footer>}
+  </article>;
+}
+
+export default function ThreadPanel({ chatId, initialRootId, onClose }) {
+  useLanguage();
+  const [rootId, setRootId] = useState(initialRootId ?? null);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const snapshot = useRef(null);
+  const request = useRef(null);
+  const scroll = useRef(null);
+  const scrollAdjust = useRef(null);
+  const mounted = useRef(false);
+  const readInFlight = useRef(false);
+  const chatVersion = useAppStore(s => s.chatVersion);
+  const sessionVersion = useAppStore(s => s.sessionVersion);
+  const revision = useAppStore(s => s.threadRevision);
+  const key = rootId == null ? 'directory' : String(rootId);
+  const draftKey = `${chatId}:${key}`;
+  const draft = useAppStore(s => s.threadDrafts[draftKey] || EMPTY_DRAFT);
+  const preview = usePrivateImage(draft.media?.url);
+  const saveDraft = patch => useAppStore.getState().saveThreadDraft(draftKey, patch, sessionVersion);
+  const liveData = data?.key === key ? data : null;
+
+  const load = useCallback(async (more = false) => {
+    const old = snapshot.current?.key === key ? snapshot.current : null;
+    if (more && (!old?.cursor || request.current)) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setError('');
+    const box = scroll.current;
+    const follow = rootId != null && (!old || nearBottom(box));
+    const restoreTop = more && box ? { height: box.scrollHeight, top: box.scrollTop } : null;
+    const fetch = cursor => rootId == null ? listThreads(chatId, cursor, controller.signal) : getThread(chatId, rootId, cursor, controller.signal);
+    try {
+      let cursor = more ? old.cursor : null;
+      let root = old?.root ?? null, count = old?.count ?? 0;
+      const entries = new Map((more ? old.items : []).map(item => [itemId(item, rootId), item]));
+      const oldest = !more && old?.items.length ? itemId(old.items.at(-1), rootId) : null;
+      do {
+        const page = await fetch(cursor);
+        if (controller.signal.aborted || request.current !== controller || useAppStore.getState().chatVersion !== chatVersion) return;
+        if (rootId != null) { root = page.root; count = page.reply_count; }
+        for (const item of (rootId == null ? page.threads : page.messages)) entries.set(itemId(item, rootId), item);
+        cursor = page.next_cursor ?? null;
+      } while (!more && cursor != null && oldest != null && cursor > oldest);
+      const result = { key, root, count, cursor, items: [...entries.values()].sort((a,b) => itemId(b, rootId) - itemId(a, rootId)) };
+      scrollAdjust.current = follow && !more ? 'tail' : restoreTop;
+      snapshot.current = result;
+      setData(result);
+    } catch (e) {
+      if (!controller.signal.aborted && request.current === controller) {
+        if ([403, 404].includes(e.status)) { snapshot.current = null; setData(null); }
+        setError(e.message);
+      }
+    } finally {
+      if (request.current === controller) { request.current = null; setLoading(false); }
+    }
+  }, [chatId, rootId, key, chatVersion]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; request.current?.abort(); request.current = null; };
+  }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => load(), 120);
+    return () => { clearTimeout(timer); request.current?.abort(); request.current = null; };
+  }, [load, revision]);
+  useEffect(() => {
+    const box = scroll.current, adjust = scrollAdjust.current;
+    if (!box || !adjust) return;
+    const frame = requestAnimationFrame(() => {
+      if (adjust === 'tail') box.scrollTop = box.scrollHeight;
+      else box.scrollTop = adjust.top + (box.scrollHeight - adjust.height);
+      scrollAdjust.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [data]);
+
+  const markRead = useCallback(async () => {
+    const latest = liveData?.items[0]?.id;
+    const state = useAppStore.getState();
+    if (rootId == null || !latest || latest <= (state.readThrough[chatId] || 0) || document.hidden || !nearBottom(scroll.current) || state.chatVersion !== chatVersion || readInFlight.current) return;
+    readInFlight.current = true;
+    try {
+      const receipt = await api(`/chats/${chatId}/read`, 'POST', { message_id: latest });
+      if (useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().markRead(chatId, receipt?.read_through || latest);
+    } catch { /* Retry on the next visible scroll/focus/reload. */ }
+    finally { readInFlight.current = false; }
+  }, [chatId, rootId, chatVersion, liveData]);
+  useEffect(() => {
+    const timer = setTimeout(markRead, 250);
+    document.addEventListener('visibilitychange', markRead);
+    window.addEventListener('focus', markRead);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', markRead); window.removeEventListener('focus', markRead); };
+  }, [markRead]);
+  useEffect(() => {
+    const close = e => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [onClose]);
+
+  async function send(e) {
+    e.preventDefault();
+    const content = draft.content?.trim() || '';
+    if (busy || uploading || rootId == null || (!content && !draft.media)) return;
+    if ([...content].length > 32768) return toast.error(tr('В сообщении больше 32 768 символов'));
+    const request = newRequest(content, draft.media?.id ?? null, null, draft.retry, rootId);
+    saveDraft({ retry: request });
+    setBusy(true);
+    try {
+      const msg = await postMessage(chatId, content, draft.media?.id ?? null, null, request.client_id, rootId);
+      const state = useAppStore.getState();
+      if (state.sessionVersion !== sessionVersion) return;
+      state.clearThreadDraft(draftKey, sessionVersion);
+      state.updateChatLastMessage(chatId, msg.content || tr('Файл'), msg.created_at, msg.id, msg.sender_id);
+      if (state.chatVersion === chatVersion) state.refreshThreads();
+    } catch (e) { if (mounted.current) toast.error(e.message); }
+    finally { if (mounted.current) setBusy(false); }
+  }
+
+  async function attach(e) {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file || uploading) return;
+    setUploading(true);
+    try {
+      const media = await uploadMedia(file);
+      saveDraft({ media, retry: null });
+    } catch (e) { if (mounted.current) toast.error(e.message); }
+    finally { if (mounted.current) setUploading(false); }
+  }
+
+  async function mutate(path, method, body) {
+    try { await api(path, method, body); if (useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().refreshThreads(); }
+    catch (e) { if (mounted.current) toast.error(e.message); }
+  }
+  function edit(msg) {
+    const content = prompt(tr('Редактировать сообщение'), msg.content || '');
+    if (!content?.trim() || [...content].length > 32768) return;
+    mutate(`/chats/${chatId}/messages/${msg.id}`, 'PUT', { new_content: content });
+  }
+  function remove(id) {
+    if (confirm(tr('Удалить сообщение?'))) mutate(`/chats/${chatId}/messages/${id}`, 'DELETE');
+  }
+  function react(id, emoji) { mutate(`/chats/${chatId}/messages/${id}/reactions`, 'POST', { emoji }); }
+
+  return <section className={styles.panel} aria-label={tr('Треды')} onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
+    onDragEnter={e => e.stopPropagation()} onDragOver={e => e.stopPropagation()} onDragLeave={e => e.stopPropagation()} onDrop={e => { e.preventDefault(); e.stopPropagation(); }}>
+    <header className={styles.header}>
+      {rootId != null && <button title={tr('К списку тредов')} aria-label={tr('К списку тредов')} onClick={() => setRootId(null)}>‹</button>}
+      <h2>{tr(rootId == null ? 'Треды' : 'Тред')}</h2>
+      {rootId != null && <span className={styles.hint}>{tr('Ответов: {}', liveData?.count || 0)}</span>}
+      <button title={tr('Закрыть треды')} aria-label={tr('Закрыть треды')} onClick={onClose}>✕</button>
+    </header>
+    <div ref={scroll} className={styles.scroll} onScroll={markRead} aria-busy={loading}>
+      {error && <div role="alert" className={styles.error}>{error}<button onClick={() => load()}>{tr('Повторить')}</button></div>}
+      {rootId == null ? <>
+        {liveData?.items.map(thread => <button key={thread.root_id} className={styles.threadRow} onClick={() => setRootId(thread.root_id)}>
+          <strong>{thread.root ? thread.root.content || tr('Фото') : tr('Исходное сообщение удалено')}</strong>
+          <span>{tr('Ответов: {}', thread.reply_count)} · {thread.last_reply.sender_username || ''}</span>
+          <small>{thread.last_reply.content || tr('Фото')}</small>
+        </button>)}
+        {!loading && !error && !liveData?.items.length && <div className={styles.empty}>{tr('Тредов пока нет')}</div>}
+        {liveData?.cursor != null && <button className={styles.more} onClick={() => load(true)} disabled={loading}>{tr('Ещё треды')}</button>}
+      </> : liveData && <>
+        <ThreadMessage root message={liveData.root} />
+        {liveData.cursor != null && <button className={styles.more} onClick={() => load(true)} disabled={loading}>{tr('Показать предыдущие сообщения')}</button>}
+        {[...liveData.items].reverse().map(msg => <ThreadMessage key={msg.id} message={msg} onEdit={edit} onDelete={remove} onReact={react} />)}
+      </>}
+      {loading && <div className={styles.empty}>{tr('Загрузка…')}</div>}
+    </div>
+    {rootId != null && (!error || liveData) && <form className={styles.composer} onSubmit={send}>
+      {draft.media && <div className={styles.pending}>{preview && <img src={preview} alt={tr('Фото')} />}<span>{draft.media.original_name || tr('Фото')}</span><button type="button" onClick={() => saveDraft({media:null,retry:null})}>✕</button></div>}
+      <textarea aria-label={tr('Ответ в треде')} placeholder={tr('Ответ в треде')} value={draft.content || ''} onChange={e => saveDraft({content:e.target.value})}
+        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} rows={2} />
+      <div className={styles.composerActions}>
+        <label className={styles.attach}>{tr('Прикрепить картинку')}<input type="file" accept="image/*,.heic,.heif" onChange={attach} disabled={uploading || busy} hidden /></label>
+        <button type="submit" disabled={busy || uploading || (!draft.content?.trim() && !draft.media)}>{tr('Отправить')}</button>
+      </div>
+    </form>}
+  </section>;
+}
