@@ -7,7 +7,7 @@ export default defineConfig({
   base: "/",
   server: {
     proxy: {
-      "^/(auth|users|contacts|chats|media|admin|emojis|ws)(/|[?]|$)": {
+      "^/(api/v1|auth|users|contacts|chats|media|admin|emojis|ws)(/|[?]|$)": {
         target: process.env.VITE_PROXY_TARGET || "http://127.0.0.1:8000",
         ws: true,
       },

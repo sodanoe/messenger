@@ -71,20 +71,22 @@ async def lifespan(app: FastAPI):
     await close_redis()
 
 
-app = FastAPI(title="Messenger API", lifespan=lifespan)
+# Both API surfaces share the same routers, services and root lifespan.
+def _include_application_routes(target: FastAPI) -> None:
+    for router in (auth, contacts, users, ws):
+        target.include_router(router.router)
+    target.mount("/media/emojis", StaticFiles(directory=EMOJI_DIR), name="emojis")
+    for router in (media, admin, emojis, chat, messages, members, reactions):
+        target.include_router(router.router)
 
+
+app = FastAPI(title="Messenger API (legacy)", lifespan=lifespan)
 app.include_router(health.router)
-app.include_router(auth.router)
-app.include_router(contacts.router)
-app.include_router(users.router)
-app.include_router(ws.router)
 os.makedirs(EMOJI_DIR, exist_ok=True)
-app.mount("/media/emojis", StaticFiles(directory=EMOJI_DIR), name="emojis")
-app.include_router(media.router)
-app.include_router(admin.router)
-app.include_router(emojis.router)
-# ── chat domain (все под /chats/...) ──────────
-app.include_router(chat.router)
-app.include_router(messages.router)
-app.include_router(members.router)
-app.include_router(reactions.router)
+_include_application_routes(app)
+
+# A sub-application keeps its own OpenAPI schema and Swagger UI. It uses
+# the root app's lifespan and shared dependencies, not separate services.
+api_v1 = FastAPI(title="Messenger API", version="1.0.0")
+_include_application_routes(api_v1)
+app.mount("/api/v1", api_v1, name="api-v1")

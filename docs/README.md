@@ -13,6 +13,7 @@
 - Проверяете безопасность → [SECURITY.md](SECURITY.md)
 - Пишете или запускаете тесты → [TESTING.md](TESTING.md)
 - Ищете, почему принято решение → [DECISIONS.md](DECISIONS.md)
+- План развития → [ROADMAP.md](ROADMAP.md)
 
 ## Карта документов
 

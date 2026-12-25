@@ -20,7 +20,6 @@ COOKIE_OPTS = dict(
     secure=settings.COOKIE_SECURE,
     samesite="strict",
     max_age=30 * 86400,
-    path="/auth",
 )
 
 
@@ -40,17 +39,23 @@ class TokenResponse(BaseModel):
     token_type: str
 
 
-def _set_refresh_cookie(response: Response, token: str) -> None:
-    response.set_cookie(value=token, **COOKIE_OPTS)
+def _refresh_cookie_path(request: Request) -> str:
+    # Mounted APIs have a root_path; keep the cookies scoped to their auth routes.
+    return request.scope.get("root_path", "").rstrip("/") + "/auth"
 
 
-def _clear_refresh_cookie(response: Response) -> None:
-    response.delete_cookie(key=REFRESH_COOKIE, path="/auth")
+def _set_refresh_cookie(request: Request, response: Response, token: str) -> None:
+    response.set_cookie(value=token, path=_refresh_cookie_path(request), **COOKIE_OPTS)
+
+
+def _clear_refresh_cookie(request: Request, response: Response) -> None:
+    response.delete_cookie(key=REFRESH_COOKIE, path=_refresh_cookie_path(request))
 
 
 @router.post("/register", response_model=TokenResponse)
 async def register(
     body: RegisterRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
@@ -58,7 +63,7 @@ async def register(
     access, refresh = await AuthService(db).register(
         body.username, body.password, body.invite_code, redis
     )
-    _set_refresh_cookie(response, refresh)
+    _set_refresh_cookie(request, response, refresh)
     return {"access_token": access, "token_type": "bearer"}
 
 
@@ -77,7 +82,7 @@ async def login(
     service = AuthService(db)
     await service.check_rate_limit(ip, redis)
     access, refresh = await service.login(body.username, body.password, redis)
-    _set_refresh_cookie(response, refresh)
+    _set_refresh_cookie(request, response, refresh)
     return {"access_token": access, "token_type": "bearer"}
 
 
@@ -105,7 +110,7 @@ async def logout(
     await TokenService().logout(
         refresh, get_redis(), token if scheme.lower() == "bearer" else None
     )
-    _clear_refresh_cookie(response)
+    _clear_refresh_cookie(request, response)
 
 
 class PasswordChange(BaseModel):
@@ -116,6 +121,7 @@ class PasswordChange(BaseModel):
 @router.post("/change-password", status_code=204)
 async def change_password(
     body: PasswordChange,
+    request: Request,
     response: Response,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -123,7 +129,7 @@ async def change_password(
     await AuthService(db).change_password(
         current_user.id, body.old_password, body.new_password, get_redis()
     )
-    _clear_refresh_cookie(response)
+    _clear_refresh_cookie(request, response)
 
 
 @router.post("/invite")

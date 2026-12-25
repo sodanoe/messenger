@@ -182,7 +182,8 @@ node --experimental-vm-modules --test tests/review-client.test.mjs
 
 - [Архитектура](docs/ARCHITECTURE.md) — компоненты, потоки данных, модель консистентности.
 - [Модель данных](docs/DATA_MODEL.md) — таблицы, ограничения, ключи Redis, миграции.
-- [HTTP API и WebSocket](docs/API.md) — эндпоинты, события, ошибки.
+- [HTTP API и WebSocket](docs/API.md) — v1, эндпоинты, события, ошибки.
+- [Roadmap](docs/ROADMAP.md) — направление развития и этапы к 1.0.
 - [Безопасность](docs/SECURITY.md) — аутентификация, авторизация, шифрование, ограничения.
 - [Разработка](docs/DEVELOPMENT.md) — локальный запуск, конфигурация, соглашения.
 - [Тестирование](docs/TESTING.md) — наборы тестов и изолированный стенд.

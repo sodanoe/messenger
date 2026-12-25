@@ -1,13 +1,15 @@
 # HTTP API и WebSocket
 
-Актуально для коммита `187a833`. Интерактивная OpenAPI-документация доступна в рантайме по адресу `/docs` (Swagger UI).
+Публичный API v1 доступен через `/api/v1`. Swagger UI: `/api/v1/docs`, спецификация: `/api/v1/openapi.json`. Старые `/docs` и `/openapi.json` сохранены для совместимости.
 
 ## 1. Соглашения
 
-- Base URL — корень приложения, например `https://messenger.example.com`. Отдельного префикса `/api` нет.
+- Base URL для новых клиентов — `https://messenger.example.com/api/v1`. Пути endpoints в этом документе относительны к Base URL; например, `POST /auth/login` означает `POST /api/v1/auth/login`. Старые пути от корня остаются на время миграции существующего клиента.
+- URL медиа, возвращённые сервером, остаются абсолютными относительно origin (например, `/media/...`); используйте их как есть, не добавляйте префикс вручную.
+- WebSocket v1: `/api/v1/ws`; выдача тикета — `/api/v1/auth/ws/ticket`. Health-проверки эксплуатации остаются на `/health/live` и `/health/ready`.
 - Формат — JSON, кроме загрузки файлов (`multipart/form-data`) и отдачи медиа.
 - Авторизация — `Authorization: Bearer <access_token>` для всех закрытых endpoints.
-- Refresh-токен передаётся в HttpOnly cookie `refresh_token` с `Path=/auth`.
+- Refresh-токен передаётся в HttpOnly cookie `refresh_token` с `Path=/api/v1/auth` (у прежнего API — `/auth`). Используйте один Base URL для входа, refresh и выхода; переход на v1 требует нового входа.
 - Ошибки — `{"detail": "..."}` или массив ошибок валидации Pydantic.
 - Даты — ISO 8601, ID — целые числа.
 - Изменяющие операции требуют членства в чате; проверка выполняется на стороне сервиса.
