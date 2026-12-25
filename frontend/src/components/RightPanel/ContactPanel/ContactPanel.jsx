@@ -87,11 +87,11 @@ export default function ContactPanel({ onClose, onMembers }) {
 
   useEffect(() => {
     if (!currentChat?.id) return;
-    let active = true;
-    api('/chats/' + currentChat.id + '/media', 'GET')
-      .then(data => { if (active) setGallery(data); })
-      .catch(() => { if (active) setGallery({ error: true }); });
-    return () => { active = false; };
+    const controller = new AbortController();
+    api('/chats/' + currentChat.id + '/media', 'GET', null, true, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setGallery(data); })
+      .catch(() => { if (!controller.signal.aborted) setGallery({ error: true }); });
+    return () => controller.abort();
   }, [currentChat?.id, galleryVersion]);
 
   async function loadMore() {
@@ -149,7 +149,7 @@ export default function ContactPanel({ onClose, onMembers }) {
   if (!currentChat) return null;
 
   return (
-    <div className={styles.panel}>
+    <div className={styles.panel} data-media-panel>
       <button className={styles.closeBtn} onClick={onClose} title={tr("Закрыть (Esc)")}>✕</button>
 
       <div className={styles.profileCard}>
@@ -203,7 +203,7 @@ export default function ContactPanel({ onClose, onMembers }) {
             {media.map(item => (
               <button key={item.id} className={styles.mediaCell} aria-label={tr("Открыть фото")}
                 onClick={() => select(item.id)}>
-                <PrivateImage path={item.url} alt={tr("Фото")} loading="lazy" />
+                <PrivateImage path={item.url} alt={tr("Фото")} lazy loading="lazy" />
               </button>
             ))}
           </div>

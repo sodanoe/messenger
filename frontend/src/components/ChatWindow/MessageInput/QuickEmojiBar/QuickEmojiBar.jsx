@@ -2,6 +2,7 @@ import { tr, useLanguage } from '../../../../i18n';
 import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../../../store/useAppStore';
 import { api } from '../../../../services/api';
+import { refreshCustomEmojis } from '../../../../services/customEmojis';
 import styles from './QuickEmojiBar.module.css';
 import toast from 'react-hot-toast';
 
@@ -38,7 +39,7 @@ function EmojiPicker({ language, custom, onSelect }) {
       data={data}
       custom={custom}
       onEmojiSelect={onSelect}
-      theme="dark"
+      theme={localStorage.getItem("theme") || "auto"}
       locale={language}
       i18n={i18n}
       previewPosition="none"
@@ -60,6 +61,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
       id: e.shortcode, name: e.shortcode, keywords: [e.shortcode], skins: [{ src: e.url }],
     })),
   }];
+  useEffect(() => { refreshCustomEmojis().catch(() => {}); }, []);
   const [showManager, setShowManager] = useState(false);
   const [shortcode, setShortcode] = useState('');
   const [pendingFile, setPendingFile] = useState(null);
@@ -69,8 +71,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
 
   async function loadEmojis() {
     try {
-      const data = await api('/emojis/');
-      useAppStore.getState().setCustomEmojis(data.emojis || []);
+      await refreshCustomEmojis(true);
     } catch (e) {
       toast.error(e.message);
     }

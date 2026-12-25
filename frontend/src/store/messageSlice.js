@@ -1,3 +1,13 @@
+function isImageMedia(msg) {
+  return Boolean(msg?.media_url && !msg.attachment && !msg.media_url.endsWith('.bin'));
+}
+
+function bumpThreadRoot(state, rootId) {
+  const revisions = new Map(state.threadRootRevisions);
+  revisions.set(rootId, (revisions.get(rootId) || 0) + 1);
+  return {threadRootRevisions:revisions,threadDirectoryRevision:state.threadDirectoryRevision+1};
+}
+
 function hideDeletedQuote(msg, deletedIds) {
   return deletedIds.has(msg.reply_to?.id) ? { ...msg, reply_to: null } : msg;
 }
@@ -20,6 +30,8 @@ export const messageSlice = (set) => ({
   messages: [],
   threadCounts: new Map(),
   threadRevision: 0,
+  threadRootRevisions: new Map(),
+  threadDirectoryRevision: 0,
   threadDrafts: {},
   syncCursor: null,
   deletedIds: new Set(),
@@ -108,16 +120,23 @@ export const messageSlice = (set) => ({
     if (replyTo && changes.has(replyTo.id)) {
       replyTo = { ...replyTo, content: (items.get(replyTo.id) || changes.get(replyTo.id)).content };
     }
-    return { syncCursor, deletedIds, messages, replyTo, threadCounts, threadRevision: state.threadRevision + 1, galleryVersion: state.galleryVersion + 1 };
+    const before = new Map(state.messages.map(msg => [msg.id,msg]));
+    const relevant = page.messages.some(msg => msg.thread_root_id != null || (before.get(msg.id)?.change_version ?? -1) < (msg.change_version ?? 0))
+      || page.deleted_ids.some(id => !state.deletedIds.has(id));
+    const galleryChanged = page.messages.some(isImageMedia) ||
+      page.deleted_ids.some(id => !state.deletedIds.has(id) && (!before.has(id) || isImageMedia(before.get(id))));
+    return { syncCursor, deletedIds, messages, replyTo, threadCounts,
+      threadRevision: state.threadRevision + (relevant ? 1 : 0),
+      galleryVersion: state.galleryVersion + (galleryChanged ? 1 : 0) };
   }),
 
   addMessage: (msg) =>
     set((state) => {
-      if (msg.thread_root_id != null) return { threadRevision: state.threadRevision + 1, galleryVersion: state.galleryVersion + (msg.media_url ? 1 : 0) };
+      if (msg.thread_root_id != null) return { ...bumpThreadRoot(state,msg.thread_root_id), galleryVersion: state.galleryVersion + (isImageMedia(msg) ? 1 : 0) };
       if (state.deletedIds.has(msg.id) || state.messages.some((m) => m.id === msg.id)) return state;
       const messages = [...state.messages, decorateThreadCount(hideDeletedQuote(msg, state.deletedIds), state.threadCounts)];
       if (messages.at(-2)?.id > msg.id) messages.sort((a, b) => a.id - b.id);
-      return { messages, threadRevision: state.threadRevision + 1, galleryVersion: state.galleryVersion + (msg.media_url ? 1 : 0) };
+      return { messages, galleryVersion: state.galleryVersion + (isImageMedia(msg) ? 1 : 0) };
     }),
 
   removeMessage: (msgId) =>
@@ -159,11 +178,12 @@ export const messageSlice = (set) => ({
     const threadCounts = new Map(state.threadCounts);
     threadCounts.set(rootId, { count, version });
     return {
-      threadCounts, threadRevision: state.threadRevision + 1,
+      threadCounts, ...bumpThreadRoot(state,rootId),
       messages: state.messages.map(msg => decorateThreadCount(msg, threadCounts)),
     };
   }),
-  refreshThreads: () => set(state => ({ threadRevision: state.threadRevision + 1 })),
+  refreshThreads: (rootId = null) => set(state => rootId == null
+    ? {threadRevision:state.threadRevision+1} : bumpThreadRoot(state,rootId)),
   saveThreadDraft: (key, patch, sessionVersion) => set(state => {
     if (sessionVersion !== state.sessionVersion) return state;
     return { threadDrafts: { ...state.threadDrafts, [key]: { ...state.threadDrafts[key], ...patch } } };

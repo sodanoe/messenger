@@ -82,7 +82,7 @@ export function createSync() {
           through = page.through;
         }
       }
-      state.refreshThreads();
+      // applyChanges/syncHistory invalidate threads only when actual data changes.
       delay = 2000;
     } catch (error) {
       if (obsolete()) return;

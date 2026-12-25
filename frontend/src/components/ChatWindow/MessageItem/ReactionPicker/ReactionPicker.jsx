@@ -1,18 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { api } from '../../../../services/api';
+import { useEffect, useRef } from 'react';
+import { refreshCustomEmojis } from '../../../../services/customEmojis';
+import useAppStore from '../../../../store/useAppStore';
 import styles from './ReactionPicker.module.css';
 
 const STANDARD_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡'];
 
 export default function ReactionPicker({ onReact, onClose, position }) {
   const ref = useRef(null);
-  const [customEmojis, setCustomEmojis] = useState([]);
-
-  useEffect(() => {
-    api('/emojis/', 'GET')
-      .then((data) => setCustomEmojis(data.emojis || []))
-      .catch(console.error);
-  }, []);
+  const customEmojis = useAppStore(s => s.customEmojis);
+  useEffect(() => { refreshCustomEmojis().catch(() => {}); }, []);
 
   useEffect(() => {
     const onClick = (e) => {

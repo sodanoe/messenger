@@ -81,6 +81,7 @@ export default function ThreadPanel({ chatId, initialRootId, initialMessageId, o
   const chatVersion = useAppStore(s => s.chatVersion);
   const sessionVersion = useAppStore(s => s.sessionVersion);
   const revision = useAppStore(s => s.threadRevision);
+  const scopedRevision = useAppStore(s => rootId == null ? s.threadDirectoryRevision : (s.threadRootRevisions.get(rootId) || 0));
   const key = rootId == null ? 'directory' : String(rootId);
   const draftKey = `${chatId}:${key}`;
   const draft = useAppStore(s => s.threadDrafts[draftKey] || EMPTY_DRAFT);
@@ -138,7 +139,7 @@ export default function ThreadPanel({ chatId, initialRootId, initialMessageId, o
   useEffect(() => {
     const timer = setTimeout(() => load(), 120);
     return () => { clearTimeout(timer); request.current?.abort(); request.current = null; };
-  }, [load, revision]);
+  }, [load, revision, scopedRevision]);
   useEffect(() => {
     const box = scroll.current, adjust = scrollAdjust.current;
     if (!box || !adjust) return;
@@ -189,7 +190,7 @@ export default function ThreadPanel({ chatId, initialRootId, initialMessageId, o
       state.clearThreadDraft(draftKey, sessionVersion);
       mention.close();
       state.updateChatLastMessage(chatId, msg.content || (msg.attachment ? '📎 ' + msg.attachment.name : tr('🖼 Фотография')), msg.created_at, msg.id, msg.sender_id);
-      if (state.chatVersion === chatVersion) state.refreshThreads();
+      if (state.chatVersion === chatVersion) state.refreshThreads(rootId);
     } catch (e) { if (mounted.current) toast.error(e.message); }
     finally { if (mounted.current) setBusy(false); }
   }
@@ -206,7 +207,7 @@ export default function ThreadPanel({ chatId, initialRootId, initialMessageId, o
   }
 
   async function mutate(path, method, body) {
-    try { await api(path, method, body); if (useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().refreshThreads(); }
+    try { await api(path, method, body); if (useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().refreshThreads(rootId); }
     catch (e) { if (mounted.current) toast.error(e.message); }
   }
   function edit(msg) {

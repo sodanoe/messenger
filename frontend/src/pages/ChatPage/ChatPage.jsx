@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { api } from '../../services/api';
+import { refreshCustomEmojis } from '../../services/customEmojis';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import Sidebar from '../../components/Sidebar/Sidebar';
 import ChatWindow from '../../components/ChatWindow/ChatWindow';
@@ -12,10 +12,7 @@ export default function ChatPage() {
 
   const currentChat = useAppStore((s) => s.currentChat);
   const version = useAppStore(s => s.chatVersion);
-  const setCustomEmojis = useAppStore(s => s.setCustomEmojis);
-  useEffect(() => {
-    api('/emojis/').then(data => setCustomEmojis(data.emojis || [])).catch(() => {});
-  }, [setCustomEmojis]);
+  useEffect(() => { refreshCustomEmojis().catch(() => {}); }, []);
 
   return (
     <div className={`${styles.app} ${currentChat ? styles.chatOpen : ''}`}>

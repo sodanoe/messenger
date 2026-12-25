@@ -819,3 +819,46 @@ test('Mention inbox refreshes from live mention and handles navigation requests'
   state.clearMessageJump(jump.nonce);
   assert.equal(env.get().messageJump.threadRootId,70);
 });
+
+test('Unrelated timeline messages and clean sync pages do not reload active threads', async () => {
+  const env = await setup();
+  env.get().setCurrentChat(env.group);
+  const state = env.get();
+  state.mergeHistory(state.chatVersion,[{id:1,content:'root',change_version:1}],null,1);
+  const revision = env.get().threadRevision;
+  state.addMessage({id:2,content:'normal timeline message',change_version:2});
+  assert.equal(env.get().threadRevision,revision);
+  state.applyChanges(state.chatVersion,1,{messages:[{id:2,content:'normal timeline message',change_version:2}],deleted_ids:[],sync_cursor:2});
+  assert.equal(env.get().threadRevision,revision);
+  state.addMessage({id:3,thread_root_id:1,change_version:3,media_url:'/media/file.bin',attachment:{name:'file.txt'}});
+  assert.equal(env.get().threadRevision,revision);
+  assert.equal(env.get().threadRootRevisions.get(1),1);
+  assert.equal(env.get().threadRootRevisions.get(99),undefined);
+  assert.equal(env.get().threadDirectoryRevision,1);
+  const gallery = env.get().galleryVersion;
+  state.addMessage({id:4,thread_root_id:99,media_url:'/media/picture.jpg',change_version:4});
+  assert.equal(env.get().threadRootRevisions.get(1),1);
+  assert.equal(env.get().threadRootRevisions.get(99),1);
+  assert.equal(env.get().galleryVersion,gallery+1);
+});
+
+test('Emoji list is session-scoped, deduplicated and invalidated by a mutation', async () => {
+  let seq=0;
+  const env = await setup(url => {
+    assert.equal(url,'/emojis/');
+    return Response.json({emojis:[{id:++seq,shortcode:'sticker'}]});
+  });
+  const {refreshCustomEmojis} = await env.load('services/customEmojis.js');
+  const results = await Promise.all([refreshCustomEmojis(),refreshCustomEmojis(),refreshCustomEmojis()]);
+  assert.equal(env.calls.length,1);
+  assert.ok(results.every(items=>items[0].id===1));
+  assert.equal(env.get().customEmojis[0].id,1);
+  await refreshCustomEmojis();
+  assert.equal(env.calls.length,1);
+  await refreshCustomEmojis(true);
+  assert.equal(env.calls.length,2);
+  assert.equal(env.get().customEmojis[0].id,2);
+  env.get().logout();
+  assert.equal((await refreshCustomEmojis()).length,0);
+  assert.equal(env.get().customEmojis.length,0);
+});
