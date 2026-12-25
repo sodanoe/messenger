@@ -283,20 +283,20 @@ class MessageService:
     # ── get_history: orchestrator ───────────────────────────────────────
 
     async def get_history(
-        self, chat_id: int, user_id: int, cursor: int | None, mark_read: bool = True
+        self, chat_id: int, user_id: int, cursor: int | None, mark_read: bool = True, *, limit: int = PAGE_SIZE
     ) -> dict:
         await self._require_history_access(chat_id, user_id)
         # Capture before reading messages. A racing write can only be seen twice.
         position = await self.delivery.latest(chat_id) if cursor is None else None
 
         rows = await self.messages.get_history_with_details(
-            chat_id, cursor, PAGE_SIZE + 1
+            chat_id, cursor, limit + 1
         )
         if not rows:
             return {"messages": [], "next_cursor": None, "sync_cursor": position}
 
-        next_cursor = rows[PAGE_SIZE - 1][0].id if len(rows) > PAGE_SIZE else None
-        rows = rows[:PAGE_SIZE]
+        next_cursor = rows[limit - 1][0].id if len(rows) > limit else None
+        rows = rows[:limit]
 
         messages = await self._render(rows)
 
@@ -317,20 +317,20 @@ class MessageService:
         return self._assemble_messages(rows, contents, replies, reactions)
 
     async def changes(
-        self, chat_id: int, user_id: int, after: int, through: int | None
+        self, chat_id: int, user_id: int, after: int, through: int | None, *, limit: int = PAGE_SIZE
     ) -> dict:
         await self._require_history_access(chat_id, user_id)
         head = await self.delivery.latest(chat_id)
         end = head if through is None else through
         if not after <= end <= head:
             raise HTTPException(409, "Позиция истории устарела")
-        page = await self.delivery.page(chat_id, after, end, PAGE_SIZE + 1)
-        more = len(page) > PAGE_SIZE
-        page = page[:PAGE_SIZE]
+        page = await self.delivery.page(chat_id, after, end, limit + 1)
+        more = len(page) > limit
+        page = page[:limit]
         ids = [r.message_id for r in page]
         rows = (
             await self.messages.get_history_with_details(
-                chat_id, None, PAGE_SIZE, ids=ids
+                chat_id, None, limit, ids=ids
             )
             if ids
             else []

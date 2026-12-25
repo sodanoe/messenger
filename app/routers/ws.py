@@ -3,12 +3,18 @@ import logging
 from fastapi import APIRouter, Query, WebSocket
 
 from app.core.redis_client import get_redis
+from app.schemas.ws import server_event_schema
 from app.services.token_service import session_active
 from app.ws.session import WsSession
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["websocket"])
+
+
+@router.get("/ws/schema.json", response_model=None, summary="WebSocket server event JSON Schema")
+async def websocket_schema() -> dict:
+    return server_event_schema()
 
 
 @router.websocket("/ws")

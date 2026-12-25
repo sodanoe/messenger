@@ -394,3 +394,15 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(schema["$ref"], f"#/components/schemas/{name}", path)
             schema = paths["/chats/{chat_id}/members"]["post"]["responses"]["201"]["content"]["application/json"]["schema"]
             self.assertEqual(schema["type"], "null")
+
+    async def test_ws_schema_is_available_without_authentication(self):
+        from app.schemas.ws import server_event_schema
+
+        for prefix in ("", "/api/v1"):
+            status, _, body = await self.request("GET", prefix + "/ws/schema.json")
+            self.assertEqual(status, 200)
+            schema = json.loads(body)
+            self.assertEqual(schema, server_event_schema())
+            self.assertEqual(schema["$defs"]["ReplayMessageEvent"]["properties"]["replay"]["const"], True)
+            self.assertIn("change_version", schema["$defs"]["NewMessageEvent"]["required"])
+            self.assertNotIn("change_version", schema["$defs"]["ReplayMessageEvent"]["properties"])

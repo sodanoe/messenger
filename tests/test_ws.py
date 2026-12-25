@@ -207,4 +207,8 @@ def test_ws_offline_message_delivered_on_connect(client, make_user):
     with ws_sync.connect(_ws_url(ticket), open_timeout=5) as bob_ws:
         events = _drain_ws(bob_ws, duration=3.0)
         new_messages = [e for e in events if e.get("type") == "new_message"]
-        assert any(m.get("id") == msg["id"] for m in new_messages), events
+        from app.schemas.ws import ReplayMessageEvent, server_event_adapter
+
+        replay = next(m for m in new_messages if m["id"] == msg["id"])
+        assert isinstance(server_event_adapter.validate_python(replay), ReplayMessageEvent)
+        assert replay["replay"] is True and "change_version" not in replay

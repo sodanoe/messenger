@@ -4,6 +4,7 @@ import json
 
 from websockets.sync.client import connect
 
+from app.schemas.ws import server_event_adapter
 from tests.test_delivery_v2 import _chat
 from tests.test_review_regressions import auth
 
@@ -20,6 +21,7 @@ def _device(client, headers):
 def _until(device, expected):
     for _ in range(12):
         event = json.loads(device.recv(timeout=4))
+        server_event_adapter.validate_python(event)
         if event["type"] == expected:
             return event
     raise AssertionError(expected)
@@ -45,6 +47,8 @@ def test_connected_before_contact_and_read_ack(client, make_user):
         mid = client.post(
             base + "/messages", headers=a, json={"content": "receipt"}
         ).json()["id"]
+        sent = _until(two, "new_message")
+        assert sent["id"] == mid and "change_version" in sent and "reply_to" in sent
         client.get(base + "/messages?mark_read=false", headers=b).raise_for_status()
         assert not _chat(client, a, cid)["peer_read_through"]
         client.post(

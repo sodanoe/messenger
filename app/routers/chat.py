@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,7 +29,8 @@ async def require_member(
 
 @router.get("/{chat_id}/media", dependencies=[Depends(require_member)], response_model=GalleryResponse)
 async def gallery(
-    chat_id: int, cursor: int | None = None, db: AsyncSession = Depends(get_db)
+    chat_id: int, cursor: int | None = None, limit: int = Query(100, ge=1, le=100),
+    db: AsyncSession = Depends(get_db)
 ):
     query = (
         select(ChatMessage.id, MediaFile.path)
@@ -38,10 +39,10 @@ async def gallery(
     )
     if cursor is not None:
         query = query.where(ChatMessage.id < cursor)
-    rows = (await db.execute(query.order_by(ChatMessage.id.desc()).limit(101))).all()
+    rows = (await db.execute(query.order_by(ChatMessage.id.desc()).limit(limit + 1))).all()
     return {
-        "media": [{"id": mid, "url": path} for mid, path in rows[:100]],
-        "next_cursor": rows[99].id if len(rows) > 100 else None,
+        "media": [{"id": mid, "url": path} for mid, path in rows[:limit]],
+        "next_cursor": rows[limit - 1].id if len(rows) > limit else None,
     }
 
 

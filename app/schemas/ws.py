@@ -1,0 +1,94 @@
+"""Public server-to-client WebSocket frames (legacy and v1).
+
+The Redis-only revoke control message is deliberately not a public event.
+"""
+from typing import Literal
+
+from pydantic import TypeAdapter
+
+from app.schemas.chat import ReactionResponse, ReplyResponse
+from app.schemas.common import ApiResponse, IsoDateTime
+
+
+class MessageEvent(ApiResponse):
+    type: Literal["new_message"]
+    id: int
+    chat_id: int
+    sender_id: int
+    sender_username: str | None
+    content: str
+    created_at: IsoDateTime
+    media_url: str | None
+
+
+class NewMessageEvent(MessageEvent):
+    change_version: int
+    reply_to: ReplyResponse | None
+
+
+class ReplayMessageEvent(MessageEvent):
+    replay: Literal[True]
+
+
+class ChatEvent(ApiResponse):
+    chat_id: int
+
+
+class MessageReferenceEvent(ChatEvent):
+    message_id: int
+
+
+class MessageEditedEvent(MessageReferenceEvent):
+    type: Literal["message_edited"]
+    change_version: int
+    content: str
+
+
+class ReactionUpdateEvent(MessageReferenceEvent):
+    type: Literal["reaction_update"]
+    change_version: int
+    reactions: list[ReactionResponse]
+
+
+class MessageReferenceUpdateEvent(MessageReferenceEvent):
+    type: Literal["message_deleted", "chat_read", "messages_read"]
+
+
+class MembershipEvent(ChatEvent):
+    type: Literal["group_member_added", "member_removed"]
+    chat_name: str | None
+
+
+class ChatUpdateEvent(ChatEvent):
+    type: Literal["chat_deleted", "chat_updated"]
+
+
+class UserEvent(ApiResponse):
+    type: Literal["user_online", "user_offline", "profile_updated"]
+    user_id: int
+
+
+class ContactsOnlineEvent(ApiResponse):
+    type: Literal["contacts_online"]
+    user_ids: list[int]
+
+
+class ControlEvent(ApiResponse):
+    type: Literal["pong", "resync_required"]
+
+
+ServerEvent = (
+    NewMessageEvent | ReplayMessageEvent | MessageEditedEvent | ReactionUpdateEvent
+    | MessageReferenceUpdateEvent | MembershipEvent | ChatUpdateEvent | UserEvent
+    | ContactsOnlineEvent | ControlEvent
+)
+server_event_adapter = TypeAdapter(ServerEvent)
+
+
+def server_event_schema() -> dict:
+    """JSON Schema 2020-12 describing the current payloads, not Redis internals."""
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Messenger WebSocket server event v1",
+        **server_event_adapter.json_schema(mode="serialization"),
+    }

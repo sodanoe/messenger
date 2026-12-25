@@ -255,3 +255,50 @@ def test_heartbeat_and_no_double_notification(client, group):
                 if event["content"] == "sentinel":
                     break
         assert received == ["exactly one event", "sentinel"]
+
+
+def test_cursor_limits_preserve_order_and_change_window(client, group):
+    from tests.test_media import make_jpeg_bytes
+
+    path, a, b = group
+    url = path + "/messages"
+    media = client.post(
+        "/media/upload", headers=a,
+        files={"file": ("page.jpg", make_jpeg_bytes(), "image/jpeg")},
+    ).raise_for_status().json()["id"]
+    ids = [client.post(url, headers=a, json={"content": str(i), "media_id": media})
+           .raise_for_status().json()["id"] for i in range(5)]
+    for suffix, key in (("/messages", "messages"), ("/media", "media")):
+        params = {"limit": 2, "mark_read": False}
+        seen = []
+        counts = []
+        while True:
+            page = client.get(path + suffix, headers=b, params=params).raise_for_status().json()
+            counts.append(len(page[key]))
+            seen.extend(item["id"] for item in page[key])
+            if page["next_cursor"] is None:
+                break
+            params["cursor"] = page["next_cursor"]
+            assert len(counts) < 4
+        assert counts == [2, 2, 1]
+        assert seen == ids[::-1]
+        for invalid in (0, 101):
+            assert client.get(path + suffix, headers=b, params={"limit": invalid}).status_code == 422
+
+    client.delete(f"{url}/{ids[0]}", headers=a).raise_for_status()
+    params = {"after": 0, "limit": 2}
+    seen, deleted, counts = [], [], []
+    while True:
+        page = client.get(path + "/changes", headers=b, params=params).raise_for_status().json()
+        seen.extend(item["id"] for item in page["messages"])
+        deleted.extend(page["deleted_ids"])
+        counts.append(len(page["messages"]) + len(page["deleted_ids"]))
+        if not page["has_more"]:
+            break
+        params.update(after=page["sync_cursor"], through=page["through"])
+        assert len(counts) < 4
+    assert counts == [2, 2, 1]
+    assert sorted(seen) == ids[1:]
+    assert deleted == ids[:1]
+    assert page["sync_cursor"] == page["through"]
+    assert client.get(path + "/changes?after=0&limit=0", headers=b).status_code == 422

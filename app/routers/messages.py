@@ -21,10 +21,11 @@ async def get_history(
     chat_id: int,
     cursor: int | None = None,
     mark_read: bool = True,
+    limit: int = Query(50, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
 ):
-    return await service.get_history(chat_id, current_user.id, cursor, mark_read)
+    return await service.get_history(chat_id, current_user.id, cursor, mark_read, limit=limit)
 
 
 @router.get("/{chat_id}/changes", response_model=MessageChangesResponse, response_model_exclude_unset=True)
@@ -32,10 +33,11 @@ async def changes(
     chat_id: int,
     after: int = Query(ge=0, le=2**63 - 1),
     through: int | None = Query(None, ge=0, le=2**63 - 1),
+    limit: int = Query(50, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
 ):
-    return await service.changes(chat_id, current_user.id, after, through)
+    return await service.changes(chat_id, current_user.id, after, through, limit=limit)
 
 
 @router.post("/{chat_id}/read", response_model=ReadResponse)
