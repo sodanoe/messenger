@@ -314,11 +314,15 @@ class ChatService:
             raise HTTPException(404, "Chat not found")
         if chat.type != ChatType.direct:
             raise HTTPException(400, "Only direct chats can be closed")
+        await self._set_direct_hidden(member, hidden)
+
+    async def _set_direct_hidden(self, member: ChatMember, hidden: bool) -> None:
+        """Caller holds the conversation lock; only the acting member changes."""
         if member.hidden == hidden:
             return
         member.hidden = hidden
         await self.db.commit()
-        await self.notifier.chat_updated([user_id], chat_id)
+        await self.notifier.chat_updated([member.user_id], member.chat_id)
 
     async def delete_chat(self, chat_id: int, user_id: int) -> None:
         chat = await self.chats.lock(chat_id)
@@ -326,26 +330,19 @@ class ChatService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Чат не найден"
             )
-        # Переиспользуем require_admin вместо дублирования проверки
-        if chat.type == ChatType.group:
-            await self.require_admin(chat_id, user_id)
-        else:
+        if chat.type == ChatType.direct:
+            # Legacy clients retain a 204 and close only their own dialog.
+            # A conversation participant must never erase the peer's history.
             member = await self.members.get_single_member(chat_id, user_id)
             if not member:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN, detail="Not a member"
-                )
+                raise HTTPException(403, "Not a member")
+            await self._set_direct_hidden(member, True)
+            return
 
+        await self.require_admin(chat_id, user_id)
         require_active_chat(chat)
         member_ids = await self.members.get_member_ids(chat_id)
-        paths = []
-        if chat.type == ChatType.group:
-            paths = [a.path for a in await ChatAvatarRepo(self.db).get_history(chat_id)]
-        elif len(member_ids) == 2:
-            first, second = member_ids
-            await self.contacts.lock_pair(first, second)
-            await self.contacts.set_unread(first, second, False)
-            await self.contacts.set_unread(second, first, False)
+        paths = [a.path for a in await ChatAvatarRepo(self.db).get_history(chat_id)]
         media = MediaRepository(self.db)
         locked_media = await media.lock_chat_files(chat_id)
         await self.db.execute(delete(Chat).where(Chat.id == chat_id))
@@ -353,5 +350,4 @@ class ChatService:
         await self.db.commit()
         await remove_files(paths)
         await self.notifier.chat_deleted(member_ids, chat_id)
-        if chat.type == ChatType.group:
-            await group_reads.forget(chat_id)
+        await group_reads.forget(chat_id)

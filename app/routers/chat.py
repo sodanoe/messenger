@@ -178,7 +178,10 @@ async def set_direct_chat_visibility(
     await service.set_direct_visibility(chat_id, current_user.id, body.hidden)
 
 
-@router.delete("/{chat_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{chat_id}", status_code=status.HTTP_204_NO_CONTENT,
+               summary="Close a direct chat personally, or delete a group as administrator",
+               description="Direct dialogs are hidden only for the caller; history and membership are preserved. "
+                           "Group deletion remains permanent and requires group administrator rights.")
 async def delete_chat(
     chat_id: PathId,
     current_user: User = Depends(get_current_user),

@@ -65,3 +65,43 @@ def test_close_dialog_after_peer_account_deleted(client, make_user):
     assert _chat(client, a, chat)["hidden"]
     rows = client.get(f"/chats/{chat}/messages?mark_read=false", headers=a).raise_for_status().json()["messages"]
     assert rows[0]["content"] == "remaining history"
+
+
+def test_legacy_delete_only_closes_personal_dialog_preserves_peer_files_and_history(client, make_user):
+    import json
+    from tests.support.realtime import open_device, until_event
+
+    alice,bob,outsider=make_user(),make_user(),make_user()
+    a,b,c=auth(alice),auth(bob),auth(outsider)
+    media=client.post("/media/files",headers=a,files={"file":("retained.txt",b"retained file","text/plain")}).raise_for_status().json()
+    sent=client.post("/chats/direct/messages",headers=a,json={
+        "user_id":bob["id"],"content":"Retained direct","media_id":media["id"],"client_id":str(uuid4()),
+    }).raise_for_status().json()
+    cid=sent["chat_id"]
+    path=f"/chats/{cid}"
+    assert _chat(client,b,cid)["has_unread"] is True
+    assert client.delete(path,headers=c).status_code==403
+    with open_device(client,a) as own,open_device(client,b) as peer:
+        for device in (own,peer):
+            device.send("ping:sync")
+            until_event(device,"pong")
+        client.delete(path,headers=a).raise_for_status()
+        assert until_event(own,"chat_updated")=={"type":"chat_updated","chat_id":cid}
+        peer.send("ping:sync")
+        while True:
+            event=json.loads(peer.recv(timeout=4))
+            assert event not in ({"type":"chat_updated","chat_id":cid},{"type":"chat_deleted","chat_id":cid})
+            if event["type"]=="pong":
+                break
+        assert _chat(client,a,cid)["hidden"] is True
+        assert _chat(client,b,cid)["hidden"] is False
+        assert _chat(client,b,cid)["has_unread"] is True
+        client.delete(path,headers=a).raise_for_status()
+        for headers in (a,b):
+            rows=client.get(path+"/messages",headers=headers,params={"mark_read":False}).raise_for_status().json()["messages"]
+            assert rows[0]["id"]==sent["id"] and rows[0]["attachment"]["name"]=="retained.txt"
+            assert client.get(media["url"],headers=headers).raise_for_status().content==b"retained file"
+        assert client.get(media["url"],headers=c).status_code==404
+        reply=client.post(path+"/messages",headers=b,json={"content":"Reopen"}).raise_for_status().json()
+        assert not _chat(client,a,cid)["hidden"]
+        assert {row["id"] for row in client.get(path+"/messages",headers=a,params={"mark_read":False}).json()["messages"]}=={sent["id"],reply["id"]}
