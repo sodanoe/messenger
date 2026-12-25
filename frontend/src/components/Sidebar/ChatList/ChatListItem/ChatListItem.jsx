@@ -6,7 +6,7 @@ import useAppStore from '../../../../store/useAppStore';
 import styles from './ChatListItem.module.css';
 
 export default function ChatListItem({
-  type, avatarUrl, name, isOnline, lastMessage, mediaId, time, hasUnread, isActive, onClick,
+  type, channel, avatarUrl, name, isOnline, lastMessage, mediaId, time, hasUnread, isActive, onClick,
 }) {
   const language = useLanguage();
   const customEmojis = useAppStore(s => s.customEmojis);
@@ -31,6 +31,7 @@ export default function ChatListItem({
       return formatLastMessage(lastMessage);
     }
     if (mediaId) return tr("🖼 Фотография");
+    if (channel) return tr(channel.visibility === 'private' ? "Приватный канал" : "Публичный канал");
     return type === 'group' ? tr("Групповой чат") : tr("Напишите первым...");
   };
 
@@ -62,7 +63,7 @@ export default function ChatListItem({
 
       <div className={styles.info}>
         <div className={styles.top}>
-          <div className={styles.name}>{name}</div>
+          <div className={styles.name}>{channel ? `# ${name}` : name}</div>
           <div className={styles.meta}>
             {hasUnread && <div className={styles.unreadDot} />}
             <div className={styles.time}>{formatTime(time)}</div>

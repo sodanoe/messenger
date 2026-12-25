@@ -9,6 +9,7 @@ import {
   deleteGroup,
 } from '../../../services/groups';
 import { api } from '../../../services/api';
+import { leaveChannel, transferChannelOwnership } from '../../../services/channels';
 import { getContacts } from '../../../services/contacts';
 import { Avatar } from '../../PrivateImage';
 import { initials } from '../../../utils/format';
@@ -23,6 +24,7 @@ export default function GroupInfoModal({ onClose }) {
   const { setContacts, setChats, clearCurrentChat } = useAppStore.getState();
   const [members, setMembers] = useState([]);
   const [inviteInput, setInviteInput] = useState('');
+  const [transferBusy, setTransferBusy] = useState(false);
 
   const groupId = currentChat?.id;
 
@@ -125,9 +127,10 @@ export default function GroupInfoModal({ onClose }) {
   }
 
   async function doLeave() {
-    if (!confirm(tr("Покинуть группу?"))) return;
+    if (!confirm(tr(currentChat?.channel ? "Покинуть канал?" : "Покинуть группу?"))) return;
     try {
-      await leaveGroup(groupId, me?.id);
+      if (currentChat?.channel) await leaveChannel(groupId);
+      else await leaveGroup(groupId, me?.id);
       await refreshChats();
       clearCurrentChat();
       onClose();
@@ -137,7 +140,7 @@ export default function GroupInfoModal({ onClose }) {
   }
 
   async function doDelete() {
-    if (!confirm(tr("Удалить группу необратимо?"))) return;
+    if (!confirm(tr(currentChat?.channel ? "Удалить канал необратимо?" : "Удалить группу необратимо?"))) return;
     try {
       await deleteGroup(groupId);
       await refreshChats();
@@ -147,6 +150,18 @@ export default function GroupInfoModal({ onClose }) {
     } catch (e) {
       toast.error(e.message);
     }
+  }
+
+  async function doTransfer(userId, name) {
+    if (transferBusy || !confirm(tr("Передать владение каналом пользователю {}?", name))) return;
+    setTransferBusy(true);
+    try {
+      await transferChannelOwnership(groupId, userId);
+      await loadMembers();
+      await refreshChats();
+      toast.success(tr("Владение передано"));
+    } catch (e) { toast.error(e.message); }
+    finally { setTransferBusy(false); }
   }
 
   const safeMembers = Array.isArray(members) ? members : [];
@@ -169,6 +184,10 @@ export default function GroupInfoModal({ onClose }) {
           </button>
         </div>
 
+        {currentChat?.channel && <div className={styles.channelMeta}>
+          <strong>#{currentChat.channel.slug}</strong> · {tr(currentChat.channel.visibility === 'private' ? 'Приватный канал' : 'Публичный канал')}
+          {currentChat.channel.description && <p>{currentChat.channel.description}</p>}
+        </div>}
         <div className={styles.groupPhoto}>
           <div className={styles.avatar}><Avatar path={currentChat?.avatar_url}>#</Avatar></div>
           {isAdmin && <label>
@@ -199,12 +218,11 @@ export default function GroupInfoModal({ onClose }) {
                   <span className={styles.youLabel}>{tr("вы")}</span>
                 ) : (
                   isAdmin && (
-                    <button
-                      className={styles.removeBtn}
-                      onClick={() => doRemove(uId, uName)}
-                    >
-                      ✕
-                    </button>
+                    <>
+                      {currentChat?.channel && <button type="button" className={styles.transferBtn}
+                        disabled={transferBusy} onClick={() => doTransfer(uId, uName)} title={tr("Передать владение")}>{tr("Передать владение")}</button>}
+                      <button className={styles.removeBtn} onClick={() => doRemove(uId, uName)}>✕</button>
+                    </>
                   )
                 )}
               </div>
@@ -236,7 +254,7 @@ export default function GroupInfoModal({ onClose }) {
 
         <div className={styles.footerActions}>
           {!isAdmin && <button className={styles.leaveBtn} onClick={doLeave}>
-            {tr("Покинуть группу")}
+            {tr(currentChat?.channel ? "Покинуть канал" : "Покинуть группу")}
           </button>}
           {isAdmin && (
             <button className={styles.deleteBtn} onClick={doDelete}>

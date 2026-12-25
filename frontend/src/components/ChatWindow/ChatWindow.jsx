@@ -234,7 +234,7 @@ export default function ChatWindow({
             </div>
           )}
           {currentChat.type === 'group' && (
-            <div className={styles.status}>{tr("групповой чат")}</div>
+            <div className={styles.status}>{currentChat.channel ? `#${currentChat.channel.slug} · ${tr(currentChat.channel.visibility === 'private' ? "Приватный канал" : "Публичный канал")}` : tr("групповой чат")}</div>
           )}
         </div>
         <div className={styles.headerActions}>

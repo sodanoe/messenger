@@ -49,7 +49,7 @@ async function setup(respond) {
   }
   const context = vm.createContext({
     crypto, atob, AbortSignal, FileReader: MockReader,
-    console, Blob, FormData, File, Response, Headers, AbortController,
+    console, Blob, FormData, File, Response, Headers, AbortController, URLSearchParams,
     setTimeout, clearTimeout, setInterval, clearInterval,
     WebSocket: MockSocket,
     window: { location: { origin: 'https://messenger.test' }, addEventListener() {}, removeEventListener() {} },
@@ -703,4 +703,24 @@ test('API v1 error exposes a machine code without breaking legacy error display'
     assert.equal(err.message, 'Позднее изменение');
     return true;
   });
+});
+
+
+test('Channel service uses v1 membership and ownership routes without changing chat IDs', async () => {
+  const env = await setup((url, opts) => opts.method === 'DELETE' ? new Response(null, {status:204}) : Response.json({id:42}));
+  const {listChannels,createChannel,joinChannel,leaveChannel,transferChannelOwnership,validChannelSlug} = await env.load('services/channels.js');
+  assert.equal(validChannelSlug('team-chat'), true);
+  assert.equal(validChannelSlug('A/B'), false);
+  assert.equal(validChannelSlug('xx'), false);
+  await listChannels(42);
+  await createChannel({name:' Team ',slug:'team-chat',visibility:'private',description:' Desc '});
+  await joinChannel(42);
+  await leaveChannel(42);
+  await transferChannelOwnership(42, 3);
+  assert.deepEqual(env.calls.map(c => [c.url,c.opts.method]), [
+    ['/channels/?limit=50&cursor=42','GET'], ['/channels/','POST'], ['/channels/42/join','POST'],
+    ['/channels/42/membership','DELETE'], ['/channels/42/ownership','PATCH']
+  ]);
+  assert.deepEqual(JSON.parse(env.calls[1].opts.body), {name:'Team',slug:'team-chat',visibility:'private',description:'Desc'});
+  assert.deepEqual(JSON.parse(env.calls[4].opts.body), {user_id:3});
 });

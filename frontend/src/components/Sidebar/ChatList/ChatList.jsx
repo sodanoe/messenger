@@ -25,6 +25,7 @@ export default function ChatList({ chats }) {
         <ChatListItem
           key={`${chat.type}-${chat.id}`}
           type={chat.type}
+          channel={chat.channel}
           id={chat.id}
           name={chat.name || (chat.type === 'group' ? tr("Безымянная группа") : tr("Пользователь"))}
           isOnline={chat.is_online}

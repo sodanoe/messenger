@@ -6,6 +6,7 @@ import { api, logoutSession, uploadAvatar } from '../../services/api';
 import { ensureContact, searchUsers } from '../../services/contacts';
 import { Avatar } from '../PrivateImage';
 import ChatList from './ChatList/ChatList';
+import ChannelDirectory from './ChannelDirectory/ChannelDirectory';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
 import { createGroup } from '../../services/groups';
@@ -272,6 +273,17 @@ export default function Sidebar() {
     }
   }
 
+  async function openChannel(id, signal) {
+    const { onlineIds } = useAppStore.getState();
+    const data = await api('/chats/', 'GET', null, true, signal);
+    if (signal.aborted) return;
+    setChats(data?.chats || [], onlineIds);
+    const chat = useAppStore.getState().chats.find(item => item.id === id);
+    if (!chat) throw new Error(tr("Канал недоступен. Обновите список."));
+    setCurrentChat(chat);
+    setScreen('chats');
+  }
+
   async function handleCreateGroup() {
     const name = prompt(tr("Название группы:"));
     if (!name?.trim()) return;
@@ -372,11 +384,18 @@ export default function Sidebar() {
     return (
       <aside className={`${styles.sidebar} sidebar`}>
         {renderHeader()}
+        <button type="button" className={styles.channelEntry} onClick={() => setScreen('channels')}>
+          <span aria-hidden="true">#</span> {tr("Каналы")} <ChevronRight />
+        </button>
         <div className={styles.chatListContainer}>
           <ChatList chats={chats || []} />
         </div>
       </aside>
     );
+  }
+
+  if (screen === 'channels') {
+    return <aside className={`${styles.sidebar} sidebar`}><ChannelDirectory onClose={() => setScreen('chats')} onOpen={openChannel} /></aside>;
   }
 
   if (screen === 'search') {

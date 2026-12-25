@@ -736,3 +736,12 @@
   font: inherit;
   cursor: pointer;
 }
+
+.channelEntry {
+  display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 10px 12px;
+  color: var(--text); background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; text-align: left; flex-shrink: 0;
+}
+.channelEntry span { font-size: 21px; line-height: 1; color: var(--accent); }
+.channelEntry svg { margin-left: auto; color: var(--text2); }
+.channelEntry:hover { background: var(--bg3); }
