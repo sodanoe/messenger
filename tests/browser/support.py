@@ -1,0 +1,63 @@
+"""Shared browser fixture: each executable scenario runs in its own process."""
+import io
+import os
+import uuid
+from urllib.parse import urlparse
+import httpx
+from PIL import Image
+
+API = os.environ.get("BASE_URL", "http://127.0.0.1:8000")
+WEB = os.environ.get("WEB_URL", "http://127.0.0.1:5173")
+assert all(urlparse(url).hostname in ("localhost", "127.0.0.1") for url in (API, WEB))
+api = httpx.Client(base_url=API, timeout=15)
+user_password = uuid.uuid4().hex
+users = []
+photo = io.BytesIO()
+Image.new("RGB", (240, 160), "teal").save(photo, format="PNG")
+
+
+def call(path, token=None, method="POST", **opts):
+    headers = {"Authorization": "Bearer " + token} if token else {}
+    r = api.request(method, path, headers=headers, **opts)
+    r.raise_for_status()
+    return r.json() if r.content else None
+
+
+def account(admin):
+    name = "qa_" + uuid.uuid4().hex[:10]
+    invite = call("/auth/invite", admin)["code"]
+    token = call(
+        "/auth/register",
+        json=dict(username=name, password=user_password, invite_code=invite),
+    )["access_token"]
+    users.append(token)
+    return name, token, call("/users/me", token, "GET")["id"]
+
+
+def sign_in(browser, username, errors):
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page.set_default_timeout(12000)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(WEB)
+    page.get_by_placeholder("admin").fill(username)
+    page.locator('input[type="password"]').fill(user_password)
+    page.get_by_text("Войти", exact=True).click()
+    page.get_by_title("Профиль", exact=True).wait_for()
+    return page
+
+
+def open_privacy(page):
+    page.get_by_title("Профиль", exact=True).click()
+    page.get_by_role("button", name="Конфиденциальность").click()
+    return page.get_by_role("region", name="Заблокированные пользователи")
+
+
+def settings(page):
+    page.get_by_title("Профиль", exact=True).click()
+    page.get_by_role("button", name="Настройки", exact=False).first.click()
+
+
+def cleanup_users():
+    for token in users:
+        api.delete("/users/me", headers={"Authorization": "Bearer " + token})
+    api.close()

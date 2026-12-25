@@ -1,184 +1,125 @@
 # Тестирование
 
-## 1. Подход
+Тесты создают и удаляют данные, изменяют счётчики входа и пишут медиа. **Запускайте интеграционные и браузерные проверки только на отдельном тестовом стенде, никогда на production.** Unit и Node-проверки работают без живого API.
 
-Тесты — преимущественно интеграционные: они ходят по HTTP к работающему API, создают пользователей через публичные endpoints и проверяют поведение системы целиком. Часть тестов импортирует серверный код напрямую (жизненный цикл файлов, переподписка), поэтому для них нужны `sqlalchemy` и `pydantic_settings` в окружении pytest.
+## Структура
 
-Тесты **создают и удаляют данные**, меняют счётчики входа и пишут медиа. Запускайте их только на отдельном тестовом стенде. Никогда — на production.
-
-## 2. Изолированный стенд
-
-Нужны отдельные:
-
-- PostgreSQL 16 с пустой базой;
-- Redis 7;
-- каталог `MEDIA_DIR`;
-- запущенный API на `BASE_URL`.
-
-Типовой запуск:
-
-```bash
-# 1. Отдельная БД и Redis (например, через docker-compose с другими портами)
-# 2. .env для тестового стенда: DATABASE_URL, REDIS_URL, MEDIA_DIR, JWT_SECRET, CRYPTO_KEY
-# 3. Bootstrap
-python -m app.scripts.bootstrap_db
-
-# 4. API
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```text
+tests/
+├── unit/                    # offline: контракты ASGI, токены, парсеры, файловые guards
+├── integration/
+│   ├── identity/            # аккаунты, аутентификация, контакты, блокировки, каталог
+│   ├── conversations/       # личные диалоги, группы, каналы, роли, архив, избранное
+│   ├── messages/            # отправка, идемпотентность, история, read receipts, треды, поиск
+│   ├── media_files/               # фото, вложения, эмодзи и права доступа
+│   ├── realtime/            # WebSocket, presence, доставка на несколько устройств
+│   ├── runtime/             # Redis, атомарные лимиты, фоновые нагрузки
+│   └── security/            # ACL, границы API и злоупотребления
+├── client/                  # семь независимых Node-наборов + общий VM mock
+├── browser/                 # Playwright: smoke, regression, performance
+├── ops/                     # изолированные install, backup/restore, lifecycle, quota
+└── support/                 # общие HTTP, WebSocket и media helpers
 ```
 
-Администратор стенда создаётся bootstrap-скриптом. Его пароль передаётся в тесты через `ADMIN_PASSWORD`.
+Unit-тесты проверяют в том числе OpenAPI v1 и legacy-контракт, безопасные ошибки, локальную документацию, крипто- и JWT-совместимость, обработку вложений, парсер упоминаний, поиск, безопасность бэкапов, заголовки и файловый lifecycle. Интеграционные проверки используют публичный API, а не внутренние функции.
 
-## 3. Запуск
+## Запуск Python
+
+Из корня репозитория:
 
 ```bash
-source .venv/bin/activate
 python -m pip install -r requirements-test.txt
+python -m pytest -q tests/unit
+```
 
-export BASE_URL=http://127.0.0.1:8000
-export REDIS_URL=redis://127.0.0.1:6379/0
-read -rsp 'Пароль администратора тестового стенда ' ADMIN_PASSWORD
+Unit используют безопасные локальные значения по умолчанию вместо чтения рабочего `.env`; отдельный сервер им не нужен. При запуске полного набора изолированный тестовый стенд задаёт собственные значения переменных окружения.
+
+Для интеграции поднимите **отдельные** PostgreSQL 16, Redis 7 на свободных портах, API и временный каталог `MEDIA_DIR`. Укажите тестовые `DATABASE_URL`, `REDIS_URL`, `MEDIA_DIR`, `JWT_SECRET`, `CRYPTO_KEY` и пароль тестового администратора. Инициализируйте пустую БД через `python -m app.scripts.bootstrap_db`, затем запустите Uvicorn. Для проверки межпроцессных сценариев поднимите второй API с той же тестовой БД и Redis.
+
+```bash
+# Пример: порты собственного временного стенда.
+export BASE_URL=http://127.0.0.1:18000/api/v1
+export SECOND_BASE_URL=http://127.0.0.1:18001/api/v1
+export REDIS_URL=redis://127.0.0.1:16379
+read -rsp 'Пароль тестового администратора: ' ADMIN_PASSWORD
 export ADMIN_PASSWORD
 
-python -m pytest -q tests
+python -m pytest -q tests                      # полный Python QA, как в серверном деплое
+python -m pytest -q tests/integration          # только живой API и Redis
+python -m pytest -q tests/integration/conversations
+python -m pytest -q tests/integration/messages
+python -m pytest -q tests -m unit
+python -m pytest -q tests -m integration
+python -m pytest --collect-only -q tests
+unset ADMIN_PASSWORD
 ```
 
-Дополнительно:
+Тесты с обязательным вторым процессом укажут на отсутствие `SECOND_BASE_URL`. Для полного QA он необходим. При отсутствии `BASE_URL` интеграционные HTTP-фикстуры останавливаются; Redis-проверки требуют явно заданного и доступного `REDIS_URL`, а не молча пропускают проверку.
+
+`tests/integration/conftest.py` предоставляет `client`, `admin_token`, `make_user`, `redis_client`. Общие `auth`, `get_chat`, `create_channel`, `send_message` находятся в `tests/support/api.py`; изображения и WS — в `support/media.py` и `support/realtime.py`. Очистка лимита входа затрагивает только уникальные аккаунты самого теста.
+
+## Клиентские тесты
+
+Node.js 24, без сети и браузера:
 
 ```bash
-# Node-тесты клиента (Node.js 24)
-node --experimental-vm-modules --test tests/review-client.test.mjs
+node --experimental-vm-modules --test tests/client/*.test.mjs
+node --experimental-vm-modules --test tests/client/auth.test.mjs
+node --experimental-vm-modules --test tests/client/realtime.test.mjs
+node --experimental-vm-modules --test tests/client/threads.test.mjs
 
-# Frontend
 cd frontend
+npm ci --legacy-peer-deps
 npm run lint
 npm run build
 ```
 
-### Два процесса API
+Наборы: `auth` (сессии и refresh), `realtime` (доставка, синхронизация, receipts), `composer` (отправка, черновики, вложения и повтор), `media` (приватный кеш и эмодзи), `conversations` (каналы, видимость, избранное и ручные отметки), `threads` (треды и упоминания), `presentation` (язык, виртуализация, стили). `support.mjs` создаёт новый изолированный VM и мок приложения для каждого теста.
 
-Для проверки multi-worker доставки запустите второй Uvicorn на тех же БД и Redis:
+## Браузерные проверки
 
-```bash
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
-```
-
-И укажите:
-
-```bash
-export SECOND_BASE_URL=http://127.0.0.1:8001
-```
-
-Без `SECOND_BASE_URL` один интеграционный тест будет пропущен.
-
-## 4. Наборы тестов
-
-| Файл | Что проверяет |
-|---|---|
-| `test_auth.py` | Вход, регистрация, инвайты, `/users/me` |
-| `test_auth_extended.py` | Refresh, logout, смена пароля, границы токенов |
-| `test_business_logic.py` | Сценарии контактов, чатов и сообщений |
-| `test_chats.py` | Личные и групповые чаты, список, участники |
-| `test_cleanup.py` | Удаление учётной записи и связанных данных |
-| `test_runtime_guards.py` | Квоты, файлы, ключ, HTTP-пробы, Redis и проверка webhook. Локальный запуск через `python -m unittest tests.test_runtime_guards` |
-| `test_contacts.py` | Контакты, личный список блокировок, поиск |
-| `test_direct_visibility.py` | Закрытие диалога, ACL, история и повторное открытие |
-| `test_user_directory.py` | Каталог: приватность, пагинация и отсутствие побочных эффектов |
-| `test_delivery_v2.py`, `test_delivery_v3.py` | Идемпотентность, версии доставки, `/changes`, два процесса |
-| `test_emoji.py` | Кастомные стикеры, uploader/admin ACL, REST/WS реакции |
-| `test_security_boundaries.py`, `test_security_headers.py`, `test_rate_limit.py`, `test_jwt_compat.py` | Границы ID, токены, заголовки, атомарные лимиты, реакции |
-| `test_attachments.py`, `test_channels.py`, `test_threads.py`, `test_mentions.py`, `test_search.py` | Вложения, ACL каналов, треды, упоминания, bounded поиск |
-| `test_file_lifecycle.py` | Жизненный цикл файлов (импорт серверного кода) |
-| `test_integrity.py` | Целостность связей и ограничения |
-| `test_media.py` | Загрузка и доступ к медиа |
-| `test_messages.py` | История, отправка, edit/delete, реакции |
-| `test_orphan_media.py` | Аудит осиротевших файлов |
-| `test_presence_receipts.py` | Presence и квитанции прочтения |
-| `test_resource_health.py` | Отсутствие busy-loop в фоновых задачах |
-| `test_resubscribe.py` | Переподписка Pub/Sub |
-| `test_review_regressions.py` | Приёмочные регрессии API |
-| `test_security.py` | Авторизация, path traversal, границы доступа |
-| `test_ws.py` | WebSocket-тикет и подключение |
-
-`tests/conftest.py` предоставляет:
-
-- `client` — httpx-клиент с `BASE_URL`;
-- `admin_token` — вход администратором;
-- `make_user` — фабрику пользователей (инвайт + регистрация) с удалением через `DELETE /users/me`;
-- `redis_client` — прямое подключение к Redis для очистки служебных ключей; тест пропускается, если Redis недоступен.
-
-## 5. Браузерные сценарии
-
-Требуются работающие API и Vite, а также Playwright:
+Требуются тестовые API, фронтенд (Vite preview или отдельный локальный стенд), Playwright и Chromium:
 
 ```bash
 python -m pip install playwright
 python -m playwright install chromium
+
+export WEB_URL=http://127.0.0.1:15173
+export CHROMIUM_PATH=/path/to/chrome  # опционально
+python -m tests.browser --suite smoke
+python -m tests.browser --suite regression
+python -m tests.browser --suite performance
+python -m tests.browser --suite all
+python -m tests.browser --suite all --list
+python -m tests.browser --case threads --case mentions
+# Или отдельный сценарий:
+python -m tests.browser.workspace_style
 ```
 
-Smoke-сценарий:
+- **Smoke:** длинная лента, явное прочтение, потерянный ответ, черновики и повтор отправки.
+- **Regression:** интерфейс desktop/mobile, каналы, приватность, блокировки, роли, архив, избранное, непрочитанные, треды, упоминания, поиск, файлы и эмодзи, классический и рабочий стили.
+- **Performance:** длинная история с 1000 сообщений и восстановлением после разрыва WS; изображения, запросы и рендер большого треда.
+
+Runner запускает каждый сценарий в отдельном процессе и проверяет, что все сценарии входят в `all` ровно один раз. Общие входы, генерация тестовых пользователей, изображения и очистка находятся в `tests/browser/support.py`. При серии входов учитывайте серверный rate limit. Для **собственного одноразового loopback-стенда** с отдельными нестандартными портами API, WEB и Redis можно использовать `--reset-isolated-login-counters`: сбрасываются только известные тестовые ключи администратора и loopback-IP; по умолчанию никакой такой очистки нет.
+
+## Эксплуатационные smoke-сценарии
 
 ```bash
-WEB_URL=http://127.0.0.1:5173 python tests/browser_smoke.py
-unset ADMIN_PASSWORD
+PYTHON=.venv/bin/python bash tests/ops/install_smoke.sh
+PYTHON=.venv/bin/python bash tests/ops/backup_restore_smoke.sh
 ```
 
-Интерфейсный сценарий (прочтение, статусы, поиск, галерея, язык):
+Сценарии создают случайные Docker Compose-проекты с отдельными томами, портами и ключами. Первый проверяет пустую и повторную offline-установку, Swagger/ReDoc, сохранность ключа и истории. Второй — backup/restore, расшифрованные сообщения, изображения, файлы, треды, поиск, роли, медиа, недействительность старой сессии и безопасный отказ при повреждённой копии.
 
-```bash
-WEB_URL=http://127.0.0.1:5173 python -m tests.browser_interface
-```
+`tests/ops/attachment_lifecycle_smoke.py` проверяет фактическое удаление файлов внутри одноразового API-контейнера (см. заголовок скрипта). `tests/ops/quota_smoke.py` требует loopback-стенд с MEDIA_STORAGE_LIMIT_MB=2, MEDIA_USER_LIMIT_MB=1 и MESSENGER_QUOTA_SMOKE=1.
 
-Большая история (виртуализация на 1000 сообщений и восстановление после разрыва WS):
+## Добавление проверок и QA
 
-```bash
-WEB_URL=http://127.0.0.1:5173 python -m tests.browser_long_history
-```
+- Выбирайте соответствующий домен, а не общий catch-all файл. Регрессионный сценарий должен воспроизводить проблему и проверять минимальный ожидаемый результат.
+- Используйте общие helpers и фикстуры; не импортируйте соседние файлы тестов.
+- Создавайте уникальных пользователей/чаты; чистите собственные ресурсы в `finally`, не полагайтесь на порядок выполнения.
+- Для многопроцессных тестов используйте два API на одной тестовой БД/Redis.
+- Не ослабляйте тесты ради зелёного CI. Фиксируйте результаты unit, integration, Node и browser по отдельности.
+- Полный серверный gate остаётся `pytest -q tests`; для разработки к нему добавляются клиентская сборка, Node и браузерные сценарии. Перед публичными релизами выполняйте также эксплуатационные smoke.
 
-Для двух последних нужен `ADMIN_PASSWORD`. Запускайте сценарии по отдельности: серия входов может упереться в минутный rate limit. После серии входов дождитесь сброса ограничения.
-
-## 6. Как добавлять тесты
-
-- Используйте `make_user` и публичные API, а не прямые вставки в БД, если проверяется поведение системы.
-- Для каждого теста создавайте свои чаты/контакты и удаляйте их в `finally`.
-- Не полагайтесь на порядок тестов: фикстуры создают уникальные имена.
-- Для проверки двух процессов используйте `SECOND_BASE_URL` и помечайте тест пропуском, если он не задан.
-- Для Regressions сначала воспроизведите баг на минимальном сценарии, затем добавьте тест в `test_review_regressions.py`.
-- Не ослабляйте существующие проверки ради зелёного CI.
-
-## 7. CI
-
-В репозитории нет готового CI-конфига. Рекомендуемый pipeline:
-
-1. `pip install -r requirements-test.txt`.
-2. Поднять PostgreSQL 16 и Redis 7 в service containers.
-3. Bootstrap + запуск API.
-4. `pytest -q tests`.
-5. `cd frontend && npm ci --legacy-peer-deps && npm run lint && npm run build`.
-6. Node-тесты на Node.js 24.
-
-Покрытие (coverage) в репозитории не собирается. Если добавляете `pytest-cov`, исключайте `tests/` и миграции.
-
-## 8. Ограничения
-
-- Тесты требуют живого стенда и не запускаются в одном процессе с приложением.
-- Часть проверок зависит от состояния Redis (presence, rate limit, offline-inbox) и может быть flaky при совместном стенде.
-- Браузерные сценарии не запускаются в CI без Playwright-браузера.
-- Нет нагрузочных тестов; производительность истории и WebSocket проверяется точечно.
-
-## Self-hosted smoke
-
-`bash tests/install_smoke.sh` проверяет реальный отдельный стек Docker Compose v2 с пустой БД из заранее подготовленных образов (`--offline`), локальные Swagger/ReDoc, затем повторную установку с сохранением ключей, аккаунта и истории. Требуются Docker, Compose v2, Python 3 с `websockets>=13` (только для smoke-теста, `PYTHON=.venv/bin/python` при использовании venv), curl и openssl. Тест использует случайный проект и доступный localhost-порт; рабочие тома не затрагиваются.
-
-`PYTHON=.venv/bin/python bash tests/backup_restore_smoke.sh` проверяет согласованный бэкап и восстановление в два отдельных временных Docker-проекта: расшифрованная история, исходное изображение (SHA-256), обычный файл в треде, упоминание, поиск, права владельца стикера, статус профиля, настройки медиа, недействительность старой сессии в восстановленном стеке, отказ при существующем проекте и повреждённой копии, а также обновление текущей схемы с бэкапом. Установите требования из `requirements-test.txt` для Python smoke-теста.
-
-`BASE_URL=http://127.0.0.1:8080/api/v1 WEB_URL=http://127.0.0.1:8080 CHROMIUM_PATH=/path/to/chrome python -m tests.browser_channels` — браузерная проверка каналов на изолированном стенде (Playwright): создать публичный и приватный, вступить, получить сообщение по WebSocket, пригласить участника, передать владение и выйти. Проверяет, что скрытый приватный канал не виден в каталоге постороннему. Требуется тестовый `ADMIN_PASSWORD`.
-
-`BASE_URL=http://127.0.0.1:8080/api/v1 WEB_URL=http://127.0.0.1:8080 CHROMIUM_PATH=/path/to/chrome python -m tests.browser_threads` — два тестовых клиента, изоляция главной ленты, черновик, WebSocket, приватное изображение, доступ к треду после удаления корня. `tests/test_threads.py` проверяет ACL, пагинацию, повтор запроса, счётчик через `/changes`, удаление автора и кадры WebSocket.
-
-`BASE_URL=http://127.0.0.1:8080/api/v1 WEB_URL=http://127.0.0.1:8080 CHROMIUM_PATH=/path/to/chrome python -m tests.browser_mentions` — подсказки `@` в чате и треде, подсветка, личный inbox и переход к старому сообщению за пределами первой страницы. Backend `tests/test_mentions.py` проверяет парсер, ACL, переименование, удаление и новые упоминания при редактировании.
-
-
-Браузерные проверки 0.9: `python -m tests.browser_refactor` (desktop/mobile редактирование, профиль, поиск и навигация), `python -m tests.browser_performance` (100 разных изображений и количество запросов треда), `python -m tests.browser_search`, `python -m tests.browser_attachments`, `python -m tests.browser_emoji_acl`. Все требуют отдельного тестового проекта и локальные BASE_URL, WEB_URL, ADMIN_PASSWORD; не запускайте на рабочем сервере.
-
-Физическое удаление после последней ссылки проверяет `tests/attachment_lifecycle_smoke.py` внутри одноразового API-контейнера (см. заголовок скрипта). `tests/quota_smoke.py` запускается только на loopback-стенде с MEDIA_STORAGE_LIMIT_MB=2, MEDIA_USER_LIMIT_MB=1 и MESSENGER_QUOTA_SMOKE=1. Он проверяет общий и персональный лимиты, в том числе аватары и освобождение квоты при удалении.
+Существующие Python и JS проверки сохранены; разбиение не меняет продуктовую версию или контракт API.

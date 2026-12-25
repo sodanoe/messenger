@@ -165,7 +165,7 @@ export REDIS_URL=redis://127.0.0.1:6379/0
 read -rsp 'Пароль администратора тестового стенда ' ADMIN_PASSWORD
 export ADMIN_PASSWORD
 python -m pytest -q tests
-node --experimental-vm-modules --test tests/review-client.test.mjs
+node --experimental-vm-modules --test tests/client/*.test.mjs
 (cd frontend && npm run lint && npm run build)
 ```
 
@@ -196,7 +196,7 @@ node --experimental-vm-modules --test tests/review-client.test.mjs
 │       ├── services/       # API-клиент
 │       ├── store/          # Zustand-срезы состояния
 │       └── utils/          # Форматирование сообщений
-├── tests/                  # pytest, Node и браузерные сценарии
+├── tests/                  # unit, integration, client, browser, ops, support
 ├── install.sh              # Единая команда установки, backup/restore и update
 ├── setup_local.sh          # Локальная разработка
 ├── Dockerfile              # Multi-stage образ backend
