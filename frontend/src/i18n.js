@@ -1,6 +1,20 @@
 import { create } from 'zustand';
 
 const english = {
+  "Фильтры": "Filters",
+  "Сбросить фильтры": "Clear filters",
+  "В чате": "In conversation",
+  "Автор сообщения": "Message author",
+  "С даты": "From date",
+  "По дату": "Through date",
+  "Вложения": "Attachments",
+  "Любые сообщения": "Any messages",
+  "С вложениями": "With attachments",
+  "Только изображения": "Images only",
+  "Только файлы": "Files only",
+  "Без вложений": "No attachments",
+  "Проверьте диапазон дат": "Check the date range",
+  "или выберите фильтр": "or select a filter",
   "Файлы": "Files",
   "Вложения чата": "Conversation attachments",
   "Поиск по имени файла": "Search by filename",

@@ -21,14 +21,14 @@ class SearchUnit(unittest.IsolatedAsyncioTestCase):
         svc.repo = AsyncMock()
         rows = [SimpleNamespace(id=i, chat_id=1, chat_name="A", sender_id=2,
                                 sender_username="peer", content_encrypted=str(i),
-                                created_at=datetime.now(timezone.utc), thread_root_id=None)
+                                created_at=datetime.now(timezone.utc), thread_root_id=None, media_path=None, media_name=None)
                 for i in range(10, 0, -1)]
         with patch("app.services.search_service.SCAN_BUDGET", 4), patch("app.services.search_service.decode", new=AsyncMock(side_effect=lambda s: s)):
             svc.repo.candidates.return_value = rows[:5]
             svc.repo.still_visible.return_value = set()
             result = await svc.search(2, MessageSearchRequest(q="missing"))
             self.assertEqual(result, {"results": [], "next_cursor": 7, "scanned": 4})
-            svc.repo.candidates.assert_awaited_once_with(2, None, None, 5)
+            svc.repo.candidates.assert_awaited_once_with(2, None, None, 5, sender=None, since=None, until=None, attachment=None)
             db.rollback.assert_awaited_once()
             result = await svc.search(2, MessageSearchRequest(q="10", limit=1))
             self.assertEqual(result, {"results": [], "next_cursor": 10, "scanned": 1})

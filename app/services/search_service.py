@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crypto.service import async_decrypt_text
+from app.core.media_types import FILE_EXTENSION
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.chat.search_repo import SearchRepo
 from app.schemas.search import MessageSearchRequest
@@ -61,29 +62,41 @@ class SearchService:
 
     async def search(self, user_id: int, body: MessageSearchRequest) -> dict:
         q = body.q.strip().casefold()
-        if not q:
-            raise HTTPException(400, "Empty search query")
         if body.chat_id is not None and not await self.members.get_single_member(body.chat_id, user_id):
             raise HTTPException(403, "Not a member")
-        rows = await self.repo.candidates(user_id, body.chat_id, body.cursor, SCAN_BUDGET + 1)
-        # Loaded rows contain scalar ciphertext only. Release the DB transaction
+        budget = SCAN_BUDGET if q else min(SCAN_BUDGET, body.limit)
+        rows = await self.repo.candidates(
+            user_id, body.chat_id, body.cursor, budget + 1,
+            sender=body.sender, since=body.since, until=body.until, attachment=body.attachment,
+        )
+        # Loaded rows contain scalar ciphertext and authorized metadata only. Release the DB transaction
         # during CPU work, then recheck the selected IDs before disclosure.
         await self.db.rollback()
         results = []
         scanned = 0
-        window = rows[:SCAN_BUDGET]
+        window = rows[:budget]
         for start in range(0, len(window), DECRYPT_BATCH):
             batch = window[start:start + DECRYPT_BATCH]
             texts = await asyncio.gather(*(decode(row.content_encrypted) for row in batch))
             for row, content in zip(batch, texts):
                 scanned += 1
-                excerpt = match_excerpt(content, q) if content is not None else None
-                if excerpt is None:
-                    continue
+                kind = ("file" if row.media_path.endswith(FILE_EXTENSION) else "image") if row.media_path else None
+                file_name = row.media_name if kind == "file" else None
+                if q:
+                    excerpt = match_excerpt(content, q) if content is not None else None
+                    if excerpt is None and file_name:
+                        excerpt = match_excerpt(file_name, q)
+                    if excerpt is None:
+                        continue
+                else:
+                    # Filter-only views don't need to decrypt more than one page.
+                    preview = content or file_name or ""
+                    excerpt = preview[:2 * CONTEXT] + ("…" if len(preview) > 2 * CONTEXT else "")
                 results.append({
                     "message_id": row.id, "chat_id": row.chat_id, "chat_name": row.chat_name,
                     "sender_id": row.sender_id, "sender_username": row.sender_username,
                     "excerpt": excerpt, "created_at": row.created_at, "thread_root_id": row.thread_root_id,
+                    "attachment_kind": kind, "file_name": file_name,
                 })
                 if len(results) >= body.limit:
                     break
