@@ -8,7 +8,7 @@ from tests.browser_smoke import account, api, call, users
 
 
 def close_dialog(page):
-    page.get_by_title("Профиль контакта", exact=True).click()
+    page.get_by_title("Профиль пользователя", exact=True).click()
     page.get_by_role("button", name="Закрыть диалог", exact=True).click()
 
 

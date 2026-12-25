@@ -60,7 +60,7 @@ export const authSlice = (set, get) => ({
       sessionVersion: state.sessionVersion + 1,
       chatVersion: state.chatVersion + 1,
       token: null, me: null, isAdmin: false, mentionRevision: 0, contactRevision: 0,
-      currentChat: null, onlineIds: null, chats: [], contacts: [],
+      currentChat: null, onlineIds: null, chats: [],
       lastInvite: null, customEmojis: [], inputRef: null,
     }));
   },

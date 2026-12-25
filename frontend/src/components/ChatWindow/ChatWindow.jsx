@@ -248,7 +248,7 @@ export default function ChatWindow({
       <div className={`${styles.area} chat-area`}>
         <div className={styles.placeholder}>
           <div className={styles.placeholderIcon}>💬</div>
-          <div>{tr("Выбери контакт или найди пользователя")}</div>
+          <div>{tr("Выбери диалог или найди сотрудника")}</div>
         </div>
       </div>
     );
@@ -296,7 +296,7 @@ export default function ChatWindow({
             <button
               className={`${styles.headerBtn} ${showContactPanel ? styles.menuActive : ''}`}
               onClick={handleDotsClick}
-              title={currentChat.type === 'group' ? tr("Профиль группы") : tr("Профиль контакта")}
+              title={currentChat.type === 'group' ? tr("Профиль группы") : tr("Профиль пользователя")}
             >
               <DotsIcon />
             </button>

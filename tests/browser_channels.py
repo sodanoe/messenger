@@ -1,7 +1,6 @@
 """Exercise the channel UI through a real browser on an isolated local stack."""
 
 import os
-import re
 import uuid
 
 from playwright.sync_api import expect, sync_playwright
@@ -50,8 +49,11 @@ def exercise(browser, owner, peer, owner_token, peer_token, channels):
     first.get_by_title("Профиль группы", exact=True).click()
     first.get_by_text("Участники", exact=True).click()
     expect(first.get_by_text("Приватный канал", exact=False).last).to_be_visible()
-    # Owner can invite an existing contact and then transfer ownership to them.
-    first.get_by_role("button", name=re.compile(re.escape(peer))).click()
+    # Owner can find and invite a colleague without any contact or DM.
+    assert call("/contacts", owner_token, "GET") == []
+    first.get_by_role("searchbox", name="Найти сотрудника...").fill(peer)
+    first.get_by_role("button", name=f"Добавить пользователя {peer}", exact=True).click()
+    assert call("/contacts", owner_token, "GET") == []
     expect(first.get_by_title("Передать владение", exact=True)).to_be_visible()
     first.once("dialog", lambda dialog: dialog.accept())
     first.get_by_title("Передать владение", exact=True).click()
@@ -77,7 +79,6 @@ def main():
     admin = call("/auth/login", json={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]})["access_token"]
     owner, a, _ = account(admin)
     peer, b, _ = account(admin)
-    call("/contacts", a, json={"username": peer})
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))

@@ -32,7 +32,7 @@ def main():
                 # First device blocks from the conversation; second can unblock
                 # even users who have no conversation. Both lists update live.
                 first.locator("aside").get_by_text(bob, exact=True).click()
-                first.get_by_title("Профиль контакта").click()
+                first.get_by_title("Профиль пользователя").click()
                 first.once("dialog", lambda dialog: dialog.accept())
                 first.get_by_role("button", name="Заблокировать", exact=True).click()
                 expect(first.get_by_role("button", name="Разблокировать", exact=True)).to_be_visible()

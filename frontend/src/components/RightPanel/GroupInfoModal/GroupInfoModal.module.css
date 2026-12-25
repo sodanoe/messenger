@@ -139,7 +139,7 @@
   background: var(--red-muted);
 }
 
-/* ─── Добавить из контактов ─── */
+/* ─── Добавить сотрудников ─── */
 .pickerList {
   display: flex;
   flex-direction: column;
@@ -261,3 +261,13 @@
 .channelMeta strong { color: var(--accent); }
 .channelMeta p { margin: 6px 0 0; }
 .transferBtn { border: 1px solid var(--border); background: var(--bg2); color: var(--accent); font: inherit; font-size: 11px; border-radius: 6px; padding: 4px 6px; cursor: pointer; flex-shrink: 0; }
+
+.invitePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.invitePanel .inviteInput { min-width: 0; width: 100%; }
+.pickerStatus { color: var(--text2); font-size: 13px; padding: 6px; }
+.pickerItem:disabled { opacity: .6; cursor: default; }

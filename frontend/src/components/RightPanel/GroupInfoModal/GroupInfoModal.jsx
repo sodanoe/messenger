@@ -10,7 +10,7 @@ import {
 } from '../../../services/groups';
 import { api, IMAGE_ACCEPT } from '../../../services/api';
 import { leaveChannel, transferChannelOwnership } from '../../../services/channels';
-import { getContacts } from '../../../services/contacts';
+import MemberInvitePanel from './MemberInvitePanel';
 import { Avatar } from '../../PrivateImage';
 import { initials } from '../../../utils/format';
 import { groupIcon, groupKind } from '../../../utils/chatPresentation';
@@ -20,12 +20,9 @@ import styles from './GroupInfoModal.module.css';
 export default function GroupInfoModal({ onClose }) {
   const currentChat = useAppStore(s => s.currentChat);
   const me = useAppStore(s => s.me);
-  const contacts = useAppStore(s => s.contacts);
-  const chats = useAppStore(s => s.chats);
-  const { setContacts, setChats, clearCurrentChat } = useAppStore.getState();
+  const { setChats, clearCurrentChat } = useAppStore.getState();
   const modalRef=useRef(null);
   const [members, setMembers] = useState([]);
-  const [inviteInput, setInviteInput] = useState('');
   const [transferBusy, setTransferBusy] = useState(false);
 
   const groupId = currentChat?.id;
@@ -56,18 +53,7 @@ export default function GroupInfoModal({ onClose }) {
   useEffect(() => {
     if (!groupId) return;
     loadMembers();
-    getContacts().then(setContacts).catch(e => toast.error(e.message));
-  }, [groupId, loadMembers, setContacts]);
-
-  const getName = (obj) => {
-    if (obj?.username && obj.username !== tr("Неизвестный")) return obj.username;
-    const userId = obj?.contact_user_id || obj?.user_id || obj?.id;
-    const foundInChats = (chats || []).find((c) => c.other_user_id === userId);
-    if (foundInChats?.name) return foundInChats.name;
-    return userId ? tr("Юзер #{}", userId) : tr("Неизвестный");
-  };
-
-  const getUserId = (obj) => obj?.contact_user_id || obj?.user_id || obj?.id;
+  }, [groupId, loadMembers]);
 
   async function refreshChats() {
     try {
@@ -105,29 +91,10 @@ export default function GroupInfoModal({ onClose }) {
     }
   }
 
-  async function doInvite(contact) {
-    const userId = getUserId(contact);
-    if (!userId && !inviteInput) return;
-    try {
-      if (userId) {
-        await inviteMember(groupId, userId);
-      } else {
-        const found = (contacts || []).find(
-          (c) => getName(c).toLowerCase() === inviteInput.trim().toLowerCase(),
-        );
-        if (found) {
-          await inviteMember(groupId, getUserId(found));
-        } else {
-          toast.error(tr("Пользователь не найден"));
-          return;
-        }
-      }
-      setInviteInput('');
-      toast.success(tr("Добавлен"));
-      await loadMembers();
-    } catch (e) {
-      toast.error(e.message);
-    }
+  async function doInvite(userId) {
+    await inviteMember(groupId, userId);
+    toast.success(tr("Добавлен"));
+    await loadMembers();
   }
 
   async function doRemove(uId, uName) {
@@ -180,11 +147,9 @@ export default function GroupInfoModal({ onClose }) {
   }
 
   const safeMembers = Array.isArray(members) ? members : [];
-  const safeContacts = Array.isArray(contacts) ? contacts : [];
-  const myMember = safeMembers.find((m) => getUserId(m) === me?.id);
+  const myMember = safeMembers.find((m) => m.id === me?.id);
   const isAdmin = myMember?.role === 'admin';
-  const memberIds = new Set(safeMembers.map((m) => getUserId(m)));
-  const available = safeContacts.filter((c) => !memberIds.has(getUserId(c)));
+  const memberIds = new Set(safeMembers.map((m) => m.id));
 
   return (
     <div
@@ -218,8 +183,8 @@ export default function GroupInfoModal({ onClose }) {
         </div>
         <div className={styles.memberList}>
           {safeMembers.map((m) => {
-            const uId = getUserId(m);
-            const uName = getName(m);
+            const uId = m.id;
+            const uName = m.username || tr("Юзер #{}", m.id);
             return (
               <div key={uId} className={styles.member}>
                 <div className={styles.avatar}><Avatar path={m.avatar_url}>{initials(uName)}</Avatar></div>
@@ -245,27 +210,7 @@ export default function GroupInfoModal({ onClose }) {
           })}
         </div>
 
-        {isAdmin && available.length > 0 && (
-          <>
-            <div className={styles.sectionTitle}>{tr("Добавить из контактов")}</div>
-            <div className={styles.pickerList}>
-              {available.map((c) => {
-                const uName = getName(c);
-                return (
-                  <button
-                    key={getUserId(c)}
-                    className={styles.pickerItem}
-                    onClick={() => doInvite(c)}
-                  >
-                    <div className={styles.avatar}><Avatar path={c.avatar_url}>{initials(uName)}</Avatar></div>
-                    <span className={styles.pickerName}>{uName}</span>
-                    <span className={styles.addLabel}>{tr("+ добавить")}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
+        {isAdmin && <MemberInvitePanel memberIds={memberIds} onInvite={doInvite} />}
 
         <div className={styles.footerActions}>
           {!isAdmin && <button className={styles.leaveBtn} onClick={doLeave}>

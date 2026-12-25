@@ -118,7 +118,4 @@ export const chatSlice = (set, get) => ({
         .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)),
     })),
 
-  // ── Contacts ──────────────────────────────────────────
-  contacts: [],
-  setContacts: (contacts) => set({ contacts }),
 });

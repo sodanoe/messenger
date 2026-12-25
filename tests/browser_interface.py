@@ -47,7 +47,7 @@ def exercise(browser, alice, bob):
     first.reload()
     sidebar.get_by_text(bob, exact=True).click()
     receipt.locator('[data-read="true"]').wait_for()
-    first.get_by_title("Профиль контакта").click()
+    first.get_by_title("Профиль пользователя").click()
     first.get_by_label("Открыть фото").first.click()
     first.locator("dialog img").wait_for()
     first.keyboard.press("Escape")

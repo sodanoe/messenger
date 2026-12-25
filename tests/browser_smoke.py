@@ -163,7 +163,7 @@ def check_page(page):
     page.get_by_placeholder("Поиск сотрудников...").fill(bob)
     page.locator("aside").get_by_text(bob, exact=True).first.click()
     page.get_by_role("button", name="Написать", exact=True).click()
-    page.get_by_title("Профиль контакта", exact=True).wait_for()
+    page.get_by_title("Профиль пользователя", exact=True).wait_for()
     page.locator("textarea").fill("DM smoke")
     page.locator("textarea").press("Enter")
     page.locator("[data-msg-id]").get_by_text("DM smoke", exact=True).wait_for()
@@ -210,7 +210,7 @@ def check_page(page):
     assert editor.input_value() == ""
     editor.fill("Draft for the group")
     sidebar.get_by_text(bob, exact=True).first.click()
-    page.get_by_title("Профиль контакта", exact=True).wait_for()
+    page.get_by_title("Профиль пользователя", exact=True).wait_for()
     assert editor.input_value() == "Draft for bob"
 
     # Lose the HTTP request after the user has typed the next message.
