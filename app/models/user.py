@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, func
+from sqlalchemy import Boolean, DateTime, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -22,6 +22,10 @@ class User(Base):
     last_seen: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    # Real connection activity, separate from the legacy profile-update last_seen.
+    last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    show_last_seen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 
     # ORM relationships (back_populates для двусторонней навигации)
     sent_messages: Mapped[list["ChatMessage"]] = relationship(

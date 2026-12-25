@@ -1,4 +1,5 @@
-import { tr } from '../../i18n';
+import { tr, useLanguage } from '../../i18n';
+import { formatLastActivity } from '../../utils/presence';
 import { isTouchLayout } from '../../utils/viewport';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
@@ -62,6 +63,7 @@ export default function ChatWindow({
   showGroupInfo,
   setShowGroupInfo,
 }) {
+  const language = useLanguage();
   const currentChat = useAppStore(s => s.currentChat);
   const chatVersion = useAppStore(s => s.chatVersion);
   const messages = useAppStore(s => s.messages);
@@ -105,10 +107,12 @@ export default function ChatWindow({
   const dragCounterRef = useRef(0);
   const searchInputRef = useRef(null);
 
-  const isOnline =
-    currentChat?.type === 'direct'
-      ? (chats?.find((c) => c.id === currentChat.id)?.is_online ?? currentChat.is_online)
-      : false;
+  const liveChat = chats.find(c => c.id === currentChat?.id);
+  const isOnline = currentChat?.type === 'direct' && Boolean(liveChat?.is_online);
+  const lastActivity = !isOnline ? formatLastActivity(liveChat?.last_seen_at, language) : null;
+  const presenceLabel = isOnline ? tr("в сети") : lastActivity
+    ? tr(lastActivity.today ? "Был(а) сегодня в {}" : "Был(а) в сети {}", lastActivity.time)
+    : tr("не в сети");
 
   const draft = currentChat?.draft === true;
   const chatId = draft ? null : currentChat?.id;
@@ -344,7 +348,7 @@ export default function ChatWindow({
               onClick={() => useAppStore.getState().setCurrentChat(currentChat)}>{currentChat.name}</button>}
           {currentChat.type === 'direct' && !draft && (
             <div className={`${styles.status} ${isOnline ? styles.online : ''}`}>
-              {isOnline ? tr("в сети") : tr("не в сети")}
+              <span title={presenceLabel}>{presenceLabel}</span>
             </div>
           )}
           {draft && <div className={styles.status}>{tr('Новый диалог')}</div>}

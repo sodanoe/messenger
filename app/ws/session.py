@@ -2,6 +2,7 @@
 
 import asyncio
 from collections import deque
+from datetime import datetime, timezone
 import logging
 import time
 import uuid
@@ -10,7 +11,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from app.core.database import AsyncSessionLocal
 from app.repositories.contact_repo import ContactRepository
-from app.services.presence import online_ids
+from app.services.presence import online_ids, record_last_activity
 from app.services.token_service import session_active
 from app.ws.manager import manager
 from app.ws.notifier import ChatNotifier
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 HEARTBEAT_TIMEOUT = 35.0
 PRESENCE_TTL = 45
 CONTACTS_REFRESH_SECONDS = 15
+ACTIVITY_PERSIST_SECONDS = 60
 
 
 async def get_accepted_contact_ids(user_id: int) -> list[int]:
@@ -45,6 +47,8 @@ class WsSession:
         self.contact_ids: list[int] = []
         self.last_refresh = time.monotonic()
         self.socket_id = uuid.uuid4().hex
+        self.last_active_at = None
+        self.last_activity_write = 0.0
 
     async def _presence(self, leave=False):
         key = f"ws:online:{self.user_id}"
@@ -69,6 +73,7 @@ class WsSession:
         if not await session_active(self.redis, self.user_id, self.ws.state.sid):
             raise WebSocketDisconnect()
         count = await self._presence()
+        await self._record_activity(force=True)
 
         await drain_inbox(self.user_id)
         if count == 1:
@@ -91,10 +96,12 @@ class WsSession:
                 logger.info("WS heartbeat timeout user_id=%s", self.user_id)
                 return
             except WebSocketDisconnect:
+                self._mark_disconnected()
                 logger.info("WS client disconnected user_id=%s", self.user_id)
                 return
 
             if message["type"] == "websocket.disconnect":
+                self._mark_disconnected()
                 logger.info("WS client disconnected user_id=%s", self.user_id)
                 return
 
@@ -116,7 +123,10 @@ class WsSession:
         """
         await manager.disconnect(self.user_id, self.ws)
 
-        if await self._presence(leave=True) == 0:
+        remaining = await self._presence(leave=True)
+        if self.last_active_at is not None:
+            await record_last_activity(self.user_id, self.last_active_at)
+        if remaining == 0:
             await self.notifier.user_offline(
                 await get_accepted_contact_ids(self.user_id), self.user_id
             )
@@ -132,10 +142,24 @@ class WsSession:
                 self.user_id, self.ws, {"type": "contacts_online", "user_ids": online}
             )
 
+    def _mark_disconnected(self) -> None:
+        # A normal socket close is an observed end of presence. On a
+        # heartbeat timeout, retain the last successful heartbeat instead.
+        if self.last_active_at is not None:
+            self.last_active_at = datetime.now(timezone.utc)
+
+    async def _record_activity(self, *, force: bool = False) -> None:
+        self.last_active_at = datetime.now(timezone.utc)
+        now = time.monotonic()
+        if force or now - self.last_activity_write >= ACTIVITY_PERSIST_SECONDS:
+            self.last_activity_write = now
+            await record_last_activity(self.user_id, self.last_active_at)
+
     async def _on_heartbeat(self) -> None:
         if not await session_active(self.redis, self.user_id, self.ws.state.sid):
             raise WebSocketDisconnect()
         await self._presence()
+        await self._record_activity()
         if time.monotonic() - self.last_refresh >= CONTACTS_REFRESH_SECONDS:
             self.last_refresh = time.monotonic()
             await self._refresh_contacts()

@@ -129,6 +129,7 @@ class ChatResponse(ApiResponse):
     last_msg_file_name: str | None = None
     updated_at: IsoDateTime
     is_online: bool
+    last_seen_at: IsoDateTime | None = None
     has_unread: bool
     other_user_id: int | None
     # These keys are only emitted for direct chats with the relevant data.

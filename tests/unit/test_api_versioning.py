@@ -225,16 +225,16 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         from app.models.contact import ContactStatus
         from fastapi.encoders import jsonable_encoder
 
-        user = SimpleNamespace(id=6, username="alice", last_seen=datetime(2026, 12, 25, tzinfo=UTC))
+        user = SimpleNamespace(id=6, username="alice", last_seen=datetime(2026, 12, 25, tzinfo=UTC), show_last_seen=True)
         avatar = SimpleNamespace(id=7, path="/media/avatars/users/test.jpg")
         for target in (self.app, self.api_v1):
             target.dependency_overrides[get_current_user] = lambda: user
             self.addCleanup(target.dependency_overrides.pop, get_current_user, None)
         profile = {"id": user.id, "username": user.username, "last_seen": user.last_seen,
-                   "avatar_url": avatar.path, "avatar_id": avatar.id, "is_admin": False, "status": "test"}
+                   "avatar_url": avatar.path, "avatar_id": avatar.id, "is_admin": False, "status": "test", "show_last_seen": True}
         search = [{"id": 8, "username": "bob", "avatar_url": None}]
         contacts = [{"id": 9, "contact_user_id": 8, "avatar_url": None, "username": "bob",
-                     "status": ContactStatus.accepted, "has_unread": False, "is_online": True, "last_message": None}]
+                     "status": ContactStatus.accepted, "has_unread": False, "is_online": True, "last_message": None, "last_seen_at": None}]
         created = {"id": 9, "contact_user_id": 8, "username": "bob"}
         with (
             patch("app.routers.users.AvatarService") as avatars,

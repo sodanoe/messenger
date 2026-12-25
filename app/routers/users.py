@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from redis.exceptions import RedisError
+import logging
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +13,7 @@ from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
 from app.models import ChatMember
 from app.models.user import User
+from app.repositories.contact_repo import ContactRepository
 from app.schemas.ids import PathId
 from app.schemas.identity import normalize_username
 from app.schemas.common import (
@@ -52,11 +55,37 @@ async def get_me(
         "id": current_user.id,
         "username": current_user.username,
         "last_seen": current_user.last_seen,
+        "show_last_seen": current_user.show_last_seen,
         "avatar_url": avatar.path if avatar else None,
         "avatar_id": avatar.id if avatar else None,
         "is_admin": current_user.username == settings.ADMIN_USERNAME,
         "status": await get_redis().get(f"profile:status:{current_user.id}") or "",
     }
+
+
+class PresencePrivacy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    show_last_seen: StrictBool
+
+
+@router.patch("/me/presence", response_model=PresencePrivacy)
+async def update_presence_privacy(
+    body: PresencePrivacy,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    current_user.show_last_seen = body.show_last_seen
+    await db.commit()
+    try:
+        # No timestamp or setting value in WS traffic. Recipients refetch the
+        # currently authorized value; the user's own devices refetch settings.
+        peers = await ContactRepository(db).mutual_ids(current_user.id)
+        await publish_to_many([current_user.id, *peers], {
+            "type": "presence_privacy_updated", "user_id": current_user.id,
+        })
+    except RedisError:
+        logging.getLogger(__name__).exception("Presence preference saved but live refresh failed")
+    return {"show_last_seen": current_user.show_last_seen}
 
 
 class ProfileUpdate(BaseModel):

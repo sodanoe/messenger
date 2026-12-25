@@ -1,4 +1,5 @@
-import { tr } from '../../../i18n';
+import { tr, useLanguage } from '../../../i18n';
+import { formatLastActivity } from '../../../utils/presence';
 import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { api } from '../../../services/api';
@@ -69,6 +70,7 @@ function MediaViewer({ media, index, select, close }) {
 }
 
 export default function ContactPanel({ onClose, onMembers }) {
+  const language = useLanguage();
   const currentChat = useAppStore(s => s.currentChat);
   const chats = useAppStore(s => s.chats);
   const me = useAppStore(s => s.me);
@@ -85,9 +87,9 @@ export default function ContactPanel({ onClose, onMembers }) {
   const [blockBusy, setBlockBusy] = useState(false);
   const [closeBusy, setCloseBusy] = useState(false);
 
-  const isOnline = chats?.find((c) => c.id === currentChat?.id)?.is_online
-    ?? currentChat?.is_online
-    ?? false;
+  const liveChat = chats.find(c => c.id === currentChat?.id);
+  const isOnline = Boolean(liveChat?.is_online);
+  const lastActivity = !isOnline && !group ? formatLastActivity(liveChat?.last_seen_at, language) : null;
 
   useEffect(() => {
     if (!currentChat?.id) return;
@@ -173,6 +175,7 @@ export default function ContactPanel({ onClose, onMembers }) {
         <div className={styles.username}>{group ? groupKind(currentChat.channel,true) : '@' + currentChat.name}</div>
         {currentChat.status && <div className={styles.username}>{currentChat.status}</div>}
         {isOnline && <div className={styles.onlineBadge}>{tr("В сети")}</div>}
+        {lastActivity && <div className={styles.username}>{tr(lastActivity.today ? "Был(а) сегодня в {}" : "Был(а) в сети {}", lastActivity.time)}</div>}
       </div>
 
       <div className={styles.actions}>

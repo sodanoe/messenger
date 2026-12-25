@@ -77,7 +77,8 @@ class ContactService:
 
         # Batch presence check — один pipeline вместо N запросов
         avatars = await UserAvatarRepo(self.db).latest_paths(contact_ids)
-        active = await online_ids(redis, await self.contacts.mutual_ids(me))
+        mutual = set(await self.contacts.mutual_ids(me))
+        active = await online_ids(redis, list(mutual))
 
         blocked = await self.blocks.own_ids(me)
         result = []
@@ -92,6 +93,7 @@ class ContactService:
                     "status": ContactStatus.blocked if c.contact_user_id in blocked else c.status,
                     "has_unread": c.has_unread,
                     "is_online": c.contact_user_id in active,
+                    "last_seen_at": user.last_activity_at if user and user.show_last_seen and user.id in mutual and user.id not in active else None,
                     "last_message": None,
                 }
             )

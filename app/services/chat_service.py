@@ -90,6 +90,8 @@ class ChatService:
                     ChatMember.chat_id,
                     User.id,
                     User.username,
+                    User.last_activity_at,
+                    User.show_last_seen,
                     ChatMember.last_read_message_id,
                 )
                 .join(User, User.id == ChatMember.user_id)
@@ -184,6 +186,7 @@ class ChatService:
                 chat_info["status"] = profile_map.get(m.id)
                 chat_info["name"] = m.username
                 chat_info["is_online"] = m.id in online
+                chat_info["last_seen_at"] = m.last_activity_at if m.id in mutual and m.id not in online and m.show_last_seen else None
                 if m.id in mutual:
                     chat_info["peer_read_through"] = m.last_read_message_id
                 chat_info["other_user_id"] = m.id

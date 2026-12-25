@@ -124,7 +124,7 @@ export const chatSlice = (set, get) => ({
     set(({ chats }) => ({
       onlineIds,
       chats: chats.map(c => c.type === 'direct'
-        ? { ...c, is_online: onlineIds.has(c.other_user_id) } : c),
+        ? { ...c, is_online: onlineIds.has(c.other_user_id), ...(onlineIds.has(c.other_user_id) ? {last_seen_at:null} : {}) } : c),
     }));
   },
 
@@ -143,6 +143,12 @@ export const chatSlice = (set, get) => ({
         c.id === chatId ? { ...c, has_unread: value } : c
       ),
     })),
+
+  clearLastSeen: userId => set(state => ({
+    chats: state.chats.map(c => c.type === 'direct' && c.other_user_id === userId ? {...c, last_seen_at:null} : c),
+    currentChat: state.currentChat?.type === 'direct' && state.currentChat.other_user_id === userId
+      ? {...state.currentChat, last_seen_at:null} : state.currentChat,
+  })),
 
   updateChatOnline: (userId, isOnline) => {
     const ids = new Set(get().onlineIds);

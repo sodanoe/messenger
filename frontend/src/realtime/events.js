@@ -1,4 +1,5 @@
 import { tr } from '../i18n';
+import { fetchMe } from '../services/auth';
 import useAppStore from '../store/useAppStore';
 import toast from 'react-hot-toast';
 
@@ -90,8 +91,23 @@ export function receive(msg, sync, notifyUser) {
   }
 
   if (msg.type === 'contact_updated') {
+    store.clearLastSeen(msg.user_id);
     store.refreshContacts();
     sync.reloadChats();
+  }
+
+  if (msg.type === 'presence_privacy_updated') {
+    store.clearLastSeen(msg.user_id);
+    if (msg.user_id === myId) {
+      const session = store.sessionVersion;
+      fetchMe().then(profile => {
+        const state = useAppStore.getState();
+        if (state.sessionVersion === session && state.me?.id === myId) state.setMe({...state.me, show_last_seen: profile.show_last_seen});
+      }).catch(() => {});
+    } else {
+      sync.reloadChats();
+    }
+    return;
   }
 
   if (msg.type === 'profile_updated' || msg.type === 'chat_updated') {
@@ -140,5 +156,9 @@ export function receive(msg, sync, notifyUser) {
   // ── Онлайн статус ────────────────────────────────────
   if (msg.type === 'contacts_online') store.setOnlineContacts(msg.user_ids || []);
   if (msg.type === 'user_online') store.updateChatOnline(msg.user_id, true);
-  if (msg.type === 'user_offline') store.updateChatOnline(msg.user_id, false);
+  if (msg.type === 'user_offline') {
+    store.updateChatOnline(msg.user_id, false);
+    store.clearLastSeen(msg.user_id);
+    if (store.chats.some(c => c.type === 'direct' && c.other_user_id === msg.user_id)) sync.reloadChats();
+  }
 }

@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 
 const english = {
+  "Был(а) сегодня в {}": "Last seen today at {}",
+  "Был(а) в сети {}": "Last seen {}",
+  "Показывать время последней активности": "Show last seen",
+  "Контакты видят, когда вы были в сети. Онлайн-статус остаётся видимым.": "Contacts can see when you were last online. Your online status remains visible.",
   "Скопировать ссылку": "Copy link",
   "Ссылка скопирована": "Link copied",
   "Ссылка на сообщение": "Message link",

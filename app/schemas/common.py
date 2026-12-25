@@ -36,6 +36,7 @@ class UserProfileResponse(ApiResponse):
     id: int
     username: str
     last_seen: IsoDateTime | None
+    show_last_seen: bool = True
     avatar_url: str | None
     avatar_id: int | None
     is_admin: bool
@@ -67,6 +68,7 @@ class ContactResponse(ApiResponse):
     status: Literal["pending", "accepted", "blocked"]
     has_unread: bool
     is_online: bool
+    last_seen_at: IsoDateTime | None = None
     last_message: str | None
 
 

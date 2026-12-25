@@ -21,6 +21,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
   const fileInputRef = useRef(null);
 
   const [notifications, setNotifications] = useState(true);
+  const [presenceBusy, setPresenceBusy] = useState(false);
   useEffect(() => {
     setNotifications(localStorage.getItem('notifications:' + me?.id) !== 'off');
   }, [me?.id]);
@@ -70,6 +71,21 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
     } catch (e) {
       toast.error(e.message);
     }
+  }
+
+  async function toggleLastSeen() {
+    if (!me || presenceBusy) return;
+    const session = useAppStore.getState().sessionVersion;
+    setPresenceBusy(true);
+    try {
+      const data = await api('/users/me/presence', 'PATCH', {show_last_seen: me.show_last_seen === false});
+      const state = useAppStore.getState();
+      if (state.sessionVersion === session && state.me?.id === me.id) {
+        setMe({...state.me, show_last_seen:data.show_last_seen});
+      }
+    } catch (error) {
+      toast.error(error.message);
+    } finally { setPresenceBusy(false); }
   }
 
   async function savePassword() {
@@ -356,6 +372,14 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
               <span className={styles.subHeaderTitle}>{tr("Конфиденциальность")}</span>
             </button>
             <div className={styles.subContent}>
+              <button type="button" className={styles.privacyToggle} role="switch" aria-checked={me?.show_last_seen !== false}
+                disabled={!me || presenceBusy} aria-label={tr("Показывать время последней активности")} onClick={toggleLastSeen}>
+                <span><strong>{tr("Показывать время последней активности")}</strong>
+                  <small>{tr("Контакты видят, когда вы были в сети. Онлайн-статус остаётся видимым.")}</small></span>
+                <span className={`${styles.toggle} ${me?.show_last_seen !== false ? styles.on : styles.off}`} aria-hidden="true">
+                  <span className={styles.toggleKnob} />
+                </span>
+              </button>
               <div className={styles.fieldGroup}>
                 <label className={styles.fieldLabel}>{tr("Введите старый пароль")}</label>
                 <div className={styles.passwordWrap}>
