@@ -43,11 +43,23 @@ npm run build
 
 Результат — `dist/`. Для production скопируйте содержимое в каталог Nginx и настройте `try_files $uri $uri/ /index.html`. Если frontend и API на одном origin, `VITE_API_URL` можно не задавать.
 
+### Версия сборки
+
+На экране входа и в профиле отображается commit запущенного JavaScript. В production статический `/version.json` содержит тот же SHA (не путать с версией API). Для Docker передайте SHA чистого checkout:
+
+```bash
+# Из корня репозитория
+docker build --build-arg VITE_BUILD_SHA="$(git rev-parse --short=12 HEAD)" -t messenger-frontend frontend
+```
+
+При сборке непосредственно в Git Vite определит SHA сам (`-dirty` означает локальные изменения); без Git и аргумента версия будет `unknown`. Сравните отображаемый SHA с `git rev-parse --short=12 HEAD` на сервере. `/version.json` рекомендуется отдавать без кеширования.
+
 ## Переменные
 
 | Переменная | Назначение |
 |---|---|
 | `VITE_API_URL` | Origin сервера API (или URL, заканчивающийся на `/api/v1`); пусто — текущий origin |
+| `VITE_BUILD_SHA` | SHA checkout, передаваемый при Docker-сборке; не секрет |
 | `VITE_PROXY_TARGET` | Куда Vite проксирует API в разработке (по умолчанию `http://127.0.0.1:8000`) |
 
 ## Структура

@@ -7,6 +7,8 @@ RUN npm config set legacy-peer-deps true && npm ci
 
 # Копируем исходный код
 COPY . .
+ARG VITE_BUILD_SHA=unknown
+ENV VITE_BUILD_SHA=$VITE_BUILD_SHA
 RUN NODE_OPTIONS="--max-old-space-size=400" npm run build
 
 # Финальный легковесный образ

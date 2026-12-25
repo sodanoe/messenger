@@ -1,4 +1,5 @@
 import { tr } from '../../i18n';
+import BuildVersion from '../../components/BuildVersion';
 import { useState } from 'react';
 import { login, register } from '../../services/auth';
 import useAppStore from '../../store/useAppStore';
@@ -139,6 +140,7 @@ export default function LoginPage() {
       )}
 
       {error && <div className={styles.error}>{error}</div>}
+      <BuildVersion />
     </div>
   );
 }

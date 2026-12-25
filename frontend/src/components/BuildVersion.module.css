@@ -1,0 +1,9 @@
+.version {
+  display: block;
+  color: var(--text2);
+  font: 11px/1.5 monospace;
+  text-align: center;
+  user-select: text;
+  padding: 4px 8px;
+  opacity: 0.8;
+}

@@ -78,6 +78,9 @@ npm run build
 
 Результат — `frontend/dist/`. Скопируйте содержимое в каталог Nginx, например `/var/www/messenger`. Для same-origin deployment оставьте `VITE_API_URL` пустым: клиент будет использовать текущий origin.
 
+Для Docker-сборки из корня репозитория передавайте `--build-arg VITE_BUILD_SHA="$(git rev-parse --short=12 HEAD)"` (см. [frontend/README.md](../frontend/README.md)). Проверяйте `/version.json` после каждой публикации и сравнивайте с SHA в профиле или на экране входа. Пример Nginx для SPA: `location = /version.json { try_files $uri =404; add_header Cache-Control "no-store"; }`.
+
+
 ## 5. Первый запуск
 
 ```bash

@@ -1,4 +1,5 @@
 import { tr, useLanguage, setLanguage } from '../../i18n';
+import BuildVersion from '../BuildVersion';
 import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { api, logoutSession, uploadAvatar } from '../../services/api';
@@ -475,6 +476,7 @@ export default function Sidebar() {
             {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
             <div className={styles.profileOnlineBadge}>{tr("В сети")}</div>
           </div>
+          <BuildVersion />
           <div className={styles.profileMenu}>
             <div className={styles.profileSection}>
               <div className={styles.menuRow} onClick={openEditProfile}>
