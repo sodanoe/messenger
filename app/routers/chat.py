@@ -8,9 +8,9 @@ from app.models.user import User
 from app.schemas.ids import PathId, CursorId
 from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import (
-    ChatArchiveRequest, ChatFavoriteRequest, ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
+    ChatArchiveRequest, ChatFavoriteRequest, ChatUnreadRequest, ChatListResponse, CreateDirectChatRequest, CreateGroupChatRequest,
     DirectChatCreatedResponse, DirectChatVisibilityRequest, DirectMessageRequest, GalleryResponse, GroupChatCreatedResponse,
-    SentMessageResponse, RenameGroupRequest,
+    SentMessageResponse, RenameGroupRequest, ManualUnreadResponse,
 )
 from app.schemas.common import AvatarResponse, AvatarUploadResponse
 from app.repositories.media_repo import MediaRepository
@@ -94,6 +94,16 @@ async def get_user_chats(
 ):
     chats = await service.get_user_chats_list(current_user.id)
     return {"chats": chats}
+
+
+@router.patch("/{chat_id}/unread", response_model=ManualUnreadResponse)
+async def set_chat_unread(
+    chat_id: PathId,
+    body: ChatUnreadRequest,
+    current_user: User = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    return await service.set_manual_unread(chat_id, current_user.id, body.unread)
 
 
 @router.patch("/{chat_id}/favorite", status_code=status.HTTP_204_NO_CONTENT)

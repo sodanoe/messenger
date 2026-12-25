@@ -1025,3 +1025,25 @@ test('Добавление в избранное не перезаписывае
   assert.equal(env.get().currentChat.favorite,true);
   assert.equal(env.get().chats.find(c=>c.id===11).last_message_id,42);
 });
+
+test('Личная ручная отметка переживает старые квитанции и снимается только совпадающим токеном', async () => {
+  const env = await setup();
+  const base = {...env.direct,last_message_id:20,last_incoming_id:20,read_through:20,has_unread:true,manual_unread_token:'first'};
+  env.get().setChats([base]);
+  env.get().setCurrentChat(env.get().chats[0]);
+  assert.equal(env.get().openedUnreadToken,'first');
+  assert.equal(env.get().chats[0].has_unread,true);
+  env.get().markRead(base.id,20);
+  assert.equal(env.get().chats[0].has_unread,true);
+  env.get().setChats([{...base,manual_unread_token:'second'}]);
+  assert.equal(env.get().openedUnreadToken,'first');
+  env.get().markRead(base.id,20,'first');
+  assert.equal(env.get().chats[0].manual_unread_token,'second');
+  assert.equal(env.get().chats[0].has_unread,true);
+  env.get().setCurrentChat(env.get().chats[0]);
+  assert.equal(env.get().openedUnreadToken,'second');
+  env.get().markRead(base.id,20,'second');
+  assert.equal(env.get().chats[0].manual_unread_token,null);
+  assert.equal(env.get().chats[0].has_unread,false);
+  assert.equal(env.get().readThrough[base.id],20);
+});

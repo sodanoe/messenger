@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 
 const english = {
+  "Отметить непрочитанным": "Mark unread",
+  "Чат отмечен непрочитанным": "Conversation marked unread",
+
   "Избранное": "Favorites",
   "Добавить в избранное": "Add to favorites",
   "Убрать из избранного": "Remove from favorites",

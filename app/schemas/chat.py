@@ -26,6 +26,15 @@ class RenameGroupRequest(BaseModel):
     name: str = Field(max_length=128, pattern=r"\S")
 
 
+class ManualUnreadResponse(ApiResponse):
+    manual_unread_token: UUID | None
+
+
+class ChatUnreadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    unread: StrictBool
+
+
 class ChatFavoriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     favorite: StrictBool
@@ -67,6 +76,7 @@ class DirectMessageRequest(MessageContentRequest):
 
 class ReadRequest(BaseModel):
     message_id: EntityId
+    manual_unread_token: UUID | None = None
 
 
 class EditMessageRequest(BaseModel):
@@ -129,6 +139,7 @@ class ChatResponse(ApiResponse):
     channel: ChannelSummary | None = None
     archived: bool = False
     favorite: bool = False
+    manual_unread_token: UUID | None = None
 
 
 class ChatListResponse(ApiResponse):
@@ -233,6 +244,7 @@ class MessageChangesResponse(ApiResponse):
 class ReadResponse(ApiResponse):
     has_unread: bool
     read_through: int
+    manual_unread_token: UUID | None = None
 
 
 class OkResponse(ApiResponse):

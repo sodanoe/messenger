@@ -105,6 +105,16 @@ class MessageService:
             )
             if not media:
                 raise HTTPException(404, "Media not found")
+        # A marker of a conversation whose entire history was deleted should
+        # not reappear when a completely new conversation starts.
+        stale_markers = [member for member in members if member.manual_unread_token]
+        cleared_markers = []
+        if stale_markers and not await self.db.scalar(select(ChatMessage.id).where(
+            ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False),
+        ).limit(1)):
+            for member in stale_markers:
+                member.manual_unread_token = None
+                cleared_markers.append(member.user_id)
         mentions = await self.mentions.resolve(chat_id, sender_id, content)
         encrypted = await async_encrypt_text(content)
         msg = await self.messages.create(
@@ -157,6 +167,8 @@ class MessageService:
         if thread_root_id is not None:
             ws_payload["thread_root_id"] = thread_root_id
         await self.notifier.new_message(member_ids, sender_id, ws_payload)
+        if cleared_markers:
+            await self.notifier.chat_updated(cleared_markers, chat_id)
         if thread_update:
             await self.notifier.thread_updated(member_ids, chat_id, *thread_update)
 
@@ -412,7 +424,8 @@ class MessageService:
         return await self.chats.get_by_id(chat_id)
 
     async def mark_read(
-        self, chat_id: int, user_id: int, message_id: int, *, legacy: bool = False
+        self, chat_id: int, user_id: int, message_id: int, *, legacy: bool = False,
+        manual_unread_token: UUID | None = None, clear_legacy_marker: bool = False,
     ) -> dict:
         chat = await self.chats.lock(chat_id)
         member = await self.members.get_single_member(chat_id, user_id)
@@ -440,6 +453,11 @@ class MessageService:
         changed = through != member.last_read_message_id
         member.last_read_message_id = through
         unread = (latest or 0) > through
+        marker_cleared = bool(member.manual_unread_token and (
+            legacy or clear_legacy_marker or member.manual_unread_token == manual_unread_token
+        ))
+        if marker_cleared:
+            member.manual_unread_token = None
         peer = None
         if chat.type == ChatType.direct:
             members = await self.members.get_members(chat_id)
@@ -455,7 +473,13 @@ class MessageService:
             await self.notifier.chat_read(user_id, chat_id, through)
             if peer:
                 await self.notifier.messages_read(peer, chat_id, through)
-        return {"has_unread": unread, "read_through": through}
+        if marker_cleared:
+            await self.notifier.chat_updated([user_id], chat_id)
+        return {
+            "has_unread": unread or bool(member.manual_unread_token),
+            "read_through": through,
+            "manual_unread_token": member.manual_unread_token,
+        }
 
     # ── delete / edit ─────────────────────────────────────────────────────
 

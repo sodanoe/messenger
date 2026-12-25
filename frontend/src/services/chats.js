@@ -34,3 +34,11 @@ export async function setChatFavorite(chatId, favorite) {
     currentChat: update(state.currentChat),
   });
 }
+
+export async function markConversationUnread(chatId) {
+  const { sessionVersion, chats } = useAppStore.getState();
+  const previous = chats.find(c => c.id === chatId)?.manual_unread_token ?? null;
+  const result = await api('/chats/' + chatId + '/unread', 'PATCH', { unread: true });
+  const state = useAppStore.getState();
+  if (state.sessionVersion === sessionVersion) state.setManualUnreadToken(chatId, result.manual_unread_token, previous);
+}

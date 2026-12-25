@@ -25,9 +25,12 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
   const through = useAppStore(s => s.readThrough[chatId] || 0);
   const me = useAppStore(s => s.me?.id);
   const unread = useAppStore(s => s.chats.find(c => c.id === chatId)?.has_unread);
+  const marker = useAppStore(s => s.chats.find(c => c.id === chatId)?.manual_unread_token);
+  const openedToken = useAppStore(s => s.openedUnreadToken);
+  const manualToClear = marker && openedToken === marker ? marker : null;
   const incoming = latest?.sender_id !== me;
   const isLive = !latest?.replay && (latest?.type === 'new_message' || latest?.type === 'new_group_message');
-  const needsRead = Boolean(id > through && (incoming || unread || currentChat?.last_incoming_id > through));
+  const needsRead = Boolean(id && (manualToClear || (id > through && (incoming || unread || currentChat?.last_incoming_id > through))));
 
   useEffect(() => {
     // A replayed offline message still counts as read when the user has
@@ -47,9 +50,9 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
       if (!visible() || sending) return;
       sending = true;
       try {
-        const receipt = await markChatRead(chatId,id);
+        const receipt = await markChatRead(chatId,id,manualToClear);
         const state = useAppStore.getState();
-        if (state.chatVersion === chatVersion) state.markRead(chatId, receipt?.read_through || id);
+        if (state.chatVersion === chatVersion) state.markRead(chatId, receipt?.read_through || id, receipt?.manual_unread_token == null ? manualToClear : null);
       } catch (error) {
         if (active && (!error.status || error.status >= 500)) timer = setTimeout(confirm, 5000);
       } finally {
@@ -79,7 +82,7 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
       document.removeEventListener('visibilitychange', schedule);
       window.removeEventListener('online', schedule);
     };
-  }, [chatId, chatVersion, id, latest?.replay, needsRead, away, incoming, unread, isLive, wrapRef, itemsRef, suppressRead]);
+  }, [chatId, chatVersion, id, latest?.replay, needsRead, manualToClear, away, incoming, unread, isLive, wrapRef, itemsRef, suppressRead]);
 
   async function loadMore() {
     if (!hasMore || !nextCursor || !currentChat || loading.current) return;

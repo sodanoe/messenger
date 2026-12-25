@@ -3,6 +3,7 @@ import { emptyChat } from './emptyChat';
 export const chatSlice = (set, get) => ({
   // ── Current Active Chat ───────────────────────────────
   currentChat: null,
+  openedUnreadToken: null,
   tailRequest: 0,
   messageJump: null,
   jumpNonce: 0,
@@ -24,6 +25,7 @@ export const chatSlice = (set, get) => ({
       currentChat: chat,
       tailRequest: state.tailRequest + 1,
       ...(!isSame && { ...emptyChat, chatVersion: state.chatVersion + 1 }),
+      openedUnreadToken: chat?.manual_unread_token ?? null,
     }));
   },
 
@@ -53,7 +55,8 @@ export const chatSlice = (set, get) => ({
         }
       }
       if (c.read_through) readThrough[c.id] = Math.max(c.read_through, readThrough[c.id] || 0);
-      if (chat.last_message_id === null ||
+      if (chat.manual_unread_token) chat.has_unread = true;
+      else if (chat.last_message_id === null ||
           (chat.last_incoming_id ?? chat.last_message_id) <= readThrough[c.id]) chat.has_unread = false;
       return chat;
     });
@@ -91,12 +94,24 @@ export const chatSlice = (set, get) => ({
       ? { ...c, peer_read_through: Math.max(c.peer_read_through || 0, through) } : c),
   })),
 
-  markRead: (chatId, through) => set(state => {
-    if (!through || through <= state.readThrough[chatId]) return state;
+  markRead: (chatId, through, clearedToken = null) => set(state => {
+    if (!through) return state;
+    const chat = state.chats.find(c => c.id === chatId);
+    const clearMarker = Boolean(clearedToken && chat?.manual_unread_token === clearedToken);
+    const previous = state.readThrough[chatId] || 0;
+    if (through <= previous && !clearMarker) return state;
+    const position = Math.max(through, previous);
+    const update = c => {
+      if (c?.id !== chatId) return c;
+      const marker = clearMarker ? null : c.manual_unread_token;
+      return { ...c, manual_unread_token: marker,
+        has_unread: Boolean(marker || (c.last_incoming_id ?? c.last_message_id) > position) };
+    };
     return {
-      readThrough: { ...state.readThrough, [chatId]: through },
-      chats: state.chats.map(c => c.id === chatId && !((c.last_incoming_id ?? c.last_message_id) > through)
-        ? { ...c, has_unread: false } : c),
+      readThrough: { ...state.readThrough, [chatId]: position },
+      chats: state.chats.map(update),
+      currentChat: clearMarker ? update(state.currentChat) : state.currentChat,
+      openedUnreadToken: clearMarker && state.openedUnreadToken === clearedToken ? null : state.openedUnreadToken,
     };
   }),
 
@@ -108,6 +123,15 @@ export const chatSlice = (set, get) => ({
         ? { ...c, is_online: onlineIds.has(c.other_user_id) } : c),
     }));
   },
+
+  setManualUnreadToken: (chatId, marker, previousMarker) => set(state => {
+    const current = state.chats.find(c => c.id === chatId);
+    if (!current || (current.manual_unread_token ?? null) !== previousMarker && current.manual_unread_token !== marker) return state;
+    const update = c => c?.id === chatId
+      ? { ...c, manual_unread_token: marker, has_unread: Boolean(marker || (c.last_incoming_id ?? c.last_message_id) > (state.readThrough[chatId] || 0)) }
+      : c;
+    return { chats: state.chats.map(update), currentChat: update(state.currentChat) };
+  }),
 
   setChatUnread: (chatId, value) =>
     set((state) => ({

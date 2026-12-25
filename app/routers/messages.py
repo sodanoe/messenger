@@ -67,14 +67,18 @@ async def changes(
     return await service.changes(chat_id, current_user.id, after, through, limit=limit)
 
 
-@router.post("/{chat_id}/read", response_model=ReadResponse)
+@router.post("/{chat_id}/read", response_model=ReadResponse, response_model_exclude_unset=True)
 async def mark_read(
     chat_id: PathId,
     body: ReadRequest,
     current_user: User = Depends(get_current_user),
     service: MessageService = Depends(get_message_service),
 ):
-    return await service.mark_read(chat_id, current_user.id, body.message_id)
+    return await service.mark_read(
+        chat_id, current_user.id, body.message_id,
+        manual_unread_token=body.manual_unread_token,
+        clear_legacy_marker="manual_unread_token" not in body.model_fields_set,
+    )
 
 
 @router.post("/{chat_id}/messages", status_code=status.HTTP_201_CREATED, response_model=SentMessageResponse, response_model_exclude_unset=True)

@@ -1,6 +1,7 @@
 import enum
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
+from uuid import UUID
 
 if TYPE_CHECKING:
     from app.models.media_file import MediaFile
@@ -18,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    Uuid,
     func,
     false,
 )
@@ -89,6 +91,8 @@ class ChatMember(Base):
     # Personal sidebar visibility, not membership or history access.
     hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     favorite: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # A rotating personal marker, never a backward-moving read position.
+    manual_unread_token: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     chat_id: Mapped[int] = mapped_column(

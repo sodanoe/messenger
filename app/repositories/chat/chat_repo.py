@@ -77,6 +77,7 @@ class ChatRepo:
                 ChatMember.last_read_message_id.label("read_through"),
                 ChatMember.hidden.label("hidden"),
                 ChatMember.favorite.label("favorite"),
+                ChatMember.manual_unread_token.label("manual_unread_token"),
                 ChatMessage.id.label("last_message_id"),
                 ChatMessage.sender_id.label("last_sender_id"),
                 ChatMessage.content_encrypted.label("last_msg_content"),

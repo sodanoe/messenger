@@ -164,11 +164,13 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
   const markRead = useCallback(async () => {
     const latest = liveData?.items[0]?.id;
     const state = useAppStore.getState();
-    if (rootId == null || !latest || latest <= (state.readThrough[chatId] || 0) || document.hidden || !nearBottom(scroll.current) || state.chatVersion !== chatVersion || readInFlight.current) return;
+    const marker = state.chats.find(chat => chat.id === chatId)?.manual_unread_token;
+    const manualToClear = marker && marker === state.openedUnreadToken ? marker : null;
+    if (rootId == null || !latest || (!manualToClear && latest <= (state.readThrough[chatId] || 0)) || document.hidden || !nearBottom(scroll.current) || state.chatVersion !== chatVersion || readInFlight.current) return;
     readInFlight.current = true;
     try {
-      const receipt = await markChatRead(chatId,latest);
-      if (useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().markRead(chatId, receipt?.read_through || latest);
+      const receipt = await markChatRead(chatId,latest,manualToClear);
+      if (useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().markRead(chatId, receipt?.read_through || latest, receipt?.manual_unread_token == null ? manualToClear : null);
     } catch { /* Retry on the next visible scroll/focus/reload. */ }
     finally { readInFlight.current = false; }
   }, [chatId, rootId, chatVersion, liveData]);

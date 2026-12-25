@@ -2,7 +2,7 @@ import { tr } from '../../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { getTimeline } from '../../services/messages';
-import { setChatFavorite } from '../../services/chats';
+import { markConversationUnread, setChatFavorite } from '../../services/chats';
 import { groupIcon, groupKind } from '../../utils/chatPresentation';
 import toast from 'react-hot-toast';
 import { Avatar } from '../PrivateImage';
@@ -71,6 +71,7 @@ export default function ChatWindow({
   const senderAvatars = useWorkspaceAvatars(currentChat);
 
   const tailRequest = useAppStore(s => s.tailRequest);
+  const [unreadBusy, setUnreadBusy] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -207,6 +208,21 @@ export default function ChatWindow({
     }
   }
 
+  async function markUnread() {
+    if (!currentChat || draft || unreadBusy) return;
+    const { sessionVersion } = useAppStore.getState();
+    setUnreadBusy(true);
+    try {
+      await markConversationUnread(currentChat.id);
+      const state = useAppStore.getState();
+      if (state.sessionVersion === sessionVersion && state.chatVersion === chatVersion) {
+        clearCurrentChat();
+        toast.success(tr("Чат отмечен непрочитанным"));
+      }
+    } catch (error) { toast.error(error.message); }
+    finally { setUnreadBusy(false); }
+  }
+
   async function toggleFavorite() {
     if (!currentChat || draft || favoriteBusy) return;
     setFavoriteBusy(true);
@@ -309,6 +325,12 @@ export default function ChatWindow({
               <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/>
             </svg>
           </button>
+          {(messages.length > 0 || chats.find(chat => chat.id === currentChat.id)?.last_message_id) && <button type="button" className={styles.headerBtn}
+            aria-label={tr("Отметить непрочитанным")} title={tr("Отметить непрочитанным")} disabled={unreadBusy} onClick={markUnread}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 13v6H3V5h13M3 6l9 7 3-2.2"/><circle cx="20" cy="5" r="3" fill="currentColor" stroke="none"/>
+            </svg>
+          </button>}
           <button type="button" className={styles.headerBtn} title={tr("Треды")} aria-label={tr("Треды")} onClick={() => openThread(null)}>☰</button>
           <button
             className={`${styles.headerBtn} ${searchOpen ? styles.active : ''}`}

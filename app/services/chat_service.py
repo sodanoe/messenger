@@ -1,4 +1,5 @@
 import asyncio
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
 from sqlalchemy import delete, select
@@ -6,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis_client import get_redis
 from app.crypto.service import async_decrypt_safe
-from app.models.chat import Chat, ChatMember, ChatRole, ChatType
+from app.models.chat import Chat, ChatMember, ChatMessage, ChatRole, ChatType
 from app.models.channel import Channel
 from app.services.chat_policy import require_active_chat
 from app.models.contact import Contact, ContactStatus
@@ -197,6 +198,10 @@ class ChatService:
             # Until the first persisted receipt, preserve the pre-upgrade state.
             if row.read_through is not None:
                 chat_info["has_unread"] = (row.last_incoming_id or 0) > row.read_through
+            # A marker is independent of the persistent read position.
+            chat_info["manual_unread_token"] = row.manual_unread_token if row.last_message_id else None
+            if chat_info["manual_unread_token"]:
+                chat_info["has_unread"] = True
             result.append(chat_info)
 
         return result
@@ -212,6 +217,23 @@ class ChatService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Admins only"
             )
+
+    async def set_manual_unread(self, chat_id: int, user_id: int, unread: bool) -> dict[str, UUID | None]:
+        chat = await self.chats.lock(chat_id)
+        member = await self.members.get_single_member(chat_id, user_id) if chat else None
+        if not member:
+            raise HTTPException(404, "Chat not found")
+        if unread and not await self.db.scalar(select(ChatMessage.id).where(
+            ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False),
+        ).limit(1)):
+            raise HTTPException(409, "Chat has no messages")
+        if unread or member.manual_unread_token is not None:
+            # Rotate even if already marked so an in-flight read of the old
+            # generation cannot clear a newer explicit mark.
+            member.manual_unread_token = uuid4() if unread else None
+            await self.db.commit()
+            await self.notifier.chat_updated([user_id], chat_id)
+        return {"manual_unread_token": member.manual_unread_token}
 
     async def set_favorite(self, chat_id: int, user_id: int, favorite: bool) -> None:
         chat = await self.chats.lock(chat_id)
