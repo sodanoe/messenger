@@ -73,3 +73,12 @@ class AdminUserService:
         await self.db.commit()
         await publish_to_many(list(recipients),{"type":"profile_updated","user_id":user_id})
         return self.render(user)
+
+    async def revoke_sessions(self,user_id: int,admin_id: int) -> None:
+        if user_id == admin_id:
+            raise HTTPException(403,"Use your own session settings")
+        # Serializes against login using the existing user-row lock.
+        if await self.db.scalar(select(User.id).where(User.id == user_id).with_for_update()) is None:
+            raise HTTPException(404,"User not found")
+        await revoke_all(get_redis(),user_id)
+        await self.db.commit()

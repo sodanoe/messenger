@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { tr,useLanguage } from '../../i18n';
 import { api } from '../../services/api';
-import { useAdminPagedList } from '../../hooks/useAdminPagedList';
+import { usePagedApiList } from '../../hooks/usePagedApiList';
 import { fmtDateTime } from '../../utils/format';
 import toast from 'react-hot-toast';
 import styles from './AdminInvitesPanel.module.css';
@@ -15,7 +15,7 @@ export default function AdminInvitesPanel() {
   const [ttl,setTtl] = useState(168);
   const [busy,setBusy] = useState(false);
   const path = `/admin/invites?status=${filter}&limit=30`;
-  const {page,error,more,reload,loadMore} = useAdminPagedList(path,'invites');
+  const {page,error,more,reload,loadMore} = usePagedApiList(path,'invites');
 
   async function create() {
     if (busy) return;

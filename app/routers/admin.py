@@ -97,3 +97,8 @@ async def list_users(q: str = Query("",max_length=64),status: AccountFilter = "a
 @router.patch("/users/{user_id}/active",response_model=AdminUserResponse)
 async def set_user_active(user_id: PathId,body: AccountActivationRequest,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
     return await AdminUserService(db).set_active(user_id,body.active)
+
+
+@router.post("/users/{user_id}/revoke-sessions",status_code=204)
+async def revoke_user_sessions(user_id: PathId,admin: User = Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    await AdminUserService(db).revoke_sessions(user_id,admin.id)

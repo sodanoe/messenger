@@ -100,6 +100,9 @@ docker compose -f docker-compose.prod.yml restart redis
 ```text
 refresh:*
 session:version:*
+session:index:*
+session:meta:*
+session:scan:*
 ws:*
 chat:reads:*
 profile:status:*

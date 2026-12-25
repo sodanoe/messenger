@@ -159,7 +159,7 @@ async def start_listener(ready: asyncio.Event) -> None:
                     users, payload = json.loads(message["data"])
                     if payload["type"] == "revoke":
                         for uid in users:
-                            await manager.revoke(uid, payload.get("sid"))
+                            await manager.revoke(uid, payload.get("sid"), payload.get("except_sid"))
                     else:
                         await manager.send_to_many(users, payload)
                 except Exception as exc:

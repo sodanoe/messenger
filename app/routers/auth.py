@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from uuid import UUID
+
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +14,8 @@ from app.models.user import User
 from app.repositories.user_repo import UserRepository
 from app.schemas.common import InviteResponse, TokenResponse, WsTicketResponse
 from app.schemas.identity import normalize_username
+from app.schemas.sessions import SessionListResponse
+from app.services.session_store import SessionStore
 from app.services.auth_service import AuthService
 from app.services.token_service import TokenService
 
@@ -67,7 +71,7 @@ async def register(
     ip = request.client.host if request.client else "unknown"
     await rate_limit(redis, f"register:attempts:{ip}", 300)
     access, refresh = await AuthService(db).register(
-        body.username, body.password, body.invite_code, redis
+        body.username, body.password, body.invite_code, redis, request.headers.get("user-agent")
     )
     _set_refresh_cookie(request, response, refresh)
     return {"access_token": access, "token_type": "bearer"}
@@ -87,13 +91,14 @@ async def login(
 
     service = AuthService(db)
     await service.check_rate_limit(ip, body.username, redis)
-    access, refresh = await service.login(body.username, body.password, redis)
+    access, refresh = await service.login(body.username, body.password, redis, request.headers.get("user-agent"))
     _set_refresh_cookie(request, response, refresh)
     return {"access_token": access, "token_type": "bearer"}
 
 
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh_token(
+    request: Request,
     response: Response,
     refresh: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
     db: AsyncSession = Depends(get_db),
@@ -103,7 +108,7 @@ async def refresh_token(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="No refresh token"
         )
     redis = get_redis()
-    access = await TokenService().refresh(refresh, redis)
+    access = await TokenService().refresh(refresh, redis, request.headers.get("user-agent"))
     user_id, _ = decode_access_token(access)
     if user_id not in await UserRepository(db).active_ids([user_id]):
         raise HTTPException(401,"Refresh token revoked")
@@ -148,6 +153,31 @@ async def create_invite(
     db: AsyncSession = Depends(get_db),
 ):
     return await AuthService(db).generate_invite(admin.id)
+
+
+@router.get("/sessions",response_model=SessionListResponse)
+async def list_sessions(request: Request,offset: int = Query(0,ge=0,le=10000),limit: int = Query(30,ge=1,le=100),
+                        credentials=Depends(bearer_scheme),current_user: User = Depends(get_current_user)):
+    _, sid = decode_access_token(credentials.credentials)
+    data = await SessionStore(get_redis()).list(current_user.id,sid,request.headers.get("user-agent"),offset,limit)
+    if data is None:
+        raise HTTPException(401,"Invalid token")
+    return data
+
+
+@router.delete("/sessions/{session_id}",status_code=204)
+async def revoke_session(session_id: UUID,request: Request,response: Response,
+                         credentials=Depends(bearer_scheme),current_user: User = Depends(get_current_user)):
+    _, sid = decode_access_token(credentials.credentials)
+    await TokenService().revoke_session(current_user.id,sid,str(session_id),get_redis())
+    if str(session_id) == sid:
+        _clear_refresh_cookie(request,response)
+
+
+@router.post("/sessions/revoke-others",status_code=204)
+async def revoke_other_sessions(credentials=Depends(bearer_scheme),current_user: User = Depends(get_current_user)):
+    _, sid = decode_access_token(credentials.credentials)
+    await TokenService().revoke_others(current_user.id,sid,get_redis())
 
 
 @router.post("/ws/ticket", response_model=WsTicketResponse)

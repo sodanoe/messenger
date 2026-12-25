@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { tr,useLanguage } from '../../i18n';
 import { api } from '../../services/api';
-import { useAdminPagedList } from '../../hooks/useAdminPagedList';
+import { usePagedApiList } from '../../hooks/usePagedApiList';
 import { fmtDateTime } from '../../utils/format';
 import toast from 'react-hot-toast';
 import styles from './AdminInvitesPanel.module.css';
@@ -24,7 +24,7 @@ export default function AdminUsersPanel() {
     return () => clearTimeout(timer);
   },[query]);
   const path = `/admin/users?status=${filter}&q=${encodeURIComponent(term)}&limit=30`;
-  const {page,error,more,reload,loadMore} = useAdminPagedList(path,'users');
+  const {page,error,more,reload,loadMore} = usePagedApiList(path,'users');
 
   async function toggle(user) {
     if (busy || user.is_admin) return;
@@ -36,6 +36,15 @@ export default function AdminUsersPanel() {
       reload();
       toast.success(tr(active ? 'Аккаунт активирован' : 'Аккаунт деактивирован'));
     } catch (e) { toast.error(tr(ACTIVATION_ERRORS[e.message] ?? e.message)); }
+    finally { setBusy(false); }
+  }
+  async function revokeSessions(user) {
+    if (busy || user.is_admin || !user.is_active || !window.confirm(tr('Завершить все сеансы {}? Аккаунт останется активным.',user.username))) return;
+    setBusy(true);
+    try {
+      await api(`/admin/users/${user.id}/revoke-sessions`,'POST');
+      toast.success(tr('Сеансы пользователя завершены'));
+    } catch (e) { toast.error(e.message); }
     finally { setBusy(false); }
   }
   return <section className={styles.panel} aria-label={tr('Управление пользователями')}>
@@ -56,8 +65,11 @@ export default function AdminUsersPanel() {
           <div className={styles.row}><strong>{user.username}</strong><span className={styles.status} data-status={user.is_active ? 'active' : 'inactive'}>{tr(user.is_active ? 'Активен' : 'Деактивирован')}</span></div>
           <small>{user.is_admin ? tr('Администратор сервера') : tr('Идентификатор: {}',user.id)}</small>
           {user.deactivated_at && <small>{tr('Деактивирован: {}',fmtDateTime(user.deactivated_at))}</small>}
-          {!user.is_admin && <button type="button" className={user.is_active ? styles.danger : ''} disabled={busy}
-            onClick={()=>toggle(user)}>{tr(user.is_active ? 'Деактивировать' : 'Активировать')}</button>}
+          {!user.is_admin && <div className={styles.actions}>
+            {user.is_active && <button type="button" disabled={busy} onClick={()=>revokeSessions(user)}>{tr('Завершить сеансы')}</button>}
+            <button type="button" className={user.is_active ? styles.danger : ''} disabled={busy}
+              onClick={()=>toggle(user)}>{tr(user.is_active ? 'Деактивировать' : 'Активировать')}</button>
+          </div>}
         </article>)}
         {page.next_cursor != null && <button disabled={more} onClick={loadMore}>{tr(more ? 'Загрузка...' : 'Показать ещё')}</button>}
       </section>}

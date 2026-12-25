@@ -9,6 +9,7 @@ import BuildVersion from '../BuildVersion';
 import BlockedUsersPanel from './BlockedUsersPanel';
 import AboutPanel from './AboutPanel';
 import AdminPanel from './AdminPanel';
+import SessionsPanel from './SessionsPanel';
 import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
@@ -195,6 +196,15 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </button>
             </div>
+            <div className={styles.profileSection}>
+              <button type="button" className={styles.menuRow} onClick={() => setScreen('sessions')}>
+                <span className={styles.menuRowIcon}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+                </span>
+                <div className={styles.menuRowBody}><div className={styles.menuRowLabel}>{tr("Активные сеансы")}</div><div className={styles.menuRowSub}>{tr("Устройства и безопасность входа")}</div></div>
+                <span className={styles.menuRowChevron}><ChevronRight /></span>
+              </button>
+            </div>
             {isAdmin && (
               <div className={styles.profileSection}>
                 <button type="button" className={styles.menuRow} onClick={() => setScreen('admin')}>
@@ -228,6 +238,19 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
         </div>
       </aside>
     );
+  }
+
+  if (screen === 'sessions') {
+    return <aside className={styles.sidebar + ' sidebar'}>
+      {header}
+      <div className={styles.panel}>
+        <button type="button" className={styles.subHeader} onClick={() => setScreen('profile')} aria-label={tr("Назад к профилю")}>
+          <span className={styles.subHeaderBack}><ChevronLeft /></span>
+          <span className={styles.subHeaderTitle}>{tr("Активные сеансы")}</span>
+        </button>
+        <SessionsPanel />
+      </div>
+    </aside>;
   }
 
   if (screen === 'admin') {

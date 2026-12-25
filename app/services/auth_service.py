@@ -12,7 +12,6 @@ from app.core.config import settings
 from app.core.rate_limit import rate_limit
 from app.core.jwt import (
     JWTError,
-    REFRESH_TOKEN_EXPIRE_DAYS,
     create_access_token,
     create_refresh_token,
     decode_refresh_token,
@@ -20,6 +19,7 @@ from app.core.jwt import (
 from app.models.user import User
 from app.repositories.invite_repo import InviteRepository
 from app.services.invite_service import InviteService
+from app.services.session_store import SessionStore
 from app.repositories.user_repo import UserRepository
 
 
@@ -38,10 +38,6 @@ def _verify_password(plain: str, hashed: str) -> bool:
     return len(plain.encode()) <= 72 and bcrypt.checkpw(plain.encode(), hashed.encode())
 
 
-def _redis_refresh_key(user_id: int, jti: str) -> str:
-    return f"refresh:{user_id}:{jti}"
-
-
 class AuthService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -53,14 +49,12 @@ class AuthService:
         refresh = create_refresh_token(user_id)
         return create_access_token(user_id, decode_refresh_token(refresh)[1]), refresh
 
-    async def _store_refresh(self, redis, user_id: int, refresh_token: str) -> None:
+    async def _store_refresh(self, redis, user_id: int, refresh_token: str, user_agent: str | None = None, *, fresh_account: bool = False) -> None:
         try:
             _, jti = decode_refresh_token(refresh_token)
         except JWTError:
             return
-        key = _redis_refresh_key(user_id, jti)
-        generation = await redis.get(f"session:version:{user_id}") or "1"
-        await redis.set(key, generation, ex=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
+        await SessionStore(redis).issue(user_id,jti,user_agent,fresh_account=fresh_account)
 
     async def check_rate_limit(self, ip: str, username: str, redis) -> None:
         # A team behind NAT may sign in simultaneously. Limit an account/IP
@@ -72,7 +66,7 @@ class AuthService:
         await rate_limit(redis, f"login:attempts:pair:{ip}:{digest}", 5, detail=detail)
 
     async def register(
-        self, username: str, password: str, invite_code: str, redis
+        self, username: str, password: str, invite_code: str, redis, user_agent: str | None = None
     ) -> tuple[str, str]:
         invite = await self.invites.get_unused(invite_code)
         if not invite:
@@ -103,10 +97,10 @@ class AuthService:
         await self.db.commit()
 
         access, refresh = self._make_tokens(user.id)
-        await self._store_refresh(redis, user.id, refresh)
+        await self._store_refresh(redis, user.id, refresh, user_agent,fresh_account=True)
         return access, refresh
 
-    async def login(self, username: str, password: str, redis) -> tuple[str, str]:
+    async def login(self, username: str, password: str, redis, user_agent: str | None = None) -> tuple[str, str]:
         user = await self.db.scalar(
             select(User).where(User.username == username).with_for_update(read=True)
         )
@@ -120,7 +114,7 @@ class AuthService:
             )
 
         access, refresh = self._make_tokens(user.id)
-        await self._store_refresh(redis, user.id, refresh)
+        await self._store_refresh(redis, user.id, refresh, user_agent)
         return access, refresh
 
     async def change_password(self, user_id: int, old: str, new: str, redis) -> None:

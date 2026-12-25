@@ -125,12 +125,12 @@ class ConnectionManager:
             len(self._connections),
         )
 
-    async def revoke(self, user_id: int, sid: str | None) -> None:
+    async def revoke(self, user_id: int, sid: str | None, except_sid: str | None = None) -> None:
         async with self._lock:
             sockets = [
                 w.ws
                 for w in self._connections.get(user_id, ())
-                if sid is None or w.ws.state.sid == sid
+                if (sid is None or w.ws.state.sid == sid) and (except_sid is None or w.ws.state.sid != except_sid)
             ]
         for ws in sockets:
             await self.disconnect(user_id, ws)
