@@ -190,6 +190,16 @@
   z-index: 0;
 }
 
+.mediaPlaceholder {
+  display: grid;
+  place-items: center;
+  width: min(240px, 55vw);
+  height: 160px;
+  background: var(--bg2);
+  color: var(--text2);
+  font-size: 24px;
+}
+
 .media img {
   position: relative;
   z-index: 1;

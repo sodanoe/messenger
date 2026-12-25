@@ -1,29 +1,40 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import { createPrivateImageCache } from '../services/privateImageCache';
 import useAppStore from '../store/useAppStore';
 
-// Приватные файлы доступны только через API с Bearer; URL из storage
-// (например /media/...) передаём API-клиенту без ручного добавления префикса.
+const cache = createPrivateImageCache({
+  load: (path, signal) => api(path, 'GET', null, true, signal),
+});
+// Never retain image URLs across sign-out or a new session.
+useAppStore.subscribe((state, previous) => {
+  if (state.sessionVersion !== previous.sessionVersion || (!state.token && previous.token)) {
+    cache.clear();
+  }
+});
+
 export function usePrivateImage(path) {
   const hasSession = useAppStore(state => Boolean(state.token));
   const sessionVersion = useAppStore(state => state.sessionVersion);
   const [image, setImage] = useState(null);
+  const allowed = hasSession && path?.startsWith('/media/');
   useEffect(() => {
-    if (!hasSession || !path?.startsWith('/media/')) return;
-    const controller = new AbortController();
-    let url;
-    api(path, 'GET', null, true, controller.signal).then(blob => {
-      if (controller.signal.aborted || !blob.type.startsWith('image/')) return;
-      url = URL.createObjectURL(blob);
-      setImage({ path, sessionVersion, url });
+    if (!allowed) return;
+    const reference = cache.acquire(path, sessionVersion);
+    let active = true;
+    reference.promise.then(url => {
+      if (active) setImage({ path, sessionVersion, url });
     }).catch(() => {
-      if (!controller.signal.aborted) setImage(null);
+      if (active) setImage(null);
     });
     return () => {
-      controller.abort();
-      if (url) URL.revokeObjectURL(url);
+      active = false;
+      reference.release();
     };
-  }, [path, hasSession, sessionVersion]);
-  return hasSession && image?.path === path && image?.sessionVersion === sessionVersion
-    ? image.url : null;
+  }, [path, allowed, sessionVersion]);
+  if (!allowed) return null;
+  // Re-mounted virtual rows can render the existing Blob URL immediately.
+  const cached = cache.peek(path, sessionVersion);
+  return image?.path === path && image?.sessionVersion === sessionVersion && image.url === cached
+    ? image.url : cached;
 }

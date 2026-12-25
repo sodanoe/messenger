@@ -153,7 +153,7 @@ function MessageItem({ message, onJump, highlighted, query, selected }) {
     if (r.user_id === me?.id) grouped[r.emoji].mine = true;
   });
 
-  const mediaOnly = mediaUrl && !message.content && !replyTo;
+  const mediaOnly = Boolean(message.media_url) && !message.content && !replyTo;
 
   return (
     <>
@@ -188,10 +188,12 @@ function MessageItem({ message, onJump, highlighted, query, selected }) {
                 </div>
               )}
 
-              {mediaUrl && (
+              {message.media_url && (
                 <div className={`${styles.media} ${mediaOnly ? styles.mediaOnly : ''}`}>
-                  <div className={styles.mediaBlur} style={{ backgroundImage: `url(${mediaUrl})` }} />
-                  <img src={mediaUrl} alt="photo" loading="lazy" onClick={() => setLightboxUrl(mediaUrl)} />
+                  {mediaUrl ? <>
+                    <div className={styles.mediaBlur} style={{ backgroundImage: `url(${mediaUrl})` }} />
+                    <img src={mediaUrl} alt="photo" loading="lazy" onClick={() => setLightboxUrl(mediaUrl)} />
+                  </> : <div className={styles.mediaPlaceholder} role="img" aria-label={tr("Фото")}>📷</div>}
                 </div>
               )}
 
