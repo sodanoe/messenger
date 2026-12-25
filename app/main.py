@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from app.core.api_errors import ERROR_RESPONSES, install_v1_error_handlers
 from app.core.redis_client import close_redis
 from app.routers import (
     admin,
@@ -87,6 +88,7 @@ _include_application_routes(app)
 
 # A sub-application keeps its own OpenAPI schema and Swagger UI. It uses
 # the root app's lifespan and shared dependencies, not separate services.
-api_v1 = FastAPI(title="Messenger API", version="1.0.0")
+api_v1 = FastAPI(title="Messenger API", version="1.0.0", responses=ERROR_RESPONSES)
+install_v1_error_handlers(api_v1)
 _include_application_routes(api_v1)
 app.mount("/api/v1", api_v1, name="api-v1")

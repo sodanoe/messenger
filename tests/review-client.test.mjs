@@ -691,3 +691,16 @@ test('Private media: an idle URL expires even without further scrolling', async 
   assert.equal(cache.peek('/media/expiry.png', 1), null);
   assert.deepEqual(revoked, [url]);
 });
+
+test('API v1 error exposes a machine code without breaking legacy error display', async () => {
+  const env = await setup(() => Response.json({
+    error: { code: 'conflict', message: 'Conflict' }, detail: 'Позднее изменение',
+  }, { status: 409 }));
+  const { api } = await env.load('services/api.js');
+  await assert.rejects(api('/chats/11/messages'), err => {
+    assert.equal(err.status, 409);
+    assert.equal(err.code, 'conflict');
+    assert.equal(err.message, 'Позднее изменение');
+    return true;
+  });
+});

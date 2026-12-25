@@ -10,9 +10,51 @@
 - Формат — JSON, кроме загрузки файлов (`multipart/form-data`) и отдачи медиа.
 - Авторизация — `Authorization: Bearer <access_token>` для всех закрытых endpoints.
 - Refresh-токен передаётся в HttpOnly cookie `refresh_token` с `Path=/api/v1/auth` (у прежнего API — `/auth`). Используйте один Base URL для входа, refresh и выхода; переход на v1 требует нового входа.
-- Ошибки — `{"detail": "..."}` или массив ошибок валидации Pydantic.
+- Ошибки HTTP v1 содержат стабильный `error.code`, человекочитаемый `error.message` и совместимый `detail` (подробнее ниже). Legacy HTTP сохраняет формат `{"detail": "..."}`.
 - Даты — ISO 8601, ID — целые числа.
 - Изменяющие операции требуют членства в чате; проверка выполняется на стороне сервиса.
+
+### Обработка ошибок v1
+
+При ответе HTTP 4xx/5xx, сформированном приложением API v1, клиент получает, например:
+
+```json
+{
+  "error": {"code": "not_found", "message": "Message not found"},
+  "detail": "Message not found"
+}
+```
+
+Стабильный машиночитаемый идентификатор — `error.code`; сообщение может меняться или локализоваться. HTTP status и стандартные заголовки (например, `WWW-Authenticate`, `Allow`, `Retry-After`) сохраняются. Не обрабатывайте ошибки сравнением человекочитаемого текста. Для совместимости `detail` сохраняет строку или список полевых ошибок.
+
+| HTTP | `error.code` |
+|---|---|
+| 400 | `bad_request` |
+| 401 | `unauthenticated` |
+| 403 | `forbidden` |
+| 404 | `not_found` |
+| 405 | `method_not_allowed` |
+| 409 | `conflict` |
+| 410 | `gone` |
+| 413 | `payload_too_large` |
+| 415 | `unsupported_media_type` |
+| 422 | `validation_error` |
+| 429 | `rate_limited` |
+| 500 | `internal_error` |
+| 503 | `service_unavailable` |
+| 507 | `insufficient_storage` |
+| Другой HTTP-статус | `http_error` |
+
+Пример ошибки валидации (422):
+
+```json
+{
+  "error": {"code": "validation_error", "message": "Request validation failed"},
+  "detail": [{"loc": ["body", "username"], "msg": "Field required", "type": "missing"}]
+}
+```
+
+Сырые значения полей (`input`), контекст валидатора (`ctx`) и внутренние traceback не отдаются. Ошибки Nginx (например, прокси-лимит размера файла или недоступный upstream) и закрытие WebSocket не обязаны иметь JSON-формат; клиенту нужно учитывать HTTP-статус и сетевые ошибки. Контракт v1 для успешных ответов не менялся.
 
 ## 2. Аутентификация
 

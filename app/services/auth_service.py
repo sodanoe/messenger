@@ -70,6 +70,7 @@ class AuthService:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=f"Слишком много попыток. Повторите через {ttl} сек.",
+                headers={"Retry-After": str(ttl)} if ttl > 0 else None,
             )
 
     async def register(

@@ -85,15 +85,17 @@ export async function api(path, method = 'GET', body = null, _retry = true, sign
 
   if (!r.ok) {
     let msg = `HTTP ${r.status}`;
+    let code;
     try {
       const j = await r.json();
+      code = j.error?.code;
       msg = Array.isArray(j.detail)
         ? j.detail.map(item => item.msg).join(', ')
-        : j.detail || msg;
+        : j.detail || j.error?.message || msg;
     } catch {
       // intentional
     }
-    throw Object.assign(new Error(msg), { status: r.status });
+    throw Object.assign(new Error(msg), { status: r.status, code });
   }
 
   if (r.status === 204) return null;
