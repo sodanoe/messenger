@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 
 const english = {
+  "Ещё сообщения": "More messages",
+  "Сохранить сообщение": "Save message",
+  "Убрать из сохранённых": "Remove from saved",
+  "Сообщение сохранено": "Message saved",
+  "Убрано из сохранённых": "Removed from saved",
+  "Не удалось проверить сохранение": "Could not check saved status",
+  "Сохранённых сообщений пока нет": "No saved messages yet",
+
   "Был(а) сегодня в {}": "Last seen today at {}",
   "Был(а) в сети {}": "Last seen {}",
   "Показывать время последней активности": "Show last seen",

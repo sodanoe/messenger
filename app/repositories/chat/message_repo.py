@@ -1,9 +1,10 @@
-from sqlalchemy import and_, func, select, update
+from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MediaFile, MessageThread, User
 from app.models.chat import ChatMember, ChatMessage
 from app.models.delivery import MessageDelivery
+from app.models.saved_message import SavedMessage
 
 
 class MessageRepo:
@@ -160,6 +161,7 @@ class MessageRepo:
             .where(ChatMessage.id == message_id)
             .values(is_deleted=True)
         )
+        await self.db.execute(delete(SavedMessage).where(SavedMessage.message_id == message_id))
 
     async def update_content(self, message_id, content_encrypted) -> None:
         await self.db.execute(

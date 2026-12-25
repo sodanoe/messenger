@@ -43,7 +43,8 @@ def main():
                 assert root_link == WEB.rstrip("/") + f"/#message/{cid}/{root}"
                 row.get_by_title("Ответить в треде", exact=True).click()
                 thread = first.locator(f'[data-thread-message-id="{reply}"]')
-                thread.get_by_role("button", name="Скопировать ссылку", exact=True).click()
+                thread.get_by_role("button", name="Действия с сообщением", exact=True).click()
+                first.get_by_role("dialog", name="Действия с сообщением", exact=True).get_by_role("button", name="Скопировать ссылку", exact=True).click()
                 thread_link = WEB.rstrip("/") + f"/#message/{cid}/{reply}"
                 first.wait_for_function("link => navigator.clipboard.readText().then(x=>x===link)", arg=thread_link)
                 first.close()

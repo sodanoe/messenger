@@ -12,6 +12,10 @@ export function receive(msg, sync, notifyUser) {
     sync.refresh();
     return;
   }
+  if (msg.type === 'saved_messages_updated') {
+    store.refreshSavedInbox();
+    return;
+  }
   if (msg.type === 'thread_follow_updated') {
     store.refreshThreadInbox();
     store.refreshMentions();
@@ -72,6 +76,7 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Удаление сообщения ───────────────────────────────
   if (msg.type === 'message_deleted' || msg.type === 'group_message_deleted') {
+    store.refreshSavedInbox();
     store.refreshThreadInbox();
     store.refreshMentions();
     if (msg.chat_id === chat?.id) store.removeMessage(msg.message_id);
@@ -79,6 +84,7 @@ export function receive(msg, sync, notifyUser) {
   }
 
   if (msg.type === 'message_edited') {
+    store.refreshSavedInbox();
     store.refreshThreadInbox();
     if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version, msg.mentions);
     if (Array.isArray(msg.mentions)) store.refreshMentions();
@@ -118,6 +124,7 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Удаление группы (для всех участников) ────────────
   if (msg.type === 'chat_deleted') {
+    store.refreshSavedInbox();
     store.refreshThreadInbox();
     store.refreshMentions();
     const targetChat = store.chats.find(c => c.id === msg.chat_id);
@@ -133,6 +140,7 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Тебя удалили из группы ───────────────────────────
   if (msg.type === 'member_removed') {
+    store.refreshSavedInbox();
     store.refreshThreadInbox();
     store.refreshMentions();
     const targetChat = store.chats.find(c => c.id === msg.chat_id);

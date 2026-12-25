@@ -3,7 +3,7 @@ import { tr, useLanguage } from '../../../i18n';
 import toast from 'react-hot-toast';
 import styles from './Inbox.module.css';
 
-export default function Inbox({ title, emptyLabel, moreLabel, fetchPage, itemsField, keyField, revision, onClose, onOpen, renderItem }) {
+export default function Inbox({ title, emptyLabel, moreLabel, fetchPage, itemsField, keyField, revision, onClose, onOpen, renderItem, renderActions }) {
   useLanguage();
   const [items,setItems] = useState([]);
   const [cursor,setCursor] = useState(null);
@@ -39,9 +39,12 @@ export default function Inbox({ title, emptyLabel, moreLabel, fetchPage, itemsFi
     <header><button title={tr('Назад к чатам')} onClick={onClose}>‹</button><h2>{tr(title)}</h2><button title={tr('Обновить')} onClick={() => load()} disabled={loading}>↻</button></header>
     <div className={styles.list} aria-busy={loading}>
       {error && <div role="alert" className={styles.empty}>{error}<button onClick={() => load()}>{tr('Повторить')}</button></div>}
-      {items.map(item => <button key={item[keyField]} type="button" className={styles.item + (item.read === false ? ' ' + styles.unread : '')} disabled={busy} onClick={() => open(item)}>
-        {renderItem(item, styles)}
-      </button>)}
+      {items.map(item => {
+        const button = <button key={item[keyField]} type="button" className={styles.item + (item.read === false ? ' ' + styles.unread : '')} disabled={busy} onClick={() => open(item)}>
+          {renderItem(item, styles)}
+        </button>;
+        return renderActions ? <div key={item[keyField]} className={styles.itemRow}>{button}<div className={styles.itemActions}>{renderActions(item)}</div></div> : button;
+      })}
       {!loading && !items.length && !error && <div className={styles.empty}>{tr(emptyLabel)}</div>}
       {loading && <div className={styles.empty}>{tr('Загрузка…')}</div>}
       {!loading && cursor != null && !error && <button className={styles.more} onClick={() => load(cursor)}>{tr(moreLabel)}</button>}

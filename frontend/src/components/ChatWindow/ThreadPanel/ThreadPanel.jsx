@@ -11,6 +11,7 @@ import { newRequest, postMessage } from '../../../services/sendMessage';
 import { deleteMessage, promptEditMessage, copyMessageLink } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
+import { useMessageSaved } from '../../../hooks/useMessageSaved';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
@@ -33,6 +34,9 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
   const image = usePrivateImage(message?.attachment ? null : message?.media_url);
   const [picker, setPicker] = useState(null);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState({top:0,left:0});
+  const [actionNonce, setActionNonce] = useState(0);
+  const saveAction = useMessageSaved(chatId, message?.id, actionsOpen ? actionNonce : null);
   const messageRef = useRef(null);
   const [reacting, setReacting] = useState(false);
   if (!message) return <div className={styles.deleted}>{tr('Исходное сообщение удалено')}</div>;
@@ -54,14 +58,23 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     catch { toast.error(tr("Не удалось скопировать")); }
   }
   const actions = [
-    ...(!archived ? [{key:'react', label:tr("Добавить реакцию"), icon:'☺', disabled:reacting, run:() => openReaction(messageRef.current?.getBoundingClientRect())}] : []),
+    ...(compact && !archived ? [{key:'react', label:tr("Добавить реакцию"), icon:'☺', disabled:reacting, run:() => openReaction(messageRef.current?.getBoundingClientRect())}] : []),
     ...(message.content ? [{key:'copy', label:tr("Скопировать"), icon:'▢', run:copy}] : []),
-    ...(chatId && message.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(chatId, message.id)}] : []),
-    ...(canEdit ? [
+    ...(chatId && message.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(chatId, message.id)}, saveAction] : []),
+    ...(compact && canEdit ? [
       {key:'edit', label:tr("Редактировать"), icon:'✎', run:() => onEdit(message)},
       {key:'delete', label:tr("Удалить"), icon:'⌫', danger:true, run:() => onDelete(message.id)},
     ] : []),
   ];
+  function openActions(event) {
+    const rect = event.currentTarget.getBoundingClientRect(), viewport = visibleViewport();
+    setMenuPosition({
+      top: Math.max(viewport.top + 8, Math.min(rect.bottom, viewport.top + viewport.height - actions.length * 42 - 12)),
+      left: Math.max(8, Math.min(rect.left, viewport.width - 210)),
+    });
+    setActionNonce(n => n + 1);
+    setActionsOpen(true);
+  }
   return <article ref={messageRef} className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id} data-sender-group-start={String(showSender)}>
     <header>{showSender && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}
       {showSender && <strong>{message.sender_username || tr('Неизвестный')}</strong>}
@@ -74,7 +87,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
         : <span key={i}>{formatMessageContent(part.content, customEmojis, { emoji: styles.emoji, link: styles.link, mention: styles.mention, mentions: message.mentions })}</span>)}
     </div>}
     {compact && actions.length > 0 && <button type="button" className={styles.compactActions} aria-label={tr("Действия с сообщением")}
-      aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)}>⋯</button>}
+      aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={openActions}>⋯</button>}
     {(reactions.length > 0 || !compact) && <footer className={styles.messageActions}>
       {reactions.map(({emoji, count, mine, customUrl}) => {
         const url = customEmojis.find(item => `:${item.shortcode}:` === emoji)?.url || customUrl;
@@ -84,13 +97,13 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
       })}
       {!compact && !archived && <button type="button" title={tr('Добавить реакцию')} aria-label={tr('Добавить реакцию')} disabled={reacting}
         onClick={event => openReaction(event.currentTarget.getBoundingClientRect())}>+</button>}
-      {!compact && chatId && <button type="button" title={tr("Скопировать ссылку")} aria-label={tr("Скопировать ссылку")} onClick={() => copyMessageLink(chatId, message.id)}>↗</button>}
+      {!compact && actions.length > 0 && <button type="button" aria-label={tr("Действия с сообщением")} aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={openActions}>⋯</button>}
       {!compact && canEdit && <>
         <button onClick={() => onEdit(message)}>{tr('Редактировать')}</button>
         <button onClick={() => onDelete(message.id)}>{tr('Удалить')}</button>
       </>}
     </footer>}
-    {compact && actionsOpen && actions.length > 0 && <ActionMenu compact title={tr("Действия с сообщением")} actions={actions} onClose={() => setActionsOpen(false)} />}
+    {actionsOpen && actions.length > 0 && <ActionMenu compact={compact} position={menuPosition} title={tr("Действия с сообщением")} actions={actions} onClose={() => setActionsOpen(false)} />}
     {picker && !archived && <ReactionPicker position={picker} onReact={handleReact} onClose={() => setPicker(null)} />}
   </article>;
 }

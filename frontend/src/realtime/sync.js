@@ -106,6 +106,7 @@ export function createSync() {
     retryTimer = null;
     useAppStore.getState().refreshMentions();
     useAppStore.getState().refreshThreadInbox();
+    useAppStore.getState().refreshSavedInbox();
     useAppStore.getState().refreshContacts();
     reloadChats();
     restoreHistory();

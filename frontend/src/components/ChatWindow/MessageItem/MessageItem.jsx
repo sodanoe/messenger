@@ -9,6 +9,7 @@ import { deleteMessage, promptEditMessage, copyMessageLink } from '../../../serv
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { fmtTime, fmtWorkspaceTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
+import { useMessageSaved } from '../../../hooks/useMessageSaved';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
 import ReactionPicker from './ReactionPicker/ReactionPicker';
 import ActionMenu from '../../ActionMenu/ActionMenu';
@@ -34,6 +35,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   const [pickerState, setPickerState] = useState({ open: false, top: 0, left: 0 });
   const [ctxMenuState, setCtxMenuState] = useState({ open: false, top: 0, left: 0 });
   const [lightboxUrl, setLightboxUrl] = useState(null);
+  const saveAction = useMessageSaved(currentChat?.id, message.id, ctxMenuState.open ? ctxMenuState.nonce : null);
   const rowRef = useRef(null);
 
   const isMe = message.sender_id === me?.id;
@@ -127,7 +129,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
       if (rect) setPickerState({open:true, ...reactionPickerPosition(rect, viewport.width, viewport.height, viewport.top)});
     }}] : []),
     ...(message.content ? [{key:'copy', label:tr("Скопировать"), icon:'▢', run:handleCopy}] : []),
-    ...(message.id && currentChat?.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(currentChat.id, message.id)}] : []),
+    ...(message.id && currentChat?.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(currentChat.id, message.id)}, saveAction] : []),
     ...(canEdit ? [
       {key:'edit', label:tr("Редактировать"), icon:'✎', run:handleEdit},
       {key:'delete', label:tr("Удалить"), icon:'⌫', danger:true, run:handleDelete},
@@ -150,7 +152,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     if (left < CONTEXT_MENU_MARGIN) left = CONTEXT_MENU_MARGIN;
     if (top < viewport.top + CONTEXT_MENU_MARGIN) top = viewport.top + CONTEXT_MENU_MARGIN;
 
-    if (itemCount) setCtxMenuState({ open: true, top, left });
+    if (itemCount) setCtxMenuState(previous => ({open:true, top, left, nonce:(previous.nonce || 0) + 1}));
   }
 
   function handleContextMenu(event) {
