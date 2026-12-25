@@ -1,5 +1,6 @@
 from app.models.avatar import ChatAvatar, UserAvatar
 from app.models.base import Base
+from app.models.channel import Channel
 from app.models.chat import (
     Chat,
     ChatMember,
@@ -21,6 +22,7 @@ __all__ = [
     "InviteCode",
     "MediaFile",
     "Chat",
+    "Channel",
     "ChatMember",
     "ChatMessage",
     "ChatMessageReaction",

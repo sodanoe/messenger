@@ -171,6 +171,12 @@ class ChatService:
                 "other_user_id": None,
             }
 
+            if row.Channel is not None:
+                chat_info["channel"] = {
+                    "slug": row.Channel.slug, "visibility": row.Channel.visibility,
+                    "description": row.Channel.description,
+                }
+
             if chat.type == ChatType.direct and chat.id in members_map:
                 m = members_map[chat.id]
                 chat_info["avatar_url"] = user_avatars.get(m.id)

@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.channel import ChannelSummary
 from app.schemas.common import ApiResponse, IsoDateTime
 
 # ---------------------------------------------------------------------------
@@ -89,6 +90,8 @@ class ChatResponse(ApiResponse):
     peer_read_through: int | None = None
     contact_status: Literal["pending", "accepted", "blocked"] | None = None
     status: str | None = None
+    # Channels retain the legacy group type; metadata is additive.
+    channel: ChannelSummary | None = None
 
 
 class ChatListResponse(ApiResponse):

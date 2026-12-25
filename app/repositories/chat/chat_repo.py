@@ -1,6 +1,7 @@
 from sqlalchemy import case, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.channel import Channel
 from app.models.chat import Chat, ChatMember, ChatMessage, ChatType
 
 
@@ -48,6 +49,7 @@ class ChatRepo:
         stmt = (
             select(
                 Chat,
+                Channel,
                 incoming.label("last_incoming_id"),
                 ChatMember.last_read_message_id.label("read_through"),
                 ChatMessage.id.label("last_message_id"),
@@ -57,6 +59,7 @@ class ChatRepo:
                 ChatMessage.media_id.label("last_msg_media_id"),
             )
             .join(ChatMember, ChatMember.chat_id == Chat.id)
+            .outerjoin(Channel, Channel.chat_id == Chat.id)
             .outerjoin(ChatMessage, ChatMessage.id == latest.scalar_subquery())
             .where(ChatMember.user_id == user_id)
             .order_by(desc(func.coalesce(ChatMessage.created_at, Chat.created_at)))

@@ -82,8 +82,7 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
 
         scripts = ScriptDirectory.from_config(Config("alembic.ini"))
         self.assertEqual(scripts.get_current_head(), REVISION)
-        self.assertEqual(REVISION, "15_media_access_indexes")
-        migration = scripts.get_revision(REVISION)
+        migration = scripts.get_revision("15_media_access_indexes")
         self.assertEqual(migration.down_revision, "14_read_positions")
         for name, table, column in migration.module.INDEXES:
             self.assertTrue(any(index.name == name and [c.name for c in index.columns] == [column]
