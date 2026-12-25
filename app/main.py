@@ -21,6 +21,7 @@ from app.routers import (
     contacts,
     emojis,
     health,
+    incoming_webhooks,
     media,
     members,
     mentions,
@@ -107,4 +108,5 @@ install_docs(api_v1)
 install_v1_error_handlers(api_v1)
 _include_application_routes(api_v1)
 api_v1.include_router(bots.router)
+api_v1.include_router(incoming_webhooks.router)
 app.mount("/api/v1", api_v1, name="api-v1")

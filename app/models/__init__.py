@@ -12,6 +12,7 @@ from app.models.chat import (
 from app.models.contact import Contact
 from app.models.delivery import MessageDelivery
 from app.models.invite_code import InviteCode
+from app.models.incoming_webhook import IncomingWebhook
 from app.models.media_file import MediaFile
 from app.models.mention import MessageMention
 from app.models.thread import MessageThread, ThreadFollow
@@ -23,6 +24,7 @@ from app.models.user_block import UserBlock
 __all__ = [
     "Base",
     "BotToken",
+    "IncomingWebhook",
     "MessageDelivery",
     "MessageThread",
     "ThreadFollow",

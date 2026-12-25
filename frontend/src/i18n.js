@@ -1,6 +1,23 @@
 import { create } from 'zustand';
 
 const english = {
+  "Входящие вебхуки": "Incoming webhooks",
+  "Вебхуки": "Webhooks",
+  "Интеграции бота": "Bot integrations",
+  "Входящий вебхук отправляет сообщения только в выбранный канал или группу. Добавьте бота в чат перед созданием вебхука.": "An incoming webhook sends messages only to the selected channel or group. Add the bot to the conversation before creating a webhook.",
+  "Передавайте ключ в заголовке Authorization: Bearer, не в адресе. Тело JSON: event_id и text.": "Pass the key in the Authorization: Bearer header, not the URL. JSON body: event_id and text.",
+  "Скопировать адрес": "Copy address",
+  "Новый входящий вебхук": "New incoming webhook",
+  "Название вебхука": "Webhook name",
+  "Поиск чата вебхука": "Find webhook conversation",
+  "Чат вебхука": "Webhook conversation",
+  "Выберите чат": "Choose a conversation",
+  "Нет доступных групп или каналов": "No eligible groups or channels",
+  "Создать вебхук": "Create webhook",
+  "Нет вебхуков": "No webhooks",
+  "Отозвать вебхук? Он больше не сможет отправлять сообщения.": "Revoke this webhook? It will no longer be able to send messages.",
+  "Вебхук отозван": "Webhook revoked",
+  "Деактивировать бота {}? Все токены и вебхуки будут отозваны.": "Deactivate {}? All tokens and webhooks will be revoked.",
   "Бот": "Bot",
   "Боты": "Bots",
   "Список чатов": "List chats",

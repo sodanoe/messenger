@@ -3,6 +3,8 @@ import {tr,useLanguage} from '../../i18n';
 import {api} from '../../services/api';
 import {usePagedApiList} from '../../hooks/usePagedApiList';
 import {fmtDateTime} from '../../utils/format';
+import IntegrationSecret from './IntegrationSecret';
+import IncomingWebhooksPanel from './IncomingWebhooksPanel';
 import toast from 'react-hot-toast';
 import styles from './AdminInvitesPanel.module.css';
 
@@ -15,6 +17,7 @@ const statusLabels = {active:'Активен',expired:'Истекло',revoked:'
 
 function BotTokens({bot,onBack,onChanged}) {
   const language = useLanguage();
+  const [mode,setMode] = useState('tokens');
   const [name,setName] = useState('');
   const [scopes,setScopes] = useState(['messages:write']);
   const [ttl,setTtl] = useState(30);
@@ -40,7 +43,7 @@ function BotTokens({bot,onBack,onChanged}) {
     finally {setBusy(false);}
   }
   async function toggleActive() {
-    if (busy || !confirm(tr(bot.is_active ? 'Деактивировать бота {}? Все токены будут отозваны.' : 'Активировать бота {}? Потребуются новые токены.',bot.username))) return;
+    if (busy || !confirm(tr(bot.is_active ? 'Деактивировать бота {}? Все токены и вебхуки будут отозваны.' : 'Активировать бота {}? Потребуются новые токены.',bot.username))) return;
     setBusy(true);setSecret('');
     try {
       const result = await api(`/admin/bots/${bot.id}/active`,'PATCH',{active:!bot.is_active});
@@ -48,15 +51,16 @@ function BotTokens({bot,onBack,onChanged}) {
     } catch(e) {toast.error(e.message);}
     finally {setBusy(false);}
   }
-  async function copy() {
-    try {await navigator.clipboard.writeText(secret);toast.success(tr('Скопировано'));}
-    catch {window.prompt(tr('Скопируй код:'),secret);}
-  }
-  return <section className={styles.panel} aria-label={tr('API-токены бота')} lang={language}>
+  return <section className={styles.panel} aria-label={tr(mode==='tokens'?'API-токены бота':'Входящие вебхуки')} lang={language}>
     <button type="button" onClick={onBack}>{tr('К списку ботов')}</button>
     <div className={styles.row}><h3>{bot.username}</h3><span className={styles.status} data-status={bot.is_active?'active':'inactive'}>{tr(bot.is_active?'Активен':'Деактивирован')}</span></div>
     <p className={styles.hint}>{tr('Бот видит только чаты, в которых состоит, и не может войти как сотрудник.')}</p>
     <button type="button" className={bot.is_active?styles.danger:''} disabled={busy} onClick={toggleActive}>{tr(bot.is_active?'Деактивировать':'Активировать')}</button>
+    <div className={styles.integrationTabs} role="group" aria-label={tr('Интеграции бота')}>
+      <button type="button" aria-pressed={mode==='tokens'} onClick={()=>{setMode('tokens');setSecret('');}}>{tr('API-токены')}</button>
+      <button type="button" aria-pressed={mode==='hooks'} onClick={()=>{setMode('hooks');setSecret('');}}>{tr('Вебхуки')}</button>
+    </div>
+    {mode==='hooks' ? <IncomingWebhooksPanel key={String(bot.is_active)} bot={bot}/> : <>
     {bot.is_active && <form className={styles.botForm} onSubmit={issue}>
       <h3>{tr('Новый API-токен')}</h3>
       <label>{tr('Название токена')}<input className={styles.search} value={name} onChange={e=>setName(e.target.value)} maxLength={64} required/></label>
@@ -70,12 +74,7 @@ function BotTokens({bot,onBack,onChanged}) {
       </select></label>
       <button type="submit" disabled={busy||!name.trim()||!scopes.length}>{tr('Создать токен')}</button>
     </form>}
-    {secret && <article className={styles.card} role="status">
-      <strong>{tr('Сохраните токен сейчас')}</strong>
-      <small>{tr('Полный токен показывается один раз. Не отправляйте его в чат и не сохраняйте в Git.')}</small>
-      <code className={styles.secret}>{secret}</code>
-      <div className={styles.actions}><button type="button" onClick={copy}>{tr('Скопировать код')}</button><button type="button" onClick={()=>setSecret('')}>{tr('Готово')}</button></div>
-    </article>}
+    <IntegrationSecret secret={secret} onClear={()=>setSecret('')}/>
     <div className={styles.row}><h3>{tr('API-токены')}</h3><button type="button" onClick={()=>{setSecret('');reload();}}>{tr('Обновить список')}</button></div>
     {error ? <div role="alert" className={styles.empty}>{error}<button onClick={reload}>{tr('Повторить')}</button></div>
       : !page? <div className={styles.empty}>{tr('Загрузка...')}</div> : <div className={styles.list}>
@@ -89,6 +88,7 @@ function BotTokens({bot,onBack,onChanged}) {
         </article>)}
         {page.next_cursor!=null && <button type="button" disabled={more} onClick={loadMore}>{tr(more?'Загрузка...':'Показать ещё')}</button>}
       </div>}
+    </>}
   </section>;
 }
 

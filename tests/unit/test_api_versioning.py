@@ -52,12 +52,16 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         legacy, v1 = json.loads(legacy_body), json.loads(v1_body)
         # Machine endpoints intentionally exist only on the versioned API.
         bot_paths = {"/bot/chats", "/bot/chats/{chat_id}/messages"}
-        self.assertEqual(set(v1["paths"]) - set(legacy["paths"]), bot_paths)
-        self.assertEqual(set(v1["paths"]) - bot_paths, {p for p in legacy["paths"] if not p.startswith("/health/")})
+        hook_path = "/hooks/incoming"
+        integration_paths = bot_paths | {hook_path}
+        self.assertEqual(set(v1["paths"]) - set(legacy["paths"]), integration_paths)
+        self.assertEqual(set(v1["paths"]) - integration_paths, {p for p in legacy["paths"] if not p.startswith("/health/")})
         for path in bot_paths:
             for operation in v1["paths"][path].values():
                 self.assertEqual(operation["security"], [{"BotToken": []}])
+        self.assertEqual(v1["paths"][hook_path]["post"]["security"], [{"IncomingWebhookToken": []}])
         self.assertNotIn("BotToken", legacy["components"]["securitySchemes"])
+        self.assertNotIn("IncomingWebhookToken", legacy["components"]["securitySchemes"])
         self.assertEqual(v1["info"]["version"], "1.0.0")
         self.assertIn({"url": "/api/v1"}, v1["servers"])
         scope = {"type": "websocket", "path": "/ws", "root_path": "", "scheme": "ws"}
