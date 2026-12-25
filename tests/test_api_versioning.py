@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from starlette.routing import WebSocketRoute
+from starlette.routing import Match
 
 
 class ApiVersioning(unittest.IsolatedAsyncioTestCase):
@@ -53,7 +53,8 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(v1["paths"]), {p for p in legacy["paths"] if not p.startswith("/health/")})
         self.assertEqual(v1["info"]["version"], "1.0.0")
         self.assertIn({"url": "/api/v1"}, v1["servers"])
-        self.assertIn("/ws", [r.path for r in self.api_v1.routes if isinstance(r, WebSocketRoute)])
+        scope = {"type": "websocket", "path": "/ws", "root_path": "", "scheme": "ws"}
+        self.assertTrue(any(route.matches(scope)[0] == Match.FULL for route in self.api_v1.routes))
         status, _, page = await self.request("GET", "/api/v1/docs")
         self.assertEqual(status, 200)
         self.assertIn(b"/api/v1/openapi.json", page)

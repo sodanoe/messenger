@@ -98,7 +98,11 @@ def test_empty_message_rejected(client, make_user):
         headers=auth(alice["token"]),
     )
     assert resp.status_code == 422
-    assert "пуст" in resp.text.lower()
+    if "error" in resp.json():
+        # v1 deliberately suppresses custom validator messages and inputs.
+        assert resp.json()["error"]["code"] == "validation_error"
+    else:
+        assert "пуст" in resp.text.lower()
 
 
 def test_whitespace_only_message_rejected(client, make_user):

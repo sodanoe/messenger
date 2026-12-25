@@ -4,6 +4,7 @@ import secrets
 from fastapi import HTTPException, status
 
 from app.core.jwt import (
+    JWTError,
     create_access_token,
     decode_access_token,
     decode_refresh_token,
@@ -29,8 +30,6 @@ class TokenService:
     """Redis-only операции с токенами. Не требует DB-сессии."""
 
     async def refresh(self, refresh_token: str, redis) -> str:
-        from jose import JWTError
-
         try:
             user_id, jti = decode_refresh_token(refresh_token)
         except JWTError:
@@ -50,8 +49,6 @@ class TokenService:
     async def logout(
         self, refresh_token: str | None, redis, access_token: str | None = None
     ) -> None:
-        from jose import JWTError
-
         from app.ws.pubsub import publish
 
         sessions = set()

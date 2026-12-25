@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from jose import JWTError, jwt
+import jwt
+from jwt.exceptions import InvalidTokenError as JWTError
 
 from app.core.config import settings
 
@@ -27,23 +28,30 @@ def create_refresh_token(user_id: int) -> str:
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=ALGORITHM)
 
 
+def _decode_session(token: str, kind: str, session_claim: str) -> tuple[int, str]:
+    # Preserve the existing HS256 wire format and reject missing expiry/claims.
+    payload = jwt.decode(
+        token, settings.JWT_SECRET, algorithms=[ALGORITHM],
+        options={"require": ["exp", "sub", "type", session_claim]},
+    )
+    sid = payload.get(session_claim)
+    sub = payload.get("sub")
+    if payload.get("type") != kind or not isinstance(sid, str) or not sid or len(sid) > 128:
+        raise JWTError("Invalid token type or session")
+    try:
+        if not isinstance(sub, str):
+            raise ValueError
+        user_id = int(sub)
+        if not 1 <= user_id <= 2147483647 or str(user_id) != sub:
+            raise ValueError
+    except (ValueError, TypeError):
+        raise JWTError("Invalid token subject") from None
+    return user_id, sid
+
+
 def decode_access_token(token: str) -> tuple[int, str]:
-    payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[ALGORITHM])
-    if (
-        payload.get("type") != "access"
-        or not payload.get("sid")
-        or not payload.get("sub")
-    ):
-        raise JWTError("Invalid access token")
-    return int(payload["sub"]), payload["sid"]
+    return _decode_session(token, "access", "sid")
 
 
 def decode_refresh_token(token: str) -> tuple[int, str]:
-    payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[ALGORITHM])
-    if payload.get("type") != "refresh":
-        raise JWTError("Wrong token type")
-    sub = payload.get("sub")
-    jti = payload.get("jti")
-    if sub is None or jti is None:
-        raise JWTError("Missing sub or jti claim")
-    return int(sub), jti
+    return _decode_session(token, "refresh", "jti")

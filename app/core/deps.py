@@ -2,11 +2,10 @@ from time import perf_counter
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.jwt import decode_access_token
+from app.core.jwt import JWTError, decode_access_token
 from app.core.redis_client import get_redis
 from app.models.user import User
 from app.repositories.user_repo import UserRepository

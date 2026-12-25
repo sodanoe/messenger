@@ -80,8 +80,7 @@ def test_upload_spoofed_content_type(client, make_user):
     SECURITY TEST: HTML-содержимое, но Content-Type: image/jpeg.
     Сервер должен отклонить по магическим байтам — вернуть 415.
 
-    ОЖИДАЕМО УПАДЁТ до реализации проверки магических байтов.
-    Текущее поведение: сервер принимает файл (200) — это баг.
+    Регрессия: раньше сервер доверял Content-Type вместо байтов файла.
     """
     alice = make_user()
 
@@ -115,3 +114,29 @@ def test_upload_requires_auth(client):
         files={"file": ("test.jpg", io.BytesIO(b"data"), "image/jpeg")},
     )
     assert resp.status_code in (401, 403)
+
+
+@pytest.mark.parametrize("kind", ["gif", "heic", "webp"])
+def test_image_decoder_regressions(client, make_user, kind):
+    user = make_user()
+    first = Image.new("RGB", (32, 24), color=(200, 30, 10))
+    second = Image.new("RGB", (32, 24), color=(10, 30, 200))
+    buf = io.BytesIO()
+    if kind == "gif":
+        first.save(buf, format="GIF", save_all=True, append_images=[second], duration=150, loop=0)
+        expected = "GIF"
+    elif kind == "heic":
+        from pillow_heif import from_pillow
+        from_pillow(first).save(buf)
+        expected = "JPEG"
+    else:
+        first.save(buf, format="WEBP")
+        expected = "JPEG"
+    response = client.post("/media/upload", headers=auth(user["token"]),
+                           files={"file": (f"example.{kind}", buf.getvalue(), f"image/{kind}")}).raise_for_status().json()
+    retrieved = client.get(response["url"], headers=auth(user["token"])).raise_for_status()
+    image = Image.open(io.BytesIO(retrieved.content))
+    assert image.format == expected
+    assert image.size == first.size
+    if kind == "gif":
+        assert image.n_frames == 2

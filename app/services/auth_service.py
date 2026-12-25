@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.jwt import (
+    JWTError,
     REFRESH_TOKEN_EXPIRE_DAYS,
     create_access_token,
     create_refresh_token,
@@ -46,8 +47,6 @@ class AuthService:
         return create_access_token(user_id, decode_refresh_token(refresh)[1]), refresh
 
     async def _store_refresh(self, redis, user_id: int, refresh_token: str) -> None:
-        from jose import JWTError
-
         try:
             _, jti = decode_refresh_token(refresh_token)
         except JWTError:
