@@ -8,7 +8,7 @@ import useAppStore from '../../store/useAppStore';
 import BuildVersion from '../BuildVersion';
 import BlockedUsersPanel from './BlockedUsersPanel';
 import AboutPanel from './AboutPanel';
-import AdminInvitesPanel from './AdminInvitesPanel';
+import AdminPanel from './AdminPanel';
 import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
@@ -205,7 +205,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                   </span>
                   <div className={styles.menuRowBody}>
                     <div className={styles.menuRowLabel}>{tr("Админ-панель")}</div>
-                    <div className={styles.menuRowSub}>{tr("Управление приглашениями")}</div>
+                    <div className={styles.menuRowSub}>{tr("Управление пользователями и приглашениями")}</div>
                   </div>
                   <span className={styles.menuRowChevron}><ChevronRight /></span>
                 </button>
@@ -238,7 +238,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
           <span className={styles.subHeaderBack}><ChevronLeft /></span>
           <span className={styles.subHeaderTitle}>{tr("Админ-панель")}</span>
         </button>
-        {isAdmin && <AdminInvitesPanel />}
+        {isAdmin && <AdminPanel />}
       </div>
     </aside>;
   }

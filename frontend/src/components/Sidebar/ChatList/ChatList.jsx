@@ -34,6 +34,7 @@ export default function ChatList({ chats, filter = "all" }) {
           isOnline={chat.is_online}
           hasUnread={chat.has_unread}
           muted={chatMuted(me,chat)}
+          inactive={chat.peer_active === false}
           isActive={current_chat_is_active(currentChat, chat)}
           avatarUrl={chat.avatar_url}
           onClick={() => setCurrentChat(chat)}

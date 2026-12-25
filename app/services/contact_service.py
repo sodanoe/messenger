@@ -51,6 +51,8 @@ class ContactService:
         if other is None:
             raise HTTPException(404, "Chat member not found")
         await self.contacts.lock_pair(me, other)
+        if await self.users.active_ids([me,other],lock=True) != {me,other}:
+            raise HTTPException(403,"Account is inactive")
         if await self.blocks.any_between(me, other):
             raise HTTPException(403, "Contact unavailable")
         contact, reverse = await self.contacts.get_pair(me, other)
@@ -92,8 +94,9 @@ class ContactService:
                     "username": user.username if user else None,
                     "status": ContactStatus.blocked if c.contact_user_id in blocked else c.status,
                     "has_unread": c.has_unread,
-                    "is_online": c.contact_user_id in active,
-                    "last_seen_at": user.last_activity_at if user and user.show_last_seen and user.id in mutual and user.id not in active else None,
+                    "is_active": bool(user and user.is_active),
+                    "is_online": bool(user and user.is_active and c.contact_user_id in active),
+                    "last_seen_at": user.last_activity_at if user and user.is_active and user.show_last_seen and user.id in mutual and user.id not in active else None,
                     "last_message": None,
                 }
             )
@@ -120,6 +123,8 @@ class ContactService:
             )
 
         await self.contacts.lock_pair(me, target.id)
+        if await self.users.active_ids([me,target.id],lock=True) != {me,target.id}:
+            raise HTTPException(404,"User not found")
         existing = await self.contacts.get(me, target.id)
         if existing:
             raise HTTPException(

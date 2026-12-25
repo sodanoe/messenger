@@ -1,6 +1,7 @@
 from sqlalchemy import select, delete, exists, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.chat import Chat, ChatMember, ChatRole, ChatType
+from app.models.user import User
 
 
 class MemberRepo:
@@ -30,10 +31,8 @@ class MemberRepo:
 
     async def get_members_with_usernames(self, chat_id: int) -> list:
         """Участники с именами за один JOIN вместо двух запросов."""
-        from app.models.user import User
-
         result = await self.db.execute(
-            select(ChatMember.user_id, ChatMember.role, User.username)
+            select(ChatMember.user_id, ChatMember.role, User.username, User.is_active)
             .join(User, User.id == ChatMember.user_id)
             .where(ChatMember.chat_id == chat_id)
         )
@@ -49,12 +48,13 @@ class MemberRepo:
         return result.scalar_one_or_none()
 
     async def count_admins(self, chat_id: int) -> int:
-        return int(await self.db.scalar(select(func.count()).select_from(ChatMember).where(
-            ChatMember.chat_id == chat_id, ChatMember.role == ChatRole.admin,
+        return int(await self.db.scalar(select(func.count()).select_from(ChatMember).join(User,User.id == ChatMember.user_id).where(
+            ChatMember.chat_id == chat_id, ChatMember.role == ChatRole.admin, User.is_active.is_(True),
         )) or 0)
 
     async def last_admin_group(self, user_id: int) -> int | None:
         peer = ChatMember.__table__.alias("other_admin")
+        peer_user = User.__table__.alias("other_admin_user")
         return await self.db.scalar(
             select(ChatMember.chat_id)
             .join(Chat, Chat.id == ChatMember.chat_id)
@@ -62,10 +62,11 @@ class MemberRepo:
                 Chat.type == ChatType.group,
                 ChatMember.user_id == user_id,
                 ChatMember.role == ChatRole.admin,
-                ~exists(select(peer.c.id).where(
+                ~exists(select(peer.c.id).join(peer_user,peer_user.c.id == peer.c.user_id).where(
                     peer.c.chat_id == ChatMember.chat_id,
                     peer.c.user_id != user_id,
                     peer.c.role == ChatRole.admin,
+                    peer_user.c.is_active.is_(True),
                 )),
             )
             .limit(1)

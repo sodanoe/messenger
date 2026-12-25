@@ -234,7 +234,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
                    "avatar_url": avatar.path, "avatar_id": avatar.id, "is_admin": False, "status": "test", "show_last_seen": True, "notification_level": None}
         search = [{"id": 8, "username": "bob", "avatar_url": None}]
         contacts = [{"id": 9, "contact_user_id": 8, "avatar_url": None, "username": "bob",
-                     "status": ContactStatus.accepted, "has_unread": False, "is_online": True, "last_message": None, "last_seen_at": None}]
+                     "status": ContactStatus.accepted, "has_unread": False, "is_online": True, "is_active": True, "last_message": None, "last_seen_at": None}]
         created = {"id": 9, "contact_user_id": 8, "username": "bob"}
         with (
             patch("app.routers.users.AvatarService") as avatars,
@@ -335,7 +335,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         retry = {**new, "deduplicated": True, "sender_username": "alice"}
         page = {"messages": [message], "next_cursor": 5, "sync_cursor": None}
         delta = {"messages": [message], "deleted_ids": [4], "sync_cursor": 42, "through": 42, "has_more": False}
-        member_list = {"members": [{"id": 1, "avatar_url": None, "username": "alice", "role": "admin"}]}
+        member_list = {"members": [{"id": 1, "avatar_url": None, "username": "alice", "role": "admin", "is_active": True}]}
         gallery = {"media": [{"id": 6, "url": "/media/photo.jpg"}], "next_cursor": None}
         read = {"has_unread": False, "read_through": 6}
         direct_created = {"id": 8, "type": "direct", "created_at": now}

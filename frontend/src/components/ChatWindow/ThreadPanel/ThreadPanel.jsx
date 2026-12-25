@@ -115,6 +115,8 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
 export default function ThreadPanel({ chatId, senderAvatars, initialRootId, initialMessageId, compact = false, onClose }) {
   useLanguage();
   const archived = useAppStore(s => Boolean(s.currentChat?.archived));
+  const peerInactive = useAppStore(s => s.currentChat?.peer_active === false);
+  const writeDisabled = archived || peerInactive;
   const [rootId, setRootId] = useState(initialRootId ?? null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -267,7 +269,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
   async function send(e) {
     e.preventDefault();
     const content = draft.content?.trim() || '';
-    if (archived || busy || uploading || rootId == null || (!content && !draft.media)) return;
+    if (writeDisabled || busy || uploading || rootId == null || (!content && !draft.media)) return;
     if ([...content].length > 32768) return toast.error(tr('В сообщении больше 32 768 символов'));
     const request = newRequest(content, draft.media?.id ?? null, null, draft.retry, rootId);
     saveDraft({ retry: request });
@@ -290,7 +292,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
 
   async function attach(e) {
     const file = e.target.files?.[0]; e.target.value = '';
-    if (archived || !file || uploading) return;
+    if (writeDisabled || !file || uploading) return;
     setUploading(true);
     useAppStore.getState().beginComposerOperation(sessionVersion);
     try {
@@ -348,8 +350,8 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       </>}
       {loading && <div className={styles.empty}>{tr('Загрузка…')}</div>}
     </div>
-    {rootId != null && archived && <div className={styles.empty}>{tr("Чат архивирован. Доступно только чтение.")}</div>}
-    {!archived && rootId != null && (!error || liveData) && <form className={styles.composer} onSubmit={send}>
+    {rootId != null && writeDisabled && <div className={styles.empty}>{tr(peerInactive ? "Аккаунт деактивирован. Отправка недоступна." : "Чат архивирован. Доступно только чтение.")}</div>}
+    {!writeDisabled && rootId != null && (!error || liveData) && <form className={styles.composer} onSubmit={send}>
       {draft.media && <div className={styles.pending}>{preview && <img src={preview} alt={tr('Фото')} />}<span>{draft.media.original_name || tr('Фото')}</span><button type="button" onClick={() => saveDraft({media:null,retry:null})}>✕</button></div>}
       <MentionSuggestions composer={mention} />
       <textarea ref={composerRef} aria-label={tr('Ответ в треде')} placeholder={tr('Ответ в треде')} value={draft.content || ''}

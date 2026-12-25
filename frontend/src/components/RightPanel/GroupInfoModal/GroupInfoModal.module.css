@@ -304,3 +304,5 @@
 
 .archiveBtn { border: 1px solid var(--border); color: var(--text); background: var(--bg2); border-radius: 8px; padding: 10px 12px; cursor: pointer; }
 .archiveBtn:disabled { opacity: .6; cursor: default; }
+
+.inactiveBadge { color:var(--work-secondary); font-size:10px; padding:2px 4px; border:1px solid var(--border); border-radius:4px; }

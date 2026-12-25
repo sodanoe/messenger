@@ -18,8 +18,8 @@ class DirectMessageService:
         self.messages = MessageService(db)
 
     async def send(self, sender: int, recipient: int, content: str, media_id: int | None, client_id: UUID):
-        await self.chat_service.validate_direct_peer(sender, recipient)
         await self.contacts.lock_pair(sender, recipient)
+        await self.chat_service.validate_direct_peer(sender, recipient)
         existing = await self.chats.find_direct(sender, recipient)
         if existing:
             chat_id = existing.id

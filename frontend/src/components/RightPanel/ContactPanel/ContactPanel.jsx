@@ -92,8 +92,9 @@ export default function ContactPanel({ onClose, onMembers }) {
 
   const liveChat = chats.find(c => c.id === currentChat?.id);
   const muted = chatMuted(me,liveChat ?? currentChat);
-  const isOnline = Boolean(liveChat?.is_online);
-  const lastActivity = !isOnline && !group ? formatLastActivity(liveChat?.last_seen_at, language) : null;
+  const peerInactive = (liveChat ?? currentChat)?.peer_active === false;
+  const isOnline = !peerInactive && Boolean(liveChat?.is_online);
+  const lastActivity = !isOnline && !group && !peerInactive ? formatLastActivity(liveChat?.last_seen_at, language) : null;
 
   useEffect(() => {
     if (!currentChat?.id || tab !== "media") return;
@@ -181,7 +182,8 @@ export default function ContactPanel({ onClose, onMembers }) {
         </div>
         <div className={styles.name}>{currentChat.name}</div>
         <div className={styles.username}>{group ? groupKind(currentChat.channel,true) : '@' + currentChat.name}</div>
-        {currentChat.status && <div className={styles.username}>{currentChat.status}</div>}
+        {!peerInactive && currentChat.status && <div className={styles.username}>{currentChat.status}</div>}
+        {peerInactive && <div className={styles.username}>{tr("Аккаунт деактивирован")}</div>}
         {isOnline && <div className={styles.onlineBadge}>{tr("В сети")}</div>}
         {lastActivity && <div className={styles.username}>{tr(lastActivity.today ? "Был(а) сегодня в {}" : "Был(а) в сети {}", lastActivity.time)}</div>}
       </div>

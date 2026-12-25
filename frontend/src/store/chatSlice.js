@@ -53,7 +53,11 @@ export const chatSlice = (set, get) => ({
       if (typeof c.timeline_has_unread === "boolean") chat.has_unread = c.timeline_has_unread;
       delete chat.timeline_has_unread;
       if (c.type === 'direct') {
-        if (presenceChanged) chat.is_online = onlineIds.has(c.other_user_id);
+        if (chat.peer_active === false) {
+          chat.is_online = false;
+          chat.last_seen_at = null;
+          onlineIds.delete(c.other_user_id);
+        } else if (presenceChanged) chat.is_online = onlineIds.has(c.other_user_id);
         else if (c.is_online) onlineIds.add(c.other_user_id);
         else onlineIds.delete(c.other_user_id);
         if ('peer_read_through' in c) {
@@ -132,7 +136,7 @@ export const chatSlice = (set, get) => ({
     set(({ chats }) => ({
       onlineIds,
       chats: chats.map(c => c.type === 'direct'
-        ? { ...c, is_online: onlineIds.has(c.other_user_id), ...(onlineIds.has(c.other_user_id) ? {last_seen_at:null} : {}) } : c),
+        ? { ...c, is_online: c.peer_active !== false && onlineIds.has(c.other_user_id), ...(c.peer_active === false || onlineIds.has(c.other_user_id) ? {last_seen_at:null} : {}) } : c),
     }));
   },
 

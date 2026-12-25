@@ -130,6 +130,7 @@ class ChatResponse(ApiResponse):
     updated_at: IsoDateTime
     is_online: bool
     last_seen_at: IsoDateTime | None = None
+    peer_active: bool | None = None
     has_unread: bool
     other_user_id: int | None
     # These keys are only emitted for direct chats with the relevant data.
@@ -283,6 +284,7 @@ class MemberResponse(ApiResponse):
     avatar_url: str | None
     username: str | None
     role: Literal["admin", "member"]
+    is_active: bool = True
 
 
 class MemberListResponse(ApiResponse):

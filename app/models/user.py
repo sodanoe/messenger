@@ -29,7 +29,12 @@ class User(Base):
 
     # Null means the backend has not received a preference yet (legacy clients).
     notification_level: Mapped[str | None] = mapped_column(String(8), nullable=True)
-    __table_args__ = (CheckConstraint("notification_level IN ('all', 'mentions', 'off')", name="ck_user_notification_level"),)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (
+        CheckConstraint("notification_level IN ('all', 'mentions', 'off')", name="ck_user_notification_level"),
+        CheckConstraint("(is_active AND deactivated_at IS NULL) OR (NOT is_active AND deactivated_at IS NOT NULL)", name="ck_user_activation_state"),
+    )
 
     # ORM relationships (back_populates для двусторонней навигации)
     sent_messages: Mapped[list["ChatMessage"]] = relationship(

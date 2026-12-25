@@ -50,7 +50,7 @@ class MentionRepo:
         if remaining:
             rows = (await self.db.execute(
                 select(User.id, User.username).join(ChatMember, ChatMember.user_id == User.id)
-                .where(ChatMember.chat_id == chat_id, User.username.in_(remaining), User.id != sender_id)
+                .where(ChatMember.chat_id == chat_id, User.username.in_(remaining), User.id != sender_id, User.is_active.is_(True))
                 .limit(MAX_RESOLVED_MENTIONS + 1)
             )).all()
             for uid, username in rows:
@@ -78,7 +78,7 @@ class MentionRepo:
 
     async def suggestions(self, chat_id: int, requester_id: int, q: str, limit: int):
         query = select(User.id, User.username).join(ChatMember, ChatMember.user_id == User.id).where(
-            ChatMember.chat_id == chat_id, User.id != requester_id,
+            ChatMember.chat_id == chat_id, User.id != requester_id, User.is_active.is_(True),
         )
         if q:
             query = query.where(func.lower(User.username).contains(q.lower(), autoescape=True))

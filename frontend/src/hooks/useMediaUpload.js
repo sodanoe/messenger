@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 async function handleFile(file) {
   const state = useAppStore.getState();
   const {setPendingMedia, setIsUploading, removePendingMedia} = state;
-  if (!file || !state.currentChat || state.currentChat.archived || state.isUploading || state.directDraftSends[state.currentChat.id]) return;
+  if (!file || !state.currentChat || state.currentChat.archived || state.currentChat.peer_active === false || state.isUploading || state.directDraftSends[state.currentChat.id]) return;
   const isCurrent = () => useAppStore.getState().chatVersion === state.chatVersion;
   if (file.size > 20 * 1024 * 1024) {
     toast.error(tr("Файл слишком большой (макс 20MB)"));
@@ -44,7 +44,7 @@ export function useMediaUpload() {
 
   useEffect(() => {
     function onPaste(e) {
-      if (!currentChat || currentChat.archived) return;
+      if (!currentChat || currentChat.archived || currentChat.peer_active === false) return;
       const items = e.clipboardData?.items;
       if (!items) return;
       for (const item of items) {

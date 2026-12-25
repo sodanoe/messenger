@@ -72,6 +72,8 @@ export default function ChatWindow({
 }) {
   const language = useLanguage();
   const currentChat = useAppStore(s => s.currentChat);
+  const peerInactive = currentChat?.peer_active === false;
+  const writeDisabled = Boolean(currentChat?.archived || peerInactive);
   const chatVersion = useAppStore(s => s.chatVersion);
   const messages = useAppStore(s => s.messages);
   const me = useAppStore(s => s.me);
@@ -118,9 +120,9 @@ export default function ChatWindow({
   const searchInputRef = useRef(null);
 
   const liveChat = chats.find(c => c.id === currentChat?.id);
-  const isOnline = currentChat?.type === 'direct' && Boolean(liveChat?.is_online);
-  const lastActivity = !isOnline ? formatLastActivity(liveChat?.last_seen_at, language) : null;
-  const presenceLabel = isOnline ? tr("в сети") : lastActivity
+  const isOnline = !peerInactive && currentChat?.type === 'direct' && Boolean(liveChat?.is_online);
+  const lastActivity = !isOnline && !peerInactive ? formatLastActivity(liveChat?.last_seen_at, language) : null;
+  const presenceLabel = peerInactive ? tr("Аккаунт деактивирован") : isOnline ? tr("в сети") : lastActivity
     ? tr(lastActivity.today ? "Был(а) сегодня в {}" : "Был(а) в сети {}", lastActivity.time)
     : tr("не в сети");
 
@@ -299,7 +301,7 @@ export default function ChatWindow({
 
   function onDragEnter(e) {
     e.preventDefault();
-    if (!currentChat?.archived && [...(e.dataTransfer?.types || [])].includes('Files')) {
+    if (!writeDisabled && [...(e.dataTransfer?.types || [])].includes('Files')) {
       dragCounterRef.current++;
       setIsDragging(true);
     }
@@ -318,7 +320,7 @@ export default function ChatWindow({
     dragCounterRef.current = 0;
     setIsDragging(false);
     const f = e.dataTransfer?.files?.[0];
-    if (f && !currentChat?.archived)
+    if (f && !writeDisabled)
       mediaUpload.handleFile(f);
   }
 
@@ -466,10 +468,10 @@ export default function ChatWindow({
       </div>}
       {jumpLoading === chatVersion && <div role="status" className={styles.jumpLoading}>{tr('Загружаю сообщение…')}</div>}
       {draft ? <div className={styles.placeholder}>{tr("Первое сообщение создаст диалог")}</div> : <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion || Boolean(mobileOverlay)} key={`list-${chatVersion}`} senderAvatars={senderAvatars} compact={narrow} onOpenThread={openThread} />}
-      {currentChat.archived ? <div role="status" className={styles.archivedNotice}>{tr('Чат архивирован. Доступно только чтение.')}</div> :
+      {writeDisabled ? <div role="status" className={styles.archivedNotice}>{tr(peerInactive ? 'Аккаунт деактивирован. Отправка недоступна.' : 'Чат архивирован. Доступно только чтение.')}</div> :
         <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen || Boolean(mobileOverlay)} />}
 
-      {isDragging && !currentChat.archived && (
+      {isDragging && !writeDisabled && (
         <div className={styles.dropOverlay}>
           <div className={styles.dropBox}>
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

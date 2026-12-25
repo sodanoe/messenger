@@ -4,6 +4,8 @@ import re
 from fastapi import APIRouter, Query, WebSocket
 
 from app.core.redis_client import get_redis
+from app.core.database import AsyncSessionLocal
+from app.repositories.user_repo import UserRepository
 from app.schemas.ws import server_event_schema
 from app.services.token_service import session_active
 from app.ws.session import WsSession
@@ -37,6 +39,10 @@ async def websocket_endpoint(
     if not await session_active(redis, int(uid), ws.state.sid):
         await ws.close(code=1008)
         return
+    async with AsyncSessionLocal() as db:
+        if int(uid) not in await UserRepository(db).active_ids([int(uid)]):
+            await ws.close(code=1008)
+            return
     session = WsSession(int(uid), ws, redis)
 
     # ── Connect ──────────────────────────────────────────────────────

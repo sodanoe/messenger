@@ -23,11 +23,19 @@ class UserRepository:
         result = await self.db.execute(select(User).where(User.id.in_(user_ids)))
         return list(result.scalars().all())
 
+    async def active_ids(self, user_ids: list[int], *, lock: bool = False) -> set[int]:
+        if not user_ids:
+            return set()
+        query = select(User.id).where(User.id.in_(user_ids),User.is_active.is_(True)).order_by(User.id)
+        if lock:
+            query = query.with_for_update(read=True)
+        return set(await self.db.scalars(query))
+
     async def directory(self, me: int, q: str, cursor: str | None, limit: int):
         # Both directions of a block are excluded without materializing a
         # growing list of user IDs in Python or exposing private profile data.
         blocked = blocked_between(me, User.id)
-        query = select(User.id, User.username).where(User.id != me, ~blocked)
+        query = select(User.id, User.username).where(User.id != me, User.is_active.is_(True), ~blocked)
         if q:
             query = query.where(User.username.icontains(q, autoescape=True))
         if cursor is not None:

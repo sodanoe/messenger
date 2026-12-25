@@ -134,7 +134,8 @@ export function receive(msg, sync, notifyUser) {
   if (msg.type === 'profile_updated' || msg.type === 'chat_updated') {
     if (msg.type === 'chat_updated' && msg.chat_id === chat?.id) store.refreshPins();
     store.refreshThreadInbox();
-    if (msg.type === 'chat_updated' && chat?.id === msg.chat_id && chat.type === 'group') store.refreshMembers();
+    if (chat?.type === 'group' && (msg.type === 'profile_updated' || chat.id === msg.chat_id)) store.refreshMembers();
+    if (msg.type === 'profile_updated') store.refreshContacts();
     sync.reloadChats();
   }
 

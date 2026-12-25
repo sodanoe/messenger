@@ -12,6 +12,8 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.ids import CursorId, PathId
+from app.schemas.admin_users import AccountActivationRequest, AccountFilter, AdminUserResponse, AdminUsersResponse
+from app.services.admin_user_service import AdminUserService
 from app.schemas.invites import AdminInviteResponse, AdminInvitesResponse, InviteCreateRequest, InviteFilter, InviteRevokeResponse
 from app.services.invite_service import InviteService
 from app.core.deps import get_admin_user
@@ -84,3 +86,14 @@ async def create_invite(
 @router.patch("/invites/{invite_id}/revoke",response_model=InviteRevokeResponse)
 async def revoke_invite(invite_id: PathId,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
     return await InviteService(db).revoke(invite_id)
+
+
+@router.get("/users",response_model=AdminUsersResponse)
+async def list_users(q: str = Query("",max_length=64),status: AccountFilter = "all",cursor: CursorId = None,
+                     limit: int = Query(50,ge=1,le=100),_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    return await AdminUserService(db).list(q.strip(),status,cursor,limit)
+
+
+@router.patch("/users/{user_id}/active",response_model=AdminUserResponse)
+async def set_user_active(user_id: PathId,body: AccountActivationRequest,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    return await AdminUserService(db).set_active(user_id,body.active)

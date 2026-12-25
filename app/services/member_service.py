@@ -4,10 +4,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.chat import ChatRole, ChatType
 from app.models.channel import Channel
-from app.models.user import User
 from app.repositories.avatar_repo import UserAvatarRepo
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
+from app.repositories.user_repo import UserRepository
 from app.services import group_reads
 from app.services.chat_policy import require_active_chat
 from app.ws.notifier import ChatNotifier
@@ -19,6 +19,7 @@ class MemberService:
         self.chats = ChatRepo(db)
         self.members = MemberRepo(db)
         self.notifier = ChatNotifier()
+        self.users = UserRepository(db)
 
     async def get_members(self, chat_id: int, requester_id: int) -> dict:
         if not await self.members.get_single_member(chat_id, requester_id):
@@ -36,6 +37,7 @@ class MemberService:
                     "avatar_url": avatars.get(m.user_id),
                     "username": m.username,
                     "role": m.role,
+                    "is_active": m.is_active,
                 }
                 for m in members
             ]
@@ -59,7 +61,7 @@ class MemberService:
                 detail="User is already a member",
             )
 
-        if not await self.db.get(User, user_id):
+        if await self.users.active_ids([adder_id,user_id],lock=True) != {adder_id,user_id}:
             raise HTTPException(404, "User not found")
         try:
             await self.members.add(chat_id, user_id, ChatRole.member)
@@ -83,9 +85,14 @@ class MemberService:
         member = await self.members.get_single_member(chat_id, user_id)
         if not member:
             raise HTTPException(404, "Not a member")
+        active = await self.users.active_ids([user_id,requester_id],lock=True)
+        if requester_id not in active:
+            raise HTTPException(403,"Account is inactive")
         if member.role == role:
             return
-        if member.role == ChatRole.admin and await self.members.count_admins(chat_id) <= 1:
+        if role == ChatRole.admin and user_id not in active:
+            raise HTTPException(409,"Cannot promote an inactive account")
+        if member.role == ChatRole.admin and user_id in active and await self.members.count_admins(chat_id) <= 1:
             raise HTTPException(409, "Назначьте другого администратора группы")
         member.role = role
         recipients = await self.members.get_member_ids(chat_id)
@@ -94,6 +101,8 @@ class MemberService:
 
     async def remove_member(self, chat_id: int, user_id: int, remover_id: int) -> None:
         chat = await self.chats.lock(chat_id)
+        if remover_id not in await self.users.active_ids([remover_id],lock=True):
+            raise HTTPException(403,"Account is inactive")
         if user_id != remover_id:
             remover = await self.members.get_single_member(chat_id, remover_id)
             if not remover or remover.role != ChatRole.admin:

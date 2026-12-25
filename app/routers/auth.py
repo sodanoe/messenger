@@ -9,6 +9,7 @@ from app.core.jwt import decode_access_token
 from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
 from app.models.user import User
+from app.repositories.user_repo import UserRepository
 from app.schemas.common import InviteResponse, TokenResponse, WsTicketResponse
 from app.schemas.identity import normalize_username
 from app.services.auth_service import AuthService
@@ -95,6 +96,7 @@ async def login(
 async def refresh_token(
     response: Response,
     refresh: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
+    db: AsyncSession = Depends(get_db),
 ):
     if not refresh:
         raise HTTPException(
@@ -102,6 +104,9 @@ async def refresh_token(
         )
     redis = get_redis()
     access = await TokenService().refresh(refresh, redis)
+    user_id, _ = decode_access_token(access)
+    if user_id not in await UserRepository(db).active_ids([user_id]):
+        raise HTTPException(401,"Refresh token revoked")
     return {"access_token": access, "token_type": "bearer"}
 
 

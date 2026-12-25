@@ -10,6 +10,7 @@ from app.models.channel import Channel
 from app.models.chat import Chat, ChatMember, ChatRole, ChatType
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
+from app.repositories.user_repo import UserRepository
 from app.schemas.channel import CreateChannelRequest, UpdateChannelRequest
 from app.services.member_service import MemberService
 from app.services.chat_policy import require_active_chat
@@ -23,6 +24,7 @@ class ChannelService:
         self.chats = ChatRepo(db)
         self.members = MemberRepo(db)
         self.notifier = ChatNotifier()
+        self.users = UserRepository(db)
 
     @staticmethod
     def render(channel: Channel, chat: Chat, role: ChatRole | None) -> dict:
@@ -62,6 +64,8 @@ class ChannelService:
         return self.render(*row)
 
     async def create(self, user_id: int, body: CreateChannelRequest) -> dict:
+        if user_id not in await self.users.active_ids([user_id],lock=True):
+            raise HTTPException(403,"Account is inactive")
         try:
             chat = await self.chats.create(ChatType.group, body.name.strip(), user_id)
             channel = Channel(
@@ -110,6 +114,8 @@ class ChannelService:
         if channel.visibility != "public":
             raise HTTPException(404, "Channel not found")
         require_active_chat(chat)
+        if user_id not in await self.users.active_ids([user_id],lock=True):
+            raise HTTPException(403,"Account is inactive")
         try:
             await self.members.add(chat.id, user_id, ChatRole.member)
             recipients = await self.members.get_member_ids(chat.id)
@@ -139,6 +145,8 @@ class ChannelService:
         target = await self.members.get_single_member(chat.id, target_id)
         if not target:
             raise HTTPException(404, "Channel member not found")
+        if await self.users.active_ids([user_id,target_id],lock=True) != {user_id,target_id}:
+            raise HTTPException(409,"Cannot transfer ownership to an inactive account")
         channel.owner_id = target_id
         member.role = ChatRole.member
         target.role = ChatRole.admin

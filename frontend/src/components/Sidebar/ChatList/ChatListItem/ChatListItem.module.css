@@ -98,3 +98,5 @@
 .draft { flex-shrink: 0; color: var(--work-secondary); font-size: 15px; margin-left: auto; }
 
 .muted { display: flex; flex-shrink: 0; color: var(--work-secondary); }
+
+.item[data-inactive="true"] .name { color:var(--work-secondary); }

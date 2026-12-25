@@ -72,6 +72,7 @@ class ContactResponse(ApiResponse):
     status: Literal["pending", "accepted", "blocked"]
     has_unread: bool
     is_online: bool
+    is_active: bool = True
     last_seen_at: IsoDateTime | None = None
     last_message: str | None
 

@@ -19,6 +19,7 @@ from app.repositories.chat.mention_repo import MentionRepo
 from app.repositories.chat.message_repo import MessageRepo
 from app.repositories.contact_repo import ContactRepository
 from app.repositories.media_repo import MediaRepository
+from app.repositories.user_repo import UserRepository
 from app.services import group_reads
 from app.services.attachment import attachment_fields
 from app.services.contact_service import ContactService
@@ -73,6 +74,8 @@ class MessageService:
         established = False
         if chat.type == ChatType.direct:
             established = await self.contact_service.authorize_direct_send(sender_id, other_id, establish=establish_direct)
+        elif sender_id not in await UserRepository(self.db).active_ids([sender_id],lock=True):
+            raise HTTPException(403,"Account is inactive")
 
         content = content or ""
         if client_id is not None:

@@ -18,6 +18,7 @@ from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.contact_repo import ContactRepository
 from app.repositories.media_repo import MediaRepository
+from app.repositories.user_repo import UserRepository
 from app.services import group_reads
 from app.services.file_cleanup import remove_files
 from app.services.presence import online_ids
@@ -32,6 +33,7 @@ class ChatService:
         self.contacts = ContactRepository(db)
         self.blocks = BlockRepository(db)
         self.notifier = ChatNotifier()
+        self.users = UserRepository(db)
 
     async def validate_direct_peer(self, user_a_id: int, user_b_id: int) -> None:
         if user_a_id == user_b_id:
@@ -40,16 +42,15 @@ class ChatService:
                 detail="Нельзя создать чат с самим собой",
             )
 
-        other_user = await self.db.get(User, user_b_id)
-        if not other_user:
+        if await self.users.active_ids([user_a_id,user_b_id],lock=True) != {user_a_id,user_b_id}:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Пользователь не найден",
             )
 
     async def create_direct_chat(self, user_a_id: int, user_b_id: int) -> Chat:
-        await self.validate_direct_peer(user_a_id, user_b_id)
         await self.contacts.lock_pair(user_a_id, user_b_id)
+        await self.validate_direct_peer(user_a_id, user_b_id)
         existing = await self.chats.find_direct(user_a_id, user_b_id)
         if existing:
             return existing
@@ -65,10 +66,9 @@ class ChatService:
         self, name: str, creator_id: int, members: list[int]
     ) -> Chat:
         members = sorted(set(members) - {creator_id})
-        if members:
-            found = await self.db.scalars(select(User.id).where(User.id.in_(members)))
-            if set(found) != set(members):
-                raise HTTPException(404, "Пользователь не найден")
+        requested = [creator_id,*members]
+        if await self.users.active_ids(requested,lock=True) != set(requested):
+            raise HTTPException(404, "Пользователь не найден")
         chat = await self.chats.create(ChatType.group, name, creator_id)
         await self.members.add(chat.id, creator_id, ChatRole.admin)
         for member in members:
@@ -92,6 +92,7 @@ class ChatService:
                     User.username,
                     User.last_activity_at,
                     User.show_last_seen,
+                    User.is_active,
                     ChatMember.last_read_message_id,
                 )
                 .join(User, User.id == ChatMember.user_id)
@@ -184,10 +185,11 @@ class ChatService:
                 m = members_map[chat.id]
                 chat_info["avatar_url"] = user_avatars.get(m.id)
                 chat_info["contact_status"] = ContactStatus.blocked if m.id in blocked else statuses.get(m.id)
-                chat_info["status"] = profile_map.get(m.id)
+                chat_info["status"] = profile_map.get(m.id) if m.is_active else None
                 chat_info["name"] = m.username
-                chat_info["is_online"] = m.id in online
-                chat_info["last_seen_at"] = m.last_activity_at if m.id in mutual and m.id not in online and m.show_last_seen else None
+                chat_info["peer_active"] = m.is_active
+                chat_info["is_online"] = m.is_active and m.id in online
+                chat_info["last_seen_at"] = m.last_activity_at if m.is_active and m.id in mutual and m.id not in online and m.show_last_seen else None
                 if m.id in mutual:
                     chat_info["peer_read_through"] = m.last_read_message_id
                 chat_info["other_user_id"] = m.id

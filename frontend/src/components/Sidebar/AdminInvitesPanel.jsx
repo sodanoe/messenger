@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { tr,useLanguage } from '../../i18n';
 import { api } from '../../services/api';
+import { useAdminPagedList } from '../../hooks/useAdminPagedList';
 import { fmtDateTime } from '../../utils/format';
 import toast from 'react-hot-toast';
 import styles from './AdminInvitesPanel.module.css';
@@ -12,35 +13,10 @@ export default function AdminInvitesPanel() {
   useLanguage();
   const [filter,setFilter] = useState('active');
   const [ttl,setTtl] = useState(168);
-  const [page,setPage] = useState(null);
-  const [version,refresh] = useState(0);
-  const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
-  const [more,setMore] = useState(false);
-  const extra = useRef(null);
-  const reload = () => refresh(v=>v+1);
   const path = `/admin/invites?status=${filter}&limit=30`;
+  const {page,error,more,reload,loadMore} = useAdminPagedList(path,'invites');
 
-  useEffect(() => {
-    const controller = new AbortController();
-    extra.current?.abort();
-    setPage(null); setMore(false); setError('');
-    api(path,'GET',null,true,controller.signal)
-      .then(data => { if (!controller.signal.aborted) setPage(data); })
-      .catch(e => { if (!controller.signal.aborted) setError(e.message); });
-    return () => { controller.abort(); extra.current?.abort(); };
-  }, [path,version]);
-
-  async function loadMore() {
-    if (!page?.next_cursor || more) return;
-    const controller = new AbortController(); extra.current = controller;
-    setMore(true);
-    try {
-      const next = await api(`${path}&cursor=${page.next_cursor}`,'GET',null,true,controller.signal);
-      if (!controller.signal.aborted) setPage(previous => ({...next,invites:[...new Map([...previous.invites,...next.invites].map(invite=>[invite.id,invite])).values()]}));
-    } catch (e) { if (!controller.signal.aborted) toast.error(e.message); }
-    finally { if (extra.current === controller) { extra.current=null; setMore(false); } }
-  }
   async function create() {
     if (busy) return;
     setBusy(true);

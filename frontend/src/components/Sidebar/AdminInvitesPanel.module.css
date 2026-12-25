@@ -17,8 +17,16 @@
 .card small { font-size:12px; color:var(--work-secondary); overflow-wrap:anywhere; }
 .actions { margin-top:5px; }
 .actions button { flex:1; }
-.actions .danger { color:var(--text); border-color:var(--red-muted); }
-.actions .danger:hover { background:var(--red-muted); }
+.panel .danger { color:var(--text); border-color:var(--red-muted); }
+.panel .danger:hover { background:var(--red-muted); }
 .empty { padding:12px 0; text-align:center; }
 .empty button { display:block; margin:8px auto 0; }
 @media (max-width:767px) { .panel { padding:12px; } .panel select,.panel button { min-height:44px; } }
+
+.tabs { display:flex; gap:4px; padding:8px 12px 0; flex-shrink:0; }
+.tabs button { flex:1; min-height:36px; border:1px solid var(--border); background:var(--bg); color:var(--text); border-radius:8px; padding:8px; font:inherit; font-size:13px; cursor:pointer; }
+.tabs button[aria-pressed="true"] { background:var(--accent-muted); border-color:var(--accent); font-weight:600; }
+.search { min-width:0; min-height:36px; color:var(--text); background:var(--bg-input); border:1px solid var(--border); padding:8px; border-radius:8px; font:inherit; }
+@media (max-width:767px) { .tabs button,.search { min-height:44px; } }
+
+.search:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
