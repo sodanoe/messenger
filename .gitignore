@@ -2,6 +2,8 @@
 .crypto-key
 .jwt-secret
 .env
+.env.selfhost*
+!.env.selfhost.example
 *.key
 *.pem
 

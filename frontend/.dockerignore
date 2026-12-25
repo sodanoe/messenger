@@ -1,0 +1,12 @@
+# Do not send local node_modules, dist, Git metadata or local secrets.
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!.env.production
+!nginx.selfhost.conf
+!src/
+!src/**
+!public/
+!public/**

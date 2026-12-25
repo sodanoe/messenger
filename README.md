@@ -67,6 +67,20 @@ Backend — модульный монолит с разделением `routers
 
 ## Быстрый старт
 
+### Self-hosted установка
+
+Требования: Linux, Docker Engine, Compose v2, Bash, curl и openssl. Python, Node.js и Nginx на хосте не нужны.
+
+```bash
+git clone <repo-url>
+cd messenger
+bash install.sh
+```
+
+Откройте [http://127.0.0.1:8080](http://127.0.0.1:8080), войдите как `admin` с паролем, который запросил установщик. По умолчанию порт доступен только на машине установки. Ключи и данные сохраняются при повторном запуске. Для HTTPS, резервных копий и настройки сети см. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+### Локальная разработка
+
 Требования: Linux или macOS, Bash, Python 3.12, Node.js 22.12+ или 24, npm, Docker и Compose v2. Должны быть свободны порты `5432`, `6379`, `8000` и `5173`.
 
 ```bash

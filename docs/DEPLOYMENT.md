@@ -1,5 +1,29 @@
 # Деплой
 
+## Self-hosted: отдельный полный стек
+
+Новая установка не требует VPS-скрипта, отдельного Nginx, Node.js или Python на хосте. Нужны Docker Engine, Compose v2 с `up --wait`, Bash, curl, openssl.
+
+```bash
+bash install.sh
+```
+
+Установщик создаёт `.env.selfhost` с правами 600 и независимыми случайными ключами, собирает backend и frontend, запускает PostgreSQL/Redis, инициализирует пустую БД через `bootstrap_db` и запускает API и SPA за Nginx. Пароль администратора задаётся интерактивно при первом запуске (можно передать `ADMIN_PASSWORD` через окружение для автоматизации, не сохраняйте его в файле). Повторный запуск сохраняет администратора и `.env.selfhost`; неизвестная версия БД отклоняется. Для обновлений схемы используйте процедуру с предварительным бэкапом и Alembic, а не чистую инициализацию.
+
+По умолчанию `http://127.0.0.1:8080` — только локальный доступ. БД, Redis и API не публикуют порты. Отдельные именованные тома содержат PostgreSQL, Redis и медиа; не удаляйте их через `down -v`. Команды управления:
+
+```bash
+docker compose -p messenger-selfhost --env-file .env.selfhost -f compose.selfhost.yml ps
+docker compose -p messenger-selfhost --env-file .env.selfhost -f compose.selfhost.yml logs -f app
+docker compose -p messenger-selfhost --env-file .env.selfhost -f compose.selfhost.yml down
+```
+
+`MESSENGER_PORT` в `.env.selfhost` меняет порт (по умолчанию 8080). Не публикуйте обычный HTTP в интернет или недоверенную сеть: для удалённого доступа держите bind на loopback, настройте внешний HTTPS-прокси/туннель, измените `COOKIE_SECURE=true` и перезапустите стек. Если внешний прокси не передаёт доверенный адрес пользователя, rate limit на вход будет общим для его клиентов. Не используйте `MESSENGER_BIND=0.0.0.0` без понимания этого риска.
+
+Для отдельной тестовой установки задайте `MESSENGER_PROJECT` и `MESSENGER_ENV_FILE` (вне репозитория), а также отдельный порт. Прогон чистой установки (Python 3 + websockets>=13): `bash tests/install_smoke.sh` создаёт случайный изолированный проект, проверяет SPA, API, создание сообщения и повторную установку, удаляет только его тома.
+
+Ниже — прежняя схема VPS. Она не изменяется установщиком.
+
 ## 1. Production-топология
 
 ```text

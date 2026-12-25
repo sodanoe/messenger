@@ -37,7 +37,7 @@ COPY alembic/ alembic/
 COPY app/ app/
 
 # Настройка прав
-RUN adduser -D appuser && chown -R appuser:appuser /app
+RUN adduser -D appuser && mkdir -p /app/media && chown -R appuser:appuser /app
 USER appuser
 
 EXPOSE 8000
