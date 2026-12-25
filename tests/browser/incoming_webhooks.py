@@ -1,10 +1,66 @@
 """Mobile create webhook, one-time secret, delivery to fixed group and revoke."""
 import os
+from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 from tests.browser.support import WEB, account, call, cleanup_users, sign_in
+
+
+def exercise_picker(page, group):
+    """Deterministic UI-only pagination and delayed stale request proof."""
+    pattern = "**/webhook-chats?*"
+    held = []
+    first = {"id": group, "name": "Webhook QA group"}
+    extra = {"id": group + 10000000, "name": "Synthetic second page"}
+    def intercept(route):
+        query = parse_qs(urlparse(route.request.url).query)
+        mode = query.get("q", [""])[0]
+        if mode not in ("page-proof", "stale-proof"):
+            route.continue_()
+        elif "cursor" not in query:
+            route.fulfill(json={"chats":[first], "next_cursor":1})
+        elif mode == "page-proof":
+            route.fulfill(json={"chats":[first, extra], "next_cursor":None})
+        else:
+            held.append(route)
+    page.route(pattern, intercept)
+    search = page.get_by_label("Поиск чата вебхука", exact=True)
+    select = page.get_by_label("Чат вебхука", exact=True)
+    option = select.locator(f'option[value="{group}"]')
+    next_page = page.get_by_role("button", name="Показать ещё", exact=True)
+    search.fill("page-proof")
+    expect(option).to_have_count(1)
+    next_page.click()
+    expect(select.locator(f'option[value="{extra["id"]}"]')).to_have_count(1)
+    expect(option).to_have_count(1)  # duplicate across pages is deduplicated
+    expect(next_page).to_have_count(0)
+    search.fill("stale-proof")
+    expect(next_page).to_be_visible()
+    next_page.click()
+    for _ in range(20):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    assert held
+    search.fill("no matching synthetic group")
+    expect(option).to_have_count(0)
+    expect(page.get_by_text("Нет доступных групп или каналов", exact=True)).to_be_visible()
+    search.fill("Webhook QA group")
+    expect(option).to_have_count(1)
+    try:
+        held[0].fulfill(json={"chats":[extra], "next_cursor":None})
+    except Error:
+        # Chromium may discard a route once its fetch is cancelled.
+        assert held[0].request.failure
+    page.wait_for_timeout(200)
+    expect(option).to_have_count(1)
+    expect(select.locator(f'option[value="{extra["id"]}"]')).to_have_count(0)
+    expect(next_page).to_have_count(0)
+    page.unroute(pattern, intercept)
+    search.fill("")
+    expect(option).to_have_count(1)
 
 
 def main():
@@ -30,9 +86,10 @@ def main():
                 root.get_by_role('button',name='Боты',exact=True).click()
                 root.get_by_label('Поиск ботов',exact=True).fill(username)
                 card=root.locator(f'[data-bot-id="{bot["id"]}"]')
-                card.get_by_role('button',name='API-токены',exact=True).click()
+                card.get_by_role('button',name='Интеграции',exact=True).click()
                 root.get_by_role('button',name='Входящие',exact=True).click()
                 root.get_by_label('Название вебхука',exact=True).fill('QA monitoring')
+                exercise_picker(root, group)
                 root.get_by_label('Чат вебхука',exact=True).select_option(str(group))
                 root.get_by_role('button',name='Создать вебхук',exact=True).click()
                 secret_box=root.get_by_role('status').filter(has_text='Сохраните токен сейчас')
@@ -55,7 +112,7 @@ def main():
                 root.get_by_role('button',name='Отозвать',exact=True).click()
                 expect(root.get_by_text('Отозвано',exact=True)).to_be_visible()
                 assert not errors,errors
-                print('PASS: mobile incoming webhook setup, secret shown once, fixed-chat real delivery and revocation')
+                print('PASS: mobile incoming webhook, pagination dedup and stale request discarded, one-time secret, real delivery and revoke')
             finally:
                 browser.close()
     finally:

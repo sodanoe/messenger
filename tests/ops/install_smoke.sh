@@ -32,6 +32,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from html.parser import HTMLParser
 
 from websockets.sync.client import connect
 
@@ -45,7 +46,44 @@ def fetch(path, data=None, token=None):
     with urllib.request.urlopen(urllib.request.Request(base + path, data=body, headers=headers), timeout=10) as response:
         return response.read()
 
-assert b'<div id="root">' in fetch('/')
+class EntryAssets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.assets = set()
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == 'script' and attributes.get('type') == 'module' and attributes.get('src'):
+            self.assets.add(attributes['src'])
+        if tag == 'link' and attributes.get('rel') == 'modulepreload':
+            self.assets.add(attributes['href'])
+
+with urllib.request.urlopen(base + '/', timeout=10) as response:
+    html = response.read()
+    assert b'<div id="root">' in html
+    assert response.headers['Cache-Control'] == 'no-cache'
+    assert "script-src 'self'" in response.headers['Content-Security-Policy']
+    assert response.headers['X-Content-Type-Options'] == 'nosniff'
+    assert response.headers['X-Frame-Options'] == 'DENY'
+    assert response.headers['Referrer-Policy'] == 'no-referrer'
+parser = EntryAssets()
+parser.feed(html.decode())
+assert parser.assets and all(path.startswith('/assets/') and path.endswith('.js') for path in parser.assets)
+for path in parser.assets:
+    with urllib.request.urlopen(base + path, timeout=10) as response:
+        assert 'javascript' in response.headers['Content-Type']
+        assert 'immutable' in response.headers['Cache-Control']
+        assert response.headers['X-Content-Type-Options'] == 'nosniff'
+        assert response.read()
+with urllib.request.urlopen(base + '/version.json', timeout=10) as response:
+    assert response.headers['Cache-Control'] == 'no-store'
+    assert json.load(response)['version']
+try:
+    fetch('/assets/missing-build-qa.js')
+except urllib.error.HTTPError as error:
+    assert error.code == 404
+else:
+    raise AssertionError('Missing hashed asset must not return the SPA')
+print('PASS: SPA CSP and privacy headers, immutable JS assets, version no-store, missing asset 404')
 assert json.loads(fetch('/health/ready'))['status'] == 'ready'
 assert '$defs' in json.loads(fetch('/api/v1/ws/schema.json'))
 page = fetch('/api/v1/docs')

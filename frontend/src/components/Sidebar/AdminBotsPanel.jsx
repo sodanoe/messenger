@@ -4,6 +4,7 @@ import {api} from '../../services/api';
 import {usePagedApiList} from '../../hooks/usePagedApiList';
 import {fmtDateTime} from '../../utils/format';
 import IntegrationSecret from './IntegrationSecret';
+import { IntegrationExpiry, IntegrationStatus } from './IntegrationFields';
 import IncomingWebhooksPanel from './IncomingWebhooksPanel';
 import OutgoingWebhooksPanel from './OutgoingWebhooksPanel';
 import toast from 'react-hot-toast';
@@ -14,7 +15,6 @@ const scopeLabels = {
   'messages:read':'Чтение сообщений',
   'messages:write':'Отправка сообщений',
 };
-const statusLabels = {active:'Активен',expired:'Истекло',revoked:'Отозвано'};
 
 function BotTokens({bot,onBack,onChanged}) {
   const language = useLanguage();
@@ -71,9 +71,7 @@ function BotTokens({bot,onBack,onChanged}) {
           <input type="checkbox" checked={scopes.includes(scope)} onChange={e=>setScopes(old=>e.target.checked?[...old,scope]:old.filter(s=>s!==scope))}/>{tr(label)}
         </label>)}
       </fieldset>
-      <label>{tr('Срок действия')}<select value={ttl} onChange={e=>setTtl(Number(e.target.value))}>
-        {[7,30,90,365].map(days=><option key={days} value={days}>{tr('{} дней',days)}</option>)}
-      </select></label>
+      <IntegrationExpiry value={ttl} onChange={setTtl}/>
       <button type="submit" disabled={busy||!name.trim()||!scopes.length}>{tr('Создать токен')}</button>
     </form>}
     <IntegrationSecret secret={secret} onClear={()=>setSecret('')}/>
@@ -82,7 +80,7 @@ function BotTokens({bot,onBack,onChanged}) {
       : !page? <div className={styles.empty}>{tr('Загрузка...')}</div> : <div className={styles.list}>
         {!page.tokens.length && <p className={styles.empty}>{tr('Нет токенов')}</p>}
         {page.tokens.map(token=><article key={token.id} data-bot-token-id={token.id} className={styles.card}>
-          <div className={styles.row}><strong>{token.name}</strong><span className={styles.status} data-status={token.status}>{tr(statusLabels[token.status])}</span></div>
+          <div className={styles.row}><strong>{token.name}</strong><IntegrationStatus status={token.status}/></div>
           <code>{token.prefix}…</code>
           <small>{token.scopes.map(scope=>tr(scopeLabels[scope])).join(' · ')}</small>
           <small>{tr('Действует до: {}',fmtDateTime(token.expires_at))}</small>
@@ -123,7 +121,7 @@ export default function AdminBotsPanel() {
       {!page.bots.length && <p className={styles.empty}>{tr('Боты не найдены')}</p>}
       {page.bots.map(item=><article key={item.id} className={styles.card} data-bot-id={item.id}>
         <div className={styles.row}><strong>{item.username}</strong><span className={styles.status} data-status={item.is_active?'active':'inactive'}>{tr(item.is_active?'Активен':'Деактивирован')}</span></div>
-        <button type="button" onClick={()=>setBot(item)}>{tr('API-токены')}</button>
+        <button type="button" onClick={()=>setBot(item)}>{tr('Интеграции')}</button>
       </article>)}
       {page.next_cursor!=null && <button type="button" disabled={more} onClick={loadMore}>{tr(more?'Загрузка...':'Показать ещё')}</button>}
     </div>}

@@ -8,7 +8,7 @@
 |---|---|---|
 | Пароли | Кража БД, брутфорс | bcrypt, rate limit на вход |
 | Access-токен | XSS, кража из браузера | Короткий срок (15 минут), Bearer-заголовок |
-| Refresh-токен | XSS, CSRF | HttpOnly, `SameSite=Strict`, `Path=/auth`, Secure в production |
+| Refresh-токен | XSS, CSRF | HttpOnly, `SameSite=Strict`, `Path=/api/v1/auth` (v1), `Path=/auth` (legacy), Secure в production |
 | История сообщений | Чтение БД, бэкапов | AES-256-GCM на сервере (не E2EE) |
 | Медиа | Несанкционированный доступ | Проверка прав на каждый запрос, повторная обработка файла |
 | Сервер | RCE через загрузку, traversal | MIME-сниффинг, Pillow, whitelist расширений, проверка пути |
@@ -44,7 +44,7 @@
 
 | Механизм | Реализация |
 |---|---|
-| Refresh-cookie | `HttpOnly`, `Secure=COOKIE_SECURE`, `SameSite=Strict`, `Path=/auth`, `Max-Age=30d` |
+| Refresh-cookie | `HttpOnly`, `Secure=COOKIE_SECURE`, `SameSite=Strict`, `Path=/api/v1/auth` (v1), `Path=/auth` (legacy), `Max-Age=30d` |
 | Хранение маркера | Redis `refresh:{user_id}:{jti}` → версия сессии |
 | Индекс и метаданные сеансов | Redis `session:index:{uid}` и `session:meta:{uid}:{sid}`: приблизительный браузер/ОС, даты входа и обновления; нет IP, сырых User-Agent или токенов, TTL не превышает срока refresh |
 | Отзыв одной сессии | `/auth/logout` удаляет маркер, публикует `revoke` с `sid` |

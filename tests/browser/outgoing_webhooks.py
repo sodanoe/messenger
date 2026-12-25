@@ -31,7 +31,7 @@ def main():
                 root.get_by_role('button',name='Админ-панель',exact=False).click()
                 root.get_by_role('button',name='Боты',exact=True).click()
                 root.get_by_label('Поиск ботов',exact=True).fill(username)
-                root.locator(f'[data-bot-id="{bot["id"]}"]').get_by_role('button',name='API-токены',exact=True).click()
+                root.locator(f'[data-bot-id="{bot["id"]}"]').get_by_role('button',name='Интеграции',exact=True).click()
                 root.get_by_role('button',name='Исходящие',exact=True).click()
                 if os.getenv('QA_OUTGOING_MOCK')=='1':
                     assert call(path,admin,'GET')['allowed_hosts']==['hooks.example.invalid']
