@@ -165,6 +165,7 @@ class ChatService:
                 "last_incoming_id": row.last_incoming_id,
                 "read_through": row.read_through,
                 "last_msg_media_id": row.last_msg_media_id,
+                "last_msg_file_name": row.last_msg_file_name,
                 "updated_at": row.last_msg_at or chat.created_at,
                 "is_online": False,
                 "has_unread": False,

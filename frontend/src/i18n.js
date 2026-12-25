@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 
 const english = {
+  "Закрытая группа": "Private group",
+  "Создать закрытую группу": "Create a private group",
+  "Каналы имеют адрес и каталог. Обычные группы остаются закрытыми и видны в списке чатов.": "Channels have an address and directory. Ordinary groups remain private and appear in the chat list.",
   "Прикрепить файл": "Attach a file",
   "Файл будет прикреплён к сообщению": "The file will be attached to your message",
   "Скачать {}": "Download {}",

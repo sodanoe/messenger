@@ -33,6 +33,7 @@ export default function ChatList({ chats }) {
           hasUnread={chat.has_unread}
           time={chat.updated_at}
           mediaId={chat.last_msg_media_id}
+          fileName={chat.last_msg_file_name}
           isActive={current_chat_is_active(currentChat, chat)}
           avatarUrl={chat.avatar_url}
           onClick={() => setCurrentChat(chat)}

@@ -60,6 +60,8 @@ def test_private_file_upload_download_reply_thread_and_revoke(client, make_user)
             server_event_adapter.validate_python(event)
             assert event["attachment"] == attachment
         assert client.get(url,headers=b).raise_for_status().content == data
+        preview = next(item for item in client.get("/chats/",headers=b).raise_for_status().json()["chats"] if item["id"] == chat)
+        assert preview["last_msg_file_name"] == "file.txt"
         assert client.get(url,headers=c).status_code == 404
         assert client.post(path+"/messages",headers=b,json={"media_id":media["id"]}).status_code == 404
         assert client.post(path+"/messages",headers=a,json=payload).raise_for_status().json()["attachment"] == attachment

@@ -111,6 +111,7 @@ export const chatSlice = (set, get) => ({
         .map((c) =>
           c.id === chatId && !(c.last_message_id > id)
             ? { ...c, last_message: content, updated_at: updatedAt, last_message_id: id,
+                last_msg_media_id: null, last_msg_file_name: null,
                 last_incoming_id: senderId !== state.me?.id ? id : c.last_incoming_id, last_sender_id: senderId }
             : c
         )

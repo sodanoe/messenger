@@ -188,7 +188,7 @@ export default function ThreadPanel({ chatId, initialRootId, initialMessageId, o
       if (state.sessionVersion !== sessionVersion) return;
       state.clearThreadDraft(draftKey, sessionVersion);
       mention.close();
-      state.updateChatLastMessage(chatId, msg.content || tr('Файл'), msg.created_at, msg.id, msg.sender_id);
+      state.updateChatLastMessage(chatId, msg.content || (msg.attachment ? '📎 ' + msg.attachment.name : tr('🖼 Фотография')), msg.created_at, msg.id, msg.sender_id);
       if (state.chatVersion === chatVersion) state.refreshThreads();
     } catch (e) { if (mounted.current) toast.error(e.message); }
     finally { if (mounted.current) setBusy(false); }

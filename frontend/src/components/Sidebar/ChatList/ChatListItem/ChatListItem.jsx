@@ -6,7 +6,7 @@ import useAppStore from '../../../../store/useAppStore';
 import styles from './ChatListItem.module.css';
 
 export default function ChatListItem({
-  type, channel, avatarUrl, name, isOnline, lastMessage, mediaId, time, hasUnread, isActive, onClick,
+  type, channel, avatarUrl, name, isOnline, lastMessage, mediaId, fileName, time, hasUnread, isActive, onClick,
 }) {
   const language = useLanguage();
   const customEmojis = useAppStore(s => s.customEmojis);
@@ -30,9 +30,10 @@ export default function ChatListItem({
     if (lastMessage && lastMessage.trim() !== '') {
       return formatLastMessage(lastMessage);
     }
+    if (fileName) return "📎 " + fileName;
     if (mediaId) return tr("🖼 Фотография");
     if (channel) return tr(channel.visibility === 'private' ? "Приватный канал" : "Публичный канал");
-    return type === 'group' ? tr("Групповой чат") : tr("Напишите первым...");
+    return type === 'group' ? tr("Закрытая группа") : tr("Напишите первым...");
   };
 
   function formatTime(dateString) {
@@ -56,7 +57,7 @@ export default function ChatListItem({
           className={`${styles.avatar} ${type === 'group' ? styles.group : ''}`}
           style={type !== 'group' ? { background: getAvatarColor(name) } : {}}
         >
-          <Avatar path={avatarUrl}>{type === 'group' ? '#' : initials(name)}</Avatar>
+          <Avatar path={avatarUrl}>{type === 'group' ? (channel?.visibility === 'private' ? '🔒' : channel ? '#' : '👥') : initials(name)}</Avatar>
         </div>
         {isOnline && <div className={styles.onlineDot} />}
       </div>

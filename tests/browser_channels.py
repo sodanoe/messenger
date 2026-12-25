@@ -47,7 +47,8 @@ def exercise(browser, owner, peer, owner_token, peer_token, channels):
     expect(second.get_by_text(public_name, exact=True)).to_be_visible()
     expect(second.get_by_text(private_name, exact=True)).to_have_count(0)
     second.get_by_label("Назад к чатам").click()
-    first.get_by_title("Участники", exact=True).click()
+    first.get_by_title("Профиль группы", exact=True).click()
+    first.get_by_text("Участники", exact=True).click()
     expect(first.get_by_text("Приватный канал", exact=False).last).to_be_visible()
     # Owner can invite an existing contact and then transfer ownership to them.
     first.get_by_role("button", name=re.compile(re.escape(peer))).click()

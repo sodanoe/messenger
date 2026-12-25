@@ -48,7 +48,7 @@ export function receive(msg, sync, notifyUser) {
       }
     }
     if (!msg.replay && newer) {
-      store.updateChatLastMessage(chatId, msg.content || tr("Файл"), msg.created_at, msg.id, msg.sender_id);
+      store.updateChatLastMessage(chatId, msg.content || (msg.attachment ? "📎 " + msg.attachment.name : tr("🖼 Фотография")), msg.created_at, msg.id, msg.sender_id);
     }
     if (!target && !msg.replay) sync.reloadChats();
   }

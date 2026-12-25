@@ -65,7 +65,7 @@ function MediaViewer({ media, index, select, close }) {
   );
 }
 
-export default function ContactPanel({ onClose, onOpenSearch, onMembers }) {
+export default function ContactPanel({ onClose, onMembers }) {
   const currentChat = useAppStore(s => s.currentChat);
   const chats = useAppStore(s => s.chats);
   const me = useAppStore(s => s.me);
@@ -161,7 +161,7 @@ export default function ContactPanel({ onClose, onOpenSearch, onMembers }) {
           {isOnline && <div className={styles.onlineDot} />}
         </div>
         <div className={styles.name}>{currentChat.name}</div>
-        <div className={styles.username}>{group ? tr("групповой чат") : '@' + currentChat.name}</div>
+        <div className={styles.username}>{group ? (currentChat.channel ? tr(currentChat.channel.visibility === 'private' ? "Приватный канал" : "Публичный канал") + ' · #' + currentChat.channel.slug : tr("Закрытая группа")) : '@' + currentChat.name}</div>
         {currentChat.status && <div className={styles.username}>{currentChat.status}</div>}
         {isOnline && <div className={styles.onlineBadge}>{tr("В сети")}</div>}
       </div>
@@ -175,10 +175,6 @@ export default function ContactPanel({ onClose, onOpenSearch, onMembers }) {
           <span className={styles.actionLabel}>{muted ? tr("Включить") : tr("Без звука")}</span>
         </button>
 
-        <button className={styles.actionItem} onClick={onOpenSearch}>
-          <div className={styles.actionIcon}>⌕</div>
-          <span className={styles.actionLabel}>{tr("Поиск")}</span>
-        </button>
         {group ? (
           <button className={styles.actionItem} onClick={onMembers}>
             <div className={styles.actionIcon}>#</div>

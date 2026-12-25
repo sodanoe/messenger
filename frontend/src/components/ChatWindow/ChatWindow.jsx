@@ -34,16 +34,6 @@ function DotsIcon() {
   );
 }
 
-function MembersIcon({ size = 18 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none">
-      <circle cx="7" cy="7" r="2.8" stroke="currentColor" strokeWidth="1.5" />
-      <circle cx="13" cy="7" r="2.8" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M1 17c0-3 2.5-4.8 6-4.8h6c3.5 0 6 1.8 6 4.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function ChevronUp() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -283,7 +273,7 @@ export default function ChatWindow({
           className={`${styles.avatar} ${currentChat.type === 'group' ? styles.groupAvatar : ''}`}
           style={currentChat.type !== 'group' ? { background: getAvatarColor(currentChat.name) } : {}}
         >
-          <Avatar path={currentChat.avatar_url}>{currentChat.type === 'group' ? '#' : initials(currentChat.name)}</Avatar>
+          <Avatar path={currentChat.avatar_url}>{currentChat.type === 'group' ? (currentChat.channel?.visibility === 'private' ? '🔒' : currentChat.channel ? '#' : '👥') : initials(currentChat.name)}</Avatar>
         </div>
         <div className={styles.headerInfo}>
           <button type="button" className={styles.chatName} title={tr("К последнему сообщению")}
@@ -294,7 +284,7 @@ export default function ChatWindow({
             </div>
           )}
           {currentChat.type === 'group' && (
-            <div className={styles.status}>{currentChat.channel ? `#${currentChat.channel.slug} · ${tr(currentChat.channel.visibility === 'private' ? "Приватный канал" : "Публичный канал")}` : tr("групповой чат")}</div>
+            <div className={styles.status}>{currentChat.channel ? `#${currentChat.channel.slug} · ${tr(currentChat.channel.visibility === 'private' ? "Приватный канал" : "Публичный канал")}` : tr("Закрытая группа")}</div>
           )}
         </div>
         <div className={styles.headerActions}>
@@ -306,15 +296,6 @@ export default function ChatWindow({
           >
             <SearchIcon />
           </button>
-          {currentChat.type === 'group' && (
-            <button
-              className={`${styles.headerBtn} ${showGroupInfo ? styles.active : ''}`}
-              onClick={() => setShowGroupInfo((v) => !v)}
-              title={tr("Участники")}
-            >
-              <MembersIcon />
-            </button>
-          )}
             <button
               className={`${styles.headerBtn} ${showContactPanel ? styles.menuActive : ''}`}
               onClick={handleDotsClick}

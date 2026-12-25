@@ -3,6 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.channel import Channel
 from app.models.chat import Chat, ChatMember, ChatMessage, ChatType
+from app.models.media_file import MediaFile
+from app.services.attachment import FILE_EXTENSION
 
 
 class ChatRepo:
@@ -57,10 +59,12 @@ class ChatRepo:
                 ChatMessage.content_encrypted.label("last_msg_content"),
                 ChatMessage.created_at.label("last_msg_at"),
                 ChatMessage.media_id.label("last_msg_media_id"),
+                case((MediaFile.path.endswith(FILE_EXTENSION), MediaFile.original_name), else_=None).label("last_msg_file_name"),
             )
             .join(ChatMember, ChatMember.chat_id == Chat.id)
             .outerjoin(Channel, Channel.chat_id == Chat.id)
             .outerjoin(ChatMessage, ChatMessage.id == latest.scalar_subquery())
+            .outerjoin(MediaFile, MediaFile.id == ChatMessage.media_id)
             .where(ChatMember.user_id == user_id)
             .order_by(desc(func.coalesce(ChatMessage.created_at, Chat.created_at)))
         )

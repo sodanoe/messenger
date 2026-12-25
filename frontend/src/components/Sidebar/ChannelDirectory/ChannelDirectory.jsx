@@ -91,6 +91,7 @@ export default function ChannelDirectory({ onClose, onOpen }) {
         <h2>{tr('Каналы')}</h2>
         <button type="button" className={styles.refresh} onClick={() => load()} disabled={loading || busy} title={tr('Обновить список каналов')}>↻</button>
       </header>
+      <p className={styles.directoryHint}>{tr("Каналы имеют адрес и каталог. Обычные группы остаются закрытыми и видны в списке чатов.")}</p>
       {!form ? (
         <button type="button" className={styles.create} onClick={() => setForm(initialForm)} disabled={busy}>
           <span aria-hidden="true">＋</span> {tr('Создать канал')}

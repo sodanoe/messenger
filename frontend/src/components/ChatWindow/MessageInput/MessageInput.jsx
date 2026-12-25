@@ -157,7 +157,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
         }
         updateChatLastMessage(
           currentChat.id,
-          sentMedia && !content ? (sentMedia.url?.endsWith(".bin") ? tr("Файл") : tr("🖼 Фотография")) : content,
+          sentMedia && !content ? (sentMedia.url?.endsWith(".bin") ? "📎 " + sentMedia.original_name : tr("🖼 Фотография")) : content,
           result.created_at || new Date().toISOString(),
           result.id,
           result.sender_id ?? me?.id,

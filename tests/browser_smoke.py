@@ -152,7 +152,8 @@ def check_page(page):
     page.wait_for_function(
         "el=>!el.innerText.includes('Live QA')", arg=quote.element_handle()
     )
-    page.get_by_title("Участники", exact=True).click()
+    page.get_by_title("Профиль группы", exact=True).click()
+    page.get_by_text("Участники", exact=True).click()
     page.get_by_label("Добавить фото группы").set_input_files(
         {"name": "group.png", "mimeType": "image/png", "buffer": photo.getvalue()}
     )
@@ -204,7 +205,7 @@ def check_page(page):
     editor.fill("Draft for bob")
     sidebar = page.locator("aside")
     sidebar.get_by_text("History QA", exact=True).first.click()
-    page.get_by_title("Участники", exact=True).wait_for()
+    page.get_by_title("Профиль группы", exact=True).wait_for()
     assert editor.input_value() == ""
     editor.fill("Draft for the group")
     sidebar.get_by_text(bob, exact=True).first.click()
@@ -228,7 +229,7 @@ def check_page(page):
     page.unroute(pattern)
     assert editor.input_value() == "Second draft"
     sidebar.get_by_text("History QA", exact=True).first.click()
-    page.get_by_title("Участники", exact=True).wait_for()
+    page.get_by_title("Профиль группы", exact=True).wait_for()
     assert editor.input_value() == "Draft for the group" and not restore.count()
     sidebar.get_by_text(bob, exact=True).first.click()
     restore.wait_for()

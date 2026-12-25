@@ -99,3 +99,27 @@ def test_mention_websocket_edit_add_and_remove(client, make_user):
             assert not client.get('/mentions/',headers=b).json()['mentions']
     finally:
         client.delete(path,headers=a).raise_for_status()
+
+
+def test_public_channel_mentions_require_membership(client, make_user):
+    owner, peer = make_user(), make_user()
+    a, b = auth(owner), auth(peer)
+    channel = client.post('/channels/', headers=a, json={
+        'name':'Public mention boundary', 'slug':'mention-public-'+uuid.uuid4().hex[:8],
+        'visibility':'public',
+    }).raise_for_status().json()['id']
+    path = f'/chats/{channel}'
+    try:
+        token = '@'+peer['username']
+        first = client.post(path+'/messages', headers=a, json={'content':token}).raise_for_status().json()
+        assert not first.get('mentions')
+        assert client.get('/mentions/',headers=b).raise_for_status().json()['mentions']==[]
+        client.post(f'/channels/{channel}/join',headers=b).raise_for_status()
+        assert client.get('/mentions/',headers=b).raise_for_status().json()['mentions']==[]
+        suggestions = client.get(path+'/mentionable', headers=a, params={'q':peer['username']}).raise_for_status().json()
+        assert peer['username'] in json.dumps(suggestions)
+        second = client.post(path+'/messages', headers=a, json={'content':token}).raise_for_status().json()
+        assert second['mentions'][0]['user_id']==peer['id']
+        assert client.get('/mentions/',headers=b).raise_for_status().json()['mentions'][0]['message_id']==second['id']
+    finally:
+        client.delete(path,headers=a).raise_for_status()

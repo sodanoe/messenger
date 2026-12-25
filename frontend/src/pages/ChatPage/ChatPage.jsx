@@ -47,10 +47,6 @@ function Conversation({ currentChat }) {
             setShowGroupInfo(true);
           }}
           onClose={() => setShowContactPanel(false)}
-          onOpenSearch={() => {
-            setShowContactPanel(false);
-            setSearchOpen(true);
-          }}
         />
       )}
     </>

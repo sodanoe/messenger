@@ -25,3 +25,5 @@
 .error { color: var(--danger); display: flex; flex-direction: column; gap: 8px; }
 .directory button:disabled { opacity: .5; cursor: default; }
 .directory button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.directoryHint { margin: 0 15px 9px; color: var(--text2); font-size: 12px; line-height: 1.4; }

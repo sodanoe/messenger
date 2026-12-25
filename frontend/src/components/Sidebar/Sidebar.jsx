@@ -429,7 +429,7 @@ export default function Sidebar() {
                 <path d="M16 3.13a4 4 0 0 1 0 7.75" />
               </svg>
             </span>
-            <span className={styles.createGroupLabel}>{tr("Создать группу")}</span>
+            <span className={styles.createGroupLabel}>{tr("Создать закрытую группу")}</span>
             <span className={styles.createGroupChevron}><ChevronRight /></span>
           </div>
 

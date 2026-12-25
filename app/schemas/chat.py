@@ -83,6 +83,7 @@ class ChatResponse(ApiResponse):
     last_incoming_id: int | None
     read_through: int | None
     last_msg_media_id: int | None
+    last_msg_file_name: str | None = None
     updated_at: IsoDateTime
     is_online: bool
     has_unread: bool
