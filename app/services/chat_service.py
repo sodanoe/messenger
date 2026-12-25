@@ -10,6 +10,7 @@ from app.models.chat import Chat, ChatMember, ChatRole, ChatType
 from app.models.contact import Contact, ContactStatus
 from app.models.user import User
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
+from app.repositories.block_repo import BlockRepository
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.contact_repo import ContactRepository
@@ -26,6 +27,7 @@ class ChatService:
         self.chats = ChatRepo(db)
         self.members = MemberRepo(db)
         self.contacts = ContactRepository(db)
+        self.blocks = BlockRepository(db)
         self.notifier = ChatNotifier()
 
     async def validate_direct_peer(self, user_a_id: int, user_b_id: int) -> None:
@@ -49,10 +51,8 @@ class ChatService:
         if existing:
             return existing
 
-        for first, second in ((user_a_id, user_b_id), (user_b_id, user_a_id)):
-            contact = await self.contacts.get(first, second)
-            if contact and contact.status == ContactStatus.blocked:
-                raise HTTPException(403, "Contact unavailable")
+        if await self.blocks.any_between(user_a_id, user_b_id):
+            raise HTTPException(403, "Contact unavailable")
 
         chat = await self.chats.create_direct(user_a_id, user_b_id)
         await self.db.commit()
@@ -110,6 +110,7 @@ class ChatService:
             else []
         )
         profile_map = dict(zip(other_user_ids, profiles))
+        blocked = await self.blocks.own_ids(current_user_id) if other_user_ids else set()
         statuses = {}
         unread_map: dict[int, bool] = {}
         if other_user_ids:
@@ -171,7 +172,7 @@ class ChatService:
             if chat.type == ChatType.direct and chat.id in members_map:
                 m = members_map[chat.id]
                 chat_info["avatar_url"] = user_avatars.get(m.id)
-                chat_info["contact_status"] = statuses.get(m.id)
+                chat_info["contact_status"] = ContactStatus.blocked if m.id in blocked else statuses.get(m.id)
                 chat_info["status"] = profile_map.get(m.id)
                 chat_info["name"] = m.username
                 chat_info["is_online"] = m.id in online

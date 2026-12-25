@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listUsers } from '../services/users';
+import useAppStore from '../store/useAppStore';
 
 // Mount a directory view keyed by its query. Requests are aborted on unmount,
 // cursor pages are deduplicated and retries use the failed cursor.
 export function usePeopleDirectory(query) {
+  const revision = useAppStore(s => s.contactRevision);
   const [page, setPage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -20,7 +22,8 @@ export function usePeopleDirectory(query) {
       const result = await listUsers(query, cursor, controller.signal);
       if (controller.signal.aborted) return;
       setPage(previous => ({
-        users: [...new Map([...(cursor == null ? [] : previous?.users || []), ...result.users].map(user => [user.id, user])).values()],
+        revision,
+        users: [...new Map([...(cursor == null || previous?.revision !== revision ? [] : previous.users), ...result.users].map(user => [user.id, user])).values()],
         next_cursor: result.next_cursor,
       }));
     } catch {
@@ -34,7 +37,7 @@ export function usePeopleDirectory(query) {
         setLoading(false);
       }
     }
-  }, [query]);
+  }, [query, revision]);
 
   useEffect(() => {
     const timer = setTimeout(() => load(), query ? 250 : 0);
@@ -45,12 +48,13 @@ export function usePeopleDirectory(query) {
     };
   }, [load, query]);
 
+  const current = page?.revision === revision ? page : null;
   return {
-    users: page?.users || [],
-    nextCursor: page?.next_cursor ?? null,
-    loading,
+    users: current?.users || [],
+    nextCursor: current?.next_cursor ?? null,
+    loading: loading || (!current && !error),
     error,
     retry: () => load(failedCursor.current),
-    loadMore: () => { if (page?.next_cursor != null) load(page.next_cursor); },
+    loadMore: () => { if (current?.next_cursor != null) load(current.next_cursor); },
   };
 }

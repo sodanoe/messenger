@@ -14,7 +14,7 @@ from app.models.user import User
 from app.schemas.ids import PathId
 from app.schemas.identity import normalize_username
 from app.schemas.common import (
-    AvatarResponse, AvatarUploadResponse, UserDirectoryResponse, UserProfileResponse, UserSearchResponse,
+    AvatarResponse, AvatarUploadResponse, BlockedUserResponse, UserDirectoryResponse, UserProfileResponse, UserSearchResponse,
 )
 from app.services.avatar_service import AvatarService
 from app.services.contact_service import ContactService
@@ -109,6 +109,32 @@ async def search_users(
     db: AsyncSession = Depends(get_db),
 ):
     return await ContactService(db).search_users(current_user.id, q)
+
+
+@router.get("/me/blocked", response_model=list[BlockedUserResponse])
+async def list_my_blocks(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await ContactService(db).list_blocked_users(current_user.id)
+
+
+@router.post("/{user_id}/block", status_code=204)
+async def block_user(
+    user_id: PathId,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await ContactService(db).block_user(current_user.id, user_id)
+
+
+@router.delete("/{user_id}/block", status_code=204)
+async def unblock_user(
+    user_id: PathId,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await ContactService(db).unblock_user(current_user.id, user_id)
 
 
 @router.delete("/me", status_code=204)

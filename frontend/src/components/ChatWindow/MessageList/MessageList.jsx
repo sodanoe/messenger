@@ -26,11 +26,14 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
   const me = useAppStore(s => s.me?.id);
   const unread = useAppStore(s => s.chats.find(c => c.id === chatId)?.has_unread);
   const incoming = latest?.sender_id !== me;
-  const isLive = latest?.type === 'new_message' || latest?.type === 'new_group_message';
+  const isLive = !latest?.replay && (latest?.type === 'new_message' || latest?.type === 'new_group_message');
   const needsRead = Boolean(id > through && (incoming || unread || currentChat?.last_incoming_id > through));
 
   useEffect(() => {
-    if (!needsRead || !chatId || latest?.replay || suppressRead) return;
+    // A replayed offline message still counts as read when the user has
+    // actually opened the visible chat and reached the bottom. Replay is
+    // not itself a reason to acknowledge or notify; visibility below is.
+    if (!needsRead || !chatId || suppressRead) return;
     let active = true;
     let sending = false;
     let timer;

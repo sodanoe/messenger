@@ -1,8 +1,8 @@
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
-from app.models.contact import Contact, ContactStatus
+from app.repositories.block_repo import blocked_between
 
 
 class UserRepository:
@@ -26,13 +26,7 @@ class UserRepository:
     async def directory(self, me: int, q: str, cursor: str | None, limit: int):
         # Both directions of a block are excluded without materializing a
         # growing list of user IDs in Python or exposing private profile data.
-        blocked = exists(select(Contact.id).where(
-            Contact.status == ContactStatus.blocked,
-            or_(
-                and_(Contact.user_id == me, Contact.contact_user_id == User.id),
-                and_(Contact.user_id == User.id, Contact.contact_user_id == me),
-            ),
-        ))
+        blocked = blocked_between(me, User.id)
         query = select(User.id, User.username).where(User.id != me, ~blocked)
         if q:
             query = query.where(User.username.icontains(q, autoescape=True))

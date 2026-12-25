@@ -2,6 +2,7 @@ from sqlalchemy import and_, delete, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.contact import Contact, ContactStatus
+from app.repositories.block_repo import blocked_between
 
 
 class ContactRepository:
@@ -27,6 +28,16 @@ class ContactRepository:
         )
         return result.scalar_one_or_none()
 
+    async def get_pair(self, first: int, second: int) -> tuple[Contact | None, Contact | None]:
+        result = await self.db.scalars(select(Contact).where(
+            or_(
+                and_(Contact.user_id == first, Contact.contact_user_id == second),
+                and_(Contact.user_id == second, Contact.contact_user_id == first),
+            )
+        ))
+        rows = {contact.user_id: contact for contact in result}
+        return rows.get(first), rows.get(second)
+
     async def mutual_ids(self, user_id: int) -> list[int]:
         reverse = Contact.__table__.alias("reverse_contact")
         query = (
@@ -42,6 +53,7 @@ class ContactRepository:
                 Contact.user_id == user_id,
                 Contact.status == ContactStatus.accepted,
                 reverse.c.status == ContactStatus.accepted,
+                ~blocked_between(user_id, Contact.contact_user_id),
             )
         )
         return list(await self.db.scalars(query))

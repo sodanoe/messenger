@@ -7,16 +7,18 @@ export async function getContacts() {
 }
 
 export async function getBlockedUsers(signal) {
-  return api('/contacts/blocked', 'GET', null, true, signal);
+  return api('/users/me/blocked', 'GET', null, true, signal);
 }
 
 export async function setUserBlocked(userId, blocked) {
   const { sessionVersion } = useAppStore.getState();
-  await api(`/contacts/${userId}/${blocked ? 'block' : 'unblock'}`, 'POST');
+  await api(`/users/${userId}/block`, blocked ? 'POST' : 'DELETE');
+  const data = await api('/chats/').catch(() => null);
   const state = useAppStore.getState();
   if (state.sessionVersion !== sessionVersion) return;
+  const fresh = data?.chats.find(chat => chat.type === 'direct' && chat.other_user_id === userId);
   const update = chat => chat?.type === 'direct' && chat.other_user_id === userId
-    ? { ...chat, contact_status: blocked ? 'blocked' : 'accepted' }
+    ? { ...chat, contact_status: fresh ? fresh.contact_status : blocked ? 'blocked' : null }
     : chat;
   useAppStore.setState({
     chats: state.chats.map(update),

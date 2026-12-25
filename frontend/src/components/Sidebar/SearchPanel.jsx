@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../i18n';
 import { createGroup } from '../../services/groups';
+import { setUserBlocked } from '../../services/contacts';
 import useAppStore from '../../store/useAppStore';
 import MessageSearch from '../MessageSearch';
 import PeopleDirectory, { PersonRow } from './PeopleDirectory';
@@ -11,7 +12,7 @@ import { ChevronLeft, ChevronRight } from './SidebarIcons';
 import toast from 'react-hot-toast';
 import styles from './Sidebar.module.css';
 
-function DirectoryProfile({ user, onBack, onWrite, busy }) {
+function DirectoryProfile({ user, onBack, onWrite, onBlock, busy }) {
   return <section className={styles.directoryProfile} aria-label={tr('Профиль пользователя')}>
     <button type="button" className={styles.subHeader} onClick={onBack}>
       <ChevronLeft /> {tr('Назад к людям')}
@@ -24,6 +25,7 @@ function DirectoryProfile({ user, onBack, onWrite, busy }) {
       <span className={styles.contactUsername}>@{user.username}</span>
     </div>
     <button type="button" className={styles.saveBtn} onClick={onWrite} disabled={busy}>{tr('Написать')}</button>
+    <button type="button" className={styles.directoryBlock} onClick={onBlock} disabled={busy}>{tr('Заблокировать')}</button>
   </section>;
 }
 
@@ -56,7 +58,7 @@ function PeopleResults({ query, onClose, onOpenChat }) {
     if (action.current) return;
     const controller = new AbortController(); action.current = controller; setBusy(true);
     try {
-      const result = await create();
+      const result = await create(controller.signal);
       if (!controller.signal.aborted && result?.id) await onOpenChat(result.id, controller.signal);
     } catch (error) {
       if (!controller.signal.aborted) toast.error(error.message);
@@ -76,6 +78,18 @@ function PeopleResults({ query, onClose, onOpenChat }) {
     onClose();
   }
 
+  function block(user) {
+    if (!confirm(tr('Заблокировать {}?', user.username))) return;
+    return mutate(async signal => {
+      await setUserBlocked(user.id, true);
+      if (!signal.aborted) {
+        setSelection(null);
+        toast.success(tr('{} заблокирован', user.username));
+      }
+      return null;
+    });
+  }
+
   function create() {
     const name = prompt(tr('Название группы:'));
     if (!name?.trim()) return;
@@ -83,7 +97,7 @@ function PeopleResults({ query, onClose, onOpenChat }) {
   }
 
   if (chosen) return <DirectoryProfile user={chosen} busy={busy}
-    onBack={() => setSelection(null)} onWrite={() => start(chosen)} />;
+    onBack={() => setSelection(null)} onWrite={() => start(chosen)} onBlock={() => block(chosen)} />;
 
   return <div className={styles.searchPanel}>
     <button type="button" className={styles.createGroupRow} disabled={busy} onClick={create}>
