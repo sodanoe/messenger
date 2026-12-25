@@ -31,7 +31,7 @@ services:
     image: ${MESSENGER_PROJECT:-messenger-selfhost}-api:local
     restart: unless-stopped
     # Only the internal Nginx can reach this port from outside the Compose network.
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--forwarded-allow-ips=*"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--forwarded-allow-ips=*", "--ws-max-size", "1024"]
     environment:
       DATABASE_URL: postgresql+asyncpg://messenger:${POSTGRES_PASSWORD:?Run install.sh first}@db:5432/messenger
       REDIS_URL: redis://redis:6379

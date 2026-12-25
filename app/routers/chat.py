@@ -3,6 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
+from app.core.redis_client import get_redis
+from app.core.rate_limit import rate_limit
 from app.models import ChatMessage, MediaFile
 from app.models.user import User
 from app.repositories.chat.member_repo import MemberRepo
@@ -113,6 +115,7 @@ async def upload_chat_avatar(
 ):
     await chat_service.require_group(chat_id)
     await chat_service.require_admin(chat_id, current_user.id)
+    await rate_limit(get_redis(), f"media:upload-attempts:{current_user.id}", 120)
     avatar = await avatar_service.upload_chat_avatar(chat_id, file)
     await publish_to_many(
         await chat_service.members.get_member_ids(chat_id),

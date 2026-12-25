@@ -185,7 +185,7 @@ docker compose -f docker-compose.prod.yml ps
 
 ## 6. Nginx
 
-Готовый общий шаблон [deploy/nginx_vps.conf](../deploy/nginx_vps.conf) терминирует TLS, отдаёт статическую SPA, маршрутизирует legacy и `/api/v1`, WebSocket и закрытые медиа. Замените `messenger.example.com`, пути сертификатов и `root /var/www/messenger` под свой сервер. Проверяйте `nginx -t` до reload. Конфигурация уже содержит правила свежести для SPA, service worker и `/version.json` и не кеширует авторизованный API. Не копируйте её поверх существующей серверной конфигурации без проверки.
+Готовый общий шаблон [deploy/nginx_vps.conf](../deploy/nginx_vps.conf) терминирует TLS, отдаёт статическую SPA, маршрутизирует legacy и `/api/v1`, WebSocket и закрытые медиа. Замените `messenger.example.com`, пути сертификатов и `root /var/www/messenger` под свой сервер. Проверяйте `nginx -t` до reload. Конфигурация уже содержит правила свежести для SPA, service worker и `/version.json`, CSP для SPA, HSTS только для TLS и не кеширует авторизованный API. Внешний действующий конфиг обновляйте отдельно с сохранением своих webhook, TLS и путей. Не копируйте её поверх существующей серверной конфигурации без проверки.
 
 `Authorization` обязателен: приватные медиа загружаются с Bearer. `Upgrade`/`Connection` — для WebSocket. `client_max_body_size 25M` должен быть больше `MEDIA_MAX_UPLOAD_MB`.
 

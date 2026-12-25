@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.redis_client import get_redis
+from app.core.rate_limit import rate_limit
 from app.models import ChatAvatar, ChatMember, ChatMessage, MediaFile, UserAvatar
 from app.models.user import User
 from app.schemas.common import MediaResponse
@@ -27,6 +29,7 @@ async def upload_media(
     db: AsyncSession = Depends(get_db),
 ):
     """Загрузка медиафайла (изображение или GIF)"""
+    await rate_limit(get_redis(), f"media:upload-attempts:{current_user.id}", 120)
     return await MediaService(db).upload(current_user.id, file)
 
 
@@ -36,6 +39,7 @@ async def upload_file(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await rate_limit(get_redis(), f"media:upload-attempts:{current_user.id}", 120)
     return await MediaService(db).upload_file(current_user.id, file)
 
 

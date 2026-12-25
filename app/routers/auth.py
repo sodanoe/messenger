@@ -7,6 +7,7 @@ from app.core.database import get_db
 from app.core.deps import bearer_scheme, get_admin_user, get_current_user
 from app.core.jwt import decode_access_token
 from app.core.redis_client import get_redis
+from app.core.rate_limit import rate_limit
 from app.models.user import User
 from app.schemas.common import InviteResponse, TokenResponse, WsTicketResponse
 from app.services.auth_service import AuthService
@@ -26,13 +27,13 @@ COOKIE_OPTS = dict(
 
 class RegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=64)
-    password: str = Field(min_length=6)
-    invite_code: str
+    password: str = Field(min_length=6, max_length=128)
+    invite_code: str = Field(min_length=1, max_length=128)
 
 
 class LoginRequest(BaseModel):
-    username: str
-    password: str
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(max_length=128)
 
 
 def _refresh_cookie_path(request: Request) -> str:
@@ -56,6 +57,8 @@ async def register(
     db: AsyncSession = Depends(get_db),
 ):
     redis = get_redis()
+    ip = request.client.host if request.client else "unknown"
+    await rate_limit(redis, f"register:attempts:{ip}", 300)
     access, refresh = await AuthService(db).register(
         body.username, body.password, body.invite_code, redis
     )
@@ -76,7 +79,7 @@ async def login(
     ip = request.client.host if request.client else "unknown"
 
     service = AuthService(db)
-    await service.check_rate_limit(ip, redis)
+    await service.check_rate_limit(ip, body.username, redis)
     access, refresh = await service.login(body.username, body.password, redis)
     _set_refresh_cookie(request, response, refresh)
     return {"access_token": access, "token_type": "bearer"}
@@ -143,6 +146,7 @@ async def get_ws_ticket(
 ):
     """Выдаёт одноразовый короткоживущий токен для WS-подключения."""
     redis = get_redis()
+    await rate_limit(redis, f"ws:ticket-requests:{current_user.id}", 60)
     _, sid = decode_access_token(credentials.credentials)
     ticket = await TokenService().create_ws_ticket(current_user.id, sid, redis)
     return {"ticket": ticket}

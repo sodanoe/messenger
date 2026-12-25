@@ -345,7 +345,7 @@ export default function Sidebar() {
           <input
             className={styles.searchHeaderInput}
             placeholder={tr(searchMode === "people" ? "Поиск контактов и пользователей..." : "Поиск по сообщениям...")}
-            maxLength={searchMode === "messages" ? 128 : undefined}
+            maxLength={searchMode === "messages" ? 128 : 64}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             autoFocus
@@ -415,7 +415,7 @@ export default function Sidebar() {
       <aside className={`${styles.sidebar} sidebar`}>
         {renderHeader()}
         <div className={styles.searchTabs} role="group" aria-label={tr('Поиск')}>
-          <button type="button" aria-pressed={searchMode === 'people'} onClick={() => setSearchMode('people')}>{tr('Контакты')}</button>
+          <button type="button" aria-pressed={searchMode === 'people'} onClick={() => { setSearchMode('people'); setSearchQuery(q => q.slice(0,64)); }}>{tr('Контакты')}</button>
           <button type="button" aria-pressed={searchMode === 'messages'} onClick={() => { setSearchMode('messages'); setSearchQuery(q => q.slice(0,128)); }}>{tr('Сообщения')}</button>
         </div>
         {searchMode === 'messages' ? <MessageSearch query={searchQuery} onOpen={(item,signal) => openChatFromDirectory(item.chat_id,signal,item)} /> :

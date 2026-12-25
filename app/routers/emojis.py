@@ -6,6 +6,8 @@ from starlette.responses import FileResponse
 
 from app.core.config import settings
 from app.core.deps import get_current_user, get_db
+from app.core.redis_client import get_redis
+from app.core.rate_limit import rate_limit
 from app.models.user import User
 from app.schemas.common import EmojiListResponse, EmojiResponse
 from app.services.emoji_service import ALLOWED_MIME_EXT, EMOJI_DIR, EmojiService
@@ -56,6 +58,7 @@ async def upload_emoji(
     current_user: User = Depends(get_current_user),
     service: EmojiService = Depends(get_service),
 ):
+    await rate_limit(get_redis(), f"emoji:upload-attempts:{current_user.id}", 20)
     return await service.upload(shortcode, file, current_user.id)
 
 

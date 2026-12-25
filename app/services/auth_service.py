@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import secrets
 import string
 
@@ -9,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.rate_limit import rate_limit
 from app.core.jwt import (
     JWTError,
     REFRESH_TOKEN_EXPIRE_DAYS,
@@ -25,6 +27,11 @@ def _hash_password(plain: str) -> str:
     if len(plain.encode()) > 72:
         raise HTTPException(422, "Пароль длиннее 72 байт")
     return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
+
+
+# Constant public dummy bcrypt hash (not a credential): nonexistent accounts
+# take the same password-verification path as existing accounts.
+_DUMMY_HASH = "$2b$12$h5GkAMr2db1.PZF/ZnJvQeVWrIBZeBNqLrS7/KjDJX/nalPxS0aoW"
 
 
 def _verify_password(plain: str, hashed: str) -> bool:
@@ -55,22 +62,14 @@ class AuthService:
         generation = await redis.get(f"session:version:{user_id}") or "1"
         await redis.set(key, generation, ex=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
 
-    async def check_rate_limit(self, ip: str, redis) -> None:
-        """Rate limit: 5 попыток / 60 сек / IP. Бросает 429 при превышении."""
-        rate_key = f"login:attempts:{ip}"
-
-        attempts = await redis.incr(rate_key)
-        if attempts == 1:
-            # Первая попытка — фиксируем окно. Expire больше не трогаем.
-            await redis.expire(rate_key, 60)
-
-        if attempts > 5:
-            ttl = await redis.ttl(rate_key)
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Слишком много попыток. Повторите через {ttl} сек.",
-                headers={"Retry-After": str(ttl)} if ttl > 0 else None,
-            )
+    async def check_rate_limit(self, ip: str, username: str, redis) -> None:
+        # A team behind NAT may sign in simultaneously. Limit an account/IP
+        # pair sharply without globally locking unrelated users after 5 attempts.
+        digest = hashlib.sha256(username.encode()).hexdigest()[:32]
+        detail = "Слишком много попыток. Повторите позже."
+        await rate_limit(redis, f"login:attempts:ip:{ip}", 60, detail=detail)
+        await rate_limit(redis, f"login:attempts:account:{digest}", 30, detail=detail)
+        await rate_limit(redis, f"login:attempts:pair:{ip}:{digest}", 5, detail=detail)
 
     async def register(
         self, username: str, password: str, invite_code: str, redis
@@ -108,12 +107,8 @@ class AuthService:
             select(User).where(User.username == username).with_for_update(read=True)
         )
         loop = asyncio.get_running_loop()
-        ok = (
-            await loop.run_in_executor(
-                None, _verify_password, password, user.password_hash
-            )
-            if user
-            else False
+        ok = await loop.run_in_executor(
+            None, _verify_password, password, user.password_hash if user else _DUMMY_HASH
         )
         if not user or not ok:
             raise HTTPException(

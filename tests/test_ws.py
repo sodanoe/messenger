@@ -212,3 +212,15 @@ def test_ws_offline_message_delivered_on_connect(client, make_user):
         replay = next(m for m in new_messages if m["id"] == msg["id"])
         assert isinstance(server_event_adapter.validate_python(replay), ReplayMessageEvent)
         assert replay["replay"] is True and "change_version" not in replay
+
+
+@pytest.mark.skipif(not HAS_WEBSOCKETS, reason="websockets not installed")
+def test_ws_rejects_non_heartbeat_frames(client, make_user):
+    user = make_user()
+    ticket = client.post("/auth/ws/ticket",headers=auth(user["token"])).raise_for_status().json()["ticket"]
+    with ws_sync.connect(_ws_url(ticket),open_timeout=5) as ws:
+        ws.send("not a heartbeat")
+        with pytest.raises(websockets.exceptions.ConnectionClosedError) as error:
+            for _ in range(10):
+                ws.recv(timeout=3)
+        assert error.value.rcvd is not None and error.value.rcvd.code == 1008

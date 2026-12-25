@@ -48,13 +48,13 @@ def test_refresh_without_cookie_returns_401(client):
 
 def test_login_rate_limit(client, make_user, redis_client):
     """
-    6+ неверных попыток с одного IP → 429 Too Many Requests.
-    Лимит: 5 попыток / 60 сек.
+    6+ неверных попыток для одного аккаунта с IP → 429.
+    Другой аккаунт за тем же NAT остаётся доступен.
 
     Ключ login:attempts:{ip} чистится в конце теста через redis_client,
     чтобы не блокировать /auth/login для тестов, выполняющихся после.
     """
-    alice = make_user()
+    alice, bob = make_user(), make_user()
 
     last_status = None
     try:
@@ -70,6 +70,8 @@ def test_login_rate_limit(client, make_user, redis_client):
         assert last_status == 429, (
             f"Ожидали 429 после 6 попыток, получили {last_status}"
         )
+        other = client.post("/auth/login",json={"username":bob["username"],"password":bob["password"]})
+        assert other.status_code == 200
     finally:
         for key in redis_client.scan_iter("login:attempts:*"):
             redis_client.delete(key)

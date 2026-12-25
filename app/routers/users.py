@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.redis_client import get_redis
+from app.core.rate_limit import rate_limit
 from app.models import ChatMember
 from app.models.user import User
 from app.schemas.common import (
@@ -86,7 +87,7 @@ async def update_profile(
 
 @router.get("/search", response_model=list[UserSearchResponse])
 async def search_users(
-    q: str = Query(min_length=1),
+    q: str = Query(min_length=1, max_length=64),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -114,6 +115,7 @@ async def upload_my_avatar(
     current_user: User = Depends(get_current_user),
     service: AvatarService = Depends(get_avatar_service),
 ):
+    await rate_limit(get_redis(), f"media:upload-attempts:{current_user.id}", 120)
     avatar = await service.upload_user_avatar(current_user.id, file)
     await notify_profile(service.db, current_user.id)
     return avatar

@@ -8,7 +8,7 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close()
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      const existing = list.find((c) => c.url && c.url.includes(self.location.origin))
+      const existing = list.find((c) => c.url && new URL(c.url).origin === self.location.origin)
       if (existing) return existing.focus()
       return self.clients.openWindow('/')
     })

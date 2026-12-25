@@ -1,4 +1,5 @@
 import logging
+import re
 
 from fastapi import APIRouter, Query, WebSocket
 
@@ -23,6 +24,9 @@ async def websocket_endpoint(
     ticket: str = Query(..., description="One-time WS ticket from /auth/ws/ticket"),
 ) -> None:
     # ── Auth ─────────────────────────────────────────────────────────
+    if not re.fullmatch(r"[a-f0-9]{32}", ticket):
+        await ws.close(code=1008)
+        return
     redis = get_redis()
     user_id_str = await redis.getdel(f"ws:ticket:{ticket}")
     if not user_id_str or ":" not in user_id_str:

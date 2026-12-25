@@ -136,10 +136,9 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         from app.services.auth_service import AuthService
 
         redis = AsyncMock()
-        redis.incr.return_value = 6
-        redis.ttl.return_value = 37
+        redis.eval.side_effect = [(1, 37), (1, 37), (6, 37)]
         with self.assertRaises(HTTPException) as error:
-            await AuthService(AsyncMock()).check_rate_limit("127.0.0.1", redis)
+            await AuthService(AsyncMock()).check_rate_limit("127.0.0.1", "alice", redis)
         self.assertEqual(error.exception.status_code, 429)
         self.assertEqual(error.exception.headers["Retry-After"], "37")
 

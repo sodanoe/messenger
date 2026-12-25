@@ -1,6 +1,7 @@
 """Жизненный цикл одного WS-соединения: connect → heartbeat-loop → cleanup."""
 
 import asyncio
+from collections import deque
 import logging
 import time
 import uuid
@@ -80,6 +81,7 @@ class WsSession:
         """Receive-loop: ждём пинги от клиента, обновляем presence,
         периодически диффим список контактов.
         """
+        recent = deque()
         while True:
             try:
                 message = await asyncio.wait_for(
@@ -97,6 +99,13 @@ class WsSession:
                 return
 
             if message["type"] == "websocket.receive":
+                now = time.monotonic()
+                while recent and recent[0] <= now - 2:
+                    recent.popleft()
+                if message.get("text") not in {"ping", "ping:sync"} or len(recent) >= 8:
+                    await self.ws.close(code=1008)
+                    return
+                recent.append(now)
                 await self._on_heartbeat()
                 if message.get("text") == "ping:sync":
                     await manager.send_socket(self.user_id, self.ws, {"type": "pong"})
