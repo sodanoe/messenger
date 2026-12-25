@@ -1,25 +1,29 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import useAppStore from '../store/useAppStore';
 
-// Доступ к файлам через тот же Bearer и refresh, что и у остальных запросов.
-// Не передаём токены в URL, не сохраняем файлы между сеансами.
+// Приватные файлы доступны только через API с Bearer; URL из storage
+// (например /media/...) передаём API-клиенту без ручного добавления префикса.
 export function usePrivateImage(path) {
+  const hasSession = useAppStore(state => Boolean(state.token));
+  const sessionVersion = useAppStore(state => state.sessionVersion);
   const [image, setImage] = useState(null);
   useEffect(() => {
-    if (!path?.startsWith('/media/')) return;
-    let active = true;
+    if (!hasSession || !path?.startsWith('/media/')) return;
+    const controller = new AbortController();
     let url;
-    api(path).then(blob => {
-      if (!active || !blob.type.startsWith('image/')) return;
+    api(path, 'GET', null, true, controller.signal).then(blob => {
+      if (controller.signal.aborted || !blob.type.startsWith('image/')) return;
       url = URL.createObjectURL(blob);
-      setImage({ path, url });
+      setImage({ path, sessionVersion, url });
     }).catch(() => {
-      if (active) setImage(null);
+      if (!controller.signal.aborted) setImage(null);
     });
     return () => {
-      active = false;
+      controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [path]);
-  return image && image.path === path ? image.url : null;
+  }, [path, hasSession, sessionVersion]);
+  return hasSession && image?.path === path && image?.sessionVersion === sessionVersion
+    ? image.url : null;
 }

@@ -138,7 +138,7 @@ server {
     }
 
     # API, WebSocket, медиа, Swagger
-    location ~ ^/(auth|users|contacts|chats|media|admin|emojis|ws|docs|openapi.json)(/|$) {
+    location ~ ^/(api/v1|auth|users|contacts|chats|media|admin|emojis|ws|docs|openapi\.json)(/|$) {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
 
@@ -161,6 +161,11 @@ server {
 `Authorization` обязателен: приватные медиа загружаются с Bearer. `Upgrade`/`Connection` — для WebSocket. `client_max_body_size 25M` должен быть больше `MEDIA_MAX_UPLOAD_MB`.
 
 Для `/media/emojis/*` можно отдавать напрямую из `MEDIA_DIR/emojis`, но в текущей схеме их отдаёт FastAPI StaticFiles.
+
+**Важно при переходе на v1:** проксируйте `/api/v1/` без удаления префикса (у `proxy_pass` нет завершающего `/`). Новый React-клиент использует только v1 для API и WebSocket. Путь refresh-cookie изменился, поэтому старым сессиям может потребоваться однократный повторный вход. Legacy API остаётся для совместимости.
+
+Не используйте `alias` или `root` для всего `/media/`: это обходит проверку членства/владения в FastAPI. Удалите такое правило (либо замените на прокси с Authorization, без кеширования) и оставьте только API-маршрут. Уже закешированные публично файлы невозможно отозвать задним числом. До выкладки проверьте `nginx -t`, после reload — что GET случайного тестового пути `/media/private-check.jpg` без токена возвращает `401` и тот же запрос через `/api/v1/media/private-check.jpg` тоже возвращает `401`. Проверяйте доступ к реальным вложениям только под тестовыми пользователями.
+
 
 ## 7. `deploy.sh`
 

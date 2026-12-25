@@ -5,7 +5,7 @@
 ## 1. Соглашения
 
 - Base URL для новых клиентов — `https://messenger.example.com/api/v1`. Пути endpoints в этом документе относительны к Base URL; например, `POST /auth/login` означает `POST /api/v1/auth/login`. Старые пути от корня остаются на время миграции существующего клиента.
-- URL медиа, возвращённые сервером, остаются абсолютными относительно origin (например, `/media/...`); используйте их как есть, не добавляйте префикс вручную.
+- Пути медиа, возвращённые сервером, стабильны (например, `/media/...`). Для приватного файла клиент использует Base URL API + путь, то есть `/api/v1/media/...`, с Bearer; полученный Blob отображает в UI. Публичные `/media/emojis/...` можно использовать как origin-relative URL без токена.
 - WebSocket v1: `/api/v1/ws`; выдача тикета — `/api/v1/auth/ws/ticket`. Health-проверки эксплуатации остаются на `/health/live` и `/health/ready`.
 - Формат — JSON, кроме загрузки файлов (`multipart/form-data`) и отдачи медиа.
 - Авторизация — `Authorization: Bearer <access_token>` для всех закрытых endpoints.
@@ -474,7 +474,7 @@
 ### Подключение
 
 1. `POST /auth/ws/ticket` с Bearer → `ticket`.
-2. `wss://<host>/ws?ticket=<ticket>`.
+2. `wss://<host>/api/v1/ws?ticket=<ticket>` (legacy: `/ws`).
 3. Сервер атомарно забирает тикет (`GETDEL`), проверяет `session_active` и принимает соединение.
 4. При невалидном тикете или отозванной сессии соединение закрывается кодом `1008`.
 

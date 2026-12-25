@@ -79,3 +79,8 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
                 cookie = next(v for k, v in headers if k == b"set-cookie")
                 self.assertIn(("Path=" + prefix + "/auth").encode(), cookie)
                 self.assertIn(b"Max-Age=0", cookie)
+
+    async def test_private_media_is_not_served_without_bearer(self):
+        for prefix in ("", "/api/v1"):
+            status, _, _ = await self.request("GET", prefix + "/media/private.jpg")
+            self.assertEqual(status, 401)

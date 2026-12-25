@@ -26,13 +26,13 @@ npm ci --legacy-peer-deps
 npm run dev -- --host 127.0.0.1
 ```
 
-Vite проксирует `/auth`, `/users`, `/contacts`, `/chats`, `/media`, `/admin`, `/emojis` и `/ws` на `http://127.0.0.1:8000`. Другой адрес:
+Vite проксирует `/api/v1` (HTTP и WebSocket), а также старые пути для совместимости на `http://127.0.0.1:8000`. Другой адрес:
 
 ```bash
 VITE_PROXY_TARGET=http://127.0.0.1:8001 npm run dev
 ```
 
-`VITE_API_URL` при локальной разработке оставьте пустым: клиент использует `window.location.origin`.
+`VITE_API_URL` при локальной разработке оставьте пустым: клиент использует `window.location.origin` и добавляет `/api/v1`. Значение с уже указанным `/api/v1` поддерживается без двойного префикса.
 
 ## Сборка
 
@@ -47,7 +47,7 @@ npm run build
 
 | Переменная | Назначение |
 |---|---|
-| `VITE_API_URL` | Базовый URL API; пусто — использовать текущий origin |
+| `VITE_API_URL` | Origin сервера API (или URL, заканчивающийся на `/api/v1`); пусто — текущий origin |
 | `VITE_PROXY_TARGET` | Куда Vite проксирует API в разработке (по умолчанию `http://127.0.0.1:8000`) |
 
 ## Структура

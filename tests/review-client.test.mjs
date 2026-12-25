@@ -32,7 +32,12 @@ async function setup(respond) {
   const sockets = [];
   const effects = [];
   class MockSocket {
-    constructor() { sockets.push(this); }
+    constructor(url) {
+      assert.equal(new URL(url).origin, 'wss://messenger.test');
+      assert.equal(new URL(url).pathname, '/api/v1/ws');
+      this.url = url;
+      sockets.push(this);
+    }
     close() {}
     receive(data) { this.onmessage({ data: JSON.stringify(data) }); }
   }
@@ -47,13 +52,19 @@ async function setup(respond) {
     console, Blob, FormData, File, Response, Headers, AbortController,
     setTimeout, clearTimeout, setInterval, clearInterval,
     WebSocket: MockSocket,
+    window: { location: { origin: 'https://messenger.test' }, addEventListener() {}, removeEventListener() {} },
+    document: { hidden: false, addEventListener() {}, removeEventListener() {} },
     localStorage: {
       getItem: key => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, String(value)),
       removeItem: key => storage.delete(key),
     },
-    fetch: async (url, opts = {}) => {
-      calls.push({ url, opts });
+    fetch: async (wireUrl, opts = {}) => {
+      const target = new URL(wireUrl);
+      assert.equal(target.origin, 'https://messenger.test');
+      assert.ok(target.pathname.startsWith('/api/v1/'), `Unexpected API path ${wireUrl}`);
+      const url = target.pathname.slice('/api/v1'.length) + target.search;
+      calls.push({ url, wireUrl, opts });
       if (url === '/auth/ws/ticket') return Response.json({ ticket: 'mock' });
       if (respond) return respond(url, opts);
       throw new Error('Unexpected request ' + url);
@@ -66,7 +77,6 @@ async function setup(respond) {
       useEffect: fn => effects.push(fn),
     }],
     ['react-hot-toast', { default: () => {} }],
-    [resolve(root, 'config.js'), { API_BASE: () => '' }],
     [resolve(root, 'hooks/useNotifications.js'), {
       useNotifications: () => ({ notifyUser: (...args) => notifications.push(args) }),
     }],
@@ -82,7 +92,9 @@ async function setup(respond) {
           }, { context, identifier: key });
         }
         if (!key.startsWith(root + '/')) throw new Error('No mock for ' + key);
-        return new vm.SourceTextModule(await readFile(key, 'utf8'), { context, identifier: key });
+        return new vm.SourceTextModule(await readFile(key, 'utf8'), {
+          context, identifier: key, initializeImportMeta: meta => { meta.env = {}; },
+        });
       })());
     }
     return cache.get(key);
@@ -295,6 +307,7 @@ test('Медиа передаётся как Blob с заголовком Author
   assert.equal(data.type, 'image/png');
   assert.equal(env.calls[0].opts.headers.Authorization, 'Bearer test-token');
   assert.equal(env.calls[0].url, '/media/test.png');
+  assert.equal(env.calls[0].wireUrl, 'https://messenger.test/api/v1/media/test.png');
 });
 
 test('Собственное сообщение с другого устройства появляется один раз', async t => {
@@ -547,4 +560,13 @@ test('Язык сохраняется и не меняет имя собесед
   assert.equal(tr('Заблокировать {}?', 'Чаты'), 'Block Чаты?');
   setLanguage('unsupported');
   assert.equal(tr('Чаты'), 'Чаты');
+});
+
+
+test('API v1 base normalizes the configured server URL without duplicating version', async () => {
+  const env = await setup();
+  const { API_BASE, resolveApiBase } = await env.load('config.js');
+  assert.equal(API_BASE(), 'https://messenger.test/api/v1');
+  assert.equal(resolveApiBase('https://unused.test', 'https://custom.test/'), 'https://custom.test/api/v1');
+  assert.equal(resolveApiBase('https://unused.test', 'https://custom.test/api/v1/'), 'https://custom.test/api/v1');
 });
