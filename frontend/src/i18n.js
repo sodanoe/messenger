@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 
 const english = {
+  "Мои треды": "My threads",
+  "Подписок на треды пока нет": "No followed threads yet",
+  "Подписаться на тред": "Follow thread",
+  "Отписаться от треда": "Unfollow thread",
+  "Вы подписаны": "Following",
+
   "Отметить непрочитанным": "Mark unread",
   "Чат отмечен непрочитанным": "Conversation marked unread",
 

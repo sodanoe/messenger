@@ -1,5 +1,4 @@
 """Targeted acceptance regressions."""
-import pytest
 from tests.support.api import auth, send_message as _send
 from tests.support.media import upload_image as _upload
 

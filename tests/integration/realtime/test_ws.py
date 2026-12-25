@@ -17,10 +17,8 @@ try:
 except ImportError:
     HAS_WEBSOCKETS = False
 
-from tests.support.api import BASE_URL
-
-
-from tests.support.api import auth
+from tests.support.api import BASE_URL, auth
+from tests.support.realtime import until_event
 
 def _ws_url(ticket: str) -> str:
     base = BASE_URL.replace("http://", "ws://").replace("https://", "wss://")
@@ -45,60 +43,37 @@ def _drain_ws(ws, duration: float = 2.0) -> list[dict]:
     return messages
 
 
+def _expect_ws_rejected(url):
+    try:
+        with ws_sync.connect(url, open_timeout=5) as ws:
+            ws.recv(timeout=3)
+    except websockets.exceptions.ConnectionClosedError as error:
+        assert error.rcvd is not None and error.rcvd.code == 1008
+    except websockets.exceptions.InvalidStatus as error:
+        assert error.response.status_code == 403
+    else:
+        pytest.fail("WebSocket handshake or connection should be rejected")
+
+
 @pytest.mark.skipif(not HAS_WEBSOCKETS, reason="websockets not installed")
 def test_ws_bad_ticket_closes_1008(client, make_user):
-    """Невалидный тикет → сервер закрывает соединение с кодом 1008."""
-    try:
-        with ws_sync.connect(_ws_url("badticket000000000000000000000000")) as ws:
-            ws.recv(timeout=3)
-        pytest.fail("Соединение должно было быть закрыто")
-    except websockets.exceptions.ConnectionClosedError as e:
-        assert e.code == 1008, f"Ожидали код 1008, получили {e.code}"
-    except Exception:
-        # Некоторые реализации закрывают до handshake
-        pass
+    _expect_ws_rejected(_ws_url("badticket000000000000000000000000"))
 
 
 @pytest.mark.skipif(not HAS_WEBSOCKETS, reason="websockets not installed")
 def test_ws_no_ticket_rejected(client, make_user):
-    """WS без тикета вообще — соединение отклоняется."""
     base = BASE_URL.replace("http://", "ws://").replace("https://", "wss://")
-    try:
-        with ws_sync.connect(f"{base}/ws") as ws:
-            ws.recv(timeout=3)
-        pytest.fail("Соединение должно было быть отклонено")
-    except Exception:
-        pass  # Любая ошибка подключения — это правильное поведение
+    _expect_ws_rejected(f"{base}/ws")
 
 
 @pytest.mark.skipif(not HAS_WEBSOCKETS, reason="websockets not installed")
 def test_ws_ticket_single_use(client, make_user):
-    """
-    Одноразовый тикет нельзя использовать дважды.
-    Второе подключение должно быть закрыто с кодом 1008.
-    """
     alice = make_user()
-
-    ticket_resp = client.post("/auth/ws/ticket", headers=auth(alice["token"]))
-    assert ticket_resp.status_code == 200
-    ticket = ticket_resp.json()["ticket"]
-
-    # Первое подключение — успешное
-    try:
-        with ws_sync.connect(_ws_url(ticket), open_timeout=5) as ws:
-            pass  # просто подключились и отключились
-    except Exception:
-        pass  # не страшно если сразу закрылось
-
-    # Второе подключение с тем же тикетом — должно быть отклонено
-    try:
-        with ws_sync.connect(_ws_url(ticket), open_timeout=5) as ws:
-            ws.recv(timeout=3)
-        pytest.fail("Повторное использование тикета должно быть отклонено")
-    except websockets.exceptions.ConnectionClosedError as e:
-        assert e.code == 1008, f"Ожидали код 1008, получили {e.code}"
-    except Exception:
-        pass  # закрытие до handshake тоже нормально
+    ticket = client.post("/auth/ws/ticket", headers=auth(alice)).raise_for_status().json()["ticket"]
+    with ws_sync.connect(_ws_url(ticket), open_timeout=5) as ws:
+        ws.send("ping:sync")
+        until_event(ws, "pong")
+    _expect_ws_rejected(_ws_url(ticket))
 
 
 @pytest.mark.skipif(not HAS_WEBSOCKETS, reason="websockets not installed")

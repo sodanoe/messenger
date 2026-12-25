@@ -6,7 +6,7 @@ import { useInterfaceStyle } from '../../../store/interfaceStyle';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { startsSenderGroup } from '../../../utils/chatPresentation';
 import { ATTACHMENT_ACCEPT, uploadMedia } from '../../../services/api';
-import { getThread, listThreads } from '../../../services/threads';
+import { getThread, listThreads, setThreadFollow } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
 import { deleteMessage, markChatRead, promptEditMessage } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
@@ -77,6 +77,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [followBusy, setFollowBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const snapshot = useRef(null);
@@ -113,19 +114,19 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     const fetch = cursor => rootId == null ? listThreads(chatId, cursor, controller.signal) : getThread(chatId, rootId, cursor, controller.signal);
     try {
       let cursor = more ? old.cursor : null;
-      let root = old?.root ?? null, count = old?.count ?? 0;
+      let root = old?.root ?? null, count = old?.count ?? 0, following = old?.following ?? false;
       const entries = new Map((more ? old.items : []).map(item => [itemId(item, rootId), item]));
       const oldest = !more && old?.items.length ? itemId(old.items.at(-1), rootId) : rootId != null && !more ? requestedTarget.current : null;
       do {
         const page = await fetch(cursor);
         if (controller.signal.aborted || request.current !== controller || useAppStore.getState().chatVersion !== chatVersion) return;
-        if (rootId != null) { root = page.root; count = page.reply_count; }
+        if (rootId != null) { root = page.root; count = page.reply_count; following = Boolean(page.following); }
         for (const item of (rootId == null ? page.threads : page.messages)) entries.set(itemId(item, rootId), item);
         cursor = page.next_cursor ?? null;
       } while (!more && cursor != null && oldest != null && cursor > oldest);
-      const result = { key, root, count, cursor, items: [...entries.values()].sort((a,b) => itemId(b, rootId) - itemId(a, rootId)) };
+      const result = { key, root, count, following, cursor, items: [...entries.values()].sort((a,b) => itemId(b, rootId) - itemId(a, rootId)) };
       if (rootId != null && !more && requestedTarget.current != null) {
-        if (entries.has(requestedTarget.current)) scrollAdjust.current = {target:requestedTarget.current};
+        if (entries.has(requestedTarget.current) || root?.id === requestedTarget.current) scrollAdjust.current = {target:requestedTarget.current};
         else { toast.error(tr('Сообщение недоступно')); scrollAdjust.current = follow ? 'tail' : null; }
         requestedTarget.current = null;
       } else scrollAdjust.current = follow && !more ? 'tail' : restoreTop;
@@ -186,6 +187,22 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     return () => document.removeEventListener('keydown', close);
   }, [onClose]);
 
+  async function toggleFollow() {
+    if (rootId == null || !liveData || followBusy) return;
+    const following = !liveData.following;
+    setFollowBusy(true);
+    try {
+      await setThreadFollow(chatId, rootId, following);
+      if (mounted.current && useAppStore.getState().chatVersion === chatVersion) {
+        if (snapshot.current?.key === key) snapshot.current = {...snapshot.current, following};
+        setData(previous => previous?.key === key ? {...previous, following} : previous);
+        useAppStore.getState().refreshThreads(rootId);
+        useAppStore.getState().refreshThreadInbox();
+      }
+    } catch (e) { if (mounted.current) toast.error(e.message); }
+    finally { if (mounted.current) setFollowBusy(false); }
+  }
+
   async function send(e) {
     e.preventDefault();
     const content = draft.content?.trim() || '';
@@ -242,6 +259,10 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       {rootId != null && <button title={tr('К списку тредов')} aria-label={tr('К списку тредов')} onClick={() => setRootId(null)}>‹</button>}
       <h2>{tr(rootId == null ? 'Треды' : 'Тред')}</h2>
       {rootId != null && <span className={styles.hint}>{tr('Ответов: {}', liveData?.count || 0)}</span>}
+      {rootId != null && liveData && <button type="button" aria-pressed={liveData.following}
+        aria-label={tr(liveData.following ? 'Отписаться от треда' : 'Подписаться на тред')}
+        title={tr(liveData.following ? 'Отписаться от треда' : 'Подписаться на тред')}
+        onClick={toggleFollow} disabled={followBusy}>{liveData.following ? '★' : '☆'}</button>}
       <button title={tr('Закрыть треды')} aria-label={tr('Закрыть треды')} onClick={onClose}>✕</button>
     </header>
     <div ref={scroll} className={styles.scroll} onScroll={markRead} aria-busy={loading}>
@@ -249,7 +270,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       {rootId == null ? <>
         {liveData?.items.map(thread => <button key={thread.root_id} className={styles.threadRow} onClick={() => setRootId(thread.root_id)}>
           <strong>{thread.root ? thread.root.content || thread.root.attachment?.name || tr('Фото') : tr('Исходное сообщение удалено')}</strong>
-          <span>{tr('Ответов: {}', thread.reply_count)} · {thread.last_reply.sender_username || ''}</span>
+          <span>{tr('Ответов: {}', thread.reply_count)} · {thread.last_reply.sender_username || ''}{thread.following && ' · ' + tr('Вы подписаны')}</span>
           <small>{thread.last_reply.content || thread.last_reply.attachment?.name || tr('Фото')}</small>
         </button>)}
         {!loading && !error && !liveData?.items.length && <div className={styles.empty}>{tr('Тредов пока нет')}</div>}

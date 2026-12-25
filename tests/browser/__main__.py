@@ -14,7 +14,7 @@ REGRESSION = (
     "smoke", "interface", "attachments", "blocked_users", "channels",
     "chat_archive", "chat_favorites", "conversation_metadata",
     "direct_visibility", "emoji_acl", "group_roles", "independent_blocks",
-    "manual_unread", "mentions", "refactor", "search", "threads",
+    "manual_unread", "mentions", "refactor", "search", "threads", "thread_follows",
     "user_directory", "workspace_style",
 )
 SUITES = {

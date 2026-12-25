@@ -13,7 +13,7 @@ from app.models.delivery import MessageDelivery
 from app.models.invite_code import InviteCode
 from app.models.media_file import MediaFile
 from app.models.mention import MessageMention
-from app.models.thread import MessageThread
+from app.models.thread import MessageThread, ThreadFollow
 from app.models.user import User
 from app.models.user_block import UserBlock
 
@@ -21,6 +21,7 @@ __all__ = [
     "Base",
     "MessageDelivery",
     "MessageThread",
+    "ThreadFollow",
     "MessageMention",
     "User",
     "UserBlock",

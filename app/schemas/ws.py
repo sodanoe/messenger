@@ -45,6 +45,11 @@ class ThreadUpdatedEvent(ChatEvent):
     change_version: int
 
 
+class ThreadFollowUpdatedEvent(ChatEvent):
+    type: Literal["thread_follow_updated"]
+    root_id: int
+
+
 class MessageReferenceEvent(ChatEvent):
     message_id: int
 
@@ -92,7 +97,7 @@ class ControlEvent(ApiResponse):
 
 ServerEvent = (
     NewMessageEvent | ReplayMessageEvent | MessageEditedEvent | ReactionUpdateEvent
-    | ThreadUpdatedEvent | MessageReferenceUpdateEvent | MembershipEvent | ChatUpdateEvent | UserEvent
+    | ThreadUpdatedEvent | ThreadFollowUpdatedEvent | MessageReferenceUpdateEvent | MembershipEvent | ChatUpdateEvent | UserEvent
     | ContactsOnlineEvent | ControlEvent
 )
 server_event_adapter = TypeAdapter(ServerEvent)

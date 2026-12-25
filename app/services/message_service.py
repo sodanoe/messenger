@@ -10,7 +10,7 @@ from app.crypto.service import (
 from app.services.chat_policy import require_active_chat
 from app.models.chat import Chat, ChatMessage, ChatType
 from app.models.media_file import MediaFile
-from app.models.thread import MessageThread
+from app.models.thread import MessageThread, ThreadFollow
 from app.models.user import User
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.delivery_repo import DeliveryRepo
@@ -24,6 +24,7 @@ from app.services.attachment import attachment_fields
 from app.services.contact_service import ContactService
 from app.services.file_cleanup import remove_files
 from app.services.message_renderer import MessageRenderer, decrypt_preview
+from app.services.thread_service import ensure_thread_anchor
 from app.ws.notifier import ChatNotifier
 
 PAGE_SIZE = 50
@@ -95,7 +96,7 @@ class MessageService:
 
         require_active_chat(chat)
         if thread_root_id is not None:
-            await self._ensure_thread(chat_id, thread_root_id)
+            await ensure_thread_anchor(self.db, chat_id, thread_root_id)
         orig = await self._validate_reply_target(chat_id, reply_to_id)
         if media_id is not None:
             media = await self.db.scalar(
@@ -237,24 +238,6 @@ class MessageService:
             )
         return members, member_ids
 
-    async def _ensure_thread(self, chat_id: int, root_id: int) -> None:
-        anchor = await self.db.get(MessageThread, root_id)
-        if anchor:
-            if anchor.chat_id != chat_id:
-                raise HTTPException(404, "Thread not found")
-            return
-        # First reply creates the anchor while the chat write lock is held.
-        root = await self.db.scalar(select(ChatMessage).where(
-            ChatMessage.chat_id == chat_id, ChatMessage.id == root_id,
-            ChatMessage.is_deleted.is_(False),
-        ).with_for_update(read=True))
-        if not root:
-            raise HTTPException(404, "Thread root not found")
-        if root.thread_root_id is not None:
-            raise HTTPException(400, "A thread reply cannot be a new thread root")
-        self.db.add(MessageThread(root_id=root_id, chat_id=chat_id))
-        await self.db.flush()
-
     async def _thread_update(self, chat_id: int, root_id: int | None):
         if root_id is None:
             return None
@@ -359,9 +342,13 @@ class MessageService:
         ids = list({message_id for root_id, _, last_id in page for message_id in (root_id, last_id)})
         messages = await self.messages.get_history_with_details(chat_id, None, len(ids), ids=ids) if ids else []
         rendered = {item["id"]: item for item in await self.renderer.render(messages)}
+        followed = set(await self.db.scalars(select(ThreadFollow.root_id).where(
+            ThreadFollow.user_id == user_id, ThreadFollow.chat_id == chat_id,
+            ThreadFollow.following.is_(True), ThreadFollow.root_id.in_([row[0] for row in page]),
+        ))) if page else set()
         return {
             "threads": [
-                {"root_id": root_id, "root": rendered.get(root_id), "last_reply": rendered[last_id], "reply_count": count}
+                {"root_id": root_id, "root": rendered.get(root_id), "last_reply": rendered[last_id], "reply_count": count, "following": root_id in followed}
                 for root_id, count, last_id in page if last_id in rendered
             ],
             "next_cursor": page[-1][0] if len(rows) > limit else None,
@@ -378,11 +365,13 @@ class MessageService:
         root = (await self.renderer.render(roots))[0] if roots else None
         rows = await self.messages.get_history_with_details(chat_id, cursor, limit + 1, thread_root_id=root_id)
         count = (await self.messages.thread_counts(chat_id, [root_id])).get(root_id, 0)
+        following = await self.db.get(ThreadFollow, (user_id, root_id))
         return {
             "root_id": root_id, "root": root,
             "messages": await self.renderer.render(rows[:limit]),
             "next_cursor": rows[limit - 1][0].id if len(rows) > limit else None,
             "reply_count": count,
+            "following": bool(following and following.chat_id == chat_id and following.following),
         }
 
     async def changes(

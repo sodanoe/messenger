@@ -13,3 +13,11 @@ export function listThreads(chatId, cursor = null, signal = undefined) {
 export function getThread(chatId, rootId, cursor = null, signal = undefined) {
   return api(`/chats/${chatId}/threads/${rootId}/messages?${pageQuery(cursor)}`, 'GET', null, true, signal);
 }
+
+export function listFollowedThreads(cursor = null, signal = undefined) {
+  return api('/threads/following?' + pageQuery(cursor), 'GET', null, true, signal);
+}
+
+export function setThreadFollow(chatId, rootId, following) {
+  return api('/chats/' + chatId + '/threads/' + rootId + '/follow', 'PATCH', { following });
+}

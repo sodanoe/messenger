@@ -117,3 +117,16 @@ test('Unrelated timeline messages and clean sync pages do not reload active thre
   assert.equal(env.get().threadRootRevisions.get(99),1);
   assert.equal(env.get().galleryVersion,gallery+1);
 });
+
+test('Thread subscription event refreshes only the current thread and global personal inbox', async t => {
+  const env = await setup();
+  env.get().setCurrentChat(env.group);
+  const ws = await env.connect(t);
+  const before = env.get().threadInboxRevision;
+  ws.receive({type:'thread_follow_updated',chat_id:env.group.id,root_id:55});
+  assert.equal(env.get().threadInboxRevision,before+1);
+  assert.ok(env.get().threadRootRevisions.get(55)>0);
+  ws.receive({type:'thread_follow_updated',chat_id:env.direct.id,root_id:66});
+  assert.equal(env.get().threadInboxRevision,before+2);
+  assert.equal(env.get().threadRootRevisions.has(66),false);
+});

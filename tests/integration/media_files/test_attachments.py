@@ -1,11 +1,9 @@
 """File attachment safety, authorization and all message surfaces."""
 import json
-import unittest
 import uuid
 
 from websockets.sync.client import connect
 
-from app.services.attachment import attachment_name, check_file_content
 from tests.support.api import auth
 
 

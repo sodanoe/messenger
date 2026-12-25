@@ -1,0 +1,96 @@
+"""Personal thread subscriptions, keyset paging and current membership ACL."""
+import json
+import time
+from uuid import uuid4
+
+from tests.support.api import auth
+from tests.support.realtime import open_device, until_event
+
+
+def test_follow_inbox_paging_and_membership(client, make_user):
+    alice, bob, outsider = make_user(), make_user(), make_user()
+    a, b, c = auth(alice), auth(bob), auth(outsider)
+    group = client.post("/chats/group", headers=a, json={"name":"Follow group","member_ids":[bob["id"]]}).raise_for_status().json()["id"]
+    channel = client.post("/channels/", headers=a, json={"name":"Follow private","slug":"follow-"+uuid4().hex[:8],"visibility":"private"}).raise_for_status().json()["id"]
+
+    def post(cid, headers, content, **fields):
+        return client.post(f"/chats/{cid}/messages", headers=headers, json={"content":content, **fields}).raise_for_status().json()["id"]
+
+    def follow(cid, rid, headers, following=True):
+        return client.patch(f"/chats/{cid}/threads/{rid}/follow", headers=headers, json={"following":following})
+
+    def inbox(headers, **params):
+        return client.get("/threads/following", headers=headers, params=params).raise_for_status().json()
+
+    try:
+        root = post(group, b, "Followed root")
+        private = post(channel, a, "Private root")
+        assert follow(group, root, c).status_code == 404
+        assert follow(channel, private, c).status_code == 404
+        assert follow(group, private, a).status_code == 404
+        for _ in range(2):
+            assert follow(group, root, a).status_code == 204
+        assert follow(channel, private, a).status_code == 204
+        assert inbox(b)["threads"] == [] and inbox(c)["threads"] == []
+        assert client.get(f"/chats/{group}/threads/{root}/messages", headers=a).json()["following"]
+        assert not client.get(f"/chats/{group}/threads/{root}/messages", headers=b).json()["following"]
+        first_page = inbox(a, limit=1)
+        assert first_page["threads"][0]["root_id"] == private
+        assert first_page["threads"][0]["reply_count"] == 0
+        assert first_page["next_cursor"] == private
+        assert inbox(a, cursor=private, limit=1)["threads"][0]["root_id"] == root
+        reply = post(group, b, "Latest reply", thread_root_id=root)
+        assert follow(group, reply, a).status_code == 400
+        latest = inbox(a, limit=1)["threads"][0]
+        assert latest["root_id"] == root and latest["last_message_id"] == reply
+        assert latest["last_preview"] == "Latest reply" and latest["reply_count"] == 1
+        assert latest["root_preview"] == "Followed root"
+        assert client.get(f"/chats/{group}/threads/", headers=a).json()["threads"][0]["following"]
+        assert follow(group, root, b).status_code == 204
+        client.delete(f"/chats/{group}/messages/{root}", headers=b).raise_for_status()
+        assert inbox(a)["threads"][0]["root_preview"] is None
+        assert inbox(a)["threads"][0]["last_preview"] == "Latest reply"
+        # Removing membership cascades the preference; rejoin does not resurrect it.
+        client.delete(f"/chats/{group}/members/{bob['id']}", headers=a).raise_for_status()
+        assert inbox(b)["threads"] == []
+        assert follow(group, root, b).status_code == 404
+        client.post(f"/chats/{group}/members", headers=a, json={"user_id":bob["id"]}).raise_for_status()
+        assert inbox(b)["threads"] == []
+        # An archived thread remains readable and can be followed or unfollowed.
+        client.patch(f"/chats/{group}/archive", headers=a, json={"archived":True}).raise_for_status()
+        assert follow(group, root, a, False).status_code == 204
+        assert all(item["root_id"] != root for item in inbox(a)["threads"])
+        assert follow(group, root, a).status_code == 204
+        assert inbox(a)["threads"][0]["last_message_id"] == reply
+        assert inbox(c)["threads"] == []
+    finally:
+        client.patch(f"/chats/{group}/archive", headers=a, json={"archived":False})
+        for cid in (group, channel):
+            client.delete(f"/chats/{cid}", headers=a).raise_for_status()
+
+
+def test_follow_event_is_actor_only(client, make_user):
+    alice, bob = make_user(), make_user()
+    a, b = auth(alice), auth(bob)
+    cid = client.post("/chats/group", headers=a, json={"name":"Follow event","member_ids":[bob["id"]]}).raise_for_status().json()["id"]
+    root = client.post(f"/chats/{cid}/messages", headers=a, json={"content":"Follow me"}).raise_for_status().json()["id"]
+    try:
+        with open_device(client,a) as one, open_device(client,a) as two, open_device(client,b) as peer:
+            for device in (one, two, peer):
+                device.send("ping:sync")
+                until_event(device, "pong")
+            client.patch(f"/chats/{cid}/threads/{root}/follow", headers=a, json={"following":True}).raise_for_status()
+            for device in (one, two):
+                assert until_event(device,"thread_follow_updated")["root_id"] == root
+            deadline = time.monotonic() + 0.7
+            while time.monotonic() < deadline:
+                try:
+                    event = json.loads(peer.recv(timeout=max(0.01, deadline - time.monotonic())))
+                except TimeoutError:
+                    break
+                assert event["type"] != "thread_follow_updated"
+            peer.send("ping:sync")
+            until_event(peer, "pong")
+            assert client.get("/threads/following", headers=b).json()["threads"] == []
+    finally:
+        client.delete(f"/chats/{cid}", headers=a).raise_for_status()

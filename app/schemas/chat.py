@@ -218,6 +218,7 @@ class ThreadSummaryResponse(ApiResponse):
     root: MessageResponse | None
     last_reply: MessageResponse
     reply_count: int
+    following: bool = False
 
 
 class ThreadListResponse(ApiResponse):
@@ -231,6 +232,7 @@ class ThreadHistoryResponse(ApiResponse):
     messages: list[MessageResponse]
     next_cursor: int | None
     reply_count: int
+    following: bool = False
 
 
 class MessageChangesResponse(ApiResponse):

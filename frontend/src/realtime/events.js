@@ -11,7 +11,13 @@ export function receive(msg, sync, notifyUser) {
     sync.refresh();
     return;
   }
+  if (msg.type === 'thread_follow_updated') {
+    store.refreshThreadInbox();
+    if (msg.chat_id === chat?.id) store.refreshThreads(msg.root_id);
+    return;
+  }
   if (msg.type === 'thread_updated') {
+    store.refreshThreadInbox();
     if (msg.chat_id === chat?.id) store.updateThreadCount(msg.root_id, msg.reply_count, msg.change_version);
     return;
   }
@@ -60,12 +66,14 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Удаление сообщения ───────────────────────────────
   if (msg.type === 'message_deleted' || msg.type === 'group_message_deleted') {
+    store.refreshThreadInbox();
     store.refreshMentions();
     if (msg.chat_id === chat?.id) store.removeMessage(msg.message_id);
     sync.reloadChats();
   }
 
   if (msg.type === 'message_edited') {
+    store.refreshThreadInbox();
     if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version, msg.mentions);
     if (Array.isArray(msg.mentions)) store.refreshMentions();
     if (msg.chat_id !== chat?.id && msg.new_mention_user_ids?.includes(myId) &&
@@ -82,12 +90,14 @@ export function receive(msg, sync, notifyUser) {
   }
 
   if (msg.type === 'profile_updated' || msg.type === 'chat_updated') {
+    store.refreshThreadInbox();
     if (msg.type === 'chat_updated' && chat?.id === msg.chat_id && chat.type === 'group') store.refreshMembers();
     sync.reloadChats();
   }
 
   // ── Удаление группы (для всех участников) ────────────
   if (msg.type === 'chat_deleted') {
+    store.refreshThreadInbox();
     store.refreshMentions();
     const targetChat = store.chats.find(c => c.id === msg.chat_id);
     if (targetChat?.type === 'group') {
@@ -102,6 +112,7 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Тебя удалили из группы ───────────────────────────
   if (msg.type === 'member_removed') {
+    store.refreshThreadInbox();
     store.refreshMentions();
     const targetChat = store.chats.find(c => c.id === msg.chat_id);
     const name = msg.chat_name || targetChat?.name || tr("Группа");

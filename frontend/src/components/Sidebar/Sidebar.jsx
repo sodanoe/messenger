@@ -7,6 +7,7 @@ import { Avatar } from '../PrivateImage';
 import ChatList from './ChatList/ChatList';
 import ChannelDirectory from './ChannelDirectory/ChannelDirectory';
 import MentionInbox from './MentionInbox/MentionInbox';
+import ThreadInbox from './ThreadInbox';
 import SearchPanel from './SearchPanel';
 import ProfilePanel from './ProfilePanel';
 import { ChevronRight } from './SidebarIcons';
@@ -118,6 +119,9 @@ export default function Sidebar() {
         <button type="button" className={styles.channelEntry} onClick={() => setScreen('mentions')}>
           <span aria-hidden="true">@</span> {tr("Упоминания")} <ChevronRight />
         </button>
+        <button type="button" className={styles.channelEntry} onClick={() => setScreen('threads')}>
+          <span aria-hidden="true">☰</span> {tr("Мои треды")} <ChevronRight />
+        </button>
         <div className={styles.filters}>
           <label htmlFor="chat-list-filter">{tr("Показать")}</label>
           <select id="chat-list-filter" value={filter} onChange={event => setFilter(event.target.value)} aria-label={tr("Фильтр чатов")}>
@@ -132,6 +136,11 @@ export default function Sidebar() {
         </div>
       </aside>
     );
+  }
+
+  if (screen === 'threads') {
+    return <aside className={styles.sidebar + ' sidebar'}><ThreadInbox onClose={() => setScreen('chats')} onOpen={(item, signal) =>
+      openChatFromDirectory(item.chat_id, signal, {message_id: item.last_message_id, thread_root_id: item.root_id})} /></aside>;
   }
 
   if (screen === 'mentions') {
