@@ -8,6 +8,7 @@ import { Avatar } from '../PrivateImage';
 import ChatList from './ChatList/ChatList';
 import ChannelDirectory from './ChannelDirectory/ChannelDirectory';
 import MentionInbox from './MentionInbox/MentionInbox';
+import MessageSearch from '../MessageSearch';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
 import { createGroup } from '../../services/groups';
@@ -63,6 +64,7 @@ export default function Sidebar() {
 
   const [screen, setScreen] = useState('chats');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchMode, setSearchMode] = useState('people');
   const [contacts, setContacts] = useState([]); // контакты с API (со статусом)
   const [searchResults, setSearchResults] = useState([]); // результаты поиска других юзеров
   const [searchLoading, setSearchLoading] = useState(false);
@@ -85,16 +87,16 @@ export default function Sidebar() {
 
   // ─── Загружаем контакты с API при открытии поиска ────────
   useEffect(() => {
-    if (screen === 'search') {
+    if (screen === 'search' && searchMode === 'people') {
       api('/contacts', 'GET')
         .then((data) => setContacts(Array.isArray(data) ? data : []))
         .catch(() => setContacts([]));
     }
-  }, [screen]);
+  }, [screen, searchMode]);
 
   // ─── Поиск с дебаунсом ───────────────────────────────────
   useEffect(() => {
-    if (!searchQuery.trim()) {
+    if (screen !== 'search' || searchMode !== 'people' || !searchQuery.trim()) {
       setSearchResults([]);
       setSearchLoading(false);
       return;
@@ -115,7 +117,7 @@ export default function Sidebar() {
       }
     }, 350);
     return () => { active = false; clearTimeout(t); };
-  }, [searchQuery]);
+  }, [searchQuery, screen, searchMode]);
 
   // ─── Контакты из chats стора (онлайн-статус актуальный) ──
   const directContacts = (chats || [])
@@ -342,7 +344,8 @@ export default function Sidebar() {
         <div className={styles.header}>
           <input
             className={styles.searchHeaderInput}
-            placeholder={tr("Поиск контактов и пользователей...")}
+            placeholder={tr(searchMode === "people" ? "Поиск контактов и пользователей..." : "Поиск по сообщениям...")}
+            maxLength={searchMode === "messages" ? 128 : undefined}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             autoFocus
@@ -411,6 +414,11 @@ export default function Sidebar() {
     return (
       <aside className={`${styles.sidebar} sidebar`}>
         {renderHeader()}
+        <div className={styles.searchTabs} role="group" aria-label={tr('Поиск')}>
+          <button type="button" aria-pressed={searchMode === 'people'} onClick={() => setSearchMode('people')}>{tr('Контакты')}</button>
+          <button type="button" aria-pressed={searchMode === 'messages'} onClick={() => { setSearchMode('messages'); setSearchQuery(q => q.slice(0,128)); }}>{tr('Сообщения')}</button>
+        </div>
+        {searchMode === 'messages' ? <MessageSearch query={searchQuery} onOpen={(item,signal) => openChatFromDirectory(item.chat_id,signal,item)} /> :
         <div className={styles.searchPanel}>
           <div className={styles.createGroupRow} onClick={handleCreateGroup}>
             <span className={styles.createGroupIcon}>
@@ -483,7 +491,7 @@ export default function Sidebar() {
               {tr("Поиск...")}
             </div>
           )}
-        </div>
+        </div>}
       </aside>
     );
   }

@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 
 const english = {
+  "Сообщения": "Messages",
+  "Введите текст для поиска сообщений": "Enter text to search messages",
+  "Результаты поиска сообщений": "Message search results",
+  "В проверенных сообщениях совпадений нет": "No matches in messages scanned so far",
+  "Проверено сообщений: {}": "Messages scanned: {}",
+  "Продолжить поиск": "Continue searching",
+  "Вся история": "All history",
+  "Загруженные": "Loaded",
   "Загружаю сообщение…": "Loading message\u2026",
   "Сообщение недоступно": "Message unavailable",
   "Обновить": "Refresh",

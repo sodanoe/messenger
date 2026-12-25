@@ -9,6 +9,7 @@ import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
 import { useMediaUpload } from '../../hooks/useMediaUpload';
 import MessageList from './MessageList/MessageList';
+import MessageSearch from '../MessageSearch';
 import MessageInput from './MessageInput/MessageInput';
 import ThreadPanel from './ThreadPanel/ThreadPanel';
 import GroupInfoModal from '../RightPanel/GroupInfoModal/GroupInfoModal';
@@ -79,6 +80,7 @@ export default function ChatWindow({
   const tailRequest = useAppStore(s => s.tailRequest);
   const [isDragging, setIsDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [fullSearch, setFullSearch] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [threadSelection, setThreadSelection] = useState(null);
   const messageJump = useAppStore(s => s.messageJump);
@@ -119,7 +121,7 @@ export default function ChatWindow({
   useEffect(() => {
     if (!messageJump || messageJump.chatId !== chatId) return;
     const { messageId, threadRootId, nonce } = messageJump;
-    setSearchOpen(false); setSearchQuery(''); setSelectedId(null);
+    setSearchOpen(false); setSearchQuery(''); setSelectedId(null); setFullSearch(false);
     const state = useAppStore.getState();
     if (threadRootId != null) {
       setThreadSelection({chatVersion, rootId:threadRootId, targetId:messageId, nonce});
@@ -162,7 +164,7 @@ export default function ChatWindow({
     return () => controller.abort();
   }, [messageJump, chatId, chatType, chatVersion, mergeHistory, setSearchOpen]);
 
-  const q = searchOpen ? searchQuery.trim().toLowerCase() : "";
+  const q = searchOpen && !fullSearch ? searchQuery.trim().toLowerCase() : "";
   const searchResults = q ? messages.filter(m => m.content?.toLowerCase().includes(q)) : [];
   const searchIndex = Math.max(0, searchResults.findIndex(m => m.id === selectedId));
   const matchId = searchResults[searchIndex]?.id;
@@ -175,6 +177,7 @@ export default function ChatWindow({
     setSearchOpen(false);
     setSearchQuery('');
     setSelectedId(null);
+    setFullSearch(false);
   }, [setSearchOpen]);
 
   useEffect(() => {
@@ -329,6 +332,7 @@ export default function ChatWindow({
             className={styles.searchBarInput}
             placeholder={tr("Поиск по сообщениям...")}
             value={searchQuery}
+            maxLength={128}
             onKeyDown={event => {
               if (event.key !== 'Enter' || !searchResults.length || event.nativeEvent.isComposing) return;
               event.preventDefault();
@@ -360,10 +364,14 @@ export default function ChatWindow({
               <ChevronDown />
             </button>
           </div>
+          <button type="button" className={styles.fullSearchButton} aria-pressed={fullSearch} onClick={() => setFullSearch(v => !v)}>{tr(fullSearch ? 'Загруженные' : 'Вся история')}</button>
           <button className={styles.searchCloseBtn} onClick={closeSearch}>✕</button>
         </div>
       )}
 
+      {searchOpen && fullSearch && <div className={styles.fullSearchResults}>
+        <MessageSearch query={searchQuery} chatId={chatId} onOpen={item => useAppStore.getState().requestMessageJump(chatId,item.message_id,item.thread_root_id)} />
+      </div>}
       {jumpLoading === chatVersion && <div role="status" className={styles.jumpLoading}>{tr('Загружаю сообщение…')}</div>}
       <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion} key={`list-${chatVersion}`} onOpenThread={openThread} />
       <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen} />
