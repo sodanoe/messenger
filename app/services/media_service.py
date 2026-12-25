@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.repositories.media_repo import MediaRepository
+from app.services.attachment import FILE_EXTENSION, attachment_name, check_file_content
 from app.services.file_cleanup import commit_upload, remove_files, reserve_upload
 
 # Ограниченный пул для обработки изображений (2 потока максимум)
@@ -120,7 +121,20 @@ class MediaService:
                 detail=f"Invalid image: {str(e)}",
             )
 
-        # путь по дате
+        return await self._store(user_id, processed_content, ext, (file.filename or "unknown")[:256])
+
+    async def upload_file(self, user_id: int, file: UploadFile) -> dict:
+        name = attachment_name(file.filename or "")
+        limit = settings.MEDIA_MAX_UPLOAD_MB * 1024**2
+        content = await file.read(limit + 1)
+        if len(content) > limit:
+            raise HTTPException(413, f"File too large. Max {settings.MEDIA_MAX_UPLOAD_MB}MB")
+        if not await asyncio.to_thread(check_file_content, content, Path(name).suffix.lower()):
+            raise HTTPException(415, "Attachment contents do not match a supported format")
+        return await self._store(user_id, content, FILE_EXTENSION, name)
+
+    async def _store(self, user_id: int, processed_content: bytes, ext: str, original_name: str) -> dict:
+        # Storage quotas, locking, disk-space check and cleanup are shared.
         date_path = datetime.now().strftime("%Y/%m/%d")
         target_dir = self.media_dir / date_path
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -147,7 +161,7 @@ class MediaService:
         media = await self.repo.create(
             uploader_id=user_id,
             path=relative_path,
-            original_name=(file.filename or "unknown")[:256],
+            original_name=original_name,
             size=len(processed_content),
         )
 

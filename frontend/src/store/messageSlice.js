@@ -101,7 +101,7 @@ export const messageSlice = (set) => ({
       if (deletedIds.has(id)) return { ...msg, reply_to: null };
       if (!changes.has(id)) return msg;
       const source = items.get(id) || changes.get(id);
-      return { ...msg, reply_to: { ...msg.reply_to, content: source.content.slice(0, 120), media_url: source.media_url } };
+      return { ...msg, reply_to: { ...msg.reply_to, content: source.content.slice(0, 120), media_url: source.media_url, attachment: source.attachment } };
     });
     let replyTo = state.replyTo;
     if (deletedIds.has(replyTo?.id)) replyTo = null;

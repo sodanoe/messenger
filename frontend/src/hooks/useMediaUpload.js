@@ -1,6 +1,6 @@
 import { tr } from '../i18n';
 import { useEffect } from 'react';
-import { uploadMedia } from '../services/api';
+import { isImageUpload, uploadMedia } from '../services/api';
 import useAppStore from '../store/useAppStore';
 import toast from 'react-hot-toast';
 
@@ -15,17 +15,17 @@ async function handleFile(file) {
   }
   setIsUploading(true);
   try {
-    const previewUrl = await new Promise((resolve, reject) => {
+    const previewUrl = isImageUpload(file) ? await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
       reader.onerror = () => reject(new Error(tr("Не удалось прочитать файл")));
       reader.onabort = () => reject(new Error(tr("Чтение файла отменено")));
       reader.readAsDataURL(file);
-    });
+    }) : null;
     if (!isCurrent()) return;
-    setPendingMedia({ id: null, url: null, previewUrl });
+    setPendingMedia({ id: null, url: null, previewUrl, original_name: file.name, size: file.size });
     const data = await uploadMedia(file);
-    if (isCurrent()) setPendingMedia({ id: data.id, url: data.url, previewUrl });
+    if (isCurrent()) setPendingMedia({ ...data, previewUrl });
   } catch (e) {
     if (!isCurrent()) return;
     toast.error("" + tr("Ошибка загрузки:") + " " + e.message);

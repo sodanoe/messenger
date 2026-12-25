@@ -1,7 +1,8 @@
+import FileAttachment from '../../FileAttachment';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../../i18n';
 import useAppStore from '../../../store/useAppStore';
-import { api, uploadMedia } from '../../../services/api';
+import { api, ATTACHMENT_ACCEPT, uploadMedia } from '../../../services/api';
 import { getThread, listThreads } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
@@ -22,7 +23,7 @@ const nearBottom = box => box && box.scrollHeight - box.clientHeight - box.scrol
 function ThreadMessage({ message, root = false, onDelete, onEdit, onReact }) {
   const me = useAppStore(s => s.me);
   const customEmojis = useAppStore(s => s.customEmojis);
-  const image = usePrivateImage(message?.media_url);
+  const image = usePrivateImage(message?.attachment ? null : message?.media_url);
   const [picker, setPicker] = useState(null);
   const [reacting, setReacting] = useState(false);
   if (!message) return <div className={styles.deleted}>{tr('Исходное сообщение удалено')}</div>;
@@ -36,8 +37,8 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact }) {
   }
   return <article className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id}>
     <header><strong>{message.sender_username || tr('Неизвестный')}</strong><time>{fmtTime(message.created_at)}</time></header>
-    {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {message.reply_to.content || tr('Фото')}</div>}
-    {message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
+    {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {message.reply_to.content || message.reply_to.attachment?.name || tr('Фото')}</div>}
+    {message.attachment ? <FileAttachment attachment={message.attachment} /> : message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
     {message.content && <div className={styles.content}>
       {splitCodeBlocks(message.content).map((part, i) => part.type === 'code'
         ? <CodeBlock key={i} lang={part.lang} code={part.content} />
@@ -235,9 +236,9 @@ export default function ThreadPanel({ chatId, initialRootId, initialMessageId, o
       {error && <div role="alert" className={styles.error}>{error}<button onClick={() => load()}>{tr('Повторить')}</button></div>}
       {rootId == null ? <>
         {liveData?.items.map(thread => <button key={thread.root_id} className={styles.threadRow} onClick={() => setRootId(thread.root_id)}>
-          <strong>{thread.root ? thread.root.content || tr('Фото') : tr('Исходное сообщение удалено')}</strong>
+          <strong>{thread.root ? thread.root.content || thread.root.attachment?.name || tr('Фото') : tr('Исходное сообщение удалено')}</strong>
           <span>{tr('Ответов: {}', thread.reply_count)} · {thread.last_reply.sender_username || ''}</span>
-          <small>{thread.last_reply.content || tr('Фото')}</small>
+          <small>{thread.last_reply.content || thread.last_reply.attachment?.name || tr('Фото')}</small>
         </button>)}
         {!loading && !error && !liveData?.items.length && <div className={styles.empty}>{tr('Тредов пока нет')}</div>}
         {liveData?.cursor != null && <button className={styles.more} onClick={() => load(true)} disabled={loading}>{tr('Ещё треды')}</button>}
@@ -256,7 +257,7 @@ export default function ThreadPanel({ chatId, initialRootId, initialMessageId, o
         onClick={e => mention.update(e.currentTarget.value,e.currentTarget.selectionStart)} onBlur={mention.close}
         onKeyDown={e => { if (mention.handleKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} rows={2} />
       <div className={styles.composerActions}>
-        <label className={styles.attach}>{tr('Прикрепить картинку')}<input type="file" accept="image/*,.heic,.heif" onChange={attach} disabled={uploading || busy} hidden /></label>
+        <label className={styles.attach}>{tr('Прикрепить файл')}<input type="file" accept={ATTACHMENT_ACCEPT} onChange={attach} disabled={uploading || busy} hidden /></label>
         <button type="submit" disabled={busy || uploading || (!draft.content?.trim() && !draft.media)}>{tr('Отправить')}</button>
       </div>
     </form>}

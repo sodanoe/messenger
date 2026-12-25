@@ -1,3 +1,4 @@
+import FileAttachment from '../../FileAttachment';
 import { tr, useLanguage } from '../../../i18n';
 import { useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
@@ -50,6 +51,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
       senderName: isMe ? tr("Вы") : message.sender_username || currentChat?.name,
       content: message.content || '',
       mediaUrl: message.media_url || null,
+      attachment: message.attachment,
     });
     const { inputRef } = useAppStore.getState();
     if (inputRef?.current) {
@@ -120,17 +122,17 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     if (isMe || message.content) setCtxMenuState({ open: true, top, left });
   }
 
-  const mediaUrl = usePrivateImage(message.media_url);
+  const mediaUrl = usePrivateImage(message.attachment ? null : message.media_url);
   const replyTo = message.reply_to;
   const replyAuthor = replyTo
     ? replyTo.sender_id === me?.id ? tr("Вы") : replyTo.sender_username ||
       (currentChat?.type === 'direct' ? currentChat.name : '#' + replyTo.sender_id)
     : null;
-  const replyThumb = usePrivateImage(replyTo?.media_url);
+  const replyThumb = usePrivateImage(replyTo?.attachment ? null : replyTo?.media_url);
 
   const grouped = groupReactions(message.reactions || [], me?.id);
 
-  const mediaOnly = Boolean(message.media_url) && !message.content && !replyTo;
+  const mediaOnly = Boolean(message.media_url) && !message.attachment && !message.content && !replyTo;
 
   return (
     <>
@@ -158,14 +160,14 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                     <span className={styles.replyContent}>
                       {replyTo.content
                         ? formatContent(replyTo.content)
-                        : replyTo.media_url ? tr("📷 Фото") : '—'}
+                        : replyTo.attachment?.name || (replyTo.media_url ? tr("📷 Фото") : '—')}
                     </span>
                   </div>
                   {replyThumb && <img className={styles.replyThumb} src={replyThumb} alt={tr("фото")} />}
                 </div>
               )}
 
-              {message.media_url && (
+              {message.attachment ? <FileAttachment attachment={message.attachment} /> : message.media_url && (
                 <div className={`${styles.media} ${mediaOnly ? styles.mediaOnly : ''}`}>
                   {mediaUrl ? <>
                     <div className={styles.mediaBlur} style={{ backgroundImage: `url(${mediaUrl})` }} />

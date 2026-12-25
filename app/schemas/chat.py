@@ -116,12 +116,19 @@ class ReactionResponse(ApiResponse):
     custom_emoji_url: str | None = None
 
 
+class AttachmentResponse(ApiResponse):
+    url: str
+    name: str
+    size: int
+
+
 class ReplyResponse(ApiResponse):
     id: int
     sender_id: int
     sender_username: str | None
     content: str
     media_url: str | None
+    attachment: AttachmentResponse | None = None
 
 
 class MessageFields(ApiResponse):
@@ -133,6 +140,7 @@ class MessageFields(ApiResponse):
     reactions: list[ReactionResponse]
     reply_to: ReplyResponse | None
     media_url: str | None
+    attachment: AttachmentResponse | None = None
     thread_root_id: int | None = None
     thread_reply_count: int | None = None
     mentions: list[MentionResponse] | None = None

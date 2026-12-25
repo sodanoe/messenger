@@ -75,6 +75,7 @@ async def drain_inbox(user_id: int) -> None:
     from app.crypto.service import async_decrypt_safe
     from app.models import ChatMember, ChatMessage, MediaFile, User
     from app.repositories.chat.mention_repo import MentionRepo
+    from app.services.attachment import attachment_fields
     from app.ws.manager import manager
 
     ids = await get_redis().lpop(f"ws:pending:{user_id}", 50)
@@ -82,7 +83,7 @@ async def drain_inbox(user_id: int) -> None:
         return
     async with AsyncSessionLocal() as db:
         rows = await db.execute(
-            select(ChatMessage, User.username, MediaFile.path)
+            select(ChatMessage, User.username, MediaFile.path, MediaFile.original_name, MediaFile.size)
             .join(ChatMember, ChatMember.chat_id == ChatMessage.chat_id)
             .join(User, User.id == ChatMessage.sender_id)
             .outerjoin(MediaFile, MediaFile.id == ChatMessage.media_id)
@@ -95,7 +96,7 @@ async def drain_inbox(user_id: int) -> None:
         )
         rows = rows.all()
         mentions_by_message = await MentionRepo(db).for_messages([row[0].id for row in rows])
-        for msg, username, path in rows:
+        for msg, username, path, name, size in rows:
             await manager.send_to(
                 user_id,
                 {
@@ -107,6 +108,7 @@ async def drain_inbox(user_id: int) -> None:
                     "content": await async_decrypt_safe(msg.content_encrypted),
                     "created_at": msg.created_at.isoformat(),
                     "media_url": path,
+                    **attachment_fields(path, name, size),
                     "replay": True,
                     **({"mentions": mentions_by_message[msg.id]} if msg.id in mentions_by_message else {}),
                     **({"thread_root_id": msg.thread_root_id} if msg.thread_root_id is not None else {}),

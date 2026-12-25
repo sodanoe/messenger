@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import TypeAdapter
 
-from app.schemas.chat import ReactionResponse, ReplyResponse
+from app.schemas.chat import AttachmentResponse, ReactionResponse, ReplyResponse
 from app.schemas.common import ApiResponse, IsoDateTime
 from app.schemas.mention import MentionResponse
 
@@ -20,6 +20,7 @@ class MessageEvent(ApiResponse):
     content: str
     created_at: IsoDateTime
     media_url: str | None
+    attachment: AttachmentResponse | None = None
     thread_root_id: int | None = None
     mentions: list[MentionResponse] | None = None
 

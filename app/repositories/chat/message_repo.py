@@ -72,11 +72,15 @@ class MessageRepo:
                 MessageDelivery.version.label("delivery_version"),
                 User.username.label("sender_username"),
                 MediaFile.path.label("media_path"),
+                MediaFile.original_name.label("media_name"),
+                MediaFile.size.label("media_size"),
                 ReplyMessage.c.id.label("reply_id"),
                 ReplyMessage.c.content_encrypted.label("reply_content"),
                 ReplyMessage.c.sender_id.label("reply_sender_id"),
                 ReplyUser.c.username.label("reply_sender_username"),
                 ReplyMedia.c.path.label("reply_media_path"),
+                ReplyMedia.c.original_name.label("reply_media_name"),
+                ReplyMedia.c.size.label("reply_media_size"),
             )
             .outerjoin(MessageDelivery, MessageDelivery.message_id == ChatMessage.id)
             .outerjoin(User, ChatMessage.sender_id == User.id)

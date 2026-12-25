@@ -111,8 +111,15 @@ function uploadFile(path, file) {
   return api(path, 'POST', body);
 }
 
+export const ATTACHMENT_ACCEPT = 'image/jpeg,image/png,image/gif,image/webp,.heic,.heif,.pdf,.txt,.md,.csv,.json,.log,.zip,.docx,.xlsx,.pptx,.odt,.ods,.odp,.7z,.gz,.mp3,.mp4,.m4a,.webm,.ogg,.wav';
+
+export function isImageUpload(file) {
+  return /^(image\/(jpeg|png|gif|webp|heic|heif))$/i.test(file.type)
+    || /\.(jpe?g|png|gif|webp|heic|heif)$/i.test(file.name);
+}
+
 export function uploadMedia(file) {
-  return uploadFile('/media/upload', file);
+  return uploadFile(isImageUpload(file) ? '/media/upload' : '/media/files', file);
 }
 
 export function uploadAvatar(file) {

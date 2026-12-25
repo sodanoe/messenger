@@ -24,6 +24,7 @@ from app.repositories.chat.reaction_repo import ReactionRepo
 from app.repositories.contact_repo import ContactRepository
 from app.repositories.media_repo import MediaRepository
 from app.services import group_reads
+from app.services.attachment import attachment_fields
 from app.ws.notifier import ChatNotifier
 
 PAGE_SIZE = 50
@@ -122,7 +123,9 @@ class MessageService:
         sender = await self.db.get(User, sender_id)
         media_map = await self._load_media_map(media_id, orig)
         reply_to_obj = await self._build_reply_payload(orig, media_map)
-        media_url = media_map.get(media_id) if media_id else None
+        file = media_map.get(media_id) if media_id else None
+        media_url = file.path if file else None
+        attachment = attachment_fields(media_url, file.original_name, file.size) if file else {}
 
         if chat.type == ChatType.direct and other_id:
             await self.contacts.set_unread(other_id, sender_id, True)
@@ -141,6 +144,7 @@ class MessageService:
             "content": content,
             "created_at": msg.created_at.isoformat(),
             "media_url": media_url,
+            **attachment,
             "reply_to": reply_to_obj,
         }
         if mentions:
@@ -163,6 +167,7 @@ class MessageService:
             "reply_to": reply_to_obj,
             "reactions": [],
             "media_url": media_url,
+            **attachment,
             **({"thread_root_id": thread_root_id} if thread_root_id is not None else {}),
             **({"mentions": mentions} if mentions else {}),
         }
@@ -295,7 +300,7 @@ class MessageService:
 
     async def _load_media_map(
         self, media_id: int | None, orig: ChatMessage | None
-    ) -> dict[int, str]:
+    ) -> dict[int, MediaFile]:
         """Батчем подгружает пути для media_id текущего сообщения и
         media_id оригинала (если это reply на сообщение с медиа)."""
         media_ids_needed: set[int] = set()
@@ -310,21 +315,23 @@ class MessageService:
         result = await self.db.execute(
             select(MediaFile).where(MediaFile.id.in_(media_ids_needed))
         )
-        return {mf.id: mf.path for mf in result.scalars().all()}
+        return {mf.id: mf for mf in result.scalars().all()}
 
     async def _build_reply_payload(
-        self, orig: ChatMessage | None, media_map: dict[int, str]
+        self, orig: ChatMessage | None, media_map: dict[int, MediaFile]
     ) -> dict | None:
         """Собирает превью оригинального сообщения для reply_to в ответе."""
         if not orig:
             return None
 
+        file = media_map.get(orig.media_id) if orig.media_id else None
         return {
             "id": orig.id,
             "sender_id": orig.sender_id,
             "sender_username": (await self.db.get(User, orig.sender_id)).username,
             "content": await self._decrypt_preview(orig.content_encrypted),
-            "media_url": media_map.get(orig.media_id) if orig.media_id else None,
+            "media_url": file.path if file else None,
+            **(attachment_fields(file.path, file.original_name, file.size) if file else {}),
         }
 
     # ── get_history: orchestrator ───────────────────────────────────────
@@ -557,6 +564,7 @@ class MessageService:
                     "sender_username": row.reply_sender_username,
                     "content": reply_contents[i],
                     "media_url": row.reply_media_path,
+                    **attachment_fields(row.reply_media_path, row.reply_media_name, row.reply_media_size),
                 }
 
             messages.append(
@@ -570,6 +578,7 @@ class MessageService:
                     "reactions": reactions_by_msg.get(msg.id, []),
                     "reply_to": reply_to_data,
                     "media_url": row.media_path,
+                    **attachment_fields(row.media_path, row.media_name, row.media_size),
                 }
             )
 

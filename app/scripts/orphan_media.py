@@ -17,7 +17,7 @@ from app.models import ChatAvatar, CustomEmoji, MediaFile, UserAvatar
 DAY = 86400
 TRASH = ".orphaned"
 MANAGED = re.compile(
-    r"(?:(?:[0-9]{4}/[0-9]{2}/[0-9]{2}|avatars/(?:users|chats))/[a-f0-9]{32}\.(?:jpg|jpeg|webp|gif|png|heic|heif)"
+    r"(?:(?:[0-9]{4}/[0-9]{2}/[0-9]{2}|avatars/(?:users|chats))/[a-f0-9]{32}\.(?:jpg|jpeg|webp|gif|png|heic|heif|bin)"
     r"|emojis/\w{1,30}_[0-9a-f]{8}\.(?:jpg|webp|gif|png))"
 )
 

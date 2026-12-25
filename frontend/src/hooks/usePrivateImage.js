@@ -17,7 +17,7 @@ export function usePrivateImage(path) {
   const hasSession = useAppStore(state => Boolean(state.token));
   const sessionVersion = useAppStore(state => state.sessionVersion);
   const [image, setImage] = useState(null);
-  const allowed = hasSession && path?.startsWith('/media/');
+  const allowed = hasSession && path?.startsWith('/media/') && !path.endsWith('.bin');
   useEffect(() => {
     if (!allowed) return;
     const reference = cache.acquire(path, sessionVersion);

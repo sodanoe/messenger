@@ -205,3 +205,5 @@
   cursor: not-allowed;
   transform: none;
 }
+
+.filePreview { padding: 10px 24px 10px 10px; color: var(--text); background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; max-width: 260px; }

@@ -252,7 +252,7 @@ export default function ChatWindow({
     dragCounterRef.current = 0;
     setIsDragging(false);
     const f = e.dataTransfer?.files?.[0];
-    if (f && (f.type.startsWith('image/') || f.name.match(/\.(heic|heif)$/i)))
+    if (f)
       mediaUpload.handleFile(f);
   }
 
@@ -383,7 +383,7 @@ export default function ChatWindow({
               <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66L9.41 17.41a2 2 0 01-2.83-2.83l8.49-8.48" />
             </svg>
             <div className={styles.dropTitle}>{tr("Отпустите файл")}</div>
-            <div className={styles.dropSub}>{tr("Изображение будет прикреплено к сообщению")}</div>
+            <div className={styles.dropSub}>{tr("Файл будет прикреплён к сообщению")}</div>
           </div>
         </div>
       )}

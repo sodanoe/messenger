@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 
 const english = {
+  "Прикрепить файл": "Attach a file",
+  "Файл будет прикреплён к сообщению": "The file will be attached to your message",
+  "Скачать {}": "Download {}",
+  "Скачивание…": "Downloading…",
+  "Не удалось скачать файл": "File download failed",
   "Сообщения": "Messages",
   "Введите текст для поиска сообщений": "Enter text to search messages",
   "Результаты поиска сообщений": "Message search results",

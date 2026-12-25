@@ -1,0 +1,4 @@
+.file { display: flex; align-items: center; gap: 8px; max-width: 100%; color: inherit; background: var(--bg2); border: 1px solid var(--border); border-radius: 9px; padding: 9px; text-align: left; font: inherit; cursor: pointer; }
+.meta { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.meta strong { overflow-wrap: anywhere; font-weight: 500; }
+.meta small { color: var(--text2); font-size: 11px; }

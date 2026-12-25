@@ -11,6 +11,7 @@ from app.schemas.chat import (
     DirectChatCreatedResponse, GalleryResponse, GroupChatCreatedResponse,
 )
 from app.schemas.common import AvatarResponse, AvatarUploadResponse
+from app.services.attachment import FILE_EXTENSION
 from app.services.avatar_service import AvatarService
 from app.services.chat_service import ChatService
 from app.ws.pubsub import publish_to_many
@@ -35,7 +36,7 @@ async def gallery(
     query = (
         select(ChatMessage.id, MediaFile.path)
         .join(MediaFile, MediaFile.id == ChatMessage.media_id)
-        .where(ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False))
+        .where(ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False), ~MediaFile.path.endswith(FILE_EXTENSION))
     )
     if cursor is not None:
         query = query.where(ChatMessage.id < cursor)

@@ -14,6 +14,7 @@ from app.core.deps import get_current_user
 from app.models import ChatAvatar, ChatMember, ChatMessage, MediaFile, UserAvatar
 from app.models.user import User
 from app.schemas.common import MediaResponse
+from app.services.attachment import FILE_EXTENSION, attachment_name
 from app.services.media_service import MediaService
 
 router = APIRouter(prefix="/media", tags=["media"])
@@ -29,12 +30,21 @@ async def upload_media(
     return await MediaService(db).upload(current_user.id, file)
 
 
+@router.post("/files", response_model=MediaResponse)
+async def upload_file(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await MediaService(db).upload_file(current_user.id, file)
+
+
 @router.get(
     "/{path:path}",
     response_class=FileResponse,
     responses={200: {"content": {
         mime: {"schema": {"type": "string", "format": "binary"}}
-        for mime in sorted(MediaService.ALLOWED_MIMES)
+        for mime in sorted(MediaService.ALLOWED_MIMES | {"application/octet-stream"})
     }}},
 )
 async def download_media(
@@ -52,10 +62,13 @@ async def download_media(
     root, target = await asyncio.to_thread(resolve_target)
     fs_ms = (perf_counter() - fs_started) * 1000
     url = "/media/" + path
+    generic = target.suffix.lower() == FILE_EXTENSION
     if (
         not target.is_relative_to(root)
-        or target.suffix.lower() not in MediaService.ALLOWED_EXTENSIONS
+        or (not generic and target.suffix.lower() not in MediaService.ALLOWED_EXTENSIONS)
     ):
+        raise HTTPException(404)
+    if generic and path.startswith("avatars/"):
         raise HTTPException(404)
     if path.startswith("avatars/users/"):
         # Текущий аватар виден в поиске, архив доступен только владельцу.
@@ -96,7 +109,7 @@ async def download_media(
         unattached = (
             ~select(ChatMessage.id).where(ChatMessage.media_id == MediaFile.id).exists()
         )
-        access = select(MediaFile.id).where(
+        access = select(MediaFile.original_name if generic else MediaFile.id).where(
             MediaFile.path == url,
             visible | ((MediaFile.uploader_id == current_user.id) & unattached),
         )
@@ -128,6 +141,8 @@ async def download_media(
     return FileResponse(
         target,
         stat_result=file_stat,
+        **({"filename": attachment_name(allowed), "media_type": "application/octet-stream",
+            "content_disposition_type": "attachment"} if generic else {}),
         headers={
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",

@@ -1,3 +1,4 @@
+import { ATTACHMENT_ACCEPT } from '../../../services/api';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { tr } from '../../../i18n';
@@ -156,7 +157,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
         }
         updateChatLastMessage(
           currentChat.id,
-          sentMedia && !content ? tr("🖼 Фотография") : content,
+          sentMedia && !content ? (sentMedia.url?.endsWith(".bin") ? tr("Файл") : tr("🖼 Фотография")) : content,
           result.created_at || new Date().toISOString(),
           result.id,
           result.sender_id ?? me?.id,
@@ -189,7 +190,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
       const original = state.messages.find(m => m.id === failed.replyId);
       if (original) {
         state.setReplyTo({
-          id: original.id, content: original.content, mediaUrl: original.media_url,
+          id: original.id, content: original.content, mediaUrl: original.media_url, attachment: original.attachment,
           senderName: original.sender_id === me?.id ? tr("Вы") : original.sender_username || currentChat.name,
         });
       } else {
@@ -261,9 +262,9 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
             {replyTo.senderName}:{' '}
             {replyTo.content
               ? formatSnippet(replyTo.content)
-              : replyTo.mediaUrl
+              : replyTo.attachment?.name || (replyTo.mediaUrl
                 ? tr("📷 Фото")
-                : '—'}
+                : '—')}
           </span>
           <button className={styles.replyClose} onClick={clearReplyTo}>
             ✕
@@ -271,13 +272,13 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
         </div>
       )}
 
-      {pendingMedia?.previewUrl && (
+      {pendingMedia && (
         <div className={styles.mediaPreview}>
-          <img
+          {pendingMedia.previewUrl ? <img
             src={pendingMedia.previewUrl}
             alt="preview"
             style={{ opacity: isUploading ? 0.5 : 1 }}
-          />
+          /> : <div className={styles.filePreview}>📎 {pendingMedia.original_name || tr("Файл")}</div>}
           {isUploading ? (
             <div className={styles.uploadingOverlay}>
               <div className={styles.spinner} />
@@ -291,7 +292,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
       )}
 
       <div className={styles.row}>
-        <label className={styles.attachBtn} title={tr("Прикрепить картинку")}>
+        <label className={styles.attachBtn} title={tr("Прикрепить файл")}>
           <svg
             width="22"
             height="22"
@@ -306,7 +307,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
           </svg>
           <input
             type="file"
-            accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif"
+            accept={ATTACHMENT_ACCEPT}
             style={{ display: 'none' }}
             onChange={onFileChange}
           />
@@ -352,6 +353,8 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
 
         <button
           className={styles.sendBtn}
+          title={tr("Отправить")}
+          aria-label={tr("Отправить")}
           onClick={sendMessage}
           disabled={isUploading}
         >
