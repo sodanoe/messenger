@@ -321,7 +321,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         from uuid import UUID
         from fastapi.encoders import jsonable_encoder
         from app.core.database import get_db
-        from app.core.deps import get_current_user
+        from app.core.deps import get_current_user, get_message_writer
         from app.routers.chat import get_chat_service, require_member
         from app.routers.members import get_member_service
         from app.routers.messages import get_message_service
@@ -368,6 +368,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         database.execute.return_value = Mock(all=lambda: [(6, "/media/photo.jpg")])
         dependencies = {
             get_current_user: lambda: SimpleNamespace(id=1),
+            get_message_writer: lambda: SimpleNamespace(id=1),
             get_chat_service: lambda: chat_service,
             get_message_service: lambda: message_service,
             get_member_service: lambda: member_service,

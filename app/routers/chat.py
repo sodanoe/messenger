@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_user, get_db
+from app.core.deps import get_current_user, get_db, get_message_writer
 from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
 from app.models.user import User
@@ -86,7 +86,7 @@ async def create_direct_chat(
 @router.post("/direct/messages", status_code=status.HTTP_201_CREATED, response_model=SentMessageResponse, response_model_exclude_unset=True)
 async def send_direct_message(
     body: DirectMessageRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_message_writer),
     db: AsyncSession = Depends(get_db),
 ):
     return await DirectMessageService(db).send(

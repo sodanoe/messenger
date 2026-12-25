@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     # Crypto
     CRYPTO_KEY: str  # 32 bytes, hex encoded
 
+    # Shared account-level anti-flood budget across devices and machine keys.
+    MESSAGE_WRITE_LIMIT_PER_MINUTE: int = Field(300, ge=30, le=5000)
+
     # Admin
     ADMIN_USERNAME: str = "admin"
     # Empty by default: no outgoing webhook worker or network requests.

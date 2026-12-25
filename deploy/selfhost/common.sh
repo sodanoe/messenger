@@ -7,7 +7,7 @@ export MESSENGER_PROJECT=${MESSENGER_PROJECT:-messenger-selfhost}
 [[ "$MESSENGER_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail 'Недопустимое имя проекта'
 env_file=${MESSENGER_ENV_FILE:-.env.selfhost}
 # The private persisted configuration is authoritative.
-unset POSTGRES_PASSWORD JWT_SECRET CRYPTO_KEY ADMIN_USERNAME COOKIE_SECURE
+unset POSTGRES_PASSWORD JWT_SECRET CRYPTO_KEY ADMIN_USERNAME COOKIE_SECURE MESSAGE_WRITE_LIMIT_PER_MINUTE OUTGOING_WEBHOOK_ALLOWED_HOSTS
 compose=(docker compose --project-name "$MESSENGER_PROJECT" --env-file "$env_file" -f deploy/selfhost/compose.yml)
 files=(installation.env database.dump media.tar.gz redis.json metadata.txt)
 

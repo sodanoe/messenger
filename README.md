@@ -126,6 +126,8 @@ bash setup_local.sh --existing-services
 | `COOKIE_SECURE` | `true` | `false` только для локального HTTP |
 | `CRYPTO_KEY` | — | 64 hex-символа (32 байта) для AES-256-GCM |
 | `ADMIN_USERNAME` | `admin` | Имя администратора |
+| `MESSAGE_WRITE_LIMIT_PER_MINUTE` | `300` | Общий защитный лимит действий с сообщениями на аккаунт за минуту |
+| `OUTGOING_WEBHOOK_ALLOWED_HOSTS` | пусто | Точные разрешённые публичные HTTPS-домены; пусто отключает исходящие вебхуки |
 | `MEDIA_DIR` | `/app/media` | Каталог медиафайлов (локально `./media`) |
 | `MEDIA_MAX_UPLOAD_MB` | `20` | Максимальный размер загрузки |
 | `MEDIA_STORAGE_LIMIT_MB` | `2048` | Лимит хранилища медиа |

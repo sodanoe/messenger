@@ -5,6 +5,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 from tests.browser.support import assert_bounded_history_window, cleanup_users, WEB, account, call, user_password
+from tests.support.isolated_browser_redis import reset_message_write_counter
 
 
 def exercise(page, name, peer_token, group):
@@ -102,6 +103,10 @@ def main():
             if i % 7 == 0 and i not in (813, 999):
                 text += "\n" + ("длинное сообщение " * 20)
             call(f"/chats/{group}/messages", b, json={"content": text})
+            # Bulk fixture population is intentionally not normal user traffic.
+            # Reset only the synthetic account on the verified isolated Redis.
+            if (i+1) % 200 == 0:
+                reset_message_write_counter(peer)
         print("Test conversation populated")
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))

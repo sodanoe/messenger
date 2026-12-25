@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.bot_auth import BotPrincipal, get_bot
 from app.core.database import get_db
+from app.core.deps import limit_message_writes
 from app.models.chat import Chat, ChatMember, ChatType
 from app.models.user import User
 from app.schemas.bots import BotChatsResponse, BotSendMessageRequest, BotSentMessageResponse
@@ -44,6 +45,7 @@ async def send_message(chat_id: PathId, body: BotSendMessageRequest,
     bot.require("messages:write")
     if body.reply_to_id is not None or body.thread_root_id is not None:
         bot.require("messages:read")
+    await limit_message_writes(bot.user_id)
     # Keep response limited even for an idempotent retry of a prior send.
     result = await MessageService(db).send_message(chat_id, bot.user_id, body.content,
                                                    reply_to_id=body.reply_to_id, client_id=body.client_id,

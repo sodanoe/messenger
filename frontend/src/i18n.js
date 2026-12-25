@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 
 const english = {
+  "Слишком много действий с сообщениями. Повторите через {} с.": "Too many message actions. Try again in {} seconds.",
+  "Слишком много действий с сообщениями. Повторите позже.": "Too many message actions. Try again later.",
   "Входящие": "Incoming",
   "Исходящие": "Outgoing",
   "Исходящие вебхуки": "Outgoing webhooks",

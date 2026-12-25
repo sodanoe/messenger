@@ -1,6 +1,7 @@
 """Run with python -m tests.browser.interface on an isolated local stack."""
 
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -33,7 +34,9 @@ def exercise(browser, alice, bob):
     second.locator("aside").get_by_text(alice, exact=True).click()
     receipt.locator('[data-read="true"]').wait_for()
     second.close()
-    first.locator(".chat-area").get_by_text("не в сети", exact=True).wait_for()
+    # A peer who was online now has a real persisted last-seen timestamp.
+    # Wait for the final offline state, not the transient legacy label.
+    expect(first.locator(".chat-area").get_by_text(re.compile(r"^Был\(а\) (?:сегодня в|в сети)"))).to_be_visible(timeout=12000)
     first.reload()
     sidebar.get_by_text(bob, exact=True).click()
     receipt.locator('[data-read="true"]').wait_for()

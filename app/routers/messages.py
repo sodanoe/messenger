@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_user, get_db
+from app.core.deps import get_current_user, get_db, get_message_writer
 from app.models.user import User
 from app.schemas.ids import PathId, CursorId
 from app.schemas.chat import (
@@ -95,7 +95,7 @@ async def mark_read(
 async def send_message(
     chat_id: PathId,
     body: SendMessageRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_message_writer),
     service: MessageService = Depends(get_message_service),
 ):
     return await service.send_message(
@@ -116,7 +116,7 @@ async def send_message(
 async def delete_message(
     chat_id: PathId,
     message_id: PathId,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_message_writer),
     service: MessageService = Depends(get_message_service),
 ):
     await service.delete_message(chat_id, current_user.id, message_id)
@@ -127,7 +127,7 @@ async def edit_message(
     chat_id: PathId,
     message_id: PathId,
     body: EditMessageRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_message_writer),
     service: MessageService = Depends(get_message_service),
 ):
     await service.edit_message(chat_id, current_user.id, message_id, body.new_content)

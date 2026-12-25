@@ -85,6 +85,8 @@ npm run build
 | `COOKIE_SECURE` | нет | `true` | `false` только для локального HTTP |
 | `CRYPTO_KEY` | да | — | 64 hex-символа (32 байта) |
 | `ADMIN_USERNAME` | нет | `admin` | Логин администратора |
+| `MESSAGE_WRITE_LIMIT_PER_MINUTE` | нет | `300` | Общий лимит действий с сообщениями на аккаунт в минуту (30–5000) |
+| `OUTGOING_WEBHOOK_ALLOWED_HOSTS` | нет | пусто | Точные публичные HTTPS-домены через запятую, пусто отключает воркер |
 | `MEDIA_DIR` | нет | `/app/media` | Каталог медиа; локально `./media` |
 | `MEDIA_MAX_UPLOAD_MB` | нет | `20` | Лимит загрузки |
 | `MEDIA_STORAGE_LIMIT_MB` | нет | `2048` | Лимит хранилища |

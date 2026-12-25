@@ -95,6 +95,12 @@ export async function api(path, method = 'GET', body = null, _retry = true, sign
     } catch {
       // intentional
     }
+    if (r.status === 429 && msg === 'Message write rate limit exceeded') {
+      const remaining = Number(r.headers.get('Retry-After'));
+      msg = Number.isFinite(remaining) && remaining > 0
+        ? tr('Слишком много действий с сообщениями. Повторите через {} с.',remaining)
+        : tr('Слишком много действий с сообщениями. Повторите позже.');
+    }
     throw Object.assign(new Error(msg), { status: r.status, code });
   }
 

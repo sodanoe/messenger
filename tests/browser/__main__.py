@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from urllib.parse import urlparse
+from tests.support.isolated_browser_redis import require_disposable_redis_url
 
 ROOT = Path(__file__).parent
 PERFORMANCE = ("long_history", "performance")
@@ -15,7 +15,7 @@ REGRESSION = (
     "chat_archive", "chat_favorites", "conversation_metadata",
     "direct_visibility", "emoji_acl", "group_roles", "independent_blocks",
     "manual_unread", "mentions", "refactor", "search", "threads", "thread_follows",
-    "user_directory", "workspace_style", "build_update", "about", "mobile_viewport", "message_permalink", "last_seen", "saved_messages", "pinned_messages", "chat_files", "search_filters", "draft_persistence", "notification_preferences", "notification_links", "admin_invites", "admin_users", "active_sessions", "server_roles", "bot_management", "incoming_webhooks", "outgoing_webhooks",
+    "user_directory", "workspace_style", "build_update", "about", "mobile_viewport", "message_permalink", "last_seen", "saved_messages", "pinned_messages", "chat_files", "search_filters", "draft_persistence", "notification_preferences", "notification_links", "admin_invites", "admin_users", "active_sessions", "server_roles", "bot_management", "incoming_webhooks", "outgoing_webhooks", "message_rate_limit",
 )
 SUITES = {
     "smoke": SMOKE,
@@ -28,15 +28,7 @@ SUITES = {
 def reset_isolated_login_counters():
     from redis import Redis
 
-    redis_url = os.environ.get("REDIS_URL", "")
-    urls = [urlparse(os.environ.get(key, "")) for key in ("BASE_URL", "WEB_URL")]
-    redis = urlparse(redis_url)
-    local = ("127.0.0.1", "localhost")
-    if (
-        redis.hostname not in local or redis.port is None or redis.port == 6379
-        or any(url.hostname not in local or url.port is None or url.port in (80, 443, 8000, 5173) for url in urls)
-    ):
-        raise SystemExit("Counter reset requires explicit disposable loopback API, WEB and non-default Redis ports")
+    redis_url = require_disposable_redis_url()
     digest = hashlib.sha256(os.environ.get("ADMIN_USERNAME", "admin").encode()).hexdigest()[:32]
     with Redis.from_url(redis_url, socket_timeout=3) as client:
         client.delete(
