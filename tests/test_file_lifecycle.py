@@ -43,7 +43,7 @@ def test_failed_db_commit_keeps_image(monkeypatch, tmp_path, kind):
         service = EmojiService(db)
         service.repo = AsyncMock()
         service.repo.get_by_id.return_value = row
-        action = service.delete(1)
+        action = service.delete(1, 2, True)
     else:
         service = AvatarService(db)
         repo = service.user_repo if kind == "user" else service.chat_repo

@@ -257,7 +257,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         )
 
         avatar = {"id": 1, "url": "/media/avatars/users/a.jpg", "created_at": datetime(2026, 12, 25, tzinfo=UTC)}
-        emoji = {"id": 1, "shortcode": "cat", "url": "/media/emojis/cat.png"}
+        emoji = {"id": 1, "shortcode": "cat", "url": "/media/emojis/cat.png", "can_delete": False}
         for model, payload in (
             (AvatarResponse, avatar),
             (AvatarUploadResponse, {"id": 1, "url": avatar["url"], "size": 1}),

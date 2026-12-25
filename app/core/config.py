@@ -38,6 +38,8 @@ class Settings(BaseSettings):
 
     MEDIA_TTL_DAYS: int = Field(365, ge=1, le=36500)
     MEDIA_UNATTACHED_TTL_HOURS: int = Field(24, ge=1, le=168)
+    EMOJI_MAX_COUNT: int = Field(1000, ge=1)
+    EMOJI_USER_MAX_COUNT: int = Field(100, ge=0)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -215,3 +215,26 @@ def test_emoji_svg_with_spoofed_png_content_type_rejected(client, make_user):
             "Shortcode не должен быть занят отклонённой загрузкой"
         )
         client.delete(f"/emojis/{resp2.json()['id']}", headers=auth(alice["token"]))
+
+
+@pytest.mark.skipif(not HAS_PILLOW, reason="Pillow not installed")
+def test_only_uploader_or_admin_can_delete_shared_emoji(client, make_user, admin_token):
+    owner, peer = make_user(), make_user()
+    response, shortcode = _upload_emoji(client, owner["token"])
+    emoji = response.raise_for_status().json()
+    try:
+        assert emoji["can_delete"]
+        for token, expected in ((owner["token"], True),(peer["token"], False),(admin_token, True)):
+            items = client.get("/emojis/",headers=auth(token)).raise_for_status().json()["emojis"]
+            assert next(item for item in items if item["id"]==emoji["id"])["can_delete"] is expected
+        assert client.delete(f"/emojis/{emoji['id']}",headers=auth(peer["token"])).status_code==403
+        image = client.get(emoji["url"]).raise_for_status()
+        assert image.headers["x-content-type-options"]=="nosniff"
+        assert client.get(f"/emojis/{shortcode}.png").raise_for_status().content==image.content
+    finally:
+        client.delete(f"/emojis/{emoji['id']}",headers=auth(admin_token)).raise_for_status()
+
+
+def test_admin_account_cannot_be_deleted(client, admin_token):
+    assert client.delete("/users/me",headers=auth(admin_token)).status_code==403
+    assert client.get("/users/me",headers=auth(admin_token)).raise_for_status().json()["is_admin"]

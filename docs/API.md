@@ -488,7 +488,7 @@
 ```json
 {
   "emojis": [
-    { "id": 1, "shortcode": "cat_dance", "url": "/media/emojis/cat_dance_ab12cd34.gif" }
+    { "id": 1, "shortcode": "cat_dance", "url": "/media/emojis/cat_dance_ab12cd34.gif", "can_delete": true }
   ]
 }
 ```
@@ -499,11 +499,11 @@
 
 ### `POST /emojis/`
 
-`multipart/form-data`: `shortcode`, `file`. Ответ `201 {id, shortcode, url}`. Лимит 512 КБ, формат PNG/GIF/WebP/JPEG, shortcode — буквы, цифры и `_`, до 30 символов.
+`multipart/form-data`: `shortcode`, `file`. Ответ `201 {id, shortcode, url, can_delete}`. Лимит 512 КиБ, формат PNG/GIF/WebP/JPEG, shortcode — латинские буквы, цифры и `_`, до 30 символов. Максимальная сторона 2048 px, анимация до 250 кадров и суммарно до 20 мегапикселей. Квоты: EMOJI_MAX_COUNT (1000), EMOJI_USER_MAX_COUNT (100, 0 отключает персональную квоту).
 
 ### `DELETE /emojis/{emoji_id}`
 
-Ответ `204`. В текущей реализации удалять может любой авторизованный пользователь (см. [SECURITY.md](SECURITY.md)).
+Ответ `204`. Удалять может загрузчик или администратор. Стикеры, созданные до миграции 19 либо оставшиеся после удаления владельца, доступны для удаления только администратору. Чужой стикер возвращает 403; поле `can_delete` отражает это право.
 
 ## 11. Администрирование
 

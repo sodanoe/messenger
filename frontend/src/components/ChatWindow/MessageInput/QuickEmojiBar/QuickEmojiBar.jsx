@@ -149,7 +149,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
         <div className={styles.manager}>
           <div className={styles.managerHeader}>
             <button className={styles.backBtn} onClick={() => setShowManager(false)}>←</button>
-            <span>{tr("Мои стикеры")}</span>
+            <span>{tr("Стикеры организации")}</span>
           </div>
 
           <div className={styles.stickerGrid}>
@@ -160,13 +160,13 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
               <div key={e.shortcode} className={styles.stickerItem}>
                 <img src={e.url} alt={e.shortcode} className={styles.stickerThumb} />
                 <div className={styles.stickerName}>{e.shortcode}</div>
-                <button
+                {e.can_delete && <button
                   className={styles.deleteBtn}
                   onClick={() => handleDelete(e.id)}
                   title={tr("Удалить")}
                 >
                   ✕
-                </button>
+                </button>}
               </div>
             ))}
           </div>

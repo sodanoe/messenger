@@ -96,6 +96,7 @@ class EmojiResponse(ApiResponse):
     id: int
     shortcode: str
     url: str
+    can_delete: bool
 
 
 class EmojiListResponse(ApiResponse):

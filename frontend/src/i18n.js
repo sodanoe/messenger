@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 const english = {
+  "Стикеры организации": "Organization stickers",
   "Закрытая группа": "Private group",
   "Создать закрытую группу": "Create a private group",
   "Каналы имеют адрес и каталог. Обычные группы остаются закрытыми и видны в списке чатов.": "Channels have an address and directory. Ordinary groups remain private and appear in the chat list.",

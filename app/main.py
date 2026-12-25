@@ -4,11 +4,12 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 
 from app.core.api_docs import install_docs
 from app.core.api_errors import ERROR_RESPONSES, install_v1_error_handlers
 from app.core.redis_client import close_redis
+from app.core.public_stickers import PublicStickers
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.routers import (
     admin,
     auth,
@@ -80,12 +81,13 @@ async def lifespan(app: FastAPI):
 def _include_application_routes(target: FastAPI) -> None:
     for router in (auth, contacts, users, ws):
         target.include_router(router.router)
-    target.mount("/media/emojis", StaticFiles(directory=EMOJI_DIR), name="emojis")
+    target.mount("/media/emojis", PublicStickers(directory=EMOJI_DIR), name="emojis")
     for router in (media, admin, emojis, chat, channels, messages, members, reactions, mentions, search):
         target.include_router(router.router)
 
 
 app = FastAPI(title="Messenger API (legacy)", lifespan=lifespan, docs_url=None, redoc_url=None)
+app.add_middleware(SecurityHeadersMiddleware)
 install_docs(app)
 app.include_router(health.router)
 os.makedirs(EMOJI_DIR, exist_ok=True)

@@ -1,13 +1,14 @@
-import os
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import FileResponse
 
+from app.core.config import settings
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
 from app.schemas.common import EmojiListResponse, EmojiResponse
-from app.services.emoji_service import EmojiService
+from app.services.emoji_service import ALLOWED_MIME_EXT, EMOJI_DIR, EmojiService
 
 router = APIRouter(prefix="/emojis", tags=["emojis"])
 
@@ -21,13 +22,13 @@ async def list_emojis(
     current_user: User = Depends(get_current_user),
     service: EmojiService = Depends(get_service),
 ):
-    return {"emojis": await service.list_emojis()}
+    return {"emojis": await service.list_emojis(current_user.id, current_user.username == settings.ADMIN_USERNAME)}
 
 
 @router.get(
     "/{shortcode}.png",
     response_class=FileResponse,
-    responses={200: {"content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}}},
+    responses={200: {"content": {mime: {"schema": {"type": "string", "format": "binary"}} for mime in ALLOWED_MIME_EXT}}},
 )
 async def get_emoji_image(shortcode: str, db: AsyncSession = Depends(get_db)):
     """Отдача файла эмодзи по shortcode"""
@@ -37,13 +38,14 @@ async def get_emoji_image(shortcode: str, db: AsyncSession = Depends(get_db)):
     if not emoji:
         raise HTTPException(status_code=404, detail="Emoji not found")
 
-    if not os.path.exists(emoji.file_location):
+    path = Path(emoji.file_location).resolve()
+    mime = next((mime for mime, ext in ALLOWED_MIME_EXT.items() if path.suffix.lower() == "." + ext), None)
+    if not mime or not path.is_relative_to(Path(EMOJI_DIR).resolve()) or not path.is_file():
         raise HTTPException(status_code=404, detail="File not found")
 
     return FileResponse(
-        emoji.file_location,
-        media_type="image/png",
-        headers={"Cache-Control": "public, max-age=31536000"},
+        path, media_type=mime,
+        headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"},
     )
 
 
@@ -54,7 +56,7 @@ async def upload_emoji(
     current_user: User = Depends(get_current_user),
     service: EmojiService = Depends(get_service),
 ):
-    return await service.upload(shortcode, file)
+    return await service.upload(shortcode, file, current_user.id)
 
 
 @router.delete("/{emoji_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -63,4 +65,4 @@ async def delete_emoji(
     current_user: User = Depends(get_current_user),
     service: EmojiService = Depends(get_service),
 ):
-    await service.delete(emoji_id)
+    await service.delete(emoji_id, current_user.id, current_user.username == settings.ADMIN_USERNAME)

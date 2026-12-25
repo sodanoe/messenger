@@ -98,6 +98,8 @@ async def delete_account(
     current_user: User = Depends(get_current_user),
     service: UserService = Depends(get_user_service),
 ):
+    if current_user.username == settings.ADMIN_USERNAME:
+        raise HTTPException(403, "Administrator account cannot be deleted")
     await service.delete_account(current_user.id)
 
 

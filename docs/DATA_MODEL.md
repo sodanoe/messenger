@@ -1,6 +1,6 @@
 # Модель данных
 
-Актуально для коммита `187a833`. Источник истины — PostgreSQL 16. Redis хранит только временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox и настройки медиа.
+Актуально для ревизии 0.9, схема `19_emoji_ownership`. Источник истины — PostgreSQL 16. Redis хранит только временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox и настройки медиа.
 
 ## 1. ER-диаграмма
 
@@ -10,6 +10,13 @@ erDiagram
     users ||--o{ chat_members : "user_id"
     chats ||--o{ chat_members : "chat_id"
     chats ||--o{ chat_messages : "chat_id"
+    chats ||--o| channels : "chat_id"
+    users ||--o{ channels : "owner_id"
+    chats ||--o{ message_threads : "chat_id"
+    message_threads ||--o{ chat_messages : "thread_root_id"
+    chat_messages ||--o{ message_mentions : "message_id"
+    users ||--o{ message_mentions : "user_id"
+    users ||--o{ custom_emojis : "uploader_id"
     users ||--o{ chat_messages : "sender_id"
     chat_messages ||--o{ chat_message_reactions : "message_id"
     chat_messages ||--o{ chat_messages : "reply_to_id"
@@ -71,6 +78,18 @@ erDiagram
 
 Строка `chats` используется как блокировка: `SELECT ... FOR UPDATE` сериализует запись в чате.
 
+### `channels`
+
+| Колонка | Тип | Ограничения |
+|---|---|---|
+| `chat_id` | integer | PK, FK `chats.id` CASCADE |
+| `owner_id` | integer | FK `users.id` RESTRICT, NOT NULL, INDEX |
+| `slug` | varchar(64) | 3–64 ASCII символа, частичный UNIQUE для public |
+| `visibility` | varchar(7) | public/private, NOT NULL |
+| `description` | varchar(512) | NOT NULL |
+
+Расширяет группу без замены общего ACL. Обычная группа не имеет строки в channels и остаётся закрытой.
+
 ### `chat_members`
 
 | Колонка | Тип | Ограничения | Назначение |
@@ -119,9 +138,9 @@ erDiagram
 | `id` | integer | PK | |
 | `uploader_id` | integer | FK `users.id` CASCADE, NOT NULL | Кто загрузил |
 | `message_id` | integer | FK `chat_messages.id` SET NULL, nullable | Привязка к сообщению |
-| `path` | varchar(512) | NOT NULL | Публичный путь `/media/YYYY/MM/DD/...` |
+| `path` | varchar(512) | NOT NULL | Закрытый API-путь `/media/YYYY/MM/DD/...` |
 | `original_name` | varchar(256) | NOT NULL | Имя файла |
-| `size` | integer | NOT NULL | Размер после обработки |
+| `size` | integer | NOT NULL | Размер после обработки изображения или исходного файла |
 | `created_at` | timestamptz | NOT NULL, default `now()` | |
 
 `message_id` фактически не используется при проверке прав: доступ считается через членство в чате и `ChatMessage.media_id`. Поле оставлено для совместимости.
@@ -148,6 +167,7 @@ erDiagram
 | `id` | integer | PK |
 | `shortcode` | varchar(64) | UNIQUE, NOT NULL |
 | `file_location` | varchar(256) | NOT NULL |
+| `uploader_id` | integer | FK `users.id` SET NULL, nullable, INDEX |
 | `created_at` | timestamptz | NOT NULL, default `now()` |
 
 ### `message_delivery`
@@ -189,7 +209,7 @@ Redis не является источником истины. После flush:
 
 ## 4. Миграции
 
-Цепочка Alembic линейная, текущая head — `15_media_access_indexes`.
+Цепочка Alembic линейная, текущая head — `19_emoji_ownership`.
 
 | Ревизия | Что делает | Примечание |
 |---|---|---|
@@ -208,15 +228,19 @@ Redis не является источником истины. После flush:
 | `13_delivery` | `message_delivery` | |
 | `14_read_positions` | `chat_members.last_read_message_id` | |
 | `15_media_access_indexes` | Индексы путей медиа/аватаров и `chat_messages.media_id` | Без изменения содержимого |
+| `16_channels` | Каталог каналов и владельцы | Старые группы не меняются |
+| `17_message_threads` | Якоря и `thread_root_id` | История сохранена |
+| `18_message_mentions` | Упоминания участников | Без открытого индекса текста |
+| `19_emoji_ownership` | Nullable `uploader_id` у стикеров | Старые стикеры admin-only для удаления |
 
 ### Чистая установка
 
 `python -m app.scripts.bootstrap_db`:
 
 1. Проверяет, что `CRYPTO_KEY` — 64 hex-символа.
-2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `15_media_access_indexes` в одной транзакции.
+2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `19_emoji_ownership` в одной транзакции.
 3. Если БД непустая:
-   - при ревизии `12_add_avatars`, `13_delivery` или `14_read_positions` предлагает выполнить `alembic upgrade head`;
+   - при известных предыдущих ревизиях 12–18 предлагает выполнить `alembic upgrade head`;
    - при неизвестной ревизии или отсутствии ожидаемых таблиц прекращает работу.
 4. Создаёт администратора `ADMIN_USERNAME`, если пользователей нет. Пароль берётся из `ADMIN_PASSWORD` или запрашивается интерактивно.
 
@@ -242,12 +266,12 @@ Redis не является источником истины. После flush:
 | Блокировка | Обновляется только своя строка `contacts` |
 | Отправка сообщения | `chat_messages` + `message_delivery` + обновление непрочитанного |
 | Редактирование | Новый `content_encrypted`, новая версия доставки |
-| Удаление сообщения | `is_deleted=true`, версия доставки обновляется |
+| Удаление сообщения | `is_deleted=true`, версия доставки обновляется; вложение без живых ссылок удаляется после commit |
 | Реакция | Вставка/удаление `chat_message_reactions`, новая версия |
 | Прочтение | `chat_members.last_read_message_id` |
 | Удаление чата | CASCADE сообщений и членов; файлы удаляются после commit |
 | Удаление аккаунта | CASCADE сообщений, реакций, контактов, членства, инвайтов; файлы удаляются после commit |
-| Очистка медиа | Удаление записей media_files и файлов по TTL |
+| Очистка медиа | Удаление записей media_files и файлов по TTL и заброшенных загрузок без живых ссылок |
 
 Отдельной политики хранения сообщений в БД нет. Квота проверяется при загрузке вложений.
 
