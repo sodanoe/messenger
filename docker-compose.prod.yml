@@ -55,6 +55,7 @@ services:
       EMOJI_MAX_COUNT: ${EMOJI_MAX_COUNT:-1000}
       EMOJI_USER_MAX_COUNT: ${EMOJI_USER_MAX_COUNT:-100}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      OUTGOING_WEBHOOK_ALLOWED_HOSTS: ${OUTGOING_WEBHOOK_ALLOWED_HOSTS:-}
     depends_on:
       db:
         condition: service_healthy

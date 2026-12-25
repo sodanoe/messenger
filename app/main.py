@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from app.core.api_docs import install_docs
+from app.core.config import settings
 from app.core.api_errors import ERROR_RESPONSES, install_v1_error_handlers, legacy_validation_error
 from app.core.redis_client import close_redis
 from app.core.public_stickers import PublicStickers
@@ -70,14 +71,17 @@ async def lifespan(app: FastAPI):
     except BaseException:
         pubsub_task.cancel()
         raise
-    cleanup_task = asyncio.create_task(_media_cleanup_loop())
+    tasks = [asyncio.create_task(_media_cleanup_loop()), pubsub_task]
+    if settings.OUTGOING_WEBHOOK_ALLOWED_HOSTS:
+        from app.services.outgoing_webhook_worker import outgoing_loop
+        tasks.append(asyncio.create_task(outgoing_loop()))
 
     yield
 
-    cleanup_task.cancel()
-    pubsub_task.cancel()
+    for task in tasks:
+        task.cancel()
     try:
-        await asyncio.gather(cleanup_task, pubsub_task, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
     except asyncio.CancelledError:
         pass
 

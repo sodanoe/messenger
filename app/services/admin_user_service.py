@@ -10,6 +10,7 @@ from app.core.redis_client import get_redis
 from app.models.channel import Channel
 from app.models.bot_token import BotToken
 from app.models.incoming_webhook import IncomingWebhook
+from app.models.outgoing_webhook import OutgoingWebhook
 from app.models.chat import ChatMember
 from app.models.user import User
 from app.repositories.chat.delivery_repo import DeliveryRepo
@@ -71,7 +72,7 @@ class AdminUserService:
             # our exclusive lock invalidates existing sockets and tokens,
             # without a gap in which a new login can acquire a session.
             if user.is_bot:
-                for model in (BotToken, IncomingWebhook):
+                for model in (BotToken, IncomingWebhook, OutgoingWebhook):
                     await self.db.execute(update(model).where(model.bot_id == user_id, model.revoked_at.is_(None)).values(revoked_at=user.deactivated_at))
             else:
                 await revoke_all(get_redis(),user_id)

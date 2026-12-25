@@ -31,7 +31,7 @@ def main():
                 root.get_by_label('Поиск ботов',exact=True).fill(username)
                 card=root.locator(f'[data-bot-id="{bot["id"]}"]')
                 card.get_by_role('button',name='API-токены',exact=True).click()
-                root.get_by_role('button',name='Вебхуки',exact=True).click()
+                root.get_by_role('button',name='Входящие',exact=True).click()
                 root.get_by_label('Название вебхука',exact=True).fill('QA monitoring')
                 root.get_by_label('Чат вебхука',exact=True).select_option(str(group))
                 root.get_by_role('button',name='Создать вебхук',exact=True).click()

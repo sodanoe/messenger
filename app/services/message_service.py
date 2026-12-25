@@ -25,6 +25,7 @@ from app.services.attachment import attachment_fields
 from app.services.contact_service import ContactService
 from app.services.file_cleanup import remove_files
 from app.services.message_renderer import MessageRenderer, decrypt_preview
+from app.services.outgoing_webhook_service import enqueue_outgoing
 from app.services.thread_service import auto_follow_thread, ensure_thread_anchor
 from app.ws.notifier import ChatNotifier
 
@@ -165,6 +166,8 @@ class MessageService:
             await self.contacts.set_unread(other_id, sender_id, True)
         elif chat.type == ChatType.group:
             await group_reads.start_tracking(chat_id, msg.id)
+            if sender and not sender.is_bot:
+                await enqueue_outgoing(self.db, chat_id, msg.id, content)
 
         await self.db.commit()
         if established and other_id is not None:

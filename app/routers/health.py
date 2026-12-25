@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.redis_client import get_redis
 from app.crypto.service import decrypt_text, validate_key
-from app.models import ChatMessage
+from app.models import ChatMessage, OutgoingWebhook
 from app.scripts.bootstrap_db import REVISION
 
 router = APIRouter(prefix="/health", tags=["health"])
@@ -42,6 +42,14 @@ async def check_key(db, *, allow_empty_schema=False):
         raise RuntimeError(
             "Cannot read message sample. Verify CRYPTO_KEY before starting"
         )
+    # A configured integration can exist before the first message.
+    if await db.scalar(text("SELECT to_regclass('outgoing_webhooks')")):
+        key_sample = await db.scalar(select(OutgoingWebhook.secret_encrypted).limit(1))
+        if key_sample:
+            try:
+                decrypt_text(key_sample)
+            except Exception:
+                raise RuntimeError("Cannot read signing key sample. Verify CRYPTO_KEY before starting") from None
 
 
 async def check_dependencies():

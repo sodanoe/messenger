@@ -69,6 +69,13 @@ class RuntimeGuards(unittest.IsolatedAsyncioTestCase):
             await check_key(self.db)
         with self.assertLogs("app.crypto.service", "ERROR"):
             self.assertEqual(await async_decrypt_safe("bad"), "[Сообщение недоступно]")
+        # An empty message history can still contain an encrypted HMAC key.
+        self.db.scalars.return_value = []
+        self.db.scalar.side_effect = ["outgoing_webhooks", encrypt_text("signing-secret")]
+        await check_key(self.db)
+        self.db.scalar.side_effect = ["outgoing_webhooks", "bad"]
+        with self.assertRaises(RuntimeError):
+            await check_key(self.db)
 
     async def test_health(self):
         from app.routers import health
@@ -102,15 +109,15 @@ class RuntimeGuards(unittest.IsolatedAsyncioTestCase):
             patch.object(health, "get_redis") as redis,
         ):
             session.return_value.__aenter__.return_value = self.db
-            self.db.scalar.return_value = health.REVISION
+            self.db.scalar.side_effect = [health.REVISION, "outgoing_webhooks", None]
             self.db.scalars.return_value = []
             redis.return_value.ping = AsyncMock(return_value=True)
             self.assertEqual(
                 await request("/health/ready"), (200, b'{"status":"ready"}')
             )
-            self.db.scalar.return_value = "old"
+            self.db.scalar.side_effect = ["old"]
             self.assertEqual((await request("/health/ready"))[0], 503)
-            self.db.scalar.return_value = health.REVISION
+            self.db.scalar.side_effect = [health.REVISION, "outgoing_webhooks", None]
             redis.return_value.ping.side_effect = RuntimeError("sensitive")
             status, body = await request("/health/ready")
             self.assertEqual(status, 503)

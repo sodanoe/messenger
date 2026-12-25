@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,15 @@ class Settings(BaseSettings):
 
     # Admin
     ADMIN_USERNAME: str = "admin"
+    # Empty by default: no outgoing webhook worker or network requests.
+    OUTGOING_WEBHOOK_ALLOWED_HOSTS: str = ""
+
+    @field_validator("OUTGOING_WEBHOOK_ALLOWED_HOSTS")
+    @classmethod
+    def valid_webhook_hosts(cls, value: str) -> str:
+        from app.core.outgoing_transport import parse_allowed_hosts
+        return ",".join(sorted(parse_allowed_hosts(value)))
+
     # Media
 
     MEDIA_DIR: str = "/app/media"

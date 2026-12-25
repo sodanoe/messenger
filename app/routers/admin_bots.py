@@ -14,6 +14,8 @@ from app.schemas.webhooks import IncomingWebhookChatsResponse, IncomingWebhookCr
 from app.services.admin_user_service import AdminUserService
 from app.services.bot_service import BotService
 from app.services.incoming_webhook_service import IncomingWebhookService
+from app.schemas.outgoing_webhooks import OutgoingWebhookCreateRequest, OutgoingWebhookCreatedResponse, OutgoingWebhooksResponse
+from app.services.outgoing_webhook_service import OutgoingWebhookService
 
 router = APIRouter(prefix="/admin/bots", tags=["admin"])
 
@@ -78,3 +80,21 @@ async def issue_webhook(bot_id: PathId, body: IncomingWebhookCreateRequest,
 @router.delete("/{bot_id}/webhooks/{hook_id}", status_code=204)
 async def revoke_webhook(bot_id: PathId,hook_id: PathId,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
     await IncomingWebhookService(db).revoke(bot_id,hook_id)
+
+
+@router.get("/{bot_id}/outgoing-webhooks", response_model=OutgoingWebhooksResponse)
+async def list_outgoing_webhooks(bot_id: PathId,cursor: CursorId = None,limit: int = Query(30,ge=1,le=100),
+                                 _=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    return await OutgoingWebhookService(db).list_hooks(bot_id,cursor,limit)
+
+
+@router.post("/{bot_id}/outgoing-webhooks", response_model=OutgoingWebhookCreatedResponse,status_code=201)
+async def issue_outgoing_webhook(bot_id: PathId,body: OutgoingWebhookCreateRequest,
+                                 admin: User = Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    await rate_limit(get_redis(),f"outgoing:issue:{admin.id}",30)
+    return await OutgoingWebhookService(db).issue(bot_id,body.chat_id,body.name,body.target_url,body.trigger,body.ttl_days)
+
+
+@router.delete("/{bot_id}/outgoing-webhooks/{hook_id}",status_code=204)
+async def revoke_outgoing_webhook(bot_id: PathId,hook_id: PathId,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    await OutgoingWebhookService(db).revoke(bot_id,hook_id)

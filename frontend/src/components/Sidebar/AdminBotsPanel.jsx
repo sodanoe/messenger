@@ -5,6 +5,7 @@ import {usePagedApiList} from '../../hooks/usePagedApiList';
 import {fmtDateTime} from '../../utils/format';
 import IntegrationSecret from './IntegrationSecret';
 import IncomingWebhooksPanel from './IncomingWebhooksPanel';
+import OutgoingWebhooksPanel from './OutgoingWebhooksPanel';
 import toast from 'react-hot-toast';
 import styles from './AdminInvitesPanel.module.css';
 
@@ -51,16 +52,17 @@ function BotTokens({bot,onBack,onChanged}) {
     } catch(e) {toast.error(e.message);}
     finally {setBusy(false);}
   }
-  return <section className={styles.panel} aria-label={tr(mode==='tokens'?'API-токены бота':'Входящие вебхуки')} lang={language}>
+  return <section className={styles.panel} aria-label={tr(mode==='tokens'?'API-токены бота':mode==='hooks'?'Входящие вебхуки':'Исходящие вебхуки')} lang={language}>
     <button type="button" onClick={onBack}>{tr('К списку ботов')}</button>
     <div className={styles.row}><h3>{bot.username}</h3><span className={styles.status} data-status={bot.is_active?'active':'inactive'}>{tr(bot.is_active?'Активен':'Деактивирован')}</span></div>
     <p className={styles.hint}>{tr('Бот видит только чаты, в которых состоит, и не может войти как сотрудник.')}</p>
     <button type="button" className={bot.is_active?styles.danger:''} disabled={busy} onClick={toggleActive}>{tr(bot.is_active?'Деактивировать':'Активировать')}</button>
     <div className={styles.integrationTabs} role="group" aria-label={tr('Интеграции бота')}>
       <button type="button" aria-pressed={mode==='tokens'} onClick={()=>{setMode('tokens');setSecret('');}}>{tr('API-токены')}</button>
-      <button type="button" aria-pressed={mode==='hooks'} onClick={()=>{setMode('hooks');setSecret('');}}>{tr('Вебхуки')}</button>
+      <button type="button" aria-pressed={mode==='hooks'} onClick={()=>{setMode('hooks');setSecret('');}}>{tr('Входящие')}</button>
+      <button type="button" aria-pressed={mode==='outgoing'} onClick={()=>{setMode('outgoing');setSecret('');}}>{tr('Исходящие')}</button>
     </div>
-    {mode==='hooks' ? <IncomingWebhooksPanel key={String(bot.is_active)} bot={bot}/> : <>
+    {mode==='hooks' ? <IncomingWebhooksPanel key={String(bot.is_active)} bot={bot}/> : mode==='outgoing' ? <OutgoingWebhooksPanel key={String(bot.is_active)} bot={bot}/> : <>
     {bot.is_active && <form className={styles.botForm} onSubmit={issue}>
       <h3>{tr('Новый API-токен')}</h3>
       <label>{tr('Название токена')}<input className={styles.search} value={name} onChange={e=>setName(e.target.value)} maxLength={64} required/></label>
