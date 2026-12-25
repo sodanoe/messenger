@@ -130,3 +130,27 @@ test('Thread subscription event refreshes only the current thread and global per
   assert.equal(env.get().threadInboxRevision,before+2);
   assert.equal(env.get().threadRootRevisions.has(66),false);
 });
+
+test('Thread replies never consume or create the timeline unread flag', async t => {
+  const env = await setup();
+  env.get().setChats([{...env.group, last_message_id:10, last_incoming_id:10,
+    last_timeline_incoming_id:10, read_through:10, timeline_has_unread:false}]);
+  const ws = await env.connect(t);
+  ws.receive({type:'new_message',chat_id:22,id:13,thread_root_id:10,sender_id:2,content:'thread'});
+  assert.equal(env.get().chats[0].has_unread,false);
+  assert.equal(env.get().chats[0].last_timeline_incoming_id,10);
+  ws.receive({type:'new_message',chat_id:22,id:12,sender_id:2,content:'out-of-order timeline'});
+  assert.equal(env.get().chats[0].has_unread,true);
+  assert.equal(env.get().chats[0].last_timeline_incoming_id,12);
+  assert.equal(env.get().chats[0].last_message_id,13);
+  env.get().markRead(22,12);
+  assert.equal(env.get().chats[0].has_unread,false);
+});
+
+test('Thread read requests use the scoped endpoint', async () => {
+  const env = await setup(() => Response.json({following:true,read_through:12}));
+  const {markThreadRead} = await env.load('services/threads.js');
+  assert.equal((await markThreadRead(22,10,12)).read_through,12);
+  assert.equal(env.calls[0].url,'/chats/22/threads/10/read');
+  assert.deepEqual(JSON.parse(env.calls[0].opts.body),{message_id:12});
+});

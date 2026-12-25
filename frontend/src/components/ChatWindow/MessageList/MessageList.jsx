@@ -2,6 +2,7 @@ import { tr } from '../../../i18n';
 import { useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import useAppStore from '../../../store/useAppStore';
+import { timelineIncoming } from '../../../store/chatSlice';
 import { getTimeline, markChatRead } from '../../../services/messages';
 import MessageItem from '../MessageItem/MessageItem';
 import { useHistoryWindow } from './useHistoryWindow';
@@ -30,7 +31,7 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
   const manualToClear = marker && openedToken === marker ? marker : null;
   const incoming = latest?.sender_id !== me;
   const isLive = !latest?.replay && (latest?.type === 'new_message' || latest?.type === 'new_group_message');
-  const needsRead = Boolean(id && (manualToClear || (id > through && (incoming || unread || currentChat?.last_incoming_id > through))));
+  const needsRead = Boolean(id && (manualToClear || (id > through && (incoming || unread || timelineIncoming(currentChat) > through))));
 
   useEffect(() => {
     // A replayed offline message still counts as read when the user has

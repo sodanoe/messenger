@@ -154,6 +154,7 @@ class ChatService:
                 "last_message_id": row.last_message_id,
                 "last_sender_id": row.last_sender_id,
                 "last_incoming_id": row.last_incoming_id,
+                "last_timeline_incoming_id": row.last_timeline_incoming_id,
                 "read_through": row.read_through,
                 "last_msg_media_id": row.last_msg_media_id,
                 "last_msg_file_name": row.last_msg_file_name,
@@ -198,10 +199,18 @@ class ChatService:
             # Until the first persisted receipt, preserve the pre-upgrade state.
             if row.read_through is not None:
                 chat_info["has_unread"] = (row.last_incoming_id or 0) > row.read_through
+            position = row.read_through
+            if position is None and chat.type == ChatType.group:
+                position = read_through.get(chat.id)
+            chat_info["timeline_has_unread"] = (
+                (row.last_timeline_incoming_id or 0) > position if position is not None
+                else bool(row.last_timeline_incoming_id and chat_info["has_unread"])
+            )
             # A marker is independent of the persistent read position.
             chat_info["manual_unread_token"] = row.manual_unread_token if row.last_message_id else None
             if chat_info["manual_unread_token"]:
                 chat_info["has_unread"] = True
+                chat_info["timeline_has_unread"] = True
             result.append(chat_info)
 
         return result

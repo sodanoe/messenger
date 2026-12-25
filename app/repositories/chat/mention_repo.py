@@ -7,6 +7,7 @@ from sqlalchemy import and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Chat, ChatMember, ChatMessage, MessageMention, User
+from app.models.thread import ThreadFollow
 
 # Simple @username supports Unicode word characters, dots and hyphens;
 # @{Name with spaces} handles existing non-simple usernames. Avoid emails,
@@ -93,11 +94,13 @@ class MentionRepo:
         # Mention rows can survive leaving a chat; join current membership on
         # every query so a former member cannot read private message previews.
         query = (
-            select(ChatMessage, Chat.name, Chat.type, User.username, ChatMember.last_read_message_id)
+            select(ChatMessage, Chat.name, Chat.type, User.username, ChatMember.last_read_message_id, ThreadFollow.last_read_reply_id)
             .join(MessageMention, MessageMention.message_id == ChatMessage.id)
             .join(Chat, Chat.id == ChatMessage.chat_id)
             .join(ChatMember, and_(ChatMember.chat_id == ChatMessage.chat_id, ChatMember.user_id == user_id))
             .join(User, User.id == ChatMessage.sender_id)
+            .outerjoin(ThreadFollow, and_(ThreadFollow.user_id == user_id, ThreadFollow.chat_id == ChatMessage.chat_id,
+                                           ThreadFollow.root_id == ChatMessage.thread_root_id))
             .where(MessageMention.user_id == user_id, ChatMessage.is_deleted.is_(False))
         )
         if cursor is not None:

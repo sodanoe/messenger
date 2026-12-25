@@ -25,7 +25,7 @@ async def list_mentions(
     rows = await MentionRepo(db).inbox(user.id, cursor, limit + 1)
     page = rows[:limit]
     contents = await asyncio.gather(*(async_decrypt_safe(row[0].content_encrypted) for row in page))
-    legacy_groups = list({msg.chat_id for msg, _, kind, _, read in page if kind == ChatType.group and read is None})
+    legacy_groups = list({msg.chat_id for msg, _, kind, _, read, _ in page if kind == ChatType.group and read is None})
     legacy_read = await group_reads.positions(legacy_groups, user.id)
     return {
         "mentions": [{
@@ -33,7 +33,7 @@ async def list_mentions(
             "sender_id": msg.sender_id, "sender_username": username,
             "content_preview": content[:240], "created_at": msg.created_at,
             "thread_root_id": msg.thread_root_id,
-            "read": (read if read is not None else legacy_read.get(msg.chat_id, 0)) >= msg.id,
-        } for (msg, chat_name, _, username, read), content in zip(page, contents)],
+            "read": max(read if read is not None else legacy_read.get(msg.chat_id, 0), thread_read or 0) >= msg.id,
+        } for (msg, chat_name, _, username, read, thread_read), content in zip(page, contents)],
         "next_cursor": page[-1][0].id if len(rows) > limit else None,
     }

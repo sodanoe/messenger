@@ -1,5 +1,7 @@
 import { emptyChat } from './emptyChat';
 
+export const timelineIncoming = chat => chat && ('last_timeline_incoming_id' in chat ? chat.last_timeline_incoming_id ?? 0 : chat.last_incoming_id ?? chat.last_message_id ?? 0);
+
 export const chatSlice = (set, get) => ({
   // ── Current Active Chat ───────────────────────────────
   currentChat: null,
@@ -46,6 +48,8 @@ export const chatSlice = (set, get) => ({
     );
     const chats = incoming.map(c => {
       const chat = { ...c };
+      if (typeof c.timeline_has_unread === "boolean") chat.has_unread = c.timeline_has_unread;
+      delete chat.timeline_has_unread;
       if (c.type === 'direct') {
         if (presenceChanged) chat.is_online = onlineIds.has(c.other_user_id);
         else if (c.is_online) onlineIds.add(c.other_user_id);
@@ -57,7 +61,7 @@ export const chatSlice = (set, get) => ({
       if (c.read_through) readThrough[c.id] = Math.max(c.read_through, readThrough[c.id] || 0);
       if (chat.manual_unread_token) chat.has_unread = true;
       else if (chat.last_message_id === null ||
-          (chat.last_incoming_id ?? chat.last_message_id) <= readThrough[c.id]) chat.has_unread = false;
+          timelineIncoming(chat) <= readThrough[c.id]) chat.has_unread = false;
       return chat;
     });
     return {
@@ -78,7 +82,7 @@ export const chatSlice = (set, get) => ({
     const chat = existing ?? {
       id: result.chat_id, type: 'direct', other_user_id: draft.other_user_id,
       name: draft.name, avatar_url: draft.avatar_url, hidden: false, contact_status: 'accepted',
-      is_online: false, has_unread: false, read_through: null, last_incoming_id: null,
+      is_online: false, has_unread: false, read_through: null, last_incoming_id: null, last_timeline_incoming_id: null,
       last_message: result.content || '', last_message_id: result.id,
       last_sender_id: result.sender_id, last_msg_media_id: mediaId,
       last_msg_file_name: result.attachment?.name ?? null, updated_at: result.created_at,
@@ -105,7 +109,7 @@ export const chatSlice = (set, get) => ({
       if (c?.id !== chatId) return c;
       const marker = clearMarker ? null : c.manual_unread_token;
       return { ...c, manual_unread_token: marker,
-        has_unread: Boolean(marker || (c.last_incoming_id ?? c.last_message_id) > position) };
+        has_unread: Boolean(marker || timelineIncoming(c) > position) };
     };
     return {
       readThrough: { ...state.readThrough, [chatId]: position },
@@ -128,7 +132,7 @@ export const chatSlice = (set, get) => ({
     const current = state.chats.find(c => c.id === chatId);
     if (!current || (current.manual_unread_token ?? null) !== previousMarker && current.manual_unread_token !== marker) return state;
     const update = c => c?.id === chatId
-      ? { ...c, manual_unread_token: marker, has_unread: Boolean(marker || (c.last_incoming_id ?? c.last_message_id) > (state.readThrough[chatId] || 0)) }
+      ? { ...c, manual_unread_token: marker, has_unread: Boolean(marker || timelineIncoming(c) > (state.readThrough[chatId] || 0)) }
       : c;
     return { chats: state.chats.map(update), currentChat: update(state.currentChat) };
   }),
@@ -147,14 +151,17 @@ export const chatSlice = (set, get) => ({
     get().setOnlineContacts(ids);
   },
 
-  updateChatLastMessage: (chatId, content, updatedAt = new Date().toISOString(), id, senderId) =>
+  updateChatLastMessage: (chatId, content, updatedAt = new Date().toISOString(), id, senderId, threadRootId = null) =>
     set((state) => ({
       chats: state.chats
         .map((c) =>
-          c.id === chatId && !(c.last_message_id > id)
-            ? { ...c, last_message: content, updated_at: updatedAt, last_message_id: id,
-                last_msg_media_id: null, last_msg_file_name: null,
-                last_incoming_id: senderId !== state.me?.id ? id : c.last_incoming_id, last_sender_id: senderId }
+          c.id === chatId
+            ? { ...c,
+                ...(c.last_message_id > id ? {} : { last_message: content, updated_at: updatedAt, last_message_id: id,
+                  last_msg_media_id: null, last_msg_file_name: null, last_sender_id: senderId }),
+                last_incoming_id: senderId !== state.me?.id ? Math.max(c.last_incoming_id || 0, id) : c.last_incoming_id,
+                ...('last_timeline_incoming_id' in c && senderId !== state.me?.id && threadRootId == null
+                  ? {last_timeline_incoming_id: Math.max(c.last_timeline_incoming_id || 0, id)} : {}) }
             : c
         )
         .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)),

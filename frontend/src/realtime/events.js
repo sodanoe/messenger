@@ -13,6 +13,7 @@ export function receive(msg, sync, notifyUser) {
   }
   if (msg.type === 'thread_follow_updated') {
     store.refreshThreadInbox();
+    store.refreshMentions();
     if (msg.chat_id === chat?.id) store.refreshThreads(msg.root_id);
     return;
   }
@@ -40,21 +41,25 @@ export function receive(msg, sync, notifyUser) {
     if (mentioned) store.refreshMentions();
     if (chat?.id === chatId && store.deletedIds.has(msg.id)) return;
     const newer = !(target?.last_message_id >= msg.id);
+    const separateTimeline = target && "last_timeline_incoming_id" in target;
+    const newTimelineIncoming = msg.thread_root_id == null && msg.sender_id !== myId &&
+      msg.id > (target?.last_timeline_incoming_id || 0);
     if (chat?.id === chatId) {
       store.addMessage({ ...msg, content: msg.content || '', reactions: msg.reactions || [] });
-      if (msg.thread_root_id != null && msg.sender_id !== myId && !(store.readThrough[chatId] >= msg.id)) {
+      // Replies have their own personal unread state on the new API.
+      if (!separateTimeline && msg.thread_root_id != null && msg.sender_id !== myId && !(store.readThrough[chatId] >= msg.id)) {
         store.setChatUnread(chatId, true);
       }
-    } else if (newer && msg.sender_id !== myId && !msg.replay &&
+    } else if ((newer || (separateTimeline && newTimelineIncoming)) && msg.sender_id !== myId && !msg.replay &&
                !(store.readThrough[chatId] >= msg.id)) {
-      store.setChatUnread(chatId, true);
+      if (msg.thread_root_id == null || !separateTimeline) store.setChatUnread(chatId, true);
       if (localStorage.getItem('notifications:' + myId) !== 'off' &&
           localStorage.getItem('muted:' + myId + ':' + chatId) !== 'yes') {
         notifyUser(mentioned ? tr("Вас упомянули в {}", target?.name || tr("Чат")) : target?.name || tr("Новое сообщение"), msg.content || '');
       }
     }
-    if (!msg.replay && newer) {
-      store.updateChatLastMessage(chatId, msg.content || (msg.attachment ? "📎 " + msg.attachment.name : tr("🖼 Фотография")), msg.created_at, msg.id, msg.sender_id);
+    if (!msg.replay && (newer || (separateTimeline && newTimelineIncoming))) {
+      store.updateChatLastMessage(chatId, msg.content || (msg.attachment ? "📎 " + msg.attachment.name : tr("🖼 Фотография")), msg.created_at, msg.id, msg.sender_id, msg.thread_root_id);
     }
     if ((!target || target.hidden) && !msg.replay) sync.reloadChats();
   }

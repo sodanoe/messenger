@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crypto.service import (
@@ -133,7 +133,7 @@ class MessageService:
         if thread_root_id is not None:
             auto_followed = await auto_follow_thread(
                 self.db, chat_id, thread_root_id, member_ids,
-                {sender_id, *(item["user_id"] for item in mentions)}, include_root_author=True,
+                {sender_id, *(item["user_id"] for item in mentions)}, include_root_author=True, before_id=msg.id,
             )
         version = await self.delivery.record(chat_id, msg.id, sender_id, client_id)
         thread_update = await self._thread_update(chat_id, thread_root_id)
@@ -148,6 +148,17 @@ class MessageService:
             for member in members:
                 if member.hidden:
                     member.hidden = False
+            if thread_root_id is not None:
+                recipient = next(member for member in members if member.user_id == other_id)
+                if recipient.last_read_message_id is None:
+                    contact = await self.contacts.get(other_id, sender_id)
+                    if contact and not contact.has_unread:
+                        recipient.last_read_message_id = await self.db.scalar(
+                            select(func.max(ChatMessage.id)).where(
+                                ChatMessage.chat_id == chat_id, ChatMessage.id < msg.id,
+                                ChatMessage.is_deleted.is_(False),
+                            )
+                        ) or 0
             await self.contacts.set_unread(other_id, sender_id, True)
         elif chat.type == ChatType.group:
             await group_reads.start_tracking(chat_id, msg.id)
@@ -380,6 +391,8 @@ class MessageService:
             "next_cursor": rows[limit - 1][0].id if len(rows) > limit else None,
             "reply_count": count,
             "following": bool(following and following.chat_id == chat_id and following.following),
+            "read_through": following.last_read_reply_id if following else None,
+            "read_tracked": following is not None,
         }
 
     async def changes(

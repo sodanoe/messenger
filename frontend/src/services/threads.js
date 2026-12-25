@@ -18,6 +18,10 @@ export function listFollowedThreads(cursor = null, signal = undefined) {
   return api('/threads/following?' + pageQuery(cursor), 'GET', null, true, signal);
 }
 
+export function markThreadRead(chatId, rootId, messageId) {
+  return api(`/chats/${chatId}/threads/${rootId}/read`, "POST", {message_id: messageId});
+}
+
 export function setThreadFollow(chatId, rootId, following) {
   return api('/chats/' + chatId + '/threads/' + rootId + '/follow', 'PATCH', { following });
 }

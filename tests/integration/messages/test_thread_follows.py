@@ -134,3 +134,66 @@ def test_auto_follow_participants_mentions_and_explicit_opt_out(client, make_use
         assert root in follows(d) and not follows(x)
     finally:
         client.delete(path,headers=a).raise_for_status()
+
+
+def test_thread_read_does_not_consume_timeline_or_other_followers(client, make_user):
+    alice, bob, outsider = make_user(), make_user(), make_user()
+    a, b, x = map(auth, (alice, bob, outsider))
+    cid = client.post("/chats/group", headers=a, json={
+        "name": "Separate read positions", "member_ids": [bob["id"]],
+    }).raise_for_status().json()["id"]
+    path = f"/chats/{cid}"
+
+    def send(headers, content, **fields):
+        return client.post(path+"/messages", headers=headers, json={"content": content, **fields}).raise_for_status().json()["id"]
+
+    def chat(headers):
+        return next(c for c in client.get("/chats/", headers=headers).raise_for_status().json()["chats"] if c["id"] == cid)
+
+    def thread(headers):
+        return client.get("/threads/following", headers=headers).raise_for_status().json()["threads"][0]
+
+    try:
+        root = send(a, "Root")
+        client.post(path+"/read", headers=b, json={"message_id":root}).raise_for_status()
+        reply1 = send(b, f"Reply first @{alice['username']}", thread_root_id=root)
+        assert not client.get("/mentions/", headers=a).raise_for_status().json()["mentions"][0]["read"]
+        assert thread(a)["unread_count"] == 1
+        assert thread(b)["unread_count"] == 0
+        assert not chat(a)["timeline_has_unread"]
+        assert chat(a)["has_unread"]  # legacy clients still include replies
+        timeline = send(b, "Unread main timeline")
+        reply2 = send(b, "Reply second", thread_root_id=root)
+        reader = path+f"/threads/{root}/read"
+        assert client.post(reader, headers=x, json={"message_id":reply2}).status_code == 404
+        assert client.post(reader, headers=a, json={"message_id":timeline}).status_code == 404
+        assert client.post(reader, headers=a, json={"message_id":root}).status_code == 404
+        assert thread(a)["unread_count"] == 2
+        assert client.post(reader, headers=a, json={"message_id":reply2}).raise_for_status().json()["read_through"] == reply2
+        assert client.post(reader, headers=a, json={"message_id":reply1}).raise_for_status().json()["read_through"] == reply2
+        assert thread(a)["unread_count"] == 0
+        assert client.get("/mentions/", headers=a).raise_for_status().json()["mentions"][0]["read"]
+        assert thread(b)["unread_count"] == 0
+        assert chat(a)["timeline_has_unread"]
+        assert (chat(a)["read_through"] or 0) < timeline
+        client.post(path+"/read", headers=a, json={"message_id":timeline}).raise_for_status()
+        assert not chat(a)["timeline_has_unread"]
+        assert thread(a)["read_through"] == reply2
+        # A new reply is unread; deletion never rewinds the cursor.
+        reply3 = send(b, "New reply", thread_root_id=root)
+        assert thread(a)["unread_count"] == 1
+        client.delete(path+f"/messages/{reply3}", headers=b).raise_for_status()
+        assert thread(a)["unread_count"] == 0
+        assert thread(a)["read_through"] == reply2
+        client.patch(path+f"/threads/{root}/follow", headers=a, json={"following": False}).raise_for_status()
+        unfollowed_read = client.post(reader, headers=a, json={"message_id":reply2}).raise_for_status().json()
+        assert unfollowed_read == {"following": False, "read_through": reply2}
+        reply4 = send(b, f"While unfollowed @{alice['username']}", thread_root_id=root)
+        assert not client.get("/mentions/", headers=a).raise_for_status().json()["mentions"][0]["read"]
+        assert client.post(reader, headers=a, json={"message_id":reply4}).raise_for_status().json() == {"following": False, "read_through": reply4}
+        assert client.get("/mentions/", headers=a).raise_for_status().json()["mentions"][0]["read"]
+        client.patch(path+f"/threads/{root}/follow", headers=a, json={"following": True}).raise_for_status()
+        assert thread(a)["unread_count"] == 0
+        assert thread(a)["read_through"] == reply4
+    finally:
+        client.delete(path, headers=a).raise_for_status()

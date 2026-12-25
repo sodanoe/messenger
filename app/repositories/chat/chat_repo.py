@@ -69,11 +69,16 @@ class ChatRepo:
             ),
             else_=ChatMessage.id,
         )
+        timeline_incoming = case(
+            (and_(ChatMessage.sender_id != user_id, ChatMessage.thread_root_id.is_(None)), ChatMessage.id),
+            else_=latest.where(ChatMessage.sender_id != user_id, ChatMessage.thread_root_id.is_(None)).scalar_subquery(),
+        )
         stmt = (
             select(
                 Chat,
                 Channel,
                 incoming.label("last_incoming_id"),
+                timeline_incoming.label("last_timeline_incoming_id"),
                 ChatMember.last_read_message_id.label("read_through"),
                 ChatMember.hidden.label("hidden"),
                 ChatMember.favorite.label("favorite"),

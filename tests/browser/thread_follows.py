@@ -26,6 +26,7 @@ def main():
                     expect(page.get_by_role("button", name="Подписаться на тред")).to_be_visible()
                 first.get_by_role("button", name="Подписаться на тред").click()
                 expect(second.get_by_role("button", name="Отписаться от треда")).to_be_visible()
+                second.get_by_role("button", name="Закрыть треды").click()
                 first.get_by_role("button", name="Закрыть треды").click()
                 first.get_by_role("button", name="Мои треды", exact=True).click()
                 inbox = first.get_by_role("region", name="Мои треды")
@@ -34,11 +35,15 @@ def main():
                 expect(peer.get_by_text("Подписок на треды пока нет", exact=True)).to_be_visible()
                 reply = call(path + "/messages", b, json={"content":"Fresh followed reply","thread_root_id":root})["id"]
                 expect(inbox.get_by_text("Fresh followed reply", exact=True)).to_be_visible()
+                expect(inbox.locator("[data-thread-unread]")).to_have_attribute("data-thread-unread", "1")
                 # Reply author is automatically subscribed; other members
                 # cannot access a peer's private subscription before replying.
                 expect(peer.get_by_role("region", name="Мои треды").get_by_text("Fresh followed reply", exact=True)).to_be_visible()
                 inbox.get_by_role("button").filter(has_text="Fresh followed reply").click()
                 expect(first.locator(f'[data-thread-message-id="{reply}"]')).to_be_visible()
+                # Read cursor is personal and follows the visible thread, not the chat timeline.
+                first.wait_for_timeout(500)
+                assert call("/threads/following", a, "GET")["threads"][0]["unread_count"] == 0
                 first.get_by_role("button", name="Закрыть треды").click()
                 first.get_by_role("button", name="Мои треды", exact=True).click()
                 first.set_viewport_size({"width":390,"height":780})
@@ -49,6 +54,7 @@ def main():
                 first.get_by_role("button", name="Закрыть треды").click()
                 first.locator(".chat-area").get_by_role("button", name="‹", exact=True).click()
                 first.get_by_role("button", name="Мои треды", exact=True).click()
+                second.locator(f'[data-msg-id="{root}"]').get_by_title("Ответить в треде").click()
                 second.get_by_role("button", name="Отписаться от треда").click()
                 expect(inbox.get_by_text("Подписок на треды пока нет", exact=True)).to_be_visible()
                 assert not errors, errors

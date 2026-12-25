@@ -20,6 +20,7 @@ const english = {
   "Есть черновики или неотправленные сообщения. При обновлении они будут потеряны. Продолжить?": "Drafts or unsent messages will be lost on update. Continue?",
 
   "Мои треды": "My threads",
+  "Новых ответов: {}": "New replies: {}",
   "Подписок на треды пока нет": "No followed threads yet",
   "Подписаться на тред": "Follow thread",
   "Отписаться от треда": "Unfollow thread",

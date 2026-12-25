@@ -2,11 +2,22 @@
 from pydantic import BaseModel, ConfigDict, StrictBool
 
 from app.schemas.common import ApiResponse, IsoDateTime
+from app.schemas.ids import EntityId
 
 
 class ThreadFollowRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     following: StrictBool
+
+
+class ThreadReadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message_id: EntityId
+
+
+class ThreadReadResponse(ApiResponse):
+    following: bool
+    read_through: int | None
 
 
 class FollowedThreadResponse(ApiResponse):
@@ -21,6 +32,8 @@ class FollowedThreadResponse(ApiResponse):
     last_message_id: int
     created_at: IsoDateTime
     reply_count: int
+    unread_count: int
+    read_through: int | None
 
 
 class FollowedThreadListResponse(ApiResponse):

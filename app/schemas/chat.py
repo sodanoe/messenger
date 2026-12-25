@@ -122,6 +122,8 @@ class ChatResponse(ApiResponse):
     last_message_id: int | None
     last_sender_id: int | None
     last_incoming_id: int | None
+    last_timeline_incoming_id: int | None = None
+    timeline_has_unread: bool = False
     read_through: int | None
     last_msg_media_id: int | None
     last_msg_file_name: str | None = None
@@ -233,6 +235,8 @@ class ThreadHistoryResponse(ApiResponse):
     next_cursor: int | None
     reply_count: int
     following: bool = False
+    read_through: int | None = None
+    read_tracked: bool = False
 
 
 class MessageChangesResponse(ApiResponse):

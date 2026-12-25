@@ -5,9 +5,9 @@ import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { startsSenderGroup } from '../../../utils/chatPresentation';
 import { ATTACHMENT_ACCEPT, uploadMedia } from '../../../services/api';
-import { getThread, listThreads, setThreadFollow } from '../../../services/threads';
+import { getThread, listThreads, setThreadFollow, markThreadRead } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
-import { deleteMessage, markChatRead, promptEditMessage } from '../../../services/messages';
+import { deleteMessage, promptEditMessage } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
@@ -21,7 +21,7 @@ import styles from './ThreadPanel.module.css';
 
 const EMPTY_DRAFT = Object.freeze({ content: '', media: null, retry: null });
 const itemId = (item, root) => root == null ? item.root_id : item.id;
-const nearBottom = box => box && box.scrollHeight - box.clientHeight - box.scrollTop < 48;
+const nearBottom = box => box && box.clientHeight > 0 && box.scrollHeight - box.clientHeight - box.scrollTop < 48;
 
 function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, senderAvatars, showSender = true }) {
   const archived = useAppStore(s => Boolean(s.currentChat?.archived));
@@ -112,17 +112,17 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     const fetch = cursor => rootId == null ? listThreads(chatId, cursor, controller.signal) : getThread(chatId, rootId, cursor, controller.signal);
     try {
       let cursor = more ? old.cursor : null;
-      let root = old?.root ?? null, count = old?.count ?? 0, following = old?.following ?? false;
+      let root = old?.root ?? null, count = old?.count ?? 0, following = old?.following ?? false, readThrough = old?.readThrough ?? null, readTracked = old?.readTracked ?? false;
       const entries = new Map((more ? old.items : []).map(item => [itemId(item, rootId), item]));
       const oldest = !more && old?.items.length ? itemId(old.items.at(-1), rootId) : rootId != null && !more ? requestedTarget.current : null;
       do {
         const page = await fetch(cursor);
         if (controller.signal.aborted || request.current !== controller || useAppStore.getState().chatVersion !== chatVersion) return;
-        if (rootId != null) { root = page.root; count = page.reply_count; following = Boolean(page.following); }
+        if (rootId != null) { root = page.root; count = page.reply_count; following = Boolean(page.following); readThrough = page.read_through ?? null; readTracked = page.read_tracked ?? following; }
         for (const item of (rootId == null ? page.threads : page.messages)) entries.set(itemId(item, rootId), item);
         cursor = page.next_cursor ?? null;
       } while (!more && cursor != null && oldest != null && cursor > oldest);
-      const result = { key, root, count, following, cursor, items: [...entries.values()].sort((a,b) => itemId(b, rootId) - itemId(a, rootId)) };
+      const result = { key, root, count, following, readThrough, readTracked, cursor, items: [...entries.values()].sort((a,b) => itemId(b, rootId) - itemId(a, rootId)) };
       if (rootId != null && !more && requestedTarget.current != null) {
         if (entries.has(requestedTarget.current) || root?.id === requestedTarget.current) scrollAdjust.current = {target:requestedTarget.current};
         else { toast.error(tr('Сообщение недоступно')); scrollAdjust.current = follow ? 'tail' : null; }
@@ -163,16 +163,21 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
   const markRead = useCallback(async () => {
     const latest = liveData?.items[0]?.id;
     const state = useAppStore.getState();
-    const marker = state.chats.find(chat => chat.id === chatId)?.manual_unread_token;
-    const manualToClear = marker && marker === state.openedUnreadToken ? marker : null;
-    if (rootId == null || !latest || (!manualToClear && latest <= (state.readThrough[chatId] || 0)) || document.hidden || !nearBottom(scroll.current) || state.chatVersion !== chatVersion || readInFlight.current) return;
+    if (rootId == null || !latest || !liveData?.readTracked || latest <= (liveData.readThrough || 0) ||
+        document.hidden || !nearBottom(scroll.current) || state.chatVersion !== chatVersion || readInFlight.current) return;
     readInFlight.current = true;
     try {
-      const receipt = await markChatRead(chatId,latest,manualToClear);
-      if (useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().markRead(chatId, receipt?.read_through || latest, receipt?.manual_unread_token == null ? manualToClear : null);
+      const receipt = await markThreadRead(chatId, rootId, latest);
+      if (mounted.current && useAppStore.getState().chatVersion === chatVersion && snapshot.current?.key === key) {
+        const update = previous => previous?.key === key ? {...previous, following: receipt.following,
+          readThrough: Math.max(previous.readThrough || 0, receipt.read_through || 0)} : previous;
+        snapshot.current = update(snapshot.current);
+        setData(update);
+        useAppStore.getState().refreshThreadInbox();
+      }
     } catch { /* Retry on the next visible scroll/focus/reload. */ }
     finally { readInFlight.current = false; }
-  }, [chatId, rootId, chatVersion, liveData]);
+  }, [chatId, rootId, key, chatVersion, liveData]);
   useEffect(() => {
     const timer = setTimeout(markRead, 250);
     document.addEventListener('visibilitychange', markRead);
@@ -216,7 +221,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       if (state.sessionVersion !== sessionVersion) return;
       state.clearThreadDraft(draftKey, sessionVersion);
       mention.close();
-      state.updateChatLastMessage(chatId, msg.content || (msg.attachment ? '📎 ' + msg.attachment.name : tr('🖼 Фотография')), msg.created_at, msg.id, msg.sender_id);
+      state.updateChatLastMessage(chatId, msg.content || (msg.attachment ? '📎 ' + msg.attachment.name : tr('🖼 Фотография')), msg.created_at, msg.id, msg.sender_id, rootId);
       if (state.chatVersion === chatVersion) state.refreshThreads(rootId);
     } catch (e) { if (mounted.current) toast.error(e.message); }
     finally { useAppStore.getState().endComposerOperation(sessionVersion); if (mounted.current) setBusy(false); }

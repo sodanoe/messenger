@@ -32,7 +32,8 @@ export function createSync() {
         if (!current || prior.get(c.id) === current.last_message_id ||
             !(current.last_message_id > (c.last_message_id ?? 0))) return c;
         return { ...c, last_message_id: current.last_message_id, last_sender_id: current.last_sender_id,
-          last_incoming_id: current.last_incoming_id, last_message: current.last_message, updated_at: current.updated_at, has_unread: current.has_unread };
+          last_incoming_id: current.last_incoming_id, last_message: current.last_message, updated_at: current.updated_at, has_unread: current.has_unread,
+          ...("last_timeline_incoming_id" in current ? { last_timeline_incoming_id: current.last_timeline_incoming_id, timeline_has_unread: current.has_unread } : {}) };
       });
       state.setChats(chats.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)), onlineIds);
       const current = chats.find(c => c.id === state.currentChat?.id);

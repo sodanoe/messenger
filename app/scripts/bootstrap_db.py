@@ -15,7 +15,7 @@ from app.core.database import engine
 from app.models import Base, User
 from app.services.auth_service import _hash_password
 
-REVISION = "25_thread_follows"
+REVISION = "26_thread_reads"
 
 
 def initialize(conn):

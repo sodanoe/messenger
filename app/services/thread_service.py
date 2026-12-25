@@ -35,9 +35,18 @@ async def ensure_thread_anchor(db: AsyncSession, chat_id: int, root_id: int) -> 
     await db.flush()
 
 
+async def latest_reply_id(db: AsyncSession, chat_id: int, root_id: int, before_id: int | None = None) -> int | None:
+    stmt = select(func.max(ChatMessage.id)).where(
+        ChatMessage.chat_id == chat_id, ChatMessage.thread_root_id == root_id, ChatMessage.is_deleted.is_(False),
+    )
+    if before_id is not None:
+        stmt = stmt.where(ChatMessage.id < before_id)
+    return await db.scalar(stmt)
+
+
 async def auto_follow_thread(
     db: AsyncSession, chat_id: int, root_id: int, member_ids: list[int],
-    candidates: set[int], *, include_root_author: bool = False,
+    candidates: set[int], *, include_root_author: bool = False, before_id: int | None = None,
 ) -> list[int]:
     """Only subscribe absent preferences, never override an explicit unfollow.
 
@@ -54,8 +63,9 @@ async def auto_follow_thread(
     targets = sorted(candidates.intersection(member_ids))
     if not targets:
         return []
+    baseline = await latest_reply_id(db, chat_id, root_id, before_id)
     query = insert(ThreadFollow).values([
-        {"chat_id":chat_id,"root_id":root_id,"user_id":uid,"following":True} for uid in targets
+        {"chat_id":chat_id,"root_id":root_id,"user_id":uid,"following":True, "last_read_reply_id":baseline} for uid in targets
     ]).on_conflict_do_nothing(index_elements=[ThreadFollow.user_id, ThreadFollow.root_id])
     return list(await db.scalars(query.returning(ThreadFollow.user_id)))
 
@@ -73,14 +83,37 @@ class ThreadService:
             raise HTTPException(404, "Thread not found")
         await ensure_thread_anchor(self.db, chat_id, root_id)
         row = await self.db.get(ThreadFollow, (user_id, root_id))
-        if row is None:
-            self.db.add(ThreadFollow(user_id=user_id, root_id=root_id, chat_id=chat_id, following=following))
-        elif row.following == following:
+        if row is not None and row.following == following:
             return
+        baseline = await latest_reply_id(self.db, chat_id, root_id) if following else None
+        if row is None:
+            self.db.add(ThreadFollow(user_id=user_id, root_id=root_id, chat_id=chat_id,
+                                     following=following, last_read_reply_id=baseline))
         else:
             row.following = following
+            if following:
+                row.last_read_reply_id = max(row.last_read_reply_id or 0, baseline or 0) or None
         await self.db.commit()
         await self.notifier.thread_follow_updated([user_id], chat_id, root_id)
+
+    async def mark_read(self, chat_id: int, root_id: int, user_id: int, message_id: int) -> dict:
+        chat = await self.chats.lock(chat_id)
+        if not chat or not await self.members.get_single_member(chat_id, user_id):
+            raise HTTPException(404, "Thread not found")
+        if not await self.db.scalar(select(ChatMessage.id).where(
+            ChatMessage.chat_id == chat_id, ChatMessage.thread_root_id == root_id,
+            ChatMessage.id == message_id, ChatMessage.is_deleted.is_(False),
+        )):
+            raise HTTPException(404, "Thread reply not found")
+        row = await self.db.get(ThreadFollow, (user_id, root_id))
+        if row is None:
+            return {"following": False, "read_through": None}
+        previous = row.last_read_reply_id or 0
+        if message_id > previous:
+            row.last_read_reply_id = message_id
+            await self.db.commit()
+            await self.notifier.thread_follow_updated([user_id], chat_id, root_id)
+        return {"following": row.following, "read_through": row.last_read_reply_id}
 
     async def list_followed(self, user_id: int, cursor: int | None, limit: int) -> dict:
         root = aliased(ChatMessage, name="thread_root")
@@ -90,6 +123,10 @@ class ThreadService:
                    ChatMessage.is_deleted.is_(False))
         last_id = select(func.max(ChatMessage.id)).where(*replies).correlate(ThreadFollow).scalar_subquery()
         count = select(func.count(ChatMessage.id)).where(*replies).correlate(ThreadFollow).scalar_subquery()
+        unread = select(func.count(ChatMessage.id)).where(
+            *replies, ChatMessage.sender_id != user_id,
+            ChatMessage.id > func.coalesce(ThreadFollow.last_read_reply_id, 0),
+        ).correlate(ThreadFollow).scalar_subquery()
         activity = func.coalesce(last.id, root.id)
         stmt = (
             select(ThreadFollow.chat_id, ThreadFollow.root_id, Chat.name.label("chat_name"),
@@ -97,7 +134,8 @@ class ThreadService:
                    root.media_id.label("root_media"), last.content_encrypted.label("reply_content"),
                    last.media_id.label("reply_media"), User.username.label("sender_username"),
                    activity.label("last_message_id"), func.coalesce(last.created_at, root.created_at).label("created_at"),
-                   count.label("reply_count"))
+                   count.label("reply_count"), unread.label("unread_count"),
+                   ThreadFollow.last_read_reply_id.label("read_through"))
             .select_from(ThreadFollow)
             .join(ChatMember, and_(ChatMember.chat_id == ThreadFollow.chat_id, ChatMember.user_id == ThreadFollow.user_id))
             .join(Chat, Chat.id == ThreadFollow.chat_id)
@@ -124,6 +162,7 @@ class ThreadService:
                 "last_has_media": row.reply_media is not None if row.reply_count else row.root_media is not None,
                 "sender_username": row.sender_username, "last_message_id": row.last_message_id,
                 "created_at": row.created_at, "reply_count": row.reply_count,
+                "unread_count": row.unread_count, "read_through": row.read_through,
             }
 
         rendered = await asyncio.gather(*(render(row) for row in page))
