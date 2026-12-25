@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 
 const english = {
+  "Обновить приложение": "Update application",
+  "Доступно обновление": "Update available",
+  "Дождитесь завершения отправки или загрузки": "Wait for sending or uploading to finish",
+  "Есть черновики или неотправленные сообщения. При обновлении они будут потеряны. Продолжить?": "Drafts or unsent messages will be lost on update. Continue?",
+
   "Мои треды": "My threads",
   "Подписок на треды пока нет": "No followed threads yet",
   "Подписаться на тред": "Follow thread",

@@ -1,5 +1,10 @@
 export const composerSlice = (set, get) => ({
   directDraftSends: {},
+  composerOperations: 0,
+  beginComposerOperation: session => set(state => state.sessionVersion === session
+    ? {composerOperations: state.composerOperations + 1} : state),
+  endComposerOperation: session => set(state => state.sessionVersion === session
+    ? {composerOperations: Math.max(0, state.composerOperations - 1)} : state),
   beginDirectSend: (id, session) => {
     const state = get();
     if (state.sessionVersion !== session || state.currentChat?.id !== id || state.directDraftSends[id]) return false;

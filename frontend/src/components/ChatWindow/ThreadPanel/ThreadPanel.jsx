@@ -211,6 +211,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     const request = newRequest(content, draft.media?.id ?? null, null, draft.retry, rootId);
     saveDraft({ retry: request });
     setBusy(true);
+    useAppStore.getState().beginComposerOperation(sessionVersion);
     try {
       const msg = await postMessage(chatId, content, draft.media?.id ?? null, null, request.client_id, rootId);
       const state = useAppStore.getState();
@@ -220,18 +221,19 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       state.updateChatLastMessage(chatId, msg.content || (msg.attachment ? '📎 ' + msg.attachment.name : tr('🖼 Фотография')), msg.created_at, msg.id, msg.sender_id);
       if (state.chatVersion === chatVersion) state.refreshThreads(rootId);
     } catch (e) { if (mounted.current) toast.error(e.message); }
-    finally { if (mounted.current) setBusy(false); }
+    finally { useAppStore.getState().endComposerOperation(sessionVersion); if (mounted.current) setBusy(false); }
   }
 
   async function attach(e) {
     const file = e.target.files?.[0]; e.target.value = '';
     if (archived || !file || uploading) return;
     setUploading(true);
+    useAppStore.getState().beginComposerOperation(sessionVersion);
     try {
       const media = await uploadMedia(file);
       saveDraft({ media, retry: null });
     } catch (e) { if (mounted.current) toast.error(e.message); }
-    finally { if (mounted.current) setUploading(false); }
+    finally { useAppStore.getState().endComposerOperation(sessionVersion); if (mounted.current) setUploading(false); }
   }
 
   async function mutate(action) {

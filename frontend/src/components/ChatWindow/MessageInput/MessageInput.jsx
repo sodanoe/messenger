@@ -137,6 +137,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
     clearReplyTo();
     removePending();
 
+    state.beginComposerOperation(sessionVersion);
     try {
       if (!draft && currentChat.type === 'direct' && currentChat.contact_status === null && currentChat.other_user_id) {
         await ensureContact(currentChat.name);
@@ -181,7 +182,9 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
       }, sessionVersion);
       toast.error(e.status ? e.message : tr("Нет подтверждения отправки. Проверьте историю чата."));
     } finally {
-      if (draft) useAppStore.getState().finishDirectSend(chatId, sessionVersion);
+      const live = useAppStore.getState();
+      live.endComposerOperation(sessionVersion);
+      if (draft) live.finishDirectSend(chatId, sessionVersion);
     }
   }
 

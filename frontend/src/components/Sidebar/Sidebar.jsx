@@ -2,6 +2,8 @@ import { tr, useLanguage } from '../../i18n';
 import { useEffect, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { api } from '../../services/api';
+import { useBuildUpdate } from '../../hooks/useBuildUpdate';
+import { freshPageUrl, hasActiveComposerWork, hasUnsavedComposerWork } from '../../utils/buildUpdate';
 import { setDirectChatHidden } from '../../services/chats';
 import { Avatar } from '../PrivateImage';
 import ChatList from './ChatList/ChatList';
@@ -27,6 +29,7 @@ function SearchIcon() {
 
 export default function Sidebar() {
   useLanguage();
+  const availableBuild = useBuildUpdate();
   const me = useAppStore(s => s.me);
   const chats = useAppStore(s => s.chats);
   const { setChats, setCurrentChat } = useAppStore.getState();
@@ -83,6 +86,17 @@ export default function Sidebar() {
     setScreen('chats');
   }
 
+  function updateApplication() {
+    if (!availableBuild) return;
+    const state = useAppStore.getState();
+    if (hasActiveComposerWork(state)) {
+      toast(tr("Дождитесь завершения отправки или загрузки"));
+      return;
+    }
+    if (hasUnsavedComposerWork(state) && !window.confirm(tr("Есть черновики или неотправленные сообщения. При обновлении они будут потеряны. Продолжить?"))) return;
+    window.location.replace(freshPageUrl(window.location.href, availableBuild));
+  }
+
   // ─── Хедер ───────────────────────────────────────────────
   function renderHeader() {
     return (
@@ -134,6 +148,11 @@ export default function Sidebar() {
         <div className={styles.chatListContainer}>
           <ChatList chats={chats || []} filter={filter} />
         </div>
+        {availableBuild && <button type="button" className={styles.updateNotice}
+          aria-label={tr("Обновить приложение")} onClick={updateApplication}>
+          <span aria-hidden="true">↻</span>
+          <strong>{tr("Доступно обновление")}</strong><small>v{availableBuild.version}</small>
+        </button>}
       </aside>
     );
   }
