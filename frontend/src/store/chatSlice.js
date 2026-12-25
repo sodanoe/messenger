@@ -78,6 +78,11 @@ export const chatSlice = (set, get) => ({
     };
   }),
 
+  setChatNotificationMuted: (id,notifications_muted) => set(state => {
+    const update = chat => chat?.id === id && chat.notifications_muted !== notifications_muted ? {...chat,notifications_muted} : chat;
+    return {chats:state.chats.map(update),currentChat:update(state.currentChat)};
+  }),
+
   completeDirectDraft: (draft, result, chatVersion, sessionVersion, mediaId) => {
     const state = get();
     if (state.sessionVersion !== sessionVersion) return;

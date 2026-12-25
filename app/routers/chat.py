@@ -13,6 +13,8 @@ from app.schemas.chat import (
     SentMessageResponse, RenameGroupRequest, ManualUnreadResponse,
 )
 from app.schemas.common import AvatarResponse, AvatarUploadResponse
+from app.schemas.notifications import ChatNotificationRequest, ChatNotificationResponse
+from app.services.notification_preferences import NotificationPreferences
 from app.repositories.media_repo import MediaRepository
 from app.services.avatar_service import AvatarService
 from app.services.chat_service import ChatService
@@ -134,6 +136,16 @@ async def set_chat_favorite(
     service: ChatService = Depends(get_chat_service),
 ):
     await service.set_favorite(chat_id, current_user.id, body.favorite)
+
+
+@router.patch("/{chat_id}/notifications", response_model=ChatNotificationResponse)
+async def update_chat_notification_preference(
+    chat_id: PathId,
+    body: ChatNotificationRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await NotificationPreferences(db).set_chat(chat_id, current_user.id, body.muted, body.if_unset)
 
 
 @router.patch("/{chat_id}/archive", status_code=status.HTTP_204_NO_CONTENT)

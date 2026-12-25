@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String, func, true
+from sqlalchemy import Boolean, CheckConstraint, DateTime, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -26,6 +26,10 @@ class User(Base):
     # Real connection activity, separate from the legacy profile-update last_seen.
     last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     show_last_seen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+
+    # Null means the backend has not received a preference yet (legacy clients).
+    notification_level: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    __table_args__ = (CheckConstraint("notification_level IN ('all', 'mentions', 'off')", name="ck_user_notification_level"),)
 
     # ORM relationships (back_populates для двусторонней навигации)
     sent_messages: Mapped[list["ChatMessage"]] = relationship(

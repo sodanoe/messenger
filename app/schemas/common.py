@@ -32,11 +32,15 @@ class WsTicketResponse(ApiResponse):
     ticket: str
 
 
+NotificationLevel = Literal["all", "mentions", "off"]
+
+
 class UserProfileResponse(ApiResponse):
     id: int
     username: str
     last_seen: IsoDateTime | None
     show_last_seen: bool = True
+    notification_level: NotificationLevel | None = None
     avatar_url: str | None
     avatar_id: int | None
     is_admin: bool

@@ -142,6 +142,7 @@ class ChatResponse(ApiResponse):
     channel: ChannelSummary | None = None
     archived: bool = False
     favorite: bool = False
+    notifications_muted: bool | None = None
     manual_unread_token: UUID | None = None
 
 

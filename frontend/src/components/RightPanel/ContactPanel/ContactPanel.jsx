@@ -5,6 +5,8 @@ import useAppStore from '../../../store/useAppStore';
 import { api } from '../../../services/api';
 import { setUserBlocked } from '../../../services/contacts';
 import { setDirectChatHidden } from '../../../services/chats';
+import { chatMuted } from '../../../utils/notificationPreferences';
+import { setChatNotifications } from '../../../services/notificationPreferences';
 import { initials } from '../../../utils/format';
 import { groupKind } from '../../../utils/chatPresentation';
 import { getAvatarColor } from '../../../utils/avatarColor';
@@ -83,13 +85,13 @@ export default function ContactPanel({ onClose, onMembers }) {
   const media = gallery?.media || [];
   const index = media.findIndex(item => item.id === selected);
   const galleryVersion = useAppStore(s => s.galleryVersion);
-  const muteKey = 'muted:' + me?.id + ':' + currentChat?.id;
-  const [muted, setMuted] = useState(() => localStorage.getItem(muteKey) === 'yes');
+  const [muteBusy, setMuteBusy] = useState(false);
   const blocked = currentChat?.contact_status === 'blocked';
   const [blockBusy, setBlockBusy] = useState(false);
   const [closeBusy, setCloseBusy] = useState(false);
 
   const liveChat = chats.find(c => c.id === currentChat?.id);
+  const muted = chatMuted(me,liveChat ?? currentChat);
   const isOnline = Boolean(liveChat?.is_online);
   const lastActivity = !isOnline && !group ? formatLastActivity(liveChat?.last_seen_at, language) : null;
 
@@ -122,9 +124,13 @@ export default function ContactPanel({ onClose, onMembers }) {
   }, [onClose, index]);
 
   async function handleMute() {
-    localStorage.setItem(muteKey, muted ? 'no' : 'yes');
-    setMuted((v) => !v);
-    toast.success(muted ? tr("Уведомления включены") : tr("Уведомления отключены"));
+    if (!me?.id || !currentChat?.id || muteBusy) return;
+    setMuteBusy(true);
+    try {
+      const data = await setChatNotifications(currentChat.id,!muted);
+      if (data) toast.success(tr(data.notifications_muted ? "Уведомления отключены" : "Уведомления включены"));
+    } catch (error) { toast.error(error.message); }
+    finally { setMuteBusy(false); }
   }
 
   async function handleBlock() {
@@ -182,7 +188,8 @@ export default function ContactPanel({ onClose, onMembers }) {
 
       <div className={styles.actions}>
 
-        <button className={styles.actionItem} onClick={handleMute}>
+        <button className={styles.actionItem} onClick={handleMute} disabled={!me?.id || muteBusy}
+          aria-label={tr(muted ? "Включить уведомления чата" : "Отключить уведомления чата")} aria-pressed={muted}>
           <div className={styles.actionIcon}>
             {muted ? <BellIcon /> : <MuteIcon />}
           </div>

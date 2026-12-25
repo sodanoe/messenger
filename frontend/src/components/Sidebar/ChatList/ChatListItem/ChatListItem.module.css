@@ -96,3 +96,5 @@
 .item[data-archived="true"]:not(.active) { opacity: .78; }
 
 .draft { flex-shrink: 0; color: var(--work-secondary); font-size: 15px; margin-left: auto; }
+
+.muted { display: flex; flex-shrink: 0; color: var(--work-secondary); }

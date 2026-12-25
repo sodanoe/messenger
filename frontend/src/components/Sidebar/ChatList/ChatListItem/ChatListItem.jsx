@@ -6,10 +6,10 @@ import { groupIcon } from '../../../../utils/chatPresentation';
 import { getAvatarColor } from '../../../../utils/avatarColor';
 import styles from './ChatListItem.module.css';
 
-export default function ChatListItem({ id, type, channel, archived, avatarUrl, name, isOnline, hasUnread, isActive, onClick }) {
+export default function ChatListItem({ id, type, channel, archived, avatarUrl, name, isOnline, hasUnread, muted, isActive, onClick }) {
   const hasDraft = useAppStore(s => Boolean(s.drafts[id]));
   return (
-    <button type="button" aria-description={hasDraft ? tr('Черновик') : undefined} data-draft={hasDraft || undefined} data-archived={archived || undefined} data-channel={channel ? "true" : undefined} aria-current={isActive ? "true" : undefined}
+    <button type="button" aria-description={[hasDraft && tr('Черновик'),muted && tr('Уведомления отключены')].filter(Boolean).join(', ') || undefined} data-muted={muted || undefined} data-draft={hasDraft || undefined} data-archived={archived || undefined} data-channel={channel ? "true" : undefined} aria-current={isActive ? "true" : undefined}
       className={[styles.item, isActive && styles.active, hasUnread && styles.unread].filter(Boolean).join(' ')}
       onClick={onClick}>
       {!channel && <div className={styles.avatarWrap}>
@@ -23,6 +23,9 @@ export default function ChatListItem({ id, type, channel, archived, avatarUrl, n
         <div className={styles.top}>
           <div className={styles.name}>{channel ? '# ' + name : name}</div>
           {hasDraft && <span className={styles.draft} aria-hidden="true" title={tr('Черновик')}>✎</span>}
+          {muted && <span className={styles.muted} aria-hidden="true" title={tr('Уведомления отключены')}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M9 21a3 3 0 0 0 6 0M2 2l20 20"/></svg>
+          </span>}
           {hasUnread && <div className={styles.unreadDot} />}
         </div>
       </div>

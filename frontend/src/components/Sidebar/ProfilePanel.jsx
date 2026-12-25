@@ -1,5 +1,7 @@
 import { tr, useLanguage, setLanguage } from '../../i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { notificationLevel } from '../../utils/notificationPreferences';
+import { setAccountNotifications } from '../../services/notificationPreferences';
 import { api, IMAGE_ACCEPT, logoutSession, uploadAvatar } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
 import BuildVersion from '../BuildVersion';
@@ -20,11 +22,9 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
   const { setMe, setLastInvite } = useAppStore.getState();
   const fileInputRef = useRef(null);
 
-  const [notifications, setNotifications] = useState(true);
+  const notifications = notificationLevel(me);
+  const [notificationBusy, setNotificationBusy] = useState(false);
   const [presenceBusy, setPresenceBusy] = useState(false);
-  useEffect(() => {
-    setNotifications(localStorage.getItem('notifications:' + me?.id) !== 'off');
-  }, [me?.id]);
   const [editName, setEditName] = useState('');
   const [editStatus, setEditStatus] = useState('');
   const [oldPass, setOldPass] = useState('');
@@ -71,6 +71,14 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
     } catch (e) {
       toast.error(e.message);
     }
+  }
+
+  async function changeNotificationLevel(level) {
+    if (!me?.id || notificationBusy) return;
+    setNotificationBusy(true);
+    try { await setAccountNotifications(level); }
+    catch (error) { toast.error(error.message); }
+    finally { setNotificationBusy(false); }
   }
 
   async function toggleLastSeen() {
@@ -328,14 +336,14 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                       <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
                     </svg>
                   </span>
-                  <span className={styles.settingLabel}>{tr("Уведомления")}</span>
-                  <button className={`${styles.toggle} ${notifications ? styles.on : styles.off}`} onClick={() => {
-                    localStorage.setItem('notifications:' + me?.id, notifications ? 'off' : 'on');
-                    setNotifications(!notifications);
-                  }}>
-                    <div className={styles.toggleKnob} />
-                  </button>
+                  <select className={styles.language} aria-label={tr("Режим уведомлений")} value={notifications}
+                    disabled={!me?.id || notificationBusy} onChange={event => changeNotificationLevel(event.target.value)}>
+                    <option value="all">{tr("Все сообщения")}</option>
+                    <option value="mentions">{tr("Личные сообщения и упоминания")}</option>
+                    <option value="off">{tr("Отключены")}</option>
+                  </select>
                 </div>
+                <div className={styles.fieldHint}>{tr("На всех устройствах. Беззвучные чаты исключены из уведомлений, счётчики непрочитанных сохраняются.")}</div>
               </div>
               <div className={styles.fieldGroup}>
                 <div className={styles.fieldLabel}>{tr("Язык")}</div>

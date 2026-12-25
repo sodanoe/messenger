@@ -1,6 +1,6 @@
 # Модель данных
 
-Актуально для ревизии 0.9, схема `29_pinned_messages`. Источник истины — PostgreSQL 16. Redis хранит только временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox и настройки медиа.
+Актуально для ревизии 0.9, схема `30_notification_preferences`. Источник истины — PostgreSQL 16. Redis хранит только временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox и настройки медиа.
 
 ## 1. ER-диаграмма
 
@@ -38,7 +38,10 @@ erDiagram
 | `id` | integer | PK | Идентификатор |
 | `username` | varchar(64) | UNIQUE, INDEX | Логин |
 | `password_hash` | varchar(256) | NOT NULL | bcrypt |
-| `last_seen` | timestamptz | NOT NULL, default `now()`, on update | Последняя активность |
+| `last_seen` | timestamptz | NOT NULL, default `now()`, on update | Устаревший timestamp обновления профиля |
+| `last_activity_at` | timestamptz | nullable | Реальное последнее присутствие, без выдуманной истории |
+| `show_last_seen` | boolean | NOT NULL, default true | Личная настройка показа последнего присутствия |
+| `notification_level` | varchar(8) | nullable, CHECK all/mentions/off | Личная настройка уведомлений, null до явного выбора или импорта |
 
 При удалении пользователя CASCADE удаляет его сообщения, реакции, контакты, членство в чатах и инвайты. Сообщения не анонимизируются, а удаляются физически.
 
@@ -109,6 +112,9 @@ erDiagram
 | `role` | enum `chat_role` | NOT NULL, default `member` | `admin`, `member` |
 | `last_read_message_id` | integer | nullable | Позиция прочтения (миграция 14) |
 | `hidden` | boolean | NOT NULL, default false | Личная видимость direct-диалога, не влияет на ACL и историю (миграция 20) |
+| `favorite` | boolean | NOT NULL, default false | Личное избранное |
+| `manual_unread_token` | uuid | nullable | Личная отметка непрочитанного, отдельная от позиции чтения |
+| `notifications_muted` | boolean | nullable | Личное отключение уведомлений, null до явного выбора или импорта |
 
 `UNIQUE (chat_id, user_id)`, индекс `ix_chat_members_user_id`. Позиция прочтения — число, а не FK: удаление сообщения не должно откатывать позицию.
 
@@ -221,7 +227,7 @@ Redis не является источником истины. После flush:
 
 ## 4. Миграции
 
-Цепочка Alembic линейная, текущая head — `29_pinned_messages`.
+Цепочка Alembic линейная, текущая head — `30_notification_preferences`.
 
 | Ревизия | Что делает | Примечание |
 |---|---|---|
@@ -254,13 +260,14 @@ Redis не является источником истины. После flush:
 | `27_last_seen` | Фактическая активность и видимость времени | Старые данные не выдаются за присутствие, видимость по умолчанию включена |
 | `28_saved_messages` | Личные закладки сообщений | Уникальность пары пользователь/сообщение, FK на членство и сообщение, каскад удаления |
 | `29_pinned_messages` | Общие закреплённые сообщения | Каскад чата/сообщения, автор закрепления nullable, не более 50 на чат |
+| `30_notification_preferences` | Синхронизация личных уведомлений | Nullable: настройка ещё не импортирована; downgrade запрещён при наличии выбора |
 
 ### Чистая установка
 
 `python -m app.scripts.bootstrap_db`:
 
 1. Проверяет, что `CRYPTO_KEY` — 64 hex-символа.
-2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `29_pinned_messages` в одной транзакции.
+2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `30_notification_preferences` в одной транзакции.
 3. Если БД непустая:
    - при известных предыдущих ревизиях 12–18 предлагает выполнить `alembic upgrade head`;
    - при неизвестной ревизии или отсутствии ожидаемых таблиц прекращает работу.

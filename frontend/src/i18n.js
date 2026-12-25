@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 
 const english = {
+  "Режим уведомлений": "Notification mode",
+  "Все сообщения": "All messages",
+  "Личные сообщения и упоминания": "DMs and mentions",
+  "Отключены": "Off",
+  "На всех устройствах. Беззвучные чаты исключены из уведомлений, счётчики непрочитанных сохраняются.": "Across devices. Muted chats do not notify; unread indicators still work.",
+  "Включить уведомления чата": "Unmute conversation",
+  "Отключить уведомления чата": "Mute conversation",
   "Черновик": "Draft",
   "Не удалось сохранить черновик на устройстве. Текст доступен до закрытия страницы.": "Could not save your draft on this device. The text is available until you close this page.",
   "Несохранённый текст, вложения или неотправленные сообщения могут потеряться при обновлении. Продолжить?": "Unsaved text, attachments or unconfirmed messages may be lost on update. Continue?",

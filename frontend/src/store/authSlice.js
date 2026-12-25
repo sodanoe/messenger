@@ -33,6 +33,7 @@ export const authSlice = (set, get) => ({
   pinRevision: 0,
   contactRevision: 0,
   membershipRevision: 0,
+  notificationRevision: 0,
   refreshMembers: () => set(state => ({membershipRevision: state.membershipRevision + 1})),
   refreshContacts: () => set(state => ({contactRevision: state.contactRevision + 1})),
   refreshMentions: () => set(state => ({mentionRevision: state.mentionRevision + 1})),
@@ -52,7 +53,10 @@ export const authSlice = (set, get) => ({
     // the local draft namespace of the newly signed-in account.
     const saved = localStorage.getItem('msng_token');
     if (me?.id && (!saved || saved !== state.token && !sameSession(saved,state.token))) return state;
-    const profile = {me,isAdmin:Boolean(me?.is_admin)};
+    const profile = {me,isAdmin:Boolean(me?.is_admin),
+      ...(me?.id === state.me?.id && me?.notification_level !== state.me?.notification_level ?
+        {notificationRevision:state.notificationRevision+1} : {}),
+    };
     if (!me?.id || me.id === state.me?.id) return profile;
     const stored = draftStorage.open(me.id);
     // The chat list can finish loading before the verified profile.
@@ -72,6 +76,9 @@ export const authSlice = (set, get) => ({
     return {...profile,drafts,threadDrafts};
   }),
   setIsAdmin: (isAdmin) => set({ isAdmin }),
+  setNotificationLevel: notification_level => set(state => state.me && state.me.notification_level !== notification_level ? {
+    me:{...state.me,notification_level}, notificationRevision:state.notificationRevision+1,
+  } : state),
 
   syncSession: () => {
     const { token, logout } = get();
@@ -96,7 +103,7 @@ export const authSlice = (set, get) => ({
       drafts: {}, failedSends: {}, retries: {}, directDraftSends: {}, composerOperations: 0, readThrough: {}, threadDrafts: {},
       sessionVersion: state.sessionVersion + 1,
       chatVersion: state.chatVersion + 1,
-      token: null, me: null, isAdmin: false, filesVersion: 0, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0,
+      token: null, me: null, isAdmin: false, filesVersion: 0, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0, notificationRevision:0,
       currentChat: null, onlineIds: null, chats: [], chatsLoaded:false,
       lastInvite: null, customEmojis: [], inputRef: null,
     }));

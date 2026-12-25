@@ -1,5 +1,6 @@
 import { tr } from '../i18n';
 import { fetchMe } from '../services/auth';
+import { shouldNotify } from '../utils/notificationPreferences';
 import useAppStore from '../store/useAppStore';
 import toast from 'react-hot-toast';
 
@@ -10,6 +11,14 @@ export function receive(msg, sync, notifyUser) {
 
   if (msg.type === 'resync_required') {
     sync.refresh();
+    return;
+  }
+  if (msg.type === 'notification_preferences_updated') {
+    if (msg.user_id === myId) sync.reloadNotificationPreferences();
+    return;
+  }
+  if (msg.type === 'chat_notification_updated') {
+    sync.reloadChats();
     return;
   }
   if (msg.type === 'pins_updated') {
@@ -53,19 +62,19 @@ export function receive(msg, sync, notifyUser) {
     const separateTimeline = target && "last_timeline_incoming_id" in target;
     const newTimelineIncoming = msg.thread_root_id == null && msg.sender_id !== myId &&
       msg.id > (target?.last_timeline_incoming_id || 0);
+    const incoming = (newer || (separateTimeline && newTimelineIncoming)) && msg.sender_id !== myId && !msg.replay &&
+      !(store.readThrough[chatId] >= msg.id);
     if (chat?.id === chatId) {
       store.addMessage({ ...msg, content: msg.content || '', reactions: msg.reactions || [] });
       // Replies have their own personal unread state on the new API.
       if (!separateTimeline && msg.thread_root_id != null && msg.sender_id !== myId && !(store.readThrough[chatId] >= msg.id)) {
         store.setChatUnread(chatId, true);
       }
-    } else if ((newer || (separateTimeline && newTimelineIncoming)) && msg.sender_id !== myId && !msg.replay &&
-               !(store.readThrough[chatId] >= msg.id)) {
+    } else if (incoming) {
       if (msg.thread_root_id == null || !separateTimeline) store.setChatUnread(chatId, true);
-      if (localStorage.getItem('notifications:' + myId) !== 'off' &&
-          localStorage.getItem('muted:' + myId + ':' + chatId) !== 'yes') {
-        notifyUser(mentioned ? tr("Вас упомянули в {}", target?.name || tr("Чат")) : target?.name || tr("Новое сообщение"), msg.content || '');
-      }
+    }
+    if (incoming && (chat?.id !== chatId || document.hidden) && shouldNotify(store.me,target ?? {id:chatId},mentioned)) {
+      notifyUser(mentioned ? tr("Вас упомянули в {}", target?.name || tr("Чат")) : target?.name || tr("Новое сообщение"), msg.content || '');
     }
     if (!msg.replay && (newer || (separateTimeline && newTimelineIncoming))) {
       store.updateChatLastMessage(chatId, msg.content || (msg.attachment ? "📎 " + msg.attachment.name : tr("🖼 Фотография")), msg.created_at, msg.id, msg.sender_id, msg.thread_root_id);
@@ -94,9 +103,9 @@ export function receive(msg, sync, notifyUser) {
     store.refreshThreadInbox();
     if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version, msg.mentions);
     if (Array.isArray(msg.mentions)) store.refreshMentions();
-    if (msg.chat_id !== chat?.id && msg.new_mention_user_ids?.includes(myId) &&
-        localStorage.getItem('notifications:' + myId) !== 'off' && localStorage.getItem('muted:' + myId + ':' + msg.chat_id) !== 'yes') {
-      const target = store.chats.find(c => c.id === msg.chat_id);
+    const target = store.chats.find(c => c.id === msg.chat_id);
+    if ((msg.chat_id !== chat?.id || document.hidden) && msg.new_mention_user_ids?.includes(myId) &&
+        shouldNotify(store.me,target ?? {id:msg.chat_id},true)) {
       notifyUser(tr('Вас упомянули в {}', target?.name || tr('Чат')), msg.content || '');
     }
     sync.reloadChats();

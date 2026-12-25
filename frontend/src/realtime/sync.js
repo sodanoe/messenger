@@ -8,6 +8,7 @@ export function createSync() {
   let cancelled = false;
   let syncId = 0;
   let refreshId = 0;
+  let notificationId = 0;
   let retryTimer;
   let delay = 2000;
 
@@ -41,6 +42,18 @@ export function createSync() {
         state.clearCurrentChat();
       }
     } catch { retry(); }
+  }
+
+  async function reloadNotificationPreferences() {
+    const {me,sessionVersion,notificationRevision} = useAppStore.getState();
+    if (!me?.id || !Object.hasOwn(me,'notification_level')) return;
+    const run = ++notificationId;
+    try {
+      const data = await fetchPage('/users/me/notifications');
+      const live = useAppStore.getState();
+      if (!cancelled && run === notificationId && live.sessionVersion === sessionVersion &&
+          live.me?.id === me.id && live.notificationRevision === notificationRevision) live.setNotificationLevel(data.notification_level);
+    } catch { /* periodic sync or realtime hint will retry */ }
   }
 
   async function restoreHistory() {
@@ -111,18 +124,20 @@ export function createSync() {
     useAppStore.getState().refreshFiles();
     useAppStore.getState().refreshContacts();
     reloadChats();
+    reloadNotificationPreferences();
     restoreHistory();
   }
 
   function pause() {
     syncId++;
     refreshId++;
+    notificationId++;
     clearTimeout(retryTimer);
     retryTimer = null;
   }
 
   return {
-    refresh, reloadChats, restoreHistory, pause,
+    refresh, reloadChats, reloadNotificationPreferences, restoreHistory, pause,
     invalidateList: () => { refreshId++; },
     close() { cancelled = true; pause(); },
   };

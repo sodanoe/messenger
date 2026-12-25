@@ -78,11 +78,11 @@ class MembershipEvent(ChatEvent):
 
 
 class ChatUpdateEvent(ChatEvent):
-    type: Literal["chat_deleted", "chat_updated", "pins_updated"]
+    type: Literal["chat_deleted", "chat_updated", "pins_updated", "chat_notification_updated"]
 
 
 class UserEvent(ApiResponse):
-    type: Literal["user_online", "user_offline", "profile_updated", "contact_updated", "presence_privacy_updated", "saved_messages_updated"]
+    type: Literal["user_online", "user_offline", "profile_updated", "contact_updated", "presence_privacy_updated", "saved_messages_updated", "notification_preferences_updated"]
     user_id: int
 
 

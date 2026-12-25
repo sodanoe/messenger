@@ -19,6 +19,8 @@ from app.schemas.identity import normalize_username
 from app.schemas.common import (
     AvatarResponse, AvatarUploadResponse, BlockedUserResponse, UserDirectoryResponse, UserProfileResponse, UserSearchResponse,
 )
+from app.schemas.notifications import NotificationPreferenceRequest, NotificationPreferenceResponse
+from app.services.notification_preferences import NotificationPreferences
 from app.services.avatar_service import AvatarService
 from app.services.contact_service import ContactService
 from app.services.user_service import UserService
@@ -56,6 +58,7 @@ async def get_me(
         "username": current_user.username,
         "last_seen": current_user.last_seen,
         "show_last_seen": current_user.show_last_seen,
+        "notification_level": current_user.notification_level,
         "avatar_url": avatar.path if avatar else None,
         "avatar_id": avatar.id if avatar else None,
         "is_admin": current_user.username == settings.ADMIN_USERNAME,
@@ -86,6 +89,20 @@ async def update_presence_privacy(
     except RedisError:
         logging.getLogger(__name__).exception("Presence preference saved but live refresh failed")
     return {"show_last_seen": current_user.show_last_seen}
+
+
+@router.get("/me/notifications", response_model=NotificationPreferenceResponse)
+async def get_notification_preference(current_user: User = Depends(get_current_user)):
+    return {"notification_level": current_user.notification_level}
+
+
+@router.patch("/me/notifications", response_model=NotificationPreferenceResponse)
+async def update_notification_preference(
+    body: NotificationPreferenceRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await NotificationPreferences(db).set_account(current_user.id, body.level, body.if_unset)
 
 
 class ProfileUpdate(BaseModel):

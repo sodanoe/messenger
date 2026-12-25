@@ -1,11 +1,13 @@
 import { tr } from '../../../i18n';
 import useAppStore from '../../../store/useAppStore';
 import { partitionConversations } from '../../../utils/chatListFilters';
+import { chatMuted } from '../../../utils/notificationPreferences';
 import ChatListItem from './ChatListItem/ChatListItem';
 import styles from './ChatList.module.css';
 
 export default function ChatList({ chats, filter = "all" }) {
   const currentChat = useAppStore(s => s.currentChat);
+  const me = useAppStore(s => s.me);
   const { setCurrentChat } = useAppStore.getState();
 
   const { favorites, active, archived } = partitionConversations(chats, filter);
@@ -31,6 +33,7 @@ export default function ChatList({ chats, filter = "all" }) {
           name={chat.name || (chat.type === 'group' ? tr("Безымянная группа") : tr("Пользователь"))}
           isOnline={chat.is_online}
           hasUnread={chat.has_unread}
+          muted={chatMuted(me,chat)}
           isActive={current_chat_is_active(currentChat, chat)}
           avatarUrl={chat.avatar_url}
           onClick={() => setCurrentChat(chat)}

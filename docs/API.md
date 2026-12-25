@@ -144,6 +144,8 @@
   "id": 1,
   "username": "alice",
   "last_seen": "2026-12-23T15:00:00Z",
+  "show_last_seen": true,
+  "notification_level": "mentions",
   "avatar_url": "/media/avatars/users/...jpg",
   "avatar_id": 10,
   "is_admin": false,
@@ -161,6 +163,13 @@
 ```
 
 Ответ — объект как в `GET /users/me`. Имя администратора зарезервировано: попытка занять его или сменить имя админа возвращает `403`. `409` — имя занято.
+
+### Личные настройки уведомлений (0.9.29)
+
+- `GET /users/me/notifications`, также поле `notification_level` в `GET /users/me`: `null` (нет сохранённого выбора; клиент использует локальный выбор или `all`), `all`, `mentions` (личные сообщения и упоминания), `off`.
+- `PATCH /users/me/notifications` с `{"level":"mentions"}` меняет только собственную настройку. `if_unset: true` атомарно импортирует старую локальную настройку только если серверное значение ещё `null`. Ответ — фактический `notification_level`.
+- `PATCH /chats/{chat_id}/notifications` с `{"muted":true}` меняет только собственную настройку участника, 404 для постороннего. `if_unset` работает аналогично. Ответ и личный список чатов содержат `notifications_muted` (`null` эквивалентно старой локальной настройке или `false`).
+- WS `notification_preferences_updated` (user_id) и `chat_notification_updated` (chat_id) отправляются только владельцу для обновления его устройств. Настройки не изменяют историю, доступ или непрочитанные.
 
 ### `GET /users/directory?q=&cursor=&limit=50`
 
@@ -300,6 +309,7 @@
       "has_unread": false,
       "other_user_id": 2,
       "hidden": false,
+      "notifications_muted": false,
       "contact_status": "accepted",
       "status": "онлайн"
     }

@@ -4,6 +4,7 @@ import useAppStore from '../../store/useAppStore';
 import { api } from '../../services/api';
 import { useBuildUpdate } from '../../hooks/useBuildUpdate';
 import { draftStorage } from '../../utils/draftStorage';
+import { migrateLegacyNotifications } from '../../services/notificationPreferences';
 import { freshPageUrl, hasActiveComposerWork, hasUnsavedComposerWork } from '../../utils/buildUpdate';
 import { setDirectChatHidden } from '../../services/chats';
 import { locateMessage } from '../../services/messages';
@@ -43,6 +44,8 @@ export default function Sidebar() {
   const [theme, setTheme] = useState(
     () => localStorage.getItem('theme') || 'system',
   );
+
+  useEffect(() => { migrateLegacyNotifications(me,chats); }, [me,chats]);
 
   useEffect(() => {
     const { onlineIds } = useAppStore.getState();

@@ -165,6 +165,7 @@ class ChatService:
                 "has_unread": False,
                 "other_user_id": None,
                 "favorite": row.favorite,
+                "notifications_muted": row.notifications_muted,
             }
 
             if chat.type == ChatType.group:
