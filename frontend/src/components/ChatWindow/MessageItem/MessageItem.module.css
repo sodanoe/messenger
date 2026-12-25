@@ -386,3 +386,7 @@
 .threadBtn:hover { background: var(--bg3); }
 
 .mention { font-weight: 700; color: inherit; background: var(--accent-muted); border-radius: 4px; padding: 0 2px; }
+
+.moreActions { background: transparent; border: 0; color: inherit; padding: 0 3px; line-height: 1; font-size: 15px; cursor: pointer; opacity: .7; }
+@media (hover: hover) { .moreActions { opacity: 0; } .row:hover .moreActions,.moreActions:focus-visible { opacity: 1; } }
+@media (hover: none) { .replyBtn,.reactBtn { opacity: 1; } .moreActions { min-width: 24px; min-height: 24px; } }

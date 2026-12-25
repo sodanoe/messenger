@@ -1,5 +1,3 @@
-import asyncio
-import os
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -7,10 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crypto.service import (
-    async_decrypt_safe,
     async_encrypt_text,
 )
-from app.models.chat import Chat, ChatMessage, ChatType, CustomEmoji
+from app.models.chat import Chat, ChatMessage, ChatType
 from app.models.contact import ContactStatus
 from app.models.media_file import MediaFile
 from app.models.thread import MessageThread
@@ -20,16 +17,15 @@ from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.chat.mention_repo import MentionRepo
 from app.repositories.chat.message_repo import MessageRepo
-from app.repositories.chat.reaction_repo import ReactionRepo
 from app.repositories.contact_repo import ContactRepository
 from app.repositories.media_repo import MediaRepository
 from app.services import group_reads
 from app.services.attachment import attachment_fields
 from app.services.file_cleanup import remove_files
+from app.services.message_renderer import MessageRenderer, decrypt_preview
 from app.ws.notifier import ChatNotifier
 
 PAGE_SIZE = 50
-REPLY_PREVIEW_LEN = 120
 
 
 class MessageService:
@@ -40,7 +36,7 @@ class MessageService:
         self.members = MemberRepo(db)
         self.mentions = MentionRepo(db)
         self.messages = MessageRepo(db)
-        self.reactions = ReactionRepo(db)
+        self.renderer = MessageRenderer(db)
         self.contacts = ContactRepository(db)
         self.media = MediaRepository(db)
         self.notifier = ChatNotifier()
@@ -53,14 +49,6 @@ class MessageService:
         отличается от переданного. Для group-чатов смысла не имеет,
         но и не используется там."""
         return next((m.user_id for m in members if m.user_id != user_id), None)
-
-    @staticmethod
-    async def _decrypt_preview(content_encrypted: str) -> str:
-        """Расшифровывает контент и обрезает до REPLY_PREVIEW_LEN —
-        используется и для reply_to в send_message, и для reply-превью
-        в истории сообщений."""
-        text = await async_decrypt_safe(content_encrypted)
-        return text[:REPLY_PREVIEW_LEN]
 
     # ── send_message: orchestrator ─────────────────────────────────────
 
@@ -191,7 +179,7 @@ class MessageService:
         if not rows:
             raise HTTPException(410, "Сообщение уже удалено")
         msg = rows[0][0]
-        item = (await self._render(rows))[0]
+        item = (await self.renderer.render(rows))[0]
         if (item["content"], msg.media_id, msg.reply_to_id, msg.thread_root_id) != (
             content,
             media_id,
@@ -330,7 +318,7 @@ class MessageService:
             "id": orig.id,
             "sender_id": orig.sender_id,
             "sender_username": (await self.db.get(User, orig.sender_id)).username,
-            "content": await self._decrypt_preview(orig.content_encrypted),
+            "content": await decrypt_preview(orig.content_encrypted),
             "media_url": file.path if file else None,
             **(attachment_fields(file.path, file.original_name, file.size) if file else {}),
         }
@@ -353,7 +341,7 @@ class MessageService:
         next_cursor = rows[limit - 1][0].id if len(rows) > limit else None
         rows = rows[:limit]
 
-        messages = await self._render(rows)
+        messages = await self.renderer.render(rows)
 
         # Legacy clients mark only the page actually returned, never a later send.
         if mark_read and cursor is None:
@@ -364,31 +352,13 @@ class MessageService:
             "sync_cursor": position,
         }
 
-    async def _render(self, rows) -> list[dict]:
-        if not rows:
-            return []
-        reactions = await self._load_reactions_by_message(rows)
-        contents, replies = await self._decrypt_history_rows(rows)
-        messages = self._assemble_messages(rows, contents, replies, reactions)
-        roots = [row[0].id for row in rows if row[0].thread_root_id is None]
-        counts = await self.messages.thread_counts(rows[0][0].chat_id, roots)
-        mentions_by_message = await self.mentions.for_messages([item["id"] for item in messages])
-        for item, row in zip(messages, rows):
-            if item["id"] in mentions_by_message:
-                item["mentions"] = mentions_by_message[item["id"]]
-            if row[0].thread_root_id is not None:
-                item["thread_root_id"] = row[0].thread_root_id
-            elif item["id"] in counts:
-                item["thread_reply_count"] = counts[item["id"]]
-        return messages
-
     async def list_threads(self, chat_id: int, user_id: int, cursor: int | None, limit: int) -> dict:
         await self._require_history_access(chat_id, user_id)
         rows = await self.messages.list_threads(chat_id, cursor, limit + 1)
         page = rows[:limit]
         ids = list({message_id for root_id, _, last_id in page for message_id in (root_id, last_id)})
         messages = await self.messages.get_history_with_details(chat_id, None, len(ids), ids=ids) if ids else []
-        rendered = {item["id"]: item for item in await self._render(messages)}
+        rendered = {item["id"]: item for item in await self.renderer.render(messages)}
         return {
             "threads": [
                 {"root_id": root_id, "root": rendered.get(root_id), "last_reply": rendered[last_id], "reply_count": count}
@@ -405,12 +375,12 @@ class MessageService:
         roots = await self.messages.get_history_with_details(chat_id, None, 1, ids=[root_id], timeline_only=True)
         if not anchor and not roots:
             raise HTTPException(404, "Thread root not found")
-        root = (await self._render(roots))[0] if roots else None
+        root = (await self.renderer.render(roots))[0] if roots else None
         rows = await self.messages.get_history_with_details(chat_id, cursor, limit + 1, thread_root_id=root_id)
         count = (await self.messages.thread_counts(chat_id, [root_id])).get(root_id, 0)
         return {
             "root_id": root_id, "root": root,
-            "messages": await self._render(rows[:limit]),
+            "messages": await self.renderer.render(rows[:limit]),
             "next_cursor": rows[limit - 1][0].id if len(rows) > limit else None,
             "reply_count": count,
         }
@@ -436,7 +406,7 @@ class MessageService:
         )
         present = {r[0].id for r in rows}
         return {
-            "messages": await self._render(rows),
+            "messages": await self.renderer.render(rows),
             "deleted_ids": [mid for mid in ids if mid not in present],
             "sync_cursor": page[-1].version if more else end,
             "through": end,
@@ -498,92 +468,6 @@ class MessageService:
             if peer:
                 await self.notifier.messages_read(peer, chat_id, through)
         return {"has_unread": unread, "read_through": through}
-
-    async def _load_reactions_by_message(self, rows) -> dict[int, list[dict]]:
-        """Грузит реакции для всех сообщений страницы + резолвит ссылки
-        на кастомные эмодзи в URL."""
-        msg_ids = [row[0].id for row in rows]
-        all_reactions = await self.reactions.get_by_messages(msg_ids)
-
-        custom_emoji_ids = [
-            r.custom_emoji_id for r in all_reactions if r.custom_emoji_id
-        ]
-        custom_emoji_map: dict[int, str] = {}
-
-        if custom_emoji_ids:
-            ce_result = await self.db.execute(
-                select(CustomEmoji).where(CustomEmoji.id.in_(custom_emoji_ids))
-            )
-            for ce in ce_result.scalars().all():
-                custom_emoji_map[ce.id] = (
-                    f"/media/emojis/{os.path.basename(ce.file_location)}"
-                )
-
-        reactions_by_msg: dict[int, list[dict]] = {}
-        for r in all_reactions:
-            item = {"emoji": r.emoji, "user_id": r.user_id}
-            if r.custom_emoji_id and r.custom_emoji_id in custom_emoji_map:
-                item["custom_emoji_url"] = custom_emoji_map[r.custom_emoji_id]
-            reactions_by_msg.setdefault(r.message_id, []).append(item)
-
-        return reactions_by_msg
-
-    async def _decrypt_history_rows(self, rows) -> tuple[list[str], list[str]]:
-        """Параллельно расшифровывает контент сообщений и превью
-        их reply-целей."""
-        contents = await asyncio.gather(
-            *[async_decrypt_safe(row[0].content_encrypted) for row in rows]
-        )
-        reply_contents = await asyncio.gather(
-            *[
-                self._decrypt_preview(row.reply_content)
-                if row.reply_id
-                else asyncio.sleep(0, result="")
-                for row in rows
-            ]
-        )
-        return list(contents), list(reply_contents)
-
-    @staticmethod
-    def _assemble_messages(
-        rows,
-        contents: list[str],
-        reply_contents: list[str],
-        reactions_by_msg: dict[int, list[dict]],
-    ) -> list[dict]:
-        """Собирает финальный список сообщений из строк JOIN-запроса
-        и заранее расшифрованного контента."""
-        messages = []
-        for i, row in enumerate(rows):
-            msg = row[0]
-
-            reply_to_data = None
-            if row.reply_id:
-                reply_to_data = {
-                    "id": row.reply_id,
-                    "sender_id": row.reply_sender_id,
-                    "sender_username": row.reply_sender_username,
-                    "content": reply_contents[i],
-                    "media_url": row.reply_media_path,
-                    **attachment_fields(row.reply_media_path, row.reply_media_name, row.reply_media_size),
-                }
-
-            messages.append(
-                {
-                    "id": msg.id,
-                    "change_version": row.delivery_version or 0,
-                    "sender_id": msg.sender_id,
-                    "sender_username": row.sender_username,
-                    "content": contents[i],
-                    "created_at": msg.created_at,
-                    "reactions": reactions_by_msg.get(msg.id, []),
-                    "reply_to": reply_to_data,
-                    "media_url": row.media_path,
-                    **attachment_fields(row.media_path, row.media_name, row.media_size),
-                }
-            )
-
-        return messages
 
     # ── delete / edit ─────────────────────────────────────────────────────
 

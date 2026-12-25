@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-FILE_EXTENSION = ".bin"
+from app.core.media_types import FILE_EXTENSION
 FILE_TYPES = {
     ".pdf", ".txt", ".md", ".csv", ".json", ".log",
     ".zip", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp",

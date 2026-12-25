@@ -1,9 +1,10 @@
-from sqlalchemy import select, delete, func, update, and_, or_
+from sqlalchemy import select, delete, func, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime
 from app.models.media_file import MediaFile
 from app.models.chat import ChatMessage
 from app.models.avatar import ChatAvatar, UserAvatar
+from app.core.media_types import FILE_EXTENSION
 
 
 class MediaRepository:
@@ -29,14 +30,6 @@ class MediaRepository:
             select(MediaFile).where(MediaFile.id == media_id)
         )
         return result.scalar_one_or_none()
-
-    async def assign_to_message(self, media_id: int, message_id: int) -> None:
-        # Прямой UPDATE без предварительного SELECT
-        await self.db.execute(
-            update(MediaFile)
-            .where(MediaFile.id == media_id)
-            .values(message_id=message_id)
-        )
 
     @staticmethod
     def _live_reference():
@@ -91,6 +84,17 @@ class MediaRepository:
             delete(MediaFile).where(MediaFile.id.in_(ids), eligible).returning(MediaFile.path)
         )
         return list(paths)
+
+    async def gallery(self, chat_id: int, cursor: int | None, limit: int):
+        query = select(ChatMessage.id, MediaFile.path).join(
+            MediaFile, MediaFile.id == ChatMessage.media_id
+        ).where(
+            ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False),
+            ~MediaFile.path.endswith(FILE_EXTENSION),
+        )
+        if cursor is not None:
+            query = query.where(ChatMessage.id < cursor)
+        return (await self.db.execute(query.order_by(ChatMessage.id.desc()).limit(limit))).all()
 
     async def get_total_size(self, user_id: int | None = None) -> int:
         attachments = select(func.coalesce(func.sum(MediaFile.size), 0))

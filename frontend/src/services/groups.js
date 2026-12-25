@@ -1,32 +1,11 @@
 import { api } from './api';
 
-export async function getGroups() {
-  const data = await api('/chats/');
-  const chats = data.chats || [];
-  return chats
-    .filter((c) => c.type === 'group')
-    .map((c) => ({ id: c.id, name: c.name, created_by: null }));
-}
-
 export async function createGroup(name, memberIds = []) {
   return api('/chats/group', 'POST', { name, member_ids: memberIds });
 }
 
 export async function deleteGroup(groupId) {
   return api(`/chats/${groupId}`, 'DELETE');
-}
-
-export async function getGroupMessages(groupId, cursor = null, signal = undefined) {
-  const url = cursor
-    ? `/chats/${groupId}/messages?scope=timeline&cursor=${cursor}`
-    : `/chats/${groupId}/messages?scope=timeline&mark_read=false`;
-  return api(url, 'GET', null, true, signal);
-}
-
-export { postMessage as sendGroupMessage } from './sendMessage';
-
-export async function deleteGroupMessage(groupId, msgId) {
-  return api(`/chats/${groupId}/messages/${msgId}`, 'DELETE');
 }
 
 export async function getGroupMembers(groupId) {
@@ -43,8 +22,4 @@ export async function removeMember(groupId, userId) {
 
 export async function leaveGroup(groupId, myUserId) {
   return api(`/chats/${groupId}/members/${myUserId}`, 'DELETE');
-}
-
-export async function reactGroup(groupId, msgId, emoji) {
-  return api(`/chats/${groupId}/messages/${msgId}/reactions`, 'POST', { emoji });
 }

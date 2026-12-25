@@ -2,9 +2,10 @@ import FileAttachment from '../../FileAttachment';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../../i18n';
 import useAppStore from '../../../store/useAppStore';
-import { api, ATTACHMENT_ACCEPT, uploadMedia } from '../../../services/api';
+import { ATTACHMENT_ACCEPT, uploadMedia } from '../../../services/api';
 import { getThread, listThreads } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
+import { deleteMessage, markChatRead, promptEditMessage } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
@@ -158,7 +159,7 @@ export default function ThreadPanel({ chatId, initialRootId, initialMessageId, o
     if (rootId == null || !latest || latest <= (state.readThrough[chatId] || 0) || document.hidden || !nearBottom(scroll.current) || state.chatVersion !== chatVersion || readInFlight.current) return;
     readInFlight.current = true;
     try {
-      const receipt = await api(`/chats/${chatId}/read`, 'POST', { message_id: latest });
+      const receipt = await markChatRead(chatId,latest);
       if (useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().markRead(chatId, receipt?.read_through || latest);
     } catch { /* Retry on the next visible scroll/focus/reload. */ }
     finally { readInFlight.current = false; }
@@ -206,17 +207,17 @@ export default function ThreadPanel({ chatId, initialRootId, initialMessageId, o
     finally { if (mounted.current) setUploading(false); }
   }
 
-  async function mutate(path, method, body) {
-    try { await api(path, method, body); if (useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().refreshThreads(rootId); }
-    catch (e) { if (mounted.current) toast.error(e.message); }
+  async function mutate(action) {
+    try {
+      const result = await action();
+      if (result !== null && useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().refreshThreads(rootId);
+    } catch (e) { if (mounted.current) toast.error(e.message); }
   }
   function edit(msg) {
-    const content = prompt(tr('Редактировать сообщение'), msg.content || '');
-    if (!content?.trim() || [...content].length > 32768) return;
-    mutate(`/chats/${chatId}/messages/${msg.id}`, 'PUT', { new_content: content });
+    mutate(()=>promptEditMessage(chatId,msg));
   }
   function remove(id) {
-    if (confirm(tr('Удалить сообщение?'))) mutate(`/chats/${chatId}/messages/${id}`, 'DELETE');
+    if (confirm(tr('Удалить сообщение?'))) mutate(async()=>{ await deleteMessage(chatId,id); return true; });
   }
   async function react(message, emoji) {
     try {

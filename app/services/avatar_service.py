@@ -11,7 +11,7 @@ from app.models.avatar import ChatAvatar, UserAvatar
 from app.repositories.media_repo import MediaRepository
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
 from app.services.file_cleanup import commit_upload, enforce_media_quota, remove_files, reserve_upload
-from app.services.media_service import _IMAGE_EXECUTOR, MediaService
+from app.services.image_processing import IMAGE_EXECUTOR, process_image_sync, read_image
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +21,6 @@ AVATAR_DIR = Path(settings.MEDIA_DIR) / "avatars"
 # Аватарки сжимаем сильнее — они маленькие, квадратные
 AVATAR_MAX_SIZE = 512  # px
 AVATAR_QUALITY = 85
-AVATAR_COLORS = 256
 
 
 class AvatarService:
@@ -101,18 +100,17 @@ class AvatarService:
         file: UploadFile,
         subfolder: str,
     ) -> dict:
-        content, mime_type = await MediaService.read_image(file)
+        content, mime_type = await read_image(file)
 
-        # Сжатие через тот же _process_image_sync из MediaService
+        # Uses the same bounded image processor as regular uploads.
         try:
             loop = asyncio.get_running_loop()
             processed_content, ext = await loop.run_in_executor(
-                _IMAGE_EXECUTOR,
-                MediaService._process_image_sync,
+                IMAGE_EXECUTOR,
+                process_image_sync,
                 content,
                 mime_type,
                 AVATAR_MAX_SIZE,
-                AVATAR_COLORS,
                 AVATAR_QUALITY,
             )
         except Exception:

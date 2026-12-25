@@ -52,13 +52,22 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     client.headers['Authorization'] = 'Bearer '+token
     client.patch('/users/me',json={'username':'admin','status':'Restored status'}).raise_for_status()
     client.patch('/admin/media-settings',json={'quality':77}).raise_for_status()
-    chat = client.post('/chats/group',json={'name':'Restore test','member_ids':[]}).raise_for_status().json()['id']
+    invite = client.post('/auth/invite').raise_for_status().json()['code']
+    peer_name, peer_password = 'restore-peer', 'restore-peer-test-1234'
+    peer_token = client.post('/auth/register',json={'username':peer_name,'password':peer_password,'invite_code':invite}).raise_for_status().json()['access_token']
+    peer_headers = {'Authorization':'Bearer '+peer_token}
+    peer_id = client.get('/users/me',headers=peer_headers).raise_for_status().json()['id']
+    chat = client.post('/chats/group',json={'name':'Restore test','member_ids':[peer_id]}).raise_for_status().json()['id']
     image = io.BytesIO()
     Image.new('RGB',(16,16),(50,100,150)).save(image,format='JPEG')
     media = client.post('/media/upload', files={'file':('test.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
     message = client.post(f'/chats/{chat}/messages',json={'content':'Encrypted restore fixture','media_id':media['id']}).raise_for_status().json()
     actual = client.get(media['url']).raise_for_status().content
-    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'sha':hashlib.sha256(actual).hexdigest()}))
+    attachment=client.post('/media/files',files={'file':('restore.txt',b'private restore attachment','text/plain')}).raise_for_status().json()
+    thread=client.post(f'/chats/{chat}/messages',json={'content':f'Follow up @{peer_name}','media_id':attachment['id'],'thread_root_id':message['id']}).raise_for_status().json()
+    image.seek(0)
+    sticker=client.post('/emojis/',headers=peer_headers,data={'shortcode':'restore_sticker'},files={'file':('sticker.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
+    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'sha':hashlib.sha256(actual).hexdigest(),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id']}))
 PY
 bash install.sh backup "$qa/backup"
 # Restore to a new project with the same already-built images. Existing source
@@ -91,8 +100,18 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
         client.headers['Authorization']='Bearer '+token
         assert client.get('/users/me').raise_for_status().json()['status']=='Restored status'
         assert client.get('/admin/media-settings').raise_for_status().json()['quality']==77
-        history=client.get(f'/chats/{fixture["chat"]}/messages?mark_read=false').raise_for_status().json()['messages']
+        history=client.get(f'/chats/{fixture["chat"]}/messages?scope=timeline&mark_read=false').raise_for_status().json()['messages']
         assert history[0]['content']=='Encrypted restore fixture' and history[0]['id']==fixture['id']
         assert hashlib.sha256(client.get(fixture['url']).raise_for_status().content).hexdigest()==fixture['sha']
-print('PASS: consistent backup; restored encrypted history, media, profile, settings; old sessions rejected; original remained intact after update')
+        peer_previous={'Authorization':'Bearer '+fixture['peer_token']}
+        assert client.get('/users/me',headers=peer_previous).status_code==(200 if port=='ORIGIN_PORT' else 401)
+        peer=client.post('/auth/login',json={'username':fixture['peer_name'],'password':fixture['peer_password']}).raise_for_status().json()['access_token']
+        peer_headers={'Authorization':'Bearer '+peer}
+        thread=client.get(f'/chats/{fixture["chat"]}/threads/{fixture["id"]}/messages',headers=peer_headers).raise_for_status().json()['messages'][0]
+        assert thread['id']==fixture['thread'] and thread['attachment']['name']=='restore.txt'
+        assert client.get(fixture['file'],headers=peer_headers).raise_for_status().content==b'private restore attachment'
+        assert any(item['message_id']==fixture['thread'] for item in client.get('/mentions/',headers=peer_headers).raise_for_status().json()['mentions'])
+        assert any(item['message_id']==fixture['id'] for item in client.post('/search/messages',headers=peer_headers,json={'q':'Encrypted restore fixture'}).raise_for_status().json()['results'])
+        assert next(item for item in client.get('/emojis/',headers=peer_headers).raise_for_status().json()['emojis'] if item['id']==fixture['sticker'])['can_delete'] is True
+print('PASS: consistent backup; restored encrypted history, media, ordinary file, thread, mention, search, sticker ownership, profile, settings; old sessions rejected; original remained intact after update')
 PY

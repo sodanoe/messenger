@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 
 const english = {
+  "Показать пароль": "Show password",
+  "Скрыть пароль": "Hide password",
+  "Действия с сообщением": "Message actions",
+  "Введите текст сообщения": "Enter message text",
+  "Контакт": "Contact",
+  "Чат недоступен. Обновите список.": "Chat unavailable. Refresh the list.",
   "Стикеры организации": "Organization stickers",
   "Закрытая группа": "Private group",
   "Создать закрытую группу": "Create a private group",
@@ -143,7 +149,6 @@ const english = {
   "Имя, статус": "Name, status",
   "Настройки": "Settings",
   "Тема, уведомления, язык": "Theme, notifications, language",
-  "Избранное": "Favorites",
   "Сохранённые сообщения": "Saved messages",
   "Конфиденциальность": "Privacy",
   "Сменить пароль": "Change password",
@@ -170,7 +175,6 @@ const english = {
   "Введите новый пароль": "Enter new password",
   "Повторите новый пароль": "Repeat new password",
   "После смены пароля нужно войти заново на всех устройствах.": "You will need to sign in again on all devices after changing your password.",
-  "Нет сохранённых сообщений": "No saved messages",
   "Заполни все поля": "Complete all fields",
   "Вход": "Sign in",
   "Регистрация": "Registration",
@@ -260,7 +264,6 @@ const english = {
   "Выбери файл и введи название": "Choose a file and enter a name",
   "Загружено!": "Uploaded!",
   "+ Управление стикерами": "+ Manage stickers",
-  "Мои стикеры": "My stickers",
   "Стикеров пока нет": "No stickers yet",
   "Удалить": "Delete",
   "Добавить стикер": "Add sticker",

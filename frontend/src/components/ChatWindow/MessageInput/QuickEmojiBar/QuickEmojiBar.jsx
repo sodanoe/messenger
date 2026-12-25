@@ -210,7 +210,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
               ref={fileInputRef}
               onChange={(e) => handleFileSelect(e.target.files[0])}
               style={{ display: 'none' }}
-              accept="image/*"
+              accept="image/png,image/jpeg,image/gif,image/webp"
             />
 
             <input

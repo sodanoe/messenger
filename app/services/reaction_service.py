@@ -1,5 +1,3 @@
-import os
-
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -12,6 +10,7 @@ from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.chat.message_repo import MessageRepo
 from app.repositories.chat.reaction_repo import ReactionRepo
 from app.ws.notifier import ChatNotifier
+from app.services.reaction_presenter import render_reactions
 
 
 MAX_REACTIONS_PER_USER = 20
@@ -64,8 +63,7 @@ class ReactionService:
             return
 
         member_ids = await self.members.get_member_ids(msg.chat_id)
-        reactions = await self.reactions.get_by_message(msg.id)
-        reactions_data = await self._build_reactions_data(reactions)
+        reactions_data = (await render_reactions(self.reactions,[msg.id])).get(msg.id,[])
         await self.notifier.reaction_update(
             member_ids, msg.chat_id, message_id, reactions_data, version
         )
@@ -88,28 +86,7 @@ class ReactionService:
         await self.db.commit()
 
         member_ids = await self.members.get_member_ids(msg.chat_id)
-        reactions = await self.reactions.get_by_message(msg.id)
-        reactions_data = await self._build_reactions_data(reactions)
+        reactions_data = (await render_reactions(self.reactions,[msg.id])).get(msg.id,[])
         await self.notifier.reaction_update(
             member_ids, msg.chat_id, message_id, reactions_data, version
         )
-
-    async def _build_reactions_data(self, reactions) -> list[dict]:
-        custom_emoji_ids = [r.custom_emoji_id for r in reactions if r.custom_emoji_id]
-        custom_emoji_map: dict[int, str] = {}
-        if custom_emoji_ids:
-            result = await self.db.execute(
-                select(CustomEmoji).where(CustomEmoji.id.in_(custom_emoji_ids))
-            )
-            for ce in result.scalars().all():
-                custom_emoji_map[ce.id] = (
-                    f"/media/emojis/{os.path.basename(ce.file_location)}"
-                )
-
-        data = []
-        for r in reactions:
-            item = {"emoji": r.emoji, "user_id": r.user_id}
-            if r.custom_emoji_id and r.custom_emoji_id in custom_emoji_map:
-                item["custom_emoji_url"] = custom_emoji_map[r.custom_emoji_id]
-            data.append(item)
-        return data

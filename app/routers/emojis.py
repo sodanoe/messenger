@@ -11,7 +11,8 @@ from app.core.rate_limit import rate_limit
 from app.models.user import User
 from app.schemas.ids import PathId
 from app.schemas.common import EmojiListResponse, EmojiResponse
-from app.services.emoji_service import ALLOWED_MIME_EXT, EMOJI_DIR, EmojiService
+from app.core.media_types import STICKER_MIME_EXT
+from app.services.emoji_service import EMOJI_DIR, EmojiService
 
 router = APIRouter(prefix="/emojis", tags=["emojis"])
 
@@ -31,7 +32,7 @@ async def list_emojis(
 @router.get(
     "/{shortcode}.png",
     response_class=FileResponse,
-    responses={200: {"content": {mime: {"schema": {"type": "string", "format": "binary"}} for mime in ALLOWED_MIME_EXT}}},
+    responses={200: {"content": {mime: {"schema": {"type": "string", "format": "binary"}} for mime in STICKER_MIME_EXT}}},
 )
 async def get_emoji_image(shortcode: str = ApiPath(min_length=1, max_length=64), db: AsyncSession = Depends(get_db)):
     """Отдача файла эмодзи по shortcode"""
@@ -42,7 +43,7 @@ async def get_emoji_image(shortcode: str = ApiPath(min_length=1, max_length=64),
         raise HTTPException(status_code=404, detail="Emoji not found")
 
     path = Path(emoji.file_location).resolve()
-    mime = next((mime for mime, ext in ALLOWED_MIME_EXT.items() if path.suffix.lower() == "." + ext), None)
+    mime = next((mime for mime, ext in STICKER_MIME_EXT.items() if path.suffix.lower() == "." + ext), None)
     if not mime or not path.is_relative_to(Path(EMOJI_DIR).resolve()) or not path.is_file():
         raise HTTPException(status_code=404, detail="File not found")
 

@@ -364,10 +364,9 @@ test('Открытие и фоновая загрузка чата не подт
   const state = env.get();
   state.setChatUnread(env.group.id, true);
   state.setCurrentChat(env.group);
-  const { getGroupMessages } = await env.load('services/groups.js');
-  const { getMessages } = await env.load('services/contacts.js');
-  await getGroupMessages(env.group.id);
-  await getMessages(env.direct.id);
+  const { getTimeline } = await env.load('services/messages.js');
+  await getTimeline(env.group.id);
+  await getTimeline(env.direct.id);
   assert.equal(env.get().chats.find(c => c.id === env.group.id).has_unread, true);
   assert.ok(env.calls.every(c => c.url.endsWith('?scope=timeline&mark_read=false')));
 });

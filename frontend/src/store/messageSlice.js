@@ -141,6 +141,7 @@ export const messageSlice = (set) => ({
 
   removeMessage: (msgId) =>
     set((state) => {
+      if (state.deletedIds.has(msgId)) return state;
       const deletedIds = new Set(state.deletedIds).add(msgId);
       const threadCounts = new Map(state.threadCounts);
       threadCounts.delete(msgId);

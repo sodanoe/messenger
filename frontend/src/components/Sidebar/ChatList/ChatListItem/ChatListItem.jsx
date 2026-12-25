@@ -1,6 +1,7 @@
 import { tr, useLanguage } from '../../../../i18n';
 import { Avatar } from '../../../PrivateImage';
 import { initials } from '../../../../utils/format';
+import { groupIcon, groupKind } from '../../../../utils/chatPresentation';
 import { getAvatarColor } from '../../../../utils/avatarColor';
 import useAppStore from '../../../../store/useAppStore';
 import styles from './ChatListItem.module.css';
@@ -32,8 +33,8 @@ export default function ChatListItem({
     }
     if (fileName) return "📎 " + fileName;
     if (mediaId) return tr("🖼 Фотография");
-    if (channel) return tr(channel.visibility === 'private' ? "Приватный канал" : "Публичный канал");
-    return type === 'group' ? tr("Закрытая группа") : tr("Напишите первым...");
+    if (channel) return groupKind(channel);
+    return type === 'group' ? groupKind(null) : tr("Напишите первым...");
   };
 
   function formatTime(dateString) {
@@ -48,7 +49,7 @@ export default function ChatListItem({
   }
 
   return (
-    <div
+    <button type="button" aria-current={isActive ? "true" : undefined}
       className={`${styles.item} ${isActive ? styles.active : ''} ${hasUnread ? styles.unread : ''}`}
       onClick={onClick}
     >
@@ -57,7 +58,7 @@ export default function ChatListItem({
           className={`${styles.avatar} ${type === 'group' ? styles.group : ''}`}
           style={type !== 'group' ? { background: getAvatarColor(name) } : {}}
         >
-          <Avatar path={avatarUrl}>{type === 'group' ? (channel?.visibility === 'private' ? '🔒' : channel ? '#' : '👥') : initials(name)}</Avatar>
+          <Avatar path={avatarUrl}>{type === 'group' ? groupIcon(channel) : initials(name)}</Avatar>
         </div>
         {isOnline && <div className={styles.onlineDot} />}
       </div>
@@ -72,6 +73,6 @@ export default function ChatListItem({
         </div>
         <div className={styles.sub}>{renderSubText()}</div>
       </div>
-    </div>
+    </button>
   );
 }

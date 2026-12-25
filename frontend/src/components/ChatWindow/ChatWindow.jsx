@@ -1,8 +1,8 @@
 import { tr } from '../../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
-import { getMessages } from '../../services/contacts';
-import { getGroupMessages } from '../../services/groups';
+import { getTimeline } from '../../services/messages';
+import { groupIcon, groupKind } from '../../utils/chatPresentation';
 import toast from 'react-hot-toast';
 import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
@@ -91,20 +91,18 @@ export default function ChatWindow({
       : false;
 
   const chatId = currentChat?.id;
-  const chatType = currentChat?.type;
   const userId = me?.id;
   useEffect(() => {
     if (!chatId || !userId) return;
-    let active = true;
-    const load = chatType === 'direct' ? getMessages : getGroupMessages;
-    const task = load(chatId).then(data => {
-      if (active) mergeHistory(chatVersion, data.messages, data.next_cursor, data.sync_cursor);
+    const controller = new AbortController();
+    const task = getTimeline(chatId,null,controller.signal).then(data => {
+      if (!controller.signal.aborted) mergeHistory(chatVersion, data.messages, data.next_cursor, data.sync_cursor);
     }).catch(error => {
-      if (active) toast.error(error.message || tr("Не удалось загрузить историю"));
+      if (!controller.signal.aborted) toast.error(error.message || tr("Не удалось загрузить историю"));
     });
     initialHistory.current = {version:chatVersion, task};
-    return () => { active = false; };
-  }, [chatId, chatType, chatVersion, userId, mergeHistory]);
+    return () => controller.abort();
+  }, [chatId, chatVersion, userId, mergeHistory]);
 
   // Mention/search navigation pages through the real timeline instead of
   // inserting an isolated older message and corrupting the scroll cursor.
@@ -126,17 +124,16 @@ export default function ChatWindow({
       try {
         if (initialHistory.current?.version === chatVersion) await initialHistory.current.task;
         if (obsolete()) return;
-        const load = chatType === 'direct' ? getMessages : getGroupMessages;
         let live = useAppStore.getState();
         if (live.syncCursor == null) {
-          const page = await load(chatId, null, controller.signal);
+          const page = await getTimeline(chatId, null, controller.signal);
           if (obsolete()) return;
           mergeHistory(chatVersion,page.messages,page.next_cursor,page.sync_cursor);
           live = useAppStore.getState();
         }
         while (!live.messages.some(msg => msg.id === messageId) && live.hasMore && live.nextCursor > messageId) {
           const cursor = live.nextCursor;
-          const page = await load(chatId,cursor,controller.signal);
+          const page = await getTimeline(chatId,cursor,controller.signal);
           if (obsolete()) return;
           // Do not move the cursor backwards if normal scrolling fetched this page too.
           if (useAppStore.getState().nextCursor === cursor) mergeHistory(chatVersion,page.messages,page.next_cursor);
@@ -152,7 +149,7 @@ export default function ChatWindow({
     }
     jump();
     return () => controller.abort();
-  }, [messageJump, chatId, chatType, chatVersion, mergeHistory, setSearchOpen]);
+  }, [messageJump, chatId, chatVersion, mergeHistory, setSearchOpen]);
 
   const q = searchOpen && !fullSearch ? searchQuery.trim().toLowerCase() : "";
   const searchResults = q ? messages.filter(m => m.content?.toLowerCase().includes(q)) : [];
@@ -273,7 +270,7 @@ export default function ChatWindow({
           className={`${styles.avatar} ${currentChat.type === 'group' ? styles.groupAvatar : ''}`}
           style={currentChat.type !== 'group' ? { background: getAvatarColor(currentChat.name) } : {}}
         >
-          <Avatar path={currentChat.avatar_url}>{currentChat.type === 'group' ? (currentChat.channel?.visibility === 'private' ? '🔒' : currentChat.channel ? '#' : '👥') : initials(currentChat.name)}</Avatar>
+          <Avatar path={currentChat.avatar_url}>{currentChat.type === 'group' ? groupIcon(currentChat.channel) : initials(currentChat.name)}</Avatar>
         </div>
         <div className={styles.headerInfo}>
           <button type="button" className={styles.chatName} title={tr("К последнему сообщению")}
@@ -284,7 +281,7 @@ export default function ChatWindow({
             </div>
           )}
           {currentChat.type === 'group' && (
-            <div className={styles.status}>{currentChat.channel ? `#${currentChat.channel.slug} · ${tr(currentChat.channel.visibility === 'private' ? "Приватный канал" : "Публичный канал")}` : tr("Закрытая группа")}</div>
+            <div className={styles.status}>{groupKind(currentChat.channel,true)}</div>
           )}
         </div>
         <div className={styles.headerActions}>

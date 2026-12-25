@@ -20,6 +20,7 @@ cleanup() {
             return 1
         fi
     fi
+    docker image rm "$MESSENGER_PROJECT-api:local" "$MESSENGER_PROJECT-web:local" >/dev/null 2>&1 || true
     rm -rf -- "$qa"
 }
 trap cleanup EXIT

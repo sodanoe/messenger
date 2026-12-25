@@ -1,8 +1,8 @@
 import { tr } from '../i18n';
 import { api } from './api';
 
-export async function searchUsers(q) {
-  return api(`/users/search?q=${encodeURIComponent(q)}`);
+export async function searchUsers(q, signal = undefined) {
+  return api(`/users/search?q=${encodeURIComponent(q)}`, "GET", null, true, signal);
 }
 
 export async function getContacts() {
@@ -19,21 +19,4 @@ export async function ensureContact(username) {
       throw new Error(tr("Контакт недоступен"));
     }
   }
-}
-
-export async function getMessages(chatId, cursor = null, signal = undefined) {
-  const url = cursor
-    ? `/chats/${chatId}/messages?scope=timeline&cursor=${cursor}`
-    : `/chats/${chatId}/messages?scope=timeline&mark_read=false`;
-  return api(url, 'GET', null, true, signal);
-}
-
-export { postMessage as sendDM } from './sendMessage';
-
-export async function deleteDM(chatId, msgId) {
-  return api(`/chats/${chatId}/messages/${msgId}`, 'DELETE');
-}
-
-export async function reactDM(chatId, msgId, emoji) {
-  return api(`/chats/${chatId}/messages/${msgId}/reactions`, 'POST', { emoji });
 }

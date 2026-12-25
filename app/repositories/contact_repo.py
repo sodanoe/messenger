@@ -27,18 +27,6 @@ class ContactRepository:
         )
         return result.scalar_one_or_none()
 
-    # TODO: remove
-    # async def get_by_id_and_owner(
-    #     self, contact_id: int, user_id: int
-    # ) -> Contact | None:
-    #     result = await self.db.execute(
-    #         select(Contact).where(
-    #             Contact.id == contact_id,
-    #             Contact.user_id == user_id,
-    #         )
-    #     )
-    #     return result.scalar_one_or_none()
-
     async def mutual_ids(self, user_id: int) -> list[int]:
         reverse = Contact.__table__.alias("reverse_contact")
         query = (

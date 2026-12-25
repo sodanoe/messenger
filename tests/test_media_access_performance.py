@@ -59,6 +59,15 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(error.exception.status_code, 404)
         self.db.scalar.assert_not_awaited()
 
+    async def test_symlink_loop_rejected_without_db_query(self):
+        from app.routers.media import download_media
+        loop = self.root / "loop.jpg"
+        loop.symlink_to(loop)
+        with self.assertRaises(HTTPException) as error:
+            await download_media("loop.jpg", self.request, self.user, self.db)
+        self.assertEqual(error.exception.status_code, 404)
+        self.db.scalar.assert_not_awaited()
+
     async def test_auth_records_measurements_without_exposing_credentials(self):
         from app.core.deps import get_current_user
 

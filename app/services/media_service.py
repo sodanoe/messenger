@@ -1,57 +1,28 @@
 import asyncio
-import io
 import logging
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
-from PIL import Image, ImageOps, ImageSequence
-from pillow_heif import register_heif_opener
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.repositories.media_repo import MediaRepository
-from app.services.attachment import FILE_EXTENSION, attachment_name, check_file_content
+from app.core.media_types import FILE_EXTENSION
+from app.services.attachment import attachment_name, check_file_content
+from app.services.image_processing import IMAGE_EXECUTOR, process_image_sync, read_image
 from app.services.file_cleanup import commit_upload, enforce_media_quota, remove_files, reserve_upload
-
-# Ограниченный пул для обработки изображений (2 потока максимум)
-_IMAGE_EXECUTOR = ThreadPoolExecutor(max_workers=2)
-
-# HEIC support
-register_heif_opener()
 
 logger = logging.getLogger(__name__)
 
 
 class MediaService:
-    ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif"}
-    ALLOWED_MIMES = {
-        "image/jpeg",
-        "image/png",
-        "image/gif",
-        "image/webp",
-        "image/heic",
-        "image/heif",
-    }
-
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self.repo = MediaRepository(db)
         self.media_dir = Path(settings.MEDIA_DIR)
-
-    async def _get_setting(self, key: str, default: int) -> int:
-        """Одиночный get (оставлен для обратной совместимости)."""
-        try:
-            from app.core.redis_client import get_redis
-
-            val = await get_redis().get(f"admin:media:{key}")
-            return int(val) if val else default
-        except Exception as e:
-            logger.warning("Redis unavailable for %s (%s)", key, type(e).__name__)
-            return default
 
     async def _get_settings_bulk(
         self,
@@ -70,49 +41,26 @@ class MediaService:
             logger.warning("Redis unavailable for bulk settings (%s)", type(e).__name__)
             return dict(keys_defaults)
 
-    @classmethod
-    async def read_image(cls, file: UploadFile) -> tuple[bytes, str]:
-        content = await file.read(settings.MEDIA_MAX_UPLOAD_MB * 1024 * 1024 + 1)
-
-        if len(content) > settings.MEDIA_MAX_UPLOAD_MB * 1024 * 1024:
-            raise HTTPException(
-                status_code=413,
-                detail=f"File too large. Max {settings.MEDIA_MAX_UPLOAD_MB}MB",
-            )
-
-        mime_type = cls._guess_mime(content[:1024])
-
-        if mime_type not in cls.ALLOWED_MIMES:
-            raise HTTPException(
-                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                detail="Only images (JPEG, PNG, GIF, WebP, HEIC) are allowed",
-            )
-
-        return content, mime_type
-
     async def upload(self, user_id: int, file: UploadFile) -> dict:
-        content, mime_type = await self.read_image(file)
-        # Один mget вместо 3 последовательных get
+        content, mime_type = await read_image(file)
+        # One MGET for the actual active image settings.
         _s = await self._get_settings_bulk(
             {
                 "max_size": settings.MEDIA_MAX_SIZE,
-                "colors": settings.MEDIA_COLORS,
                 "quality": settings.MEDIA_QUALITY,
             }
         )
         max_size = _s["max_size"]
-        colors = _s["colors"]
         quality = _s["quality"]
 
         try:
             loop = asyncio.get_running_loop()
             processed_content, ext = await loop.run_in_executor(
-                _IMAGE_EXECUTOR,
-                self._process_image_sync,
+                IMAGE_EXECUTOR,
+                process_image_sync,
                 content,
                 mime_type,
                 max_size,
-                colors,
                 quality,
             )
         except Exception as e:
@@ -161,119 +109,6 @@ class MediaService:
             "original_name": media.original_name,
             "size": media.size,
         }
-
-    @staticmethod
-    def _process_image_sync(
-        content: bytes,
-        mime_type: str,
-        max_size: int,
-        colors: int,
-        quality: int,
-    ) -> tuple[bytes, str]:
-        img = Image.open(
-            io.BytesIO(content), formats=("JPEG", "PNG", "WEBP", "GIF", "HEIF")
-        )
-        if img.width * img.height > 50_000_000:
-            raise ValueError("Image too large")
-
-        # 1. ОБРАБОТКА GIF (отдельная логика для сохранения анимации)
-        if mime_type == "image/gif":
-            frames = []
-            # Сохраняем длительность кадров из оригинала
-            duration = img.info.get("duration", 100)
-
-            for frame in ImageSequence.Iterator(img):
-                # Копируем кадр, так как Iterator меняет состояние объекта img
-                if (
-                    len(frames) >= 500
-                    or (len(frames) + 1) * img.width * img.height > 50_000_000
-                ):
-                    raise ValueError("Animation too large")
-                curr = frame.copy()
-
-                # Ресайз кадра, если он превышает лимит
-                if max_size and max(curr.size) > max_size:
-                    ratio = max_size / max(curr.size)
-                    new_size = (
-                        max(1, int(curr.size[0] * ratio)),
-                        max(1, int(curr.size[1] * ratio)),
-                    )
-                    curr = curr.resize(new_size, Image.Resampling.LANCZOS)
-
-                frames.append(curr)
-
-            if not frames:
-                raise ValueError("Empty GIF")
-
-            output = io.BytesIO()
-            # Сохраняем как анимированный GIF
-            frames[0].save(
-                output,
-                format="GIF",
-                save_all=True,
-                append_images=frames[1:],
-                optimize=True,
-                loop=0,  # Бесконечный цикл
-                duration=duration,
-            )
-            return output.getvalue(), ".gif"
-
-        # 2. ОБРАБОТКА СТАТИЧНЫХ ИЗОБРАЖЕНИЙ (JPEG, PNG, WEBP, HEIC)
-        # Применяем поворот на основе EXIF (для iPhone) только здесь
-        img = ImageOps.exif_transpose(img)
-
-        # Нормализация цвета (удаление прозрачности для JPEG)
-        if img.mode in ("RGBA", "LA", "P"):
-            background = Image.new("RGB", img.size, (255, 255, 255))
-            if img.mode == "P":
-                img = img.convert("RGBA")
-
-            # Используем альфа-канал как маску, если он есть
-            mask = img.split()[-1] if img.mode == "RGBA" else None
-            background.paste(img, mask=mask)
-            img = background
-        elif img.mode != "RGB":
-            img = img.convert("RGB")
-
-        # Ресайз статики
-        if max_size and max(img.size) > max_size:
-            ratio = max_size / max(img.size)
-            new_size = (
-                max(1, int(img.size[0] * ratio)),
-                max(1, int(img.size[1] * ratio)),
-            )
-            img = img.resize(new_size, Image.Resampling.LANCZOS)
-
-        output = io.BytesIO()
-        img.save(
-            output,
-            format="JPEG",
-            quality=quality,
-            optimize=True,
-            progressive=True,
-            subsampling="4:2:0",
-        )
-
-        return output.getvalue(), ".jpg"
-
-    @staticmethod
-    def _guess_mime(header: bytes) -> str:
-        if header.startswith(b"\xff\xd8\xff"):
-            return "image/jpeg"
-        if header.startswith(b"\x89PNG\r\n\x1a\n"):
-            return "image/png"
-        if header.startswith(b"GIF87a") or header.startswith(b"GIF89a"):
-            return "image/gif"
-        if header.startswith(b"RIFF") and b"WEBP" in header[:12]:
-            return "image/webp"
-        if header[4:8] == b"ftyp" and header[8:12] in (
-            b"heic",
-            b"heif",
-            b"heix",
-            b"mif1",
-        ):
-            return "image/heic"
-        return "application/octet-stream"
 
     async def cleanup_old_files(self) -> int:
         # Each worker starts a scheduler. Only one may run cleanup at a time.

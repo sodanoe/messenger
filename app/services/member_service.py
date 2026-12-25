@@ -18,16 +18,6 @@ class MemberService:
         self.members = MemberRepo(db)
         self.notifier = ChatNotifier()
 
-    async def get_other_member_id(self, chat_id: int, me: int) -> int:
-        members = await self.members.get_members(chat_id)
-        for m in members:
-            if m.user_id != me:
-                return m.user_id
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Chat member not found",
-        )
-
     async def get_members(self, chat_id: int, requester_id: int) -> dict:
         if not await self.members.get_single_member(chat_id, requester_id):
             raise HTTPException(

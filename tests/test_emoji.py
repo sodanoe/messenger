@@ -238,3 +238,42 @@ def test_only_uploader_or_admin_can_delete_shared_emoji(client, make_user, admin
 def test_admin_account_cannot_be_deleted(client, admin_token):
     assert client.delete("/users/me",headers=auth(admin_token)).status_code==403
     assert client.get("/users/me",headers=auth(admin_token)).raise_for_status().json()["is_admin"]
+
+
+@pytest.mark.skipif(not HAS_PILLOW, reason="Pillow not installed")
+def test_custom_reaction_has_same_url_in_rest_and_ws(client, make_user):
+    import json
+    from websockets.sync.client import connect
+    owner,peer=make_user(),make_user()
+    a,b=auth(owner["token"]),auth(peer["token"])
+    emoji,_=_upload_emoji(client,owner["token"])
+    data=emoji.raise_for_status().json()
+    token=f":{data['shortcode']}:"
+    group=client.post("/chats/group",headers=a,json={"name":"Sticker reaction","member_ids":[peer["id"]]}).raise_for_status().json()["id"]
+    path=f"/chats/{group}"
+    try:
+        msg=client.post(path+"/messages",headers=a,json={"content":"reaction"}).raise_for_status().json()["id"]
+        ticket=client.post("/auth/ws/ticket",headers=b).raise_for_status().json()["ticket"]
+        wsurl=str(client.base_url).rstrip("/").replace("http","ws",1)+"/ws?ticket="+ticket
+        with connect(wsurl,open_timeout=5) as ws:
+            ws.send("ping:sync")
+            for _ in range(10):
+                if json.loads(ws.recv(timeout=5))["type"]=="pong":
+                    break
+            client.post(path+f"/messages/{msg}/reactions",headers=a,json={"emoji":token}).raise_for_status()
+            for _ in range(10):
+                event=json.loads(ws.recv(timeout=5))
+                if event["type"]=="reaction_update":
+                    break
+            else:
+                raise AssertionError("Missing reaction update")
+            rendered=client.get(path+"/messages",headers=b).raise_for_status().json()["messages"][0]["reactions"]
+            assert rendered==event["reactions"]
+            assert rendered[0]["custom_emoji_url"]==data["url"]
+        client.delete(f"/emojis/{data['id']}",headers=a).raise_for_status()
+        rendered=client.get(path+"/messages",headers=b).raise_for_status().json()["messages"][0]["reactions"]
+        assert rendered[0]["emoji"]==token and not rendered[0].get("custom_emoji_url")
+        client.delete(path+f"/messages/{msg}/reactions/{token}",headers=a).raise_for_status()
+    finally:
+        client.delete(f"/emojis/{data['id']}",headers=a)
+        client.delete(path,headers=a).raise_for_status()

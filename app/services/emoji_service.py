@@ -1,34 +1,20 @@
 import asyncio
-import io
 import re
 import os
 import uuid
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
-from PIL import Image, ImageSequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.repositories.emoji_repo import EmojiRepo
 from app.services.file_cleanup import commit_upload, remove_files, reserve_upload
-from app.services.media_service import _IMAGE_EXECUTOR
+from app.services.image_processing import IMAGE_EXECUTOR, validate_sticker
+from app.core.media_types import STICKER_MIME_EXT
 
 EMOJI_DIR = os.path.join(settings.MEDIA_DIR, "emojis")
 MAX_SIZE = 512 * 1024  # 512 KB
-
-# Расширение ВСЕГДА берётся отсюда по провалидированному content_type,
-# НИКОГДА из file.filename (контролируется клиентом). Иначе StaticFiles
-# отдаёт файл с Content-Type по расширению (.svg -> image/svg+xml,
-# .html -> text/html), и встроенный <script> исполняется в origin'е
-# приложения при прямой навигации на /media/emojis/....
-ALLOWED_MIME_EXT = {
-    "image/png": "png",
-    "image/gif": "gif",
-    "image/webp": "webp",
-    "image/jpeg": "jpg",
-}
-
 
 class EmojiService:
     def __init__(self, db: AsyncSession) -> None:
@@ -58,7 +44,7 @@ class EmojiService:
                 detail="Shortcode может содержать только буквы, цифры и _",
             )
 
-        if file.content_type not in ALLOWED_MIME_EXT:
+        if file.content_type not in STICKER_MIME_EXT:
             raise HTTPException(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                 detail="Разрешены: png, gif, webp, jpeg",
@@ -73,13 +59,13 @@ class EmojiService:
 
         try:
             await asyncio.get_running_loop().run_in_executor(
-                _IMAGE_EXECUTOR, self._validate, data, file.content_type
+                IMAGE_EXECUTOR, validate_sticker, data, file.content_type
             )
         except Exception:
             raise HTTPException(400, "Файл повреждён или слишком сложный") from None
 
         os.makedirs(EMOJI_DIR, exist_ok=True)
-        ext = ALLOWED_MIME_EXT[file.content_type]
+        ext = STICKER_MIME_EXT[file.content_type]
         filename = f"{shortcode}_{uuid.uuid4().hex[:8]}.{ext}"
         filepath = os.path.join(EMOJI_DIR, filename)
         await reserve_upload(self.db, Path(EMOJI_DIR), len(data))
@@ -99,17 +85,6 @@ class EmojiService:
             "url": f"/media/emojis/{filename}",
             "can_delete": True,
         }
-
-    @staticmethod
-    def _validate(data: bytes, mime: str) -> None:
-        with Image.open(io.BytesIO(data), formats=("PNG", "GIF", "WEBP", "JPEG")) as img:
-            if Image.MIME.get(img.format) != mime or max(img.size) > 2048:
-                raise ValueError("Unexpected image format or dimensions")
-            pixels = img.width * img.height
-            for index, frame in enumerate(ImageSequence.Iterator(img)):
-                if index >= 250 or (index + 1) * pixels > 20_000_000:
-                    raise ValueError("Sticker animation too large")
-                frame.load()
 
     async def delete(self, emoji_id: int, user_id: int, is_admin: bool) -> None:
         emoji = await self.repo.get_by_id(emoji_id, lock=True)

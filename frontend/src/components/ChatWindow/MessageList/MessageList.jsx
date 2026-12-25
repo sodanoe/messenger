@@ -1,10 +1,8 @@
 import { tr } from '../../../i18n';
 import { useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
-import { api } from '../../../services/api';
 import useAppStore from '../../../store/useAppStore';
-import { getMessages } from '../../../services/contacts';
-import { getGroupMessages } from '../../../services/groups';
+import { getTimeline, markChatRead } from '../../../services/messages';
 import MessageItem from '../MessageItem/MessageItem';
 import { useHistoryWindow } from './useHistoryWindow';
 import styles from './MessageList.module.css';
@@ -16,7 +14,8 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
   const currentChat = useAppStore((s) => s.currentChat);
   const mergeHistory = useAppStore((s) => s.mergeHistory);
   const chatVersion = useAppStore((s) => s.chatVersion);
-  const loading = useRef(false);
+  const loading = useRef(null);
+  useEffect(() => () => { loading.current?.abort(); loading.current=null; }, []);
   const tailRequest = useAppStore(s => s.tailRequest);
   const { wrapRef, itemsRef, away, before, after, visibleRows, scroll, tail, jump, highlight } =
     useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNonce);
@@ -45,7 +44,7 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
       if (!visible() || sending) return;
       sending = true;
       try {
-        const receipt = await api('/chats/' + chatId + '/read', 'POST', { message_id: id });
+        const receipt = await markChatRead(chatId,id);
         const state = useAppStore.getState();
         if (state.chatVersion === chatVersion) state.markRead(chatId, receipt?.read_through || id);
       } catch (error) {
@@ -81,18 +80,18 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
 
   async function loadMore() {
     if (!hasMore || !nextCursor || !currentChat || loading.current) return;
-    loading.current = true;
+    const controller = new AbortController();
+    loading.current = controller;
     try {
-      const load = currentChat.type === 'direct' ? getMessages : getGroupMessages;
-      const data = await load(currentChat.id, nextCursor);
-      if (useAppStore.getState().chatVersion !== chatVersion) return;
+      const data = await getTimeline(currentChat.id, nextCursor, controller.signal);
+      if (controller.signal.aborted || useAppStore.getState().chatVersion !== chatVersion) return;
       mergeHistory(chatVersion, data.messages, data.next_cursor);
     } catch (error) {
-      if (useAppStore.getState().chatVersion === chatVersion) {
+      if (!controller.signal.aborted && useAppStore.getState().chatVersion === chatVersion) {
         toast.error(error.message || tr("Не удалось загрузить историю"));
       }
     } finally {
-      loading.current = false;
+      if (loading.current === controller) loading.current = null;
     }
   }
 

@@ -2,8 +2,7 @@ import FileAttachment from '../../FileAttachment';
 import { tr, useLanguage } from '../../../i18n';
 import { useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
-import { deleteDM } from '../../../services/contacts';
-import { deleteGroupMessage } from '../../../services/groups';
+import { deleteMessage, promptEditMessage } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { fmtTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
@@ -68,15 +67,24 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     setCtxMenuState((prev) => ({ ...prev, open: false }));
     if (!confirm(tr("Удалить сообщение?"))) return;
     try {
-      if (currentChat.type === 'direct') {
-        await deleteDM(currentChat.id, message.id);
-      } else {
-        await deleteGroupMessage(currentChat.id, message.id);
-      }
+      await deleteMessage(currentChat.id, message.id);
       if (currentChat.id === useAppStore.getState().currentChat?.id) removeMessage(message.id);
     } catch (e) {
       toast.error(e.message);
     }
+  }
+
+  async function handleEdit() {
+    setCtxMenuState(prev => ({...prev,open:false}));
+    try {
+      const content = await promptEditMessage(currentChat.id,message);
+      const state=useAppStore.getState();
+      if (content == null || state.currentChat?.id !== currentChat.id) return;
+      const latest=state.messages.find(item=>item.id===message.id);
+      if (latest?.change_version === message.change_version && latest?.content === message.content) {
+        state.editMessage(message.id,content);
+      }
+    } catch (error) { toast.error(error.message); }
   }
 
   async function handleCopy() {
@@ -102,14 +110,12 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     setPickerState({ open: true, ...reactionPickerPosition(e.currentTarget.getBoundingClientRect(), window.innerWidth, window.innerHeight) });
   };
 
-  function handleContextMenu(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    const itemCount = message.content ? 2 : 1;
+  function openContextMenu(x,y) {
+    const itemCount = Number(Boolean(message.content)) + (isMe ? 2 : 0);
     const menuHeight = itemCount * CONTEXT_MENU_ITEM_HEIGHT + CONTEXT_MENU_PADDING;
 
-    let top = e.clientY;
-    let left = e.clientX;
+    let top = y;
+    let left = x;
     if (left + CONTEXT_MENU_WIDTH > window.innerWidth - CONTEXT_MENU_MARGIN) {
       left = window.innerWidth - CONTEXT_MENU_WIDTH - CONTEXT_MENU_MARGIN;
     }
@@ -119,7 +125,14 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     if (left < CONTEXT_MENU_MARGIN) left = CONTEXT_MENU_MARGIN;
     if (top < CONTEXT_MENU_MARGIN) top = CONTEXT_MENU_MARGIN;
 
-    if (isMe || message.content) setCtxMenuState({ open: true, top, left });
+    if (itemCount) setCtxMenuState({ open: true, top, left });
+  }
+
+  function handleContextMenu(event) {
+    if (!isMe && !message.content) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openContextMenu(event.clientX,event.clientY);
   }
 
   const mediaUrl = usePrivateImage(message.attachment ? null : message.media_url);
@@ -190,6 +203,8 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
 
               <div className={`${styles.meta} ${mediaOnly ? styles.metaOverlay : ''}`}>
                 <span className={styles.time}>{fmtTime(message.created_at)}</span>
+                {(isMe || message.content) && <button type="button" className={styles.moreActions} aria-label={tr("Действия с сообщением")}
+                  onClick={event => {event.stopPropagation();const rect=event.currentTarget.getBoundingClientRect();openContextMenu(rect.left,rect.bottom);}}>⋯</button>}
                 {isMe && currentChat?.type === 'direct' && (
                   <span data-read={read} title={read ? tr("Прочитано") : tr("Отправлено")} className={`${styles.status} ${read ? styles.read : ''}`}>
                     {read ? '✓✓' : '✓'}
@@ -241,6 +256,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
           position={{ top: ctxMenuState.top, left: ctxMenuState.left }}
           canCopy={!!message.content}
           onCopy={handleCopy}
+          onEdit={isMe ? handleEdit : null}
           onDelete={isMe ? handleDelete : null}
           onClose={() => setCtxMenuState((prev) => ({ ...prev, open: false }))}
         />

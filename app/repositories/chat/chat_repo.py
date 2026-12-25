@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.channel import Channel
 from app.models.chat import Chat, ChatMember, ChatMessage, ChatType
 from app.models.media_file import MediaFile
-from app.services.attachment import FILE_EXTENSION
+from app.core.media_types import FILE_EXTENSION
 
 
 class ChatRepo:
@@ -71,11 +71,3 @@ class ChatRepo:
 
         result = await self.db.execute(stmt)
         return result.all()
-
-    async def get_user_chats(self, user_id: int) -> list[Chat]:
-        result = await self.db.execute(
-            select(Chat)
-            .join(ChatMember, ChatMember.chat_id == Chat.id)
-            .where(ChatMember.user_id == user_id)
-        )
-        return list(result.scalars().all())

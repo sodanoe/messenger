@@ -197,8 +197,10 @@ erDiagram
 | `profile:status:{user_id}` | string | нет | Текстовый статус профиля |
 | `admin:media:quality` | string | нет | Переопределение качества JPEG |
 | `admin:media:max_size` | string | нет | Переопределение максимальной стороны |
-| `admin:media:colors` | string | нет | Переопределение палитры |
-| `login:attempts:{ip}` | string | 60 секунд | Счётчик попыток входа |
+| `admin:media:colors` | string | нет | Legacy-настройка, сохраняется для совместимости |
+| `login:attempts:ip:{ip}`, `login:attempts:account:{digest}`, `login:attempts:pair:{ip}:{digest}` | string | 60 секунд | Атомарные счётчики входа; digest имени |
+| `register:attempts:{ip}`, `ws:ticket-requests:{user_id}` | string | 60 секунд | Лимиты регистрации/WS-тикетов |
+| `media:upload-attempts:{user_id}`, `emoji:upload-attempts:{user_id}`, `search:attempts:{user_id}` | string | 60 секунд | Лимиты ресурсов на пользователя |
 
 Redis не является источником истины. После flush:
 

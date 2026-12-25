@@ -129,7 +129,7 @@ bash setup_local.sh --existing-services
 | `MEDIA_USER_LIMIT_MB` | `0` | Квота вложений пользователя в МиБ, 0 отключает проверку |
 | `MEDIA_MIN_FREE_MB` | `128` | Резерв места для новых загрузок в МиБ |
 | `MEDIA_MAX_SIZE` | `1024` | Максимальная сторона изображения, px |
-| `MEDIA_COLORS` | `64` | Палитра для сжатия |
+| `MEDIA_COLORS` | `64` | Legacy-параметр палитры; сейчас не применяется |
 | `MEDIA_QUALITY` | `55` | Качество JPEG |
 | `MEDIA_TTL_DAYS` | `365` | Срок хранения вложений |
 | `MEDIA_UNATTACHED_TTL_HOURS` | `24` | Срок жизни незавершённых загрузок |

@@ -1,7 +1,7 @@
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ChatMessageReaction
+from app.models import ChatMessageReaction, CustomEmoji
 
 
 class ReactionRepo:
@@ -42,22 +42,13 @@ class ReactionRepo:
         )
         return deleted is not None
 
-    async def get_by_message(self, message_id: int) -> list[ChatMessageReaction]:
-        result = await self.db.execute(
-            select(ChatMessageReaction).where(
-                ChatMessageReaction.message_id == message_id
-            )
-        )
-        return list(result.scalars().all())
-
-    async def get_by_messages(
-        self, message_ids: list[int]
-    ) -> list[ChatMessageReaction]:
+    async def with_sticker_paths(self, message_ids: list[int]):
         if not message_ids:
             return []
-        result = await self.db.execute(
-            select(ChatMessageReaction).where(
-                ChatMessageReaction.message_id.in_(message_ids)
-            )
+        rows = await self.db.execute(
+            select(ChatMessageReaction, CustomEmoji.file_location)
+            .outerjoin(CustomEmoji, CustomEmoji.id == ChatMessageReaction.custom_emoji_id)
+            .where(ChatMessageReaction.message_id.in_(message_ids))
+            .order_by(ChatMessageReaction.id)
         )
-        return list(result.scalars().all())
+        return rows.all()

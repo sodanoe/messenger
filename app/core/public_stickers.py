@@ -4,12 +4,13 @@ import re
 
 from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
+from app.core.media_types import STICKER_EXTENSIONS
 
 
 class PublicStickers(StaticFiles):
     async def get_response(self, path, scope):
         file = Path(path)
-        if file.name != path or file.suffix.lower() not in {".png", ".jpg", ".jpeg", ".gif", ".webp"}:
+        if file.name != path or file.suffix.lower() not in STICKER_EXTENSIONS:
             raise HTTPException(404)
         response = await super().get_response(path, scope)
         response.headers["X-Content-Type-Options"] = "nosniff"

@@ -1,0 +1,85 @@
+"""Check newly unified navigation and main/thread editing on desktop and phone."""
+import os
+
+from playwright.sync_api import expect, sync_playwright
+
+from tests.browser_interface import sign_in
+from tests.browser_smoke import account, api, call, users
+
+
+def exercise(browser, alice, bob, a, bid):
+    errors=[]
+    page=sign_in(browser,alice,errors)
+    group=None
+    try:
+        # Group creation now navigates directly to the new closed chat.
+        page.get_by_title("Поиск",exact=True).click()
+        page.once("dialog",lambda dialog:dialog.accept("Refactor QA"))
+        page.get_by_role("button",name="Создать закрытую группу").click()
+        expect(page.get_by_title("К последнему сообщению")).to_have_text("Refactor QA")
+        group=next(c["id"] for c in call("/chats/",a,"GET")["chats"] if c["name"]=="Refactor QA")
+        call(f"/chats/{group}/members",a,json={"user_id":bid})
+        editor=page.locator(".chat-area textarea")
+        editor.fill("before edit")
+        editor.press("Enter")
+        row=page.locator("[data-msg-id]").filter(has_text="before edit")
+        expect(row).to_be_visible()
+        row.get_by_label("Действия с сообщением").click()
+        expect(page.get_by_role("button",name="Редактировать",exact=True)).to_be_visible()
+        page.once("dialog",lambda dialog:dialog.accept("after desktop edit"))
+        page.get_by_role("button",name="Редактировать",exact=True).click()
+        expect(page.locator("[data-msg-id]").filter(has_text="after desktop edit")).to_be_visible()
+
+        page.set_viewport_size({"width":390,"height":844})
+        row=page.locator("[data-msg-id]").filter(has_text="after desktop edit")
+        row.get_by_label("Действия с сообщением").click()
+        page.once("dialog",lambda dialog:dialog.accept("after mobile edit"))
+        page.get_by_role("button",name="Редактировать",exact=True).click()
+        expect(page.locator("[data-msg-id]").filter(has_text="after mobile edit")).to_be_visible()
+        page.get_by_title("Профиль группы",exact=True).click()
+        page.get_by_text("Участники",exact=True).click()
+        expect(page.get_by_role("dialog",name="Refactor QA")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("dialog",name="Refactor QA")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+        page.set_viewport_size({"width":1280,"height":800})
+        page.get_by_title("Профиль",exact=True).click()
+        expect(page.get_by_text("Избранное",exact=True)).to_have_count(0)
+        expect(page.get_by_text("Редактировать профиль",exact=True)).to_be_visible()
+        expect(page.get_by_text("Добавить фото",exact=True)).to_have_count(1)
+        page.get_by_text("Редактировать профиль",exact=True).click()
+        assert page.get_by_text("Добавить фото",exact=True).count()==0
+        page.get_by_title("Поиск",exact=True).click()
+        page.get_by_placeholder("Поиск контактов и пользователей...").fill(bob)
+        page.get_by_role("button",name="Сообщения",exact=True).click()
+        page.get_by_role("button",name="Контакты",exact=True).click()
+        page.locator("aside").get_by_text(bob,exact=True).first.click()
+        expect(page.get_by_title("К последнему сообщению")).to_have_text(bob)
+        assert not errors,errors
+        print("PASS: group navigation, timeline editing desktop/mobile, profile and contact search")
+        page.close()
+    finally:
+        if group is not None:
+            call(f"/chats/{group}",a,"DELETE")
+
+
+def main():
+    admin=call("/auth/login",json={"username":"admin","password":os.environ["ADMIN_PASSWORD"]})["access_token"]
+    alice,a,_=account(admin)
+    bob,_,bid=account(admin)
+    try:
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+            try:
+                exercise(browser,alice,bob,a,bid)
+            finally:
+                browser.close()
+    finally:
+        for token in users:
+            api.delete("/users/me",headers={"Authorization":"Bearer "+token})
+        api.close()
+
+
+if __name__=="__main__":
+    main()

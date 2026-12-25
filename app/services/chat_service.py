@@ -84,9 +84,6 @@ class ChatService:
         await self.db.commit()
         return chat
 
-    async def get_user_chats(self, user_id: int) -> list[Chat]:
-        return await self.chats.get_user_chats(user_id)
-
     async def get_user_chats_list(self, current_user_id: int):
         chats_data = await self.chats.get_user_chats_with_details(current_user_id)
 

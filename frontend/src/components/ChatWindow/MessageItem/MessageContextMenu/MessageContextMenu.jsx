@@ -22,7 +22,7 @@ function TrashIcon() {
   );
 }
 
-export default function MessageContextMenu({ position, onCopy, onDelete, canCopy = true, onClose }) {
+export default function MessageContextMenu({ position, onCopy, onEdit, onDelete, canCopy = true, onClose }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -54,6 +54,9 @@ export default function MessageContextMenu({ position, onCopy, onDelete, canCopy
           <span>{tr("Скопировать")}</span>
         </button>
       )}
+      {onEdit && <button type="button" className={styles.item} onClick={onEdit}>
+        <span aria-hidden="true">✎</span><span>{tr("Редактировать")}</span>
+      </button>}
       {onDelete && <button className={`${styles.item} ${styles.danger}`} onClick={onDelete}>
         <TrashIcon />
         <span>{tr("Удалить")}</span>

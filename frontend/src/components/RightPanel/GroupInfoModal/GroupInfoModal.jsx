@@ -1,5 +1,5 @@
 import { tr } from '../../../i18n';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import {
   getGroupMembers,
@@ -8,11 +8,12 @@ import {
   leaveGroup,
   deleteGroup,
 } from '../../../services/groups';
-import { api } from '../../../services/api';
+import { api, IMAGE_ACCEPT } from '../../../services/api';
 import { leaveChannel, transferChannelOwnership } from '../../../services/channels';
 import { getContacts } from '../../../services/contacts';
 import { Avatar } from '../../PrivateImage';
 import { initials } from '../../../utils/format';
+import { groupIcon, groupKind } from '../../../utils/chatPresentation';
 import toast from 'react-hot-toast';
 import styles from './GroupInfoModal.module.css';
 
@@ -22,6 +23,7 @@ export default function GroupInfoModal({ onClose }) {
   const contacts = useAppStore(s => s.contacts);
   const chats = useAppStore(s => s.chats);
   const { setContacts, setChats, clearCurrentChat } = useAppStore.getState();
+  const modalRef=useRef(null);
   const [members, setMembers] = useState([]);
   const [inviteInput, setInviteInput] = useState('');
   const [transferBusy, setTransferBusy] = useState(false);
@@ -29,7 +31,20 @@ export default function GroupInfoModal({ onClose }) {
   const groupId = currentChat?.id;
 
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const previous=document.activeElement;
+    modalRef.current?.querySelector('button')?.focus();
+    return () => { if (previous?.isConnected) previous.focus(); };
+  }, []);
+  useEffect(() => {
+    const onKey = event => {
+      if (event.key === 'Escape') {event.preventDefault();onClose();return;}
+      if (event.key !== 'Tab') return;
+      const focusable=[...(modalRef.current?.querySelectorAll('button:not([disabled]), input:not([hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]') || [])];
+      if (!focusable.length) return;
+      const first=focusable[0],last=focusable.at(-1);
+      if (event.shiftKey && document.activeElement===first) {event.preventDefault();last.focus();}
+      else if (!event.shiftKey && document.activeElement===last) {event.preventDefault();first.focus();}
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -176,23 +191,23 @@ export default function GroupInfoModal({ onClose }) {
       className={styles.overlay}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className={styles.modal}>
+      <div ref={modalRef} className={styles.modal} role="dialog" aria-modal="true" aria-label={currentChat?.name || tr("Группа")}>
         <div className={styles.header}>
           <span className={styles.title}>{currentChat?.name || tr("Группа")}</span>
-          <button className={styles.closeBtn} onClick={onClose}>
+          <button className={styles.closeBtn} onClick={onClose} aria-label={tr("Закрыть")}>
             ✕
           </button>
         </div>
 
         {currentChat?.channel && <div className={styles.channelMeta}>
-          <strong>#{currentChat.channel.slug}</strong> · {tr(currentChat.channel.visibility === 'private' ? 'Приватный канал' : 'Публичный канал')}
+          {groupKind(currentChat.channel,true)}
           {currentChat.channel.description && <p>{currentChat.channel.description}</p>}
         </div>}
         <div className={styles.groupPhoto}>
-          <div className={styles.avatar}><Avatar path={currentChat?.avatar_url}>#</Avatar></div>
+          <div className={styles.avatar}><Avatar path={currentChat?.avatar_url}>{groupIcon(currentChat?.channel)}</Avatar></div>
           {isAdmin && <label>
             {currentChat?.avatar_url ? tr("Сменить фото группы") : tr("Добавить фото группы")}
-            <input type="file" accept="image/*" hidden onChange={uploadPhoto} />
+            <input type="file" accept={IMAGE_ACCEPT} hidden onChange={uploadPhoto} />
           </label>}
           {isAdmin && currentChat?.avatar_url && (
             <button type="button" className={styles.removeBtn} onClick={deletePhoto} title={tr("Удалить фото группы")}>✕</button>

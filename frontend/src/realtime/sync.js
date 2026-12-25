@@ -1,4 +1,5 @@
 import { api } from '../services/api';
+import { getTimeline } from '../services/messages';
 import useAppStore from '../store/useAppStore';
 
 const fetchPage = path => api(path, 'GET', null, true, AbortSignal.timeout(20000));
@@ -55,7 +56,7 @@ export function createSync() {
       let cursor = null;
       let checkpoint = null;
       do {
-        const page = await fetchPage(path + '/messages' + (cursor ? '?scope=timeline&cursor=' + cursor : '?scope=timeline&mark_read=false'));
+        const page = await getTimeline(currentChat.id,cursor,AbortSignal.timeout(20000));
         if (obsolete()) return;
         if (cursor == null) checkpoint = page.sync_cursor ?? null;
         restored.push(...page.messages);

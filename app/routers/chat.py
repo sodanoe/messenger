@@ -1,11 +1,9 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
-from app.models import ChatMessage, MediaFile
 from app.models.user import User
 from app.schemas.ids import PathId, CursorId
 from app.repositories.chat.member_repo import MemberRepo
@@ -14,7 +12,7 @@ from app.schemas.chat import (
     DirectChatCreatedResponse, GalleryResponse, GroupChatCreatedResponse,
 )
 from app.schemas.common import AvatarResponse, AvatarUploadResponse
-from app.services.attachment import FILE_EXTENSION
+from app.repositories.media_repo import MediaRepository
 from app.services.avatar_service import AvatarService
 from app.services.chat_service import ChatService
 from app.ws.pubsub import publish_to_many
@@ -36,14 +34,7 @@ async def gallery(
     chat_id: PathId, cursor: CursorId = None, limit: int = Query(100, ge=1, le=100),
     db: AsyncSession = Depends(get_db)
 ):
-    query = (
-        select(ChatMessage.id, MediaFile.path)
-        .join(MediaFile, MediaFile.id == ChatMessage.media_id)
-        .where(ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False), ~MediaFile.path.endswith(FILE_EXTENSION))
-    )
-    if cursor is not None:
-        query = query.where(ChatMessage.id < cursor)
-    rows = (await db.execute(query.order_by(ChatMessage.id.desc()).limit(limit + 1))).all()
+    rows = await MediaRepository(db).gallery(chat_id, cursor, limit + 1)
     return {
         "media": [{"id": mid, "url": path} for mid, path in rows[:limit]],
         "next_cursor": rows[limit - 1].id if len(rows) > limit else None,

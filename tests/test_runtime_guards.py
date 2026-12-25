@@ -122,11 +122,11 @@ class RuntimeGuards(unittest.IsolatedAsyncioTestCase):
 
         service = MediaService(self.db)
         service.repo = AsyncMock()
-        service.read_image = AsyncMock(return_value=(b"abc", "image/png"))
+        self.enterContext(patch("app.services.media_service.read_image", AsyncMock(return_value=(b"abc", "image/png"))))
         service._get_settings_bulk = AsyncMock(
             return_value=dict(max_size=80, colors=8, quality=70)
         )
-        service._process_image_sync = Mock(return_value=(b"abc", ".png"))
+        self.enterContext(patch("app.services.media_service.process_image_sync", Mock(return_value=(b"abc", ".png"))))
         upload = SimpleNamespace(filename="image.png")
         for sizes, code in [([2**21], 507), ([0, 2**20], 413)]:
             service.repo.get_total_size.side_effect = sizes

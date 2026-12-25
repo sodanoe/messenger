@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { api } from '../../../services/api';
 import { initials } from '../../../utils/format';
+import { groupKind } from '../../../utils/chatPresentation';
 import { getAvatarColor } from '../../../utils/avatarColor';
 import PrivateImage, { Avatar } from '../../PrivateImage';
 import toast from 'react-hot-toast';
@@ -161,7 +162,7 @@ export default function ContactPanel({ onClose, onMembers }) {
           {isOnline && <div className={styles.onlineDot} />}
         </div>
         <div className={styles.name}>{currentChat.name}</div>
-        <div className={styles.username}>{group ? (currentChat.channel ? tr(currentChat.channel.visibility === 'private' ? "Приватный канал" : "Публичный канал") + ' · #' + currentChat.channel.slug : tr("Закрытая группа")) : '@' + currentChat.name}</div>
+        <div className={styles.username}>{group ? groupKind(currentChat.channel,true) : '@' + currentChat.name}</div>
         {currentChat.status && <div className={styles.username}>{currentChat.status}</div>}
         {isOnline && <div className={styles.onlineBadge}>{tr("В сети")}</div>}
       </div>

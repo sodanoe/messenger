@@ -89,7 +89,7 @@ npm run build
 | `MEDIA_MAX_UPLOAD_MB` | нет | `20` | Лимит загрузки |
 | `MEDIA_STORAGE_LIMIT_MB` | нет | `2048` | Лимит хранилища |
 | `MEDIA_MAX_SIZE` | нет | `1024` | Максимальная сторона, px |
-| `MEDIA_COLORS` | нет | `64` | Палитра сжатия |
+| `MEDIA_COLORS` | нет | `64` | Legacy-параметр палитры; сейчас не применяется |
 | `MEDIA_QUALITY` | нет | `55` | Качество JPEG |
 | `MEDIA_TTL_DAYS` | нет | `365` | Срок хранения вложений |
 | `MEDIA_UNATTACHED_TTL_HOURS` | нет | `24` | Срок жизни незавершённых загрузок |

@@ -123,7 +123,7 @@ def test_image_decoder_regressions(client, make_user, kind):
     second = Image.new("RGB", (32, 24), color=(10, 30, 200))
     buf = io.BytesIO()
     if kind == "gif":
-        first.save(buf, format="GIF", save_all=True, append_images=[second], duration=150, loop=0)
+        first.save(buf, format="GIF", save_all=True, append_images=[second], duration=[80,170], loop=0)
         expected = "GIF"
     elif kind == "heic":
         from pillow_heif import from_pillow
@@ -140,3 +140,18 @@ def test_image_decoder_regressions(client, make_user, kind):
     assert image.size == first.size
     if kind == "gif":
         assert image.n_frames == 2
+        image.seek(0)
+        assert image.info["duration"] == 80
+        image.seek(1)
+        assert image.info["duration"] == 170
+
+def test_transparent_grayscale_is_composited_onto_white(client, make_user):
+    user=make_user()
+    buf=io.BytesIO()
+    Image.new("LA",(32,32),(0,0)).save(buf,format="PNG")
+    media=client.post("/media/upload",headers=auth(user["token"]),
+                      files={"file":("transparent.png",buf.getvalue(),"image/png")}).raise_for_status().json()
+    response=client.get(media["url"],headers=auth(user["token"])).raise_for_status()
+    image=Image.open(io.BytesIO(response.content))
+    assert image.format=="JPEG"
+    assert all(value>245 for value in image.getpixel((16,16)))
