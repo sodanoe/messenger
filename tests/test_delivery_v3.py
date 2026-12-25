@@ -66,7 +66,13 @@ def test_parallel_retry_after_lost_response(client, group):
     assert client.post(url, headers=b, json=request).json()["id"] != result[0]["id"]
     client.delete(url + "/" + str(result[0]["id"]), headers=a).raise_for_status()
     assert client.post(url, headers=a, json=request).status_code == 410
-    assert len(client.get(url, headers=b).json()["messages"]) == 1
+    # The 410 response must release the conversation write lock immediately.
+    # Confirm history and another write from a separate API process.
+    with httpx.Client(base_url=os.getenv("SECOND_BASE_URL") or str(client.base_url), timeout=10) as other:
+        for _ in range(3):
+            assert client.post(url, headers=a, json=request).status_code == 410
+            assert len(other.get(url, headers=b).raise_for_status().json()["messages"]) == 1
+        other.post(url, headers=b, json={"content": "After deleted replay"}).raise_for_status()
 
 
 def test_recover_offline_edits_deletes_reactions_and_backlog(client, group, make_user):

@@ -48,7 +48,7 @@ class ChatRepo:
     async def lock(self, chat_id: int) -> Chat | None:
         """Serialize writes in a single conversation until commit."""
         return await self.db.scalar(
-            select(Chat).where(Chat.id == chat_id).with_for_update().execution_options(populate_existing=True)
+            select(Chat).where(Chat.id == chat_id).with_for_update()
         )
 
     async def get_user_chats_with_details(self, user_id: int):

@@ -77,15 +77,21 @@ class MessageService:
         if client_id is not None:
             previous = await self.delivery.lookup(chat_id, sender_id, client_id)
             if previous:
-                return await self._retry_response(
-                    chat_id,
-                    previous.message_id,
-                    content,
-                    media_id,
-                    reply_to_id,
-                    client_id,
-                    thread_root_id,
-                )
+                # A replay does not commit anything. Release the conversation
+                # lock before returning, including conflicts and deleted
+                # messages, rather than relying on request-scope cleanup.
+                try:
+                    return await self._retry_response(
+                        chat_id,
+                        previous.message_id,
+                        content,
+                        media_id,
+                        reply_to_id,
+                        client_id,
+                        thread_root_id,
+                    )
+                finally:
+                    await self.db.rollback()
 
         require_active_chat(chat)
         if thread_root_id is not None:
