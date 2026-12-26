@@ -4,6 +4,8 @@ import { api } from '../services/api';
 import useAppStore from '../store/useAppStore';
 import toast from 'react-hot-toast';
 import styles from './FileAttachment.module.css';
+import InlineVideo from './InlineVideo';
+import { inlineVideoType } from '../utils/inlineVideo';
 
 function sizeLabel(size) {
   if (size >= 1024 ** 2) return (size / 1024 ** 2).toFixed(1) + ' MB';
@@ -11,7 +13,7 @@ function sizeLabel(size) {
   return size + ' B';
 }
 
-export default function FileAttachment({ attachment }) {
+export default function FileAttachment({ attachment, inlineVideo = false }) {
   const [busy, setBusy] = useState(false);
   async function download() {
     if (busy) return;
@@ -32,9 +34,12 @@ export default function FileAttachment({ attachment }) {
     } catch (e) { toast.error(e.message || tr('Не удалось скачать файл')); }
     finally { setBusy(false); }
   }
-  return <button type="button" className={styles.file} disabled={busy} onClick={download} aria-label={tr('Скачать {}', attachment.name)}>
+  const downloadButton = <button type="button" className={styles.file} disabled={busy} onClick={download} aria-label={tr('Скачать {}', attachment.name)}>
     <span aria-hidden="true">📎</span>
     <span className={styles.meta}><strong>{attachment.name}</strong><small>{busy ? tr('Скачивание…') : sizeLabel(attachment.size)}</small></span>
     <span aria-hidden="true">↓</span>
   </button>;
+  return inlineVideo && inlineVideoType(attachment)
+    ? <div className={styles.videoCard}><InlineVideo key={attachment.url} attachment={attachment} />{downloadButton}</div>
+    : downloadButton;
 }

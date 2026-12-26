@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { tr } from '../i18n';
+import { api } from '../services/api';
+import useAppStore from '../store/useAppStore';
+import { videoBlob } from '../utils/inlineVideo';
+import styles from './FileAttachment.module.css';
+
+// One explicitly opened preview in the workspace; no offscreen video cache.
+let activePreview = null;
+
+export default function InlineVideo({ attachment }) {
+  const sessionVersion = useAppStore(state=>state.sessionVersion);
+  const scope = `${sessionVersion}:${attachment.url}:${attachment.name}:${attachment.size}`;
+  const lease = useRef(null);
+  const [result,setResult] = useState(null);
+  const current = result?.scope===scope ? result : null;
+
+  const release = useCallback(() => {
+    const operation = lease.current;
+    lease.current = null;
+    if (!operation) return;
+    if (activePreview===operation) activePreview=null;
+    operation.controller.abort();
+    if (operation.url) URL.revokeObjectURL(operation.url);
+  }, []);
+  const close = useCallback(() => { release(); setResult(null); }, [release]);
+
+  useEffect(() => {
+    // Cleanup on unmount, a recycled message row or a replaced login session.
+    return release;
+  }, [scope,release]);
+
+  async function open() {
+    if (current?.status==='loading' || current?.status==='ready') return;
+    activePreview?.close();
+    release();
+    const operation = {controller:new AbortController(),url:null,close};
+    lease.current = operation;
+    activePreview = operation;
+    setResult({scope,status:'loading'});
+    const valid = () => lease.current===operation && activePreview===operation &&
+      !operation.controller.signal.aborted && useAppStore.getState().sessionVersion===sessionVersion;
+    try {
+      const blob = await api(attachment.url,'GET',null,true,operation.controller.signal);
+      if (!valid()) return;
+      const verified = await videoBlob(attachment,blob);
+      if (!valid()) return;
+      operation.url = URL.createObjectURL(verified);
+      setResult({scope,status:'ready',url:operation.url});
+    } catch (error) {
+      if (!valid()) return;
+      release();
+      setResult({scope,status:'error',message:error?.status ? error.message : tr('Не удалось открыть видео. Скачайте файл.')});
+    }
+  }
+
+  function playbackError() {
+    if (current?.status!=='ready' || lease.current?.url!==current.url) return;
+    release();
+    setResult({scope,status:'error',message:tr('Видео не поддерживается браузером. Скачайте файл.')});
+  }
+
+  return <div className={styles.videoPreview}>
+    {current?.status==='ready' ? <>
+      <video src={current.url} className={styles.player} controls playsInline autoPlay
+        preload="metadata" aria-label={tr('Видео {}',attachment.name)} onError={playbackError} />
+      <button type="button" className={styles.videoClose} onClick={close}>{tr('Закрыть видео')}</button>
+    </> : current?.status==='loading' ? <div className={styles.videoLoading} role="status">
+      <span>{tr('Загрузка видео…')}</span><button type="button" className={styles.videoClose} onClick={close}>{tr('Отмена')}</button>
+    </div> : <>
+      {current?.status==='error' && <div className={styles.videoError} role="alert">{current.message}</div>}
+      <button type="button" className={styles.videoOpen} aria-label={tr('Воспроизвести видео {}',attachment.name)} onClick={open}>
+        <span aria-hidden="true">▶</span>{tr('Воспроизвести видео')}
+      </button>
+    </>}
+  </div>;
+}
