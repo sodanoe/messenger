@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PYTHON = sys.executable
 POSTGRES_IMAGE = "messenger-postgres:19.0-r1"
 REDIS_IMAGE = "messenger-redis:8.12.2-r1"
-PROFILES = ("smoke", "fast", "browser", "extended", "coverage", "schema", "ops", "faults", "load", "browser-matrix", "upgrade", "security", "mutation")
+PROFILES = ("smoke", "fast", "browser", "extended", "coverage", "schema", "ops", "faults", "load", "browser-matrix", "upgrade", "security", "mutation", "postgres-baseline")
 COPY_ROOT_FILES = {"LICENSE", "THIRD_PARTY_NOTICES.md"}
 COPY_DIRS = {"app", "alembic", "frontend", "tests", "docs", "examples", "deploy", ".github"}
 OPENER = build_opener(ProxyHandler({}))
@@ -360,7 +360,13 @@ def main() -> None:
     parser.add_argument("--load-smoke", action="store_true", help="Short load sanity check, not a performance baseline")
     parser.add_argument("--from-ref", help="Previous local Git commit/tag for the real upgrade profile")
     parser.add_argument("--scan-images",action="store_true",help="Also build and scan disposable Docker images with security profile")
+    parser.add_argument("--pg-messages", type=int, choices=(1000, 10000, 100000, 500000), default=10000)
+    parser.add_argument("--pg-chats", type=int, choices=(20, 100, 250, 500, 1000), default=100)
+    parser.add_argument("--pg-distribution", choices=("balanced", "skewed"), default="balanced")
+    parser.add_argument("--pg-samples", type=int, choices=(3, 5, 10, 15), default=10)
     args = parser.parse_args()
+    if args.profile == "postgres-baseline" and args.pg_messages < args.pg_chats * 10:
+        parser.error("postgres-baseline requires at least ten messages per chat")
     seed = args.seed if args.seed is not None else int(os.environ.get("MESSENGER_QA_SEED", secrets.randbits(64)))
     args.results.mkdir(parents=True, exist_ok=True)
     results = Path(tempfile.mkdtemp(prefix="run-", dir=args.results.resolve()))
@@ -435,6 +441,16 @@ use_setproctitle = false
                 upgraded=upgrade(source)
                 verify_upgraded(upgraded,fixture)
                 print("PASS: real previous-release upgrade preserves history, ACL, media and read state",flush=True)
+                return
+            if args.profile == "postgres-baseline":
+                require_local_qa(env)
+                env["MESSENGER_PG_BASELINE"] = "1"
+                run([PYTHON, "-m", "tests.local.postgres_baseline",
+                     "--messages", str(args.pg_messages), "--chats", str(args.pg_chats),
+                     "--distribution", args.pg_distribution, "--samples", str(args.pg_samples),
+                     "--report", str(results / "postgres-baseline.json")],
+                    source, env, results / "postgres-baseline.log", timeout=1800)
+                print(f"PASS: PostgreSQL diagnostic baseline: {results / 'postgres-baseline.json'}", flush=True)
                 return
             if args.profile == "browser-matrix":
                 client_checks(source,env,results,matrix=True)

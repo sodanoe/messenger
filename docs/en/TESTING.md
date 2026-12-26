@@ -15,7 +15,10 @@ python3 -m venv .venv-local-qa
 .venv-local-qa/bin/python -m tests.local.runner extended --seed 1147
 .venv-local-qa/bin/python -m tests.local.runner coverage
 .venv-local-qa/bin/python -m tests.local.runner load --load-max 100
+.venv-local-qa/bin/python -m tests.local.runner postgres-baseline --seed 48
 ```
+
+A separate local-only `postgres-baseline` profile measures actual SQL/HTTP read paths, ACL and controlled churn; see the [PostgreSQL diagnostics runbook](POSTGRES_DIAGNOSTICS.md). Do not run it alongside other heavy profiles.
 
 GitHub Actions `QA` runs the portable `fast` profile on push/PR with read-only checkout and no server credentials. Schema, explicit ACL classification, stateful, Toxiproxy, k6, coverage, WebKit/Firefox/axe, scanners, actual upgrade from an earlier commit, and targeted mutmut use separate profiles; see [local instructions](../../tests/local/README.md) for pinned tools and reports in `.qa-results/`. Run load tests separately from other heavy checks. Thresholds are local baselines, not a production SLA.
 

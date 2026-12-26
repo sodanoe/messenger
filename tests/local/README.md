@@ -39,6 +39,7 @@ A local Chrome executable is used when available.
 .venv-local-qa/bin/python -m tests.local.runner browser
 .venv-local-qa/bin/python -m tests.local.runner browser-matrix
 .venv-local-qa/bin/python -m tests.local.runner faults
+.venv-local-qa/bin/python -m tests.local.runner postgres-baseline --seed 48
 .venv-local-qa/bin/python -m tests.local.runner load --load-max 3 --load-smoke
 .venv-local-qa/bin/python -m tests.local.runner load --load-max 100
 .venv-local-qa/bin/python -m tests.local.runner upgrade --from-ref <previous-local-commit>
@@ -60,6 +61,10 @@ A local Chrome executable is used when available.
   emulation and redacted/local axe rule reports. It does not replace a real phone.
 - `faults`: Toxiproxy Redis/PostgreSQL outages, recovery, lost HTTP response
   and idempotent retry, restricted to runner-owned local proxies.
+- `postgres-baseline`: opt-in, local-only seeded PostgreSQL diagnostics with actual
+  repository SELECTs, redacted EXPLAIN ANALYZE, serial HTTP timings, ACL and churn.
+  Run the tiny smoke with `PYTHON=.venv-local-qa/bin/python bash tests/local/postgres_baseline_smoke.sh`.
+  Larger fixtures and operating limits: [runbook](../../docs/en/POSTGRES_DIAGNOSTICS.md).
 - `highload/messenger.js`: dedicated synthetic accounts/groups, staged traffic
   (up to 100 VUs), real HTTP and WebSocket delivery. Report p95/p99, own delivery,
   duplicates/errors and resource samples. Run alone for comparable baselines.

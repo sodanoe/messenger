@@ -44,8 +44,8 @@
   {
     "ru": "docs/TESTING.md",
     "en": "docs/en/TESTING.md",
-    "ru_sha256": "ce85bc7d12033d73755e60805d9cd71c7a7784ae44858a819f4b78d272c29f18",
-    "en_sha256": "b4a15468d17eef7cda5e5207a6324c98c2fa0a86c358d9e30c7c9d7775bb3535"
+    "ru_sha256": "04f15cc4a3d61abfd7251cfe8a0afb7ff7697e11c957453d7615f5dd79d844f6",
+    "en_sha256": "94fc900b77b1946c4545f2e3c956763eb5ef6587edcb157a948719735b717eaf"
   },
   {
     "ru": "docs/API.md",
@@ -70,5 +70,11 @@
     "en": "docs/en/STACK_RESEARCH_1.0.md",
     "ru_sha256": "6996c959ff2bb89671283b65bb54d2010885c6c1327857f1902ab5a6ece50fa3",
     "en_sha256": "7fe33a6f79f2ee28da192d79589cd5c072ddbed89c7337eb9930ac71d0a5ad88"
+  },
+  {
+    "ru": "docs/POSTGRES_DIAGNOSTICS.md",
+    "en": "docs/en/POSTGRES_DIAGNOSTICS.md",
+    "ru_sha256": "842b7bb20b530684ca74b900ad4dd6d3ecaa9b0073b89f3824019c27895ca068",
+    "en_sha256": "6ec97f12662a0b69494bbcc5a34b638f19ebd6a0dfc3d11d6eb6482918f82d16"
   }
 ]

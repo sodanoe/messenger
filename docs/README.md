@@ -27,6 +27,7 @@
 | [TESTING.md](TESTING.md) | Интеграционные, Node и браузерные тесты, изолированный стенд |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Production-топология, Nginx, миграции, бэкапы |
 | [OPERATIONS.md](OPERATIONS.md) | Медиа, Redis, диагностика, инциденты |
+| [POSTGRES_DIAGNOSTICS.md](POSTGRES_DIAGNOSTICS.md) | Локальный baseline запросов и безопасная эксплуатационная диагностика PostgreSQL 19 |
 | [DECISIONS.md](DECISIONS.md) | ADR и последствия принятых решений |
 | [AUDIT_0.9.md](AUDIT_0.9.md) | Первичная ревизия 0.9 |
 | [AUDIT_1.0.md](AUDIT_1.0.md) | Предрелизные проверки, исправления и оставшиеся риски |
