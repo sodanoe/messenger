@@ -102,3 +102,6 @@
   .workspaceContent .list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .workspaceContent .list > .card { padding: 11px; }
 }
+
+.cleanup { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.cleanup small { color:var(--work-secondary); font-size:12px; }

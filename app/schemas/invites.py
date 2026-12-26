@@ -7,6 +7,7 @@ from app.schemas.common import ApiResponse, IsoDateTime
 
 InviteStatus = Literal["active", "used", "expired", "revoked"]
 InviteFilter = Literal["all", "active", "used", "expired", "revoked"]
+InviteCleanupFilter = Literal["used", "expired", "revoked", "inactive"]
 DEFAULT_INVITE_HOURS = 168
 
 
@@ -38,3 +39,11 @@ class InviteRevokeResponse(ApiResponse):
     id: int
     status: InviteStatus
     revoked_at: IsoDateTime | None
+
+class InviteCleanupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: InviteCleanupFilter
+
+
+class InviteCleanupResponse(ApiResponse):
+    deleted: int

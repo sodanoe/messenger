@@ -14,7 +14,7 @@ from app.models.user import User
 from app.schemas.ids import CursorId, PathId
 from app.schemas.admin_users import AccountActivationRequest, AccountRoleRequest, AccountFilter, AdminUserResponse, AdminUsersResponse
 from app.services.admin_user_service import AdminUserService
-from app.schemas.invites import AdminInviteResponse, AdminInvitesResponse, InviteCreateRequest, InviteFilter, InviteRevokeResponse
+from app.schemas.invites import AdminInviteResponse, AdminInvitesResponse, InviteCreateRequest, InviteFilter, InviteRevokeResponse, InviteCleanupRequest, InviteCleanupResponse
 from app.services.invite_service import InviteService
 from app.core.deps import get_admin_user, get_primary_admin
 from app.core.redis_client import get_redis
@@ -86,6 +86,19 @@ async def create_invite(
 @router.patch("/invites/{invite_id}/revoke",response_model=InviteRevokeResponse)
 async def revoke_invite(invite_id: PathId,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
     return await InviteService(db).revoke(invite_id)
+
+
+@router.post("/invites/cleanup", response_model=InviteCleanupResponse)
+async def cleanup_invites(body: InviteCleanupRequest, admin: User = Depends(get_primary_admin),
+                          db: AsyncSession = Depends(get_db)):
+    """Purge only completed invitations; never modify users or active codes."""
+    return await InviteService(db).cleanup(body.status, admin.id)
+
+
+@router.delete("/invites/{invite_id}", status_code=204)
+async def delete_invite(invite_id: PathId, admin: User = Depends(get_primary_admin),
+                        db: AsyncSession = Depends(get_db)):
+    await InviteService(db).delete(invite_id, admin.id)
 
 
 @router.get("/users",response_model=AdminUsersResponse)

@@ -1,11 +1,30 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, delete, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.models.invite_code import InviteCode
 from app.models.user import User
+
+
+def status_predicate(filter_by: str, now: datetime):
+    used = or_(InviteCode.used_by.is_not(None), InviteCode.used_at.is_not(None))
+    unused = and_(InviteCode.used_by.is_(None), InviteCode.used_at.is_(None))
+    revoked = and_(unused, InviteCode.revoked_at.is_not(None))
+    expired = and_(unused, InviteCode.revoked_at.is_(None), InviteCode.expires_at <= now)
+    if filter_by == "used":
+        return used
+    if filter_by == "revoked":
+        return revoked
+    if filter_by == "expired":
+        return expired
+    if filter_by == "inactive":
+        return or_(used, revoked, expired)
+    if filter_by == "active":
+        return and_(unused, InviteCode.revoked_at.is_(None),
+                    or_(InviteCode.expires_at.is_(None), InviteCode.expires_at > now))
+    return true()
 
 
 class InviteRepository:
@@ -39,18 +58,17 @@ class InviteRepository:
         statement = (select(InviteCode,creator.username,used.username)
                      .join(creator,creator.id == InviteCode.created_by)
                      .outerjoin(used,used.id == InviteCode.used_by))
-        unused = (InviteCode.used_by.is_(None),InviteCode.used_at.is_(None))
-        if filter_by == "used":
-            statement = statement.where(or_(InviteCode.used_by.is_not(None),InviteCode.used_at.is_not(None)))
-        elif filter_by == "revoked":
-            statement = statement.where(*unused,InviteCode.revoked_at.is_not(None))
-        elif filter_by == "expired":
-            statement = statement.where(*unused,InviteCode.revoked_at.is_(None),InviteCode.expires_at <= now)
-        elif filter_by == "active":
-            statement = statement.where(*unused,InviteCode.revoked_at.is_(None),or_(InviteCode.expires_at.is_(None),InviteCode.expires_at > now))
+        statement = statement.where(status_predicate(filter_by, now))
         if cursor is not None:
             statement = statement.where(InviteCode.id < cursor)
         return (await self.db.execute(statement.order_by(InviteCode.id.desc()).limit(limit))).all()
+
+    async def delete_inactive(self, filter_by: str, now: datetime) -> int:
+        # Never construct a permissive DELETE from a caller-selected filter.
+        if filter_by not in ("used", "expired", "revoked", "inactive"):
+            raise ValueError("Unsafe invitation cleanup filter")
+        result = await self.db.execute(delete(InviteCode).where(status_predicate(filter_by, now)))
+        return result.rowcount
 
     async def create(self, code: str, created_by: int, expires_at: datetime) -> InviteCode:
         invite = InviteCode(code=code, created_by=created_by, expires_at=expires_at)

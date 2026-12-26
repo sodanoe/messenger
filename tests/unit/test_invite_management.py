@@ -41,3 +41,33 @@ class InviteRepositoryTests(IsolatedAsyncioTestCase):
         self.assertIs(await repo.get_unused('legacy'),invite)
         invite.expires_at=datetime.now(timezone.utc)+timedelta(hours=1)
         self.assertIs(await repo.get_unused('active'),invite)
+
+
+class InviteCleanupTests(IsolatedAsyncioTestCase):
+    async def test_cleanup_rejects_permissive_filter_before_query(self):
+        session = Mock()
+        session.execute = AsyncMock()
+        repo = InviteRepository(session)
+        for state in ("active", "all", "unknown"):
+            with self.assertRaises(ValueError):
+                await repo.delete_inactive(state, datetime.now(timezone.utc))
+        session.execute.assert_not_awaited()
+
+    async def test_expired_delete_only_after_lock(self):
+        from fastapi import HTTPException
+
+        session = Mock()
+        session.delete = AsyncMock()
+        session.commit = AsyncMock()
+        service = InviteService(session)
+        invite = SimpleNamespace(used_at=None, used_by=None, revoked_at=None,
+                                 expires_at=datetime.now(timezone.utc)+timedelta(days=1))
+        service.repo.get_for_update = AsyncMock(return_value=invite)
+        with self.assertRaises(HTTPException) as exc:
+            await service.delete(7, 1)
+        self.assertEqual(exc.exception.status_code, 409)
+        session.delete.assert_not_awaited()
+        invite.expires_at = datetime.now(timezone.utc)-timedelta(seconds=1)
+        await service.delete(7, 1)
+        session.delete.assert_awaited_once_with(invite)
+        session.commit.assert_awaited_once()

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { tr,useLanguage } from '../../i18n';
 import { api } from '../../services/api';
+import useAppStore from '../../store/useAppStore';
 import { usePagedApiList } from '../../hooks/usePagedApiList';
 import { fmtDateTime } from '../../utils/format';
 import toast from 'react-hot-toast';
@@ -11,6 +12,7 @@ const filters = [['active','Активные'],['used','Использованн
 
 export default function AdminInvitesPanel() {
   useLanguage();
+  const canCleanup = useAppStore(s=>Boolean(s.me?.can_manage_roles));
   const [filter,setFilter] = useState('active');
   const [ttl,setTtl] = useState(168);
   const [busy,setBusy] = useState(false);
@@ -37,6 +39,28 @@ export default function AdminInvitesPanel() {
     } catch (e) { toast.error(e.message); }
     finally { setBusy(false); }
   }
+  async function remove(invite) {
+    if (busy || invite.status === 'active' || !window.confirm(tr('Удалить завершённое приглашение? Аккаунт и история останутся.'))) return;
+    setBusy(true);
+    try {
+      await api(`/admin/invites/${invite.id}`, 'DELETE');
+      reload();
+      toast.success(tr('Приглашение удалено'));
+    } catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
+  async function cleanup() {
+    const status = ['used','expired','revoked'].includes(filter) ? filter : 'inactive';
+    const question = {used:'Удалить все использованные приглашения?',expired:'Удалить все истёкшие приглашения?',revoked:'Удалить все отозванные приглашения?',inactive:'Удалить все завершённые приглашения?'};
+    if (busy || !window.confirm(tr(question[status]) + ' ' + tr('Аккаунты, история и активные приглашения останутся.'))) return;
+    setBusy(true);
+    try {
+      const result = await api('/admin/invites/cleanup','POST',{status});
+      reload();
+      toast.success(tr('Удалено приглашений: {}',result.deleted));
+    } catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
   async function copy(code) {
     if (!code) return;
     try { await navigator.clipboard.writeText(code); toast.success(tr('Скопировано')); }
@@ -59,6 +83,10 @@ export default function AdminInvitesPanel() {
       </select>
       <button type="button" onClick={reload}>{tr('Обновить список')}</button>
     </div>
+    {canCleanup && filter !== 'active' && <div className={styles.cleanup}>
+      <button type="button" className={styles.danger} disabled={busy || !page?.invites.length} onClick={cleanup}>{tr('Очистить завершённые')}</button>
+      <small>{tr('В выбранном фильтре; активные приглашения и аккаунты не удаляются.')}</small>
+    </div>}
     {error ? <div role="alert" className={styles.empty}>{error}<button onClick={reload}>{tr('Повторить')}</button></div>
       : !page ? <div role="status" className={styles.empty}>{tr('Загрузка...')}</div>
       : <section aria-label={tr('Список приглашений')} className={styles.list}>
@@ -76,6 +104,7 @@ export default function AdminInvitesPanel() {
             <button type="button" onClick={()=>copy(invite.code)}>{tr('Скопировать код')}</button>
             <button type="button" className={styles.danger} disabled={busy} onClick={()=>revoke(invite)}>{tr('Отозвать')}</button>
           </div>}
+          {canCleanup && invite.status !== 'active' && <button type="button" className={styles.danger} disabled={busy} onClick={()=>remove(invite)}>{tr('Удалить приглашение')}</button>}
         </article>)}
         {page.next_cursor != null && <button type="button" onClick={loadMore} disabled={more}>{tr(more ? 'Загрузка...' : 'Показать ещё')}</button>}
       </section>}

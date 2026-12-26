@@ -1,6 +1,17 @@
 import { create } from 'zustand';
 
 const english = {
+  "Удалить завершённое приглашение? Аккаунт и история останутся.": "Delete this completed invitation? The account and history will remain.",
+  "Приглашение удалено": "Invitation deleted",
+  "Удалить все использованные приглашения?": "Delete all used invitations?",
+  "Удалить все истёкшие приглашения?": "Delete all expired invitations?",
+  "Удалить все отозванные приглашения?": "Delete all revoked invitations?",
+  "Удалить все завершённые приглашения?": "Delete all completed invitations?",
+  "Аккаунты, история и активные приглашения останутся.": "Accounts, history and active invitations will remain.",
+  "Удалено приглашений: {}": "Invitations deleted: {}",
+  "Очистить завершённые": "Clean up completed invitations",
+  "В выбранном фильтре; активные приглашения и аккаунты не удаляются.": "Within the selected filter; active invitations and accounts are preserved.",
+  "Удалить приглашение": "Delete invitation",
   "Выбрать реакцию": "Choose a reaction",
   "Закрыть выбор реакции": "Close reaction picker",
   "Популярные реакции": "Popular reactions",

@@ -1,6 +1,7 @@
 """One-use finite invitations; redemption and revocation serialize on the same row."""
 from datetime import datetime, timedelta, timezone
 import secrets
+import logging
 import string
 
 from fastapi import HTTPException
@@ -9,7 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.invite_code import InviteCode
 from app.repositories.invite_repo import InviteRepository
-from app.schemas.invites import DEFAULT_INVITE_HOURS, InviteStatus
+from app.schemas.invites import DEFAULT_INVITE_HOURS, InviteCleanupFilter, InviteStatus
+
+logger = logging.getLogger(__name__)
 
 
 def invite_status(invite: InviteCode, now: datetime) -> InviteStatus:
@@ -69,3 +72,20 @@ class InviteService:
             invite.revoked_at = now
             await self.db.commit()
         return {"id":invite.id,"status":invite_status(invite,now),"revoked_at":invite.revoked_at}
+
+    async def delete(self, invite_id: int, actor_id: int) -> None:
+        # Same row lock as redemption: active codes cannot disappear mid-use.
+        invite = await self.repo.get_for_update(invite_id)
+        if invite is None:
+            raise HTTPException(404, "Invite not found")
+        if invite_status(invite, datetime.now(timezone.utc)) == "active":
+            raise HTTPException(409, "Revoke an active invite before deleting it")
+        await self.db.delete(invite)
+        await self.db.commit()
+        logger.info("Invitation deleted actor_id=%d invite_id=%d", actor_id, invite_id)
+
+    async def cleanup(self, filter_by: InviteCleanupFilter, actor_id: int) -> dict:
+        deleted = await self.repo.delete_inactive(filter_by, datetime.now(timezone.utc))
+        await self.db.commit()
+        logger.info("Invitations cleaned actor_id=%d filter=%s deleted=%d", actor_id, filter_by, deleted)
+        return {"deleted": deleted}
