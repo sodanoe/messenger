@@ -70,6 +70,24 @@ The focused current-session check before WS egress needs no new transport. One a
 
 Separate targeted auth/WS/faults suite 26/26, including 12 real recipients across two workers and 5 commits: 60/60 frames, request→WS p95 41.683 ms, ACK→WS p95 15.414 ms (clamped to 0 if delivered before ACK). Small pre/post healthy samples do not establish statistical overhead; separate load experiment if needed. Redis recovery is consistently around 4.9 s (3 s target not met), so investigate existing reconnect/backoff separately, not Streams implementation on this sample alone.
 
+### Short Redis gap A/B (#55, 2026-12-27)
+
+Comparison on the same local QA computer: base `ec186be` (diagnostic instrumentation only) and candidate changing one Pub/Sub listener backoff. Three independent pairs of fresh disposable stacks, sequentially: seed 55 base→candidate, seed 56 candidate→base, seed 57 base→candidate. Each run 3 fault rounds / 10 healthy, total 9 short gaps / 30 healthy per arm. All six runs 7/7 PASS (42 scenarios), including ACL/session revoke, committed sync/delete/thread/mention, absence of loss/duplicate, recovery after prolonged Redis unavailability. An independent observer polls NUMSUB roughly every 50 ms through the healthy Redis route; it observes recovery of subscriber count, not the exact resync-hint time.
+
+| Observation | Base | Candidate |
+|---|---:|---:|
+| Short Redis gap, restore→fully converged p50 / p95 (n=9) | 4913.096 / 4921.690 ms | 936.765 / 1049.977 ms |
+| Restore→NUMSUB=2 p95 (n=9) | 4566.485 ms | 762.628 ms |
+| NUMSUB=2→fully converged p95 (n=9) | 455.852 ms | 395.304 ms |
+| Healthy, ACK→DOM per-run p95 (3×10) | 12.630, 11.911, 12.459 ms | 11.903, 11.988, 13.274 ms |
+| Browser reconnect, restore→converged p95 (n=9) | 855.049 ms | 846.989 ms |
+| Prolonged Redis unavailability, restore→converged p95 (n=3) | 1359.301 ms | 1363.825 ms |
+| Membership revoke, restore→clear p95 (n=3) | 4303.147 ms | 181.100 ms |
+
+The short pause is predominantly resubscription time, not frontend reconciliation. Per-run short-gap p95 for seeds 55/56/57: base 4913.096/4921.690/4914.798 ms, candidate 1049.977/948.156/943.334 ms. Candidate replaces the fixed 5 s wait after Pub/Sub failure with base delays of 1, 2, 4, 5 s, random addition up to 0.25 s with a hard maximum of 5 s; reset only on actual `SUBSCRIBE` acknowledgment. The 1 s minimum bounds retry, prolonged outage does not increase steady-state retry rate. Redis client 8.2.1 `aclose()` disconnects and releases the connection to the pool; an unnecessary `UNSUBSCRIBE` on a failed transport could initiate reconnection and skip cleanup on error. Across all three complete fault suites receiver-worker transport warnings 27→33, candidate base 1 s ×18, 2 s ×3, 4 s ×3, 5 s ×9; healthy worker 0→0, listener crashes 0→0. These are observed failure/retry counts, not a CPU benchmark. Unit 132 passed +111 subtests; tested backoff sequence/cap, reset on ACK, cancellation/cleanup, egress security.
+
+The ≤3 s target was met in all nine short gaps (about 4.69× faster observed p95), but n=9 nearest-rank p95 is the sample maximum, not a production SLA. Healthy uses per-run p95: the original report stores aggregates, not 30 raw latencies, so pooled p95 is not inferred from three p95s. During prolonged outage NUMSUB can recover after browser HTTP reconciliation (seed 55: candidate 3603.145 ms after restore, DOM 1355.645 ms), so clamp the remainder to 0 and do not interpret this as the exact resync time. At the 5 s cap, an arbitrary recovery instant can still wait up to 5 s. Streams, WebSocket auth, membership routing and frontend sync unchanged; no production load/data measured.
+
 ## 5. What is not measured
 
 Existing `faults` (`tests/local/test_faults.py`) tests fail-closed full Redis/PostgreSQL outage and lost HTTP response, `tests/unit/test_resubscribe.py` tests reconnect hint, and `tests/client/realtime.test.mjs` tests out-of-order state logic. This baseline does not replace those tests or full browser/regression gates. It does not model API kill between SQL commit/publish, power loss/AOF loss, Redis cluster, 100 VU, long offline retention, physical phones, or real data. Do not claim exactly-once transport: duplicate delivery is permitted, loss of committed current state/duplicate UI effect/access after revocation is not.

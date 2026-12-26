@@ -70,6 +70,24 @@ Base `afaf4cf`, синтетический fixture, PostgreSQL version_num `1900
 
 Отдельный targeted auth/WS/faults suite 26/26, включая 12 настоящих получателей на двух workers и 5 commits: 60/60 frames, request→WS p95 41.683 ms, ACK→WS p95 15.414 ms (обрезано до 0, если доставка раньше ACK). Небольшие выборки healthy до/после не устанавливают статистически overhead; нагрузочный эксперимент отдельно при необходимости. Redis recovery стабильно около 4.9 s (цель 3 s не достигнута), значит отдельно проверить existing reconnect/backoff, без внедрения Streams на основании этой выборки.
 
+### A/B короткого Redis gap (№55, 27.12.2026)
+
+Сравнение на одном local QA-компьютере: база `ec186be` (только диагностическая инструментализация) и кандидат с изменением backoff одного Pub/Sub listener. Три независимые пары свежих disposable стеков последовательно: seed 55 база→кандидат, seed 56 кандидат→база, seed 57 база→кандидат. В каждом run 3 fault rounds / 10 healthy, всего 9 коротких gap / 30 healthy на arm. Все шесть run 7/7 PASS (42 сценария), в том числе ACL/session revoke, committed sync/delete/thread/mention, отсутствие loss/duplicate, восстановление после длительной недоступности Redis. Независимый наблюдатель опрашивает NUMSUB каждые ~50 ms через здоровый Redis route, поэтому это наблюдение восстановления счётчика подписчиков, не точное время resync hint.
+
+| Наблюдение | База | Кандидат |
+|---|---:|---:|
+| Короткий Redis gap, restore→fully converged p50 / p95 (n=9) | 4913.096 / 4921.690 ms | 936.765 / 1049.977 ms |
+| Restore→NUMSUB=2 p95 (n=9) | 4566.485 ms | 762.628 ms |
+| NUMSUB=2→fully converged p95 (n=9) | 455.852 ms | 395.304 ms |
+| Healthy, ACK→DOM per-run p95 (3×10) | 12.630, 11.911, 12.459 ms | 11.903, 11.988, 13.274 ms |
+| Browser reconnect, restore→converged p95 (n=9) | 855.049 ms | 846.989 ms |
+| Длительная недоступность Redis, restore→converged p95 (n=3) | 1359.301 ms | 1363.825 ms |
+| Membership revoke, restore→clear p95 (n=3) | 4303.147 ms | 181.100 ms |
+
+Короткая пауза оказывается преимущественно временем повторной подписки, а не frontend reconcile. Per-run p95 короткого gap для каждого из seed 55/56/57: база 4913.096/4921.690/4914.798 ms, кандидат 1049.977/948.156/943.334 ms. Кандидат заменяет фиксированное ожидание 5 s после ошибки Pub/Sub на базу 1, 2, 4, 5 s, случайную добавку до 0.25 s с жёстким максимумом 5 s; сброс только после реального `SUBSCRIBE` ack. Минимум 1 s сохраняет bounded retry, длительный outage не ускоряет предельную частоту retry. `aclose()` Redis client 8.2.1 разрывает соединение и освобождает его в пуле; лишний `UNSUBSCRIBE` на сломанном транспорте мог инициировать reconnect и пропустить cleanup при ошибке. По всем трём полным fault suites transport предупреждения receiver worker 27→33, кандидат base 1 s ×18, 2 s ×3, 4 s ×3, 5 s ×9; здоровый worker 0→0, listener crashes 0→0. Это число наблюдавшихся failures/retry, не CPU benchmark. Unit 132 passed +111 subtests; проверены последовательность/предел backoff, reset по ack, отмена/cleanup, egress security.
+
+Цель ≤3 s достигнута во всех девяти коротких gap (примерно 4.69× по наблюдаемому p95), но n=9 nearest-rank p95 является максимумом выборки, не production SLA. Healthy выводим per-run p95: исходный отчёт хранит агрегаты, а не 30 raw latencies, поэтому pooled p95 не вычисляем из этих трёх p95. При длительном outage NUMSUB может восстановиться позднее браузерной HTTP-сверки (seed 55: 3603.145 ms после restore у кандидата, DOM 1355.645 ms), поэтому clamp остатка до 0 и не считать это точным временем resync. При достижении 5 s cap произвольный момент восстановления всё ещё может ожидать до 5 s. Streams, WebSocket auth, membership routing и frontend sync не менялись; production load/данные не измерялись.
+
 ## 5. Что не измеряется
 
 Общая недоступность Redis/PostgreSQL fail-closed и lost HTTP response проверяются существующим `faults` (`tests/local/test_faults.py`), reconnect hint — `tests/unit/test_resubscribe.py`, out-of-order state unit — `tests/client/realtime.test.mjs`. Новый baseline не заменяет эти тесты или полный браузерный/regression gate. Не моделирует kill API между SQL commit/publish, аварийное отключение питания/AOF loss, кластер Redis, 100 VU, длительную offline retention, physical phones и реальные данные. Не заявлять exactly-once transport: duplicate delivery допустима, потеря committed актуального состояния/двойной UI-эффект/доступ после revocation — нет.

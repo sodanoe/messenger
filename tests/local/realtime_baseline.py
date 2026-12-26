@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import inspect
 import json
@@ -543,9 +544,24 @@ def fault_round(api,writer,member,receiver,proxies,redis,kind,index,outsider):
                        "New frame delivered while receiver Redis inaccessible")
                 demand(receiver.row(updates["new"]).count()==0,"Unexpected DOM during outage")
             restored=restore()
-        first,converged=convergence(receiver,updates,label)
+        subscription_metrics = {}
         if kind in ("redis_gap","redis_outage"):
-            demand(subscriber_count(redis)==2,"Receiver Redis subscription not restored")
+            # Observe the actual subscriber-count recovery independently of DOM
+            # waits. Polling is illustrative (up to ~50 ms + Redis round trip),
+            # and subscription count is not the exact resync-hint send time.
+            with ThreadPoolExecutor(max_workers=1) as observer:
+                subscribed = observer.submit(wait_predicate, lambda:subscriber_count(redis)==2,
+                                             "Receiver Redis subscription not restored", timeout=20)
+                first,converged=convergence(receiver,updates,label)
+                subscribed_at=subscribed.result()
+            subscription_metrics={
+                "restore_to_subscriber_count_recovered_ms":elapsed(restored,subscribed_at),
+                "subscriber_count_recovered_to_first_visible_ms":elapsed(subscribed_at,first),
+                "subscriber_count_recovered_to_converged_ms":elapsed(subscribed_at,converged),
+                "subscriber_count_observation_before_first_visible":subscribed_at<=first,
+            }
+        else:
+            first,converged=convergence(receiver,updates,label)
         assert_committed(api,writer,member,chat,root,cursor,updates,label)
         denials=api.denied(outsider,chat,root)
         receiver.page.locator('section[aria-label="Треды"]').get_by_label("Закрыть треды").click()
@@ -556,6 +572,7 @@ def fault_round(api,writer,member,receiver,proxies,redis,kind,index,outsider):
             "committed_mutations":5,"healthy_worker_events":5,
             "acl_denials":denials,"receiver_gap_confirmed":True,
             "history_and_dom_dedup":True,"delete_thread_mention_verified":True,
+            **subscription_metrics,
             **({"established_receiver_closed_during_outage": True, "new_frame_absent_during_outage": True}
                if kind=="redis_outage" else {})}
 
@@ -711,7 +728,7 @@ def run_baseline(report_path,rounds,healthy_samples,seed):
            "Refusing invalid or existing diagnostic report")
     report={"format":1,"seed":seed,"rounds":rounds,"healthy_samples":healthy_samples,
             "scope":"synthetic two-worker Chromium/WS/Redis baseline",
-            "timing_note":"HTTP ack-to-observed DOM is not the exact database commit timestamp; DOM polling adds observation delay",
+            "timing_note":"HTTP ack-to-observed DOM is not the exact database commit timestamp; DOM polling adds observation delay. Redis subscription count is independently polled at 50 ms intervals, not the exact resync hint time; a subscription observation after DOM is clamped to 0 for subsequent duration.",
             "scenarios":{}}
     failures=[]
     rng=random.Random(seed)
@@ -770,7 +787,12 @@ def run_baseline(report_path,rounds,healthy_samples,seed):
                             rows.append(fault_round(api,owner,member,receiver,proxies,redis,kind,index,outsider))
                         return {"rounds":rows,
                                 "restore_to_first_visible":timings([row["restore_to_first_visible_ms"] for row in rows]),
-                                "restore_to_converged":recovery_summary([row["restore_to_converged_ms"] for row in rows])}
+                                "restore_to_converged":recovery_summary([row["restore_to_converged_ms"] for row in rows]),
+                                **({metric.removesuffix("_ms"):timings([row[metric] for row in rows])
+                                    for metric in ("restore_to_subscriber_count_recovered_ms",
+                                                   "subscriber_count_recovered_to_first_visible_ms",
+                                                   "subscriber_count_recovered_to_converged_ms")}
+                                   if kind=="redis_gap" else {})}
 
                     record(kind,lambda:with_receiver(browser,member,measure))
 

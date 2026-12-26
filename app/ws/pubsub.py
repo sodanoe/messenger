@@ -3,13 +3,16 @@
 import asyncio
 import json
 import logging
+import random
 
 import redis.asyncio as aioredis
 
 logger = logging.getLogger(__name__)
 
 _CHANNEL = "ws:events:v2"
-_RECONNECT_DELAY = 5
+_RECONNECT_INITIAL_DELAY = 1.0
+_RECONNECT_MAX_DELAY = 5.0
+_RECONNECT_JITTER = 0.25
 _INBOX_TTL = 300
 _PING_INTERVAL = 30
 
@@ -122,6 +125,7 @@ async def start_listener(ready: asyncio.Event) -> None:
     from app.core.redis_client import get_redis
     from app.ws.manager import manager
 
+    retry_delay = _RECONNECT_INITIAL_DELAY
     while True:
         pubsub = None
 
@@ -147,7 +151,9 @@ async def start_listener(ready: asyncio.Event) -> None:
                     continue
 
                 if message["type"] == "subscribe":
-                    # Handles explicit reconnects and redis-py auto-resubscription.
+                    # Only the actual Redis SUBSCRIBE acknowledgment resets
+                    # backoff, including redis-py automatic resubscription.
+                    retry_delay = _RECONNECT_INITIAL_DELAY
                     if ready.is_set():
                         await manager.resync()
                     ready.set()
@@ -176,9 +182,9 @@ async def start_listener(ready: asyncio.Event) -> None:
             aioredis.BusyLoadingError,
         ) as exc:
             logger.warning(
-                "Redis connection lost (%s), reconnecting in %ds...",
+                "Redis connection lost (%s), retry base delay %.2fs",
                 exc.__class__.__name__,
-                _RECONNECT_DELAY,
+                retry_delay,
             )
 
         except Exception as exc:
@@ -187,9 +193,14 @@ async def start_listener(ready: asyncio.Event) -> None:
         finally:
             if pubsub:
                 try:
-                    await pubsub.unsubscribe(_CHANNEL)
+                    # Disconnect/release directly. UNSUBSCRIBE on a failed
+                    # transport can itself reconnect; aclose releases the
+                    # subscription and pool connection without that roundtrip.
                     await pubsub.aclose()
                 except Exception:
                     pass
 
-        await asyncio.sleep(_RECONNECT_DELAY)
+        # Fast first recovery, bounded retry load during a prolonged outage.
+        # Jitter desynchronizes workers without exceeding the previous 5s cap.
+        await asyncio.sleep(random.uniform(retry_delay, min(_RECONNECT_MAX_DELAY, retry_delay + _RECONNECT_JITTER)))
+        retry_delay = min(_RECONNECT_MAX_DELAY, retry_delay * 2)
