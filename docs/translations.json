@@ -56,13 +56,19 @@
   {
     "ru": "docs/ROADMAP.md",
     "en": "docs/en/ROADMAP.md",
-    "ru_sha256": "ba12176f7ee741f7b5af846ac51d0a35a8b3b4387a4eacb77bc875082b5e2ac5",
-    "en_sha256": "c91619c4945700f7db256dc7418ca51ca3e838aa558751169c51360a93515ec8"
+    "ru_sha256": "8a29b6d794d6a4dbe1f5f79c02bd66946b1cf7defe5653f0eff490e3476a074c",
+    "en_sha256": "5c87329c35587b4c42c40947bffe25113761b86b07bcd830703d2e8f597af81d"
   },
   {
     "ru": "examples/README.md",
     "en": "examples/README.en.md",
     "ru_sha256": "f584ab885e66afcd7e7c1a876ebd10e61286c3b64ba81f940ee1cacc3449f3d5",
     "en_sha256": "d3e96468e9eaa752f0ecd0616833caa05326588347e6b95dc8c6023e2e34812e"
+  },
+  {
+    "ru": "docs/STACK_RESEARCH_1.0.md",
+    "en": "docs/en/STACK_RESEARCH_1.0.md",
+    "ru_sha256": "6996c959ff2bb89671283b65bb54d2010885c6c1327857f1902ab5a6ece50fa3",
+    "en_sha256": "7fe33a6f79f2ee28da192d79589cd5c072ddbed89c7337eb9930ac71d0a5ad88"
   }
 ]
