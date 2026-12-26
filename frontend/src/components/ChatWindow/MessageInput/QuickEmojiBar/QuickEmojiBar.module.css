@@ -176,8 +176,8 @@
   min-height: 80px;
   justify-content: center;
 }
-.dropZone:hover { border-color: var(--accent); background: rgba(59, 130, 246, 0.05); }
-.dropZone.dragging { border-color: var(--accent); background: rgba(59, 130, 246, 0.08); }
+.dropZone:hover { border-color: var(--accent); background: color-mix(in srgb,var(--accent) 5%,transparent); }
+.dropZone.dragging { border-color: var(--accent); background: color-mix(in srgb,var(--accent) 8%,transparent); }
 .dropZone.hasPreview { padding: 8px; }
 
 .dropIcon { color: var(--text2); }
@@ -211,7 +211,7 @@
   border: none;
   border-radius: 8px;
   padding: 8px;
-  color: #fff;
+  color: var(--on-accent);
   font-size: 13px;
   cursor: pointer;
   transition: opacity 0.15s;

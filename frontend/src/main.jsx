@@ -3,8 +3,10 @@ import './index.css';
 import App from './App.jsx';
 
 import { installViewport } from './utils/viewport';
+import { installAppearance } from './utils/appearance';
 
 const disposeViewport = installViewport();
-if (import.meta.hot) import.meta.hot.dispose(disposeViewport);
+const disposeAppearance = installAppearance();
+if (import.meta.hot) import.meta.hot.dispose(() => {disposeViewport();disposeAppearance();});
 
 createRoot(document.getElementById('root')).render(<App />);

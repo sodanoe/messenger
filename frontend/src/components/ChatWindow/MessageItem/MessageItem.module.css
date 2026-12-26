@@ -80,7 +80,7 @@
 }
 
 .row:hover .replyBtn { opacity: 1; }
-.replyBtn:hover { background: var(--accent); color: #fff; }
+.replyBtn:hover { background: var(--accent); color: var(--on-accent); }
 
 /* ─── Кнопка реакции ─── */
 .reactBtn {
@@ -107,7 +107,7 @@
 }
 
 .row:hover .reactBtn { opacity: 1; }
-.reactBtn:hover { background: var(--accent); color: #fff; transform: scale(1.1); }
+.reactBtn:hover { background: var(--accent); color: var(--on-accent); transform: scale(1.1); }
 
 /* ─── Цитата (ответ) ─── */
 .replyQuote {

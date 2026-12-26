@@ -1,4 +1,5 @@
 import { tr, useLanguage, setLanguage } from '../../i18n';
+import { ACCENTS } from '../../utils/appearance';
 import TemporaryDndSettings from './TemporaryDndSettings';
 import ScheduledDndSettings from './ScheduledDndSettings';
 import { lazy, Suspense, useRef, useState } from 'react';
@@ -35,7 +36,7 @@ function DeferredPanel({children}) {
   </DeferredBoundary>;
 }
 
-export default function ProfilePanel({ screen, setScreen, theme, setTheme, header, onOpenAdmin }) {
+export default function ProfilePanel({ screen, setScreen, theme, setTheme, accent, setAccent, header, onOpenAdmin }) {
   const language = useLanguage();
   const me = useAppStore(s => s.me);
   const isAdmin = useAppStore(s => s.isAdmin);
@@ -317,10 +318,9 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
 
   if (screen === 'settings') {
     const themes = [
-      { id: 'system', label: tr("Системная"), color: '#888' },
-      { id: 'dark', label: tr("Тёмная"), color: '#111' },
-      { id: 'light', label: tr("Светлая"), color: '#fff' },
-      { id: 'purple', label: tr("Пурпурная"), color: '#826FBB' },
+      { id: 'system', label: tr("Системная") },
+      { id: 'dark', label: tr("Тёмная") },
+      { id: 'light', label: tr("Светлая") },
     ];
     return (
       <aside className={`${styles.sidebar} sidebar`}>
@@ -338,13 +338,24 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                 <div className={styles.themeRow}>
                   {themes.map((t) => (
                     <button type="button" key={t.id} className={styles.themeOption} aria-pressed={theme===t.id} onClick={() => setTheme(t.id)}>
-                      <div className={`${styles.themeCircle} ${theme === t.id ? styles.selected : ''}`} style={{ background: t.color, border: t.id === 'light' ? '1px solid #D1DCE8' : undefined }}>
+                      <div className={`${styles.themeCircle} ${theme === t.id ? styles.selected : ''}`} data-theme-choice={t.id}>
                         {theme === t.id && <div className={styles.themeCheck}>✓</div>}
                       </div>
                       <span className={`${styles.themeLabel} ${theme === t.id ? styles.selected : ''}`}>{t.label}</span>
                     </button>
                   ))}
                 </div>
+              </div>
+              <div className={styles.fieldGroup}>
+                <div className={styles.fieldLabel}>{tr('Цветовой акцент')}</div>
+                <div className={styles.accentGrid} role="group" aria-label={tr('Цветовой акцент')}>
+                  {Object.entries(ACCENTS).map(([id,palette])=><button type="button" className={styles.accentOption} key={id}
+                    aria-pressed={accent===id} title={tr(palette.label)} onClick={()=>setAccent(id)}>
+                    <span className={styles.accentSwatch} style={{'--swatch-light':palette.light,'--swatch-dark':palette.dark}} aria-hidden="true">{accent===id?'✓':''}</span>
+                    <span>{tr(palette.label)}</span>
+                  </button>)}
+                </div>
+                <span className={styles.fieldHint}>{tr('Акцент применяется сразу и не зависит от темы.')}</span>
               </div>
               <div className={styles.fieldGroup}>
                 <div className={styles.fieldLabel}>{tr("Уведомления")}</div>

@@ -14,7 +14,7 @@
   --bg3:           #EEF6FE;
   --bg-input:      #F0F4F8;
   --text:          #1B3550;
-  --text2:         #8FA8C0;
+  --text2:         #334B65;
   --text3:         #2B5278;
   --accent:        #779FEC;
   --accent-hover:  #3B6CC9;
@@ -47,7 +47,7 @@
   --bg3:           #252525;
   --bg-input:      #2A2A2A;
   --text:          #FFFFFF;
-  --text2:         rgba(255, 255, 255, 0.5);
+  --text2:         #AEBCCD;
   --text3:         rgba(255, 255, 255, 0.7);
   --accent:        #779FEC;
   --accent-hover:  #3B6CC9;
@@ -80,7 +80,7 @@
   --bg3:           #252030;
   --bg-input:      #2A2535;
   --text:          #FFFFFF;
-  --text2:         rgba(255, 255, 255, 0.5);
+  --text2:         #AEBCCD;
   --accent:        #826FBB;
   --accent-hover:  #5A4A8A;
   --accent-muted:  rgba(130, 111, 187, 0.3);
@@ -108,7 +108,7 @@
     --bg3:           #252525;
     --bg-input:      #2A2A2A;
     --text:          #FFFFFF;
-    --text2:         rgba(255, 255, 255, 0.5);
+    --text2:         #AEBCCD;
     --text3:         rgba(255, 255, 255, 0.7);
     --accent:        #779FEC;
     --accent-hover:  #3B6CC9;
@@ -180,7 +180,7 @@ em-emoji-picker {
   --rgb-background: 255, 255, 255;
   --rgb-input: 240, 244, 248;
   --rgb-color: 27, 53, 80;
-  --rgb-accent: 119, 159, 236;
+  --rgb-accent: var(--accent-rgb);
 }
 
 [data-theme="dark"] em-emoji-picker,
@@ -188,13 +188,16 @@ em-emoji-picker {
   --rgb-background: 26, 26, 26;
   --rgb-input: 37, 37, 37;
   --rgb-color: 255, 255, 255;
-  --rgb-accent: 119, 159, 236;
+  --rgb-accent: var(--accent-rgb);
 }
 /* Workspace keeps the selected color theme; only the navigation surface
    receives its own slightly tinted background. */
 :root {
   --work-sidebar: color-mix(in srgb, var(--bg) 90%, var(--accent) 10%);
-  --work-sidebar-raised: color-mix(in srgb, var(--bg2) 85%, var(--accent) 15%);
-  --work-secondary: color-mix(in srgb, var(--text) 65%, var(--bg) 35%);
-  --work-link: color-mix(in srgb, var(--accent) 70%, var(--text) 30%);
+  --work-sidebar-raised: color-mix(in srgb, var(--bg2) 90%, var(--accent) 10%);
+  --work-secondary: var(--text2);
+  --work-link: var(--accent);
+  --work-on-accent: var(--on-accent);
+  --on-accent: #11151C;
+  --accent-rgb: 143, 168, 245;
 }

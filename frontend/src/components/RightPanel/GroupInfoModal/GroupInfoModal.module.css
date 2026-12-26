@@ -210,7 +210,7 @@
   padding: 8px 14px;
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border: none;
   cursor: pointer;
   font-size: 13px;
@@ -299,7 +299,7 @@
 }
 .metadataForm textarea { resize: vertical; }
 .metadataActions { display: flex; justify-content: flex-end; gap: 8px; }
-.metadataActions .metadataSave { background: var(--accent); color: white; border-color: var(--accent); }
+.metadataActions .metadataSave { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .metadataActions button:disabled { opacity: .6; cursor: default; }
 
 .archiveBtn { border: 1px solid var(--border); color: var(--text); background: var(--bg2); border-radius: 8px; padding: 10px 12px; cursor: pointer; }

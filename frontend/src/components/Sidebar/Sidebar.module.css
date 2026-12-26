@@ -202,7 +202,7 @@
   align-items: center;
   justify-content: center;
   font-size: 10px;
-  color: #fff;
+  color: var(--on-accent);
   z-index: 1;
 }
 
@@ -390,7 +390,7 @@
   padding: 13px;
   border-radius: 12px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border: none;
   font-size: 15px;
   font-weight: 600;
@@ -440,7 +440,7 @@
   align-items: center;
   justify-content: center;
   font-size: 9px;
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .themeLabel {
@@ -895,3 +895,16 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
 .compactHeader .activeFilter{color:var(--accent);background:var(--accent-muted);box-shadow:inset 0 0 0 1px var(--accent)}
 .compactHeader .myAvatarBtn{width:32px;height:32px;flex-shrink:0}
 @media (max-width:767px),(pointer:coarse){.compactHeader{height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);padding-inline:8px;gap:3px}.compactHeader .searchBtn,.compactHeader .myAvatarBtn{width:44px;height:44px;min-width:44px;min-height:44px}}
+
+.themeCircle[data-theme-choice='system']{background:linear-gradient(135deg,#fff 50%,#111 50%);border:1px solid var(--border)}
+.themeCircle[data-theme-choice='light']{background:#fff;border:1px solid var(--border)}
+.themeCircle[data-theme-choice='dark']{background:#111;border:1px solid var(--border)}
+.themeCircle.selected{outline:2px solid var(--accent);outline-offset:2px}
+.accentGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.accentOption{display:flex;align-items:center;gap:7px;min-width:0;min-height:44px;padding:5px 7px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.accentOption span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.accentOption[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-muted)}
+.accentOption:hover{background:var(--bg3)}.accentOption:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.accentSwatch{width:24px;height:24px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:var(--swatch-light);color:#fff;font-size:13px;font-weight:700}
+[data-theme='dark'] .accentSwatch{background:var(--swatch-dark);color:#11151c}
+@media (prefers-color-scheme:dark){:root:not([data-theme]) .accentSwatch{background:var(--swatch-dark);color:#11151c}}

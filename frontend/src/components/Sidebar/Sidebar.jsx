@@ -2,6 +2,7 @@ import { tr, useLanguage } from '../../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import brand from '../../branding.json';
 import { useSidebarBadges } from '../../hooks/useSidebarBadges';
+import { readAppearance, applyAppearance } from '../../utils/appearance';
 import { isTouchLayout } from '../../utils/viewport';
 import { createGroup } from '../../services/groups';
 import ActionMenu from '../ActionMenu/ActionMenu';
@@ -70,9 +71,10 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
     return () => window.removeEventListener('resize',close);
   },[menu]);
 
-  const [theme, setTheme] = useState(
-    () => localStorage.getItem('theme') || 'system',
-  );
+  const [appearance,setAppearance]=useState(readAppearance);
+  const {theme,accent}=appearance;
+  const setTheme=theme=>setAppearance(previous=>({...previous,theme}));
+  const setAccent=accent=>setAppearance(previous=>({...previous,accent}));
 
   useEffect(() => { migrateLegacyNotifications(me,chats); }, [me,chats]);
 
@@ -93,15 +95,7 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
     return () => document.removeEventListener('keydown', onKey);
   }, [screen]);
 
-  useEffect(() => {
-    if (theme === 'system') {
-      document.documentElement.removeAttribute('data-theme');
-      localStorage.removeItem('theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', theme);
-      localStorage.setItem('theme', theme);
-    }
-  }, [theme]);
+  useEffect(()=>{applyAppearance({theme,accent});},[theme,accent]);
 
   const openChatFromDirectory = useCallback(async (id, signal, messageTarget = null, expectedChatVersion = null) => {
     const { onlineIds, sessionVersion } = useAppStore.getState();
@@ -276,5 +270,5 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
     return <SearchPanel onClose={() => setScreen('chats')} onOpenChat={openChatFromDirectory} />;
   }
 
-  return <ProfilePanel screen={screen} setScreen={setScreen} theme={theme} setTheme={setTheme} header={renderHeader()} onOpenAdmin={onOpenAdmin} />;
+  return <ProfilePanel screen={screen} setScreen={setScreen} theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} header={renderHeader()} onOpenAdmin={onOpenAdmin} />;
 }
