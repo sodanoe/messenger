@@ -5,7 +5,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from tests.browser.support import account, call, cleanup_users, sign_in
 
-CHUNKS = ("AboutPanel-", "AdminPanel-", "SessionsPanel-", "BlockedUsersPanel-", "HighlightedCode-")
+CHUNKS = ("AboutPanel-", "AdminPanel-", "SessionsPanel-", "BlockedUsersPanel-", "HighlightedCode-", "PersonalRecoveryPanel-")
 CODE = 'const lazyProof = "hello";'
 
 
@@ -50,6 +50,11 @@ def main():
                 row.get_by_role("button", name="Копировать", exact=True).click()
                 expect(row.get_by_role("button", name="✓ Скопировано", exact=True)).to_be_visible()
                 assert page.evaluate("navigator.clipboard.readText()") == CODE
+                assert not any("PersonalRecoveryPanel-" in url for url in resources(page))
+                page.get_by_title("Профиль",exact=True).click()
+                with page.expect_response("**/assets/PersonalRecoveryPanel-*.js"):
+                    page.get_by_role("button",name="Конфиденциальность Пароль и блокировки").click()
+                expect(page.get_by_role("region",name="Резервные коды восстановления")).to_be_visible()
                 assert not errors, errors
                 page.close()
 

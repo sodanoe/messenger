@@ -6,9 +6,10 @@ import { groupIcon } from '../../../../utils/chatPresentation';
 import { getAvatarColor } from '../../../../utils/avatarColor';
 import styles from './ChatListItem.module.css';
 
-export default function ChatListItem({ id, type, channel, archived, avatarUrl, name, isOnline, hasUnread, muted, inactive, isActive, onClick }) {
+export default function ChatListItem({ id, type, channel, archived, avatarUrl, name, isOnline, hasUnread, muted, inactive, isActive, onClick, onActions, actionsOpen = false }) {
   const hasDraft = useAppStore(s => Boolean(s.drafts[id]));
   return (
+    <div className={styles.row} data-chat-row={id} data-selected={isActive || undefined}>
     <button type="button" aria-description={[hasDraft && tr('Черновик'),muted && tr('Уведомления отключены'),inactive && tr('Аккаунт деактивирован')].filter(Boolean).join(', ') || undefined} data-inactive={inactive || undefined} data-muted={muted || undefined} data-draft={hasDraft || undefined} data-archived={archived || undefined} data-channel={channel ? "true" : undefined} aria-current={isActive ? "true" : undefined}
       className={[styles.item, isActive && styles.active, hasUnread && styles.unread].filter(Boolean).join(' ')}
       onClick={onClick}>
@@ -31,5 +32,13 @@ export default function ChatListItem({ id, type, channel, archived, avatarUrl, n
         </div>
       </div>
     </button>
+    <button type="button" className={styles.actionsButton} aria-haspopup="dialog"
+      aria-expanded={actionsOpen} aria-label={tr("Действия чата: {}",name)} title={tr("Действия чата: {}",name)}
+      onClick={onActions}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>
+      </svg>
+    </button>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 # External client examples for Messenger
 
-**English** · [Русский](README.md)
+**English** · [Русский](https://github.com/sodanoe/messenger/blob/master/examples/README.md) ([local](README.md))
 
 Run from repository root with Python 3.12+; no third-party libraries needed. Use **your own** server. Default is local standalone installation at http://127.0.0.1:8080; set the HTTPS origin for a different server.
 

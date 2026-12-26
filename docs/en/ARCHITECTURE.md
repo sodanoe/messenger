@@ -1,6 +1,6 @@
 # Architecture
 
-**English** · [Русский](../ARCHITECTURE.md)
+**English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/ARCHITECTURE.md) ([local](../ARCHITECTURE.md))
 
 This document describes the messenger architecture at 0.9.48. It reflects implemented code rather than a target design; see [DECISIONS.md (Russian)](../DECISIONS.md) for accepted decisions and their trade-offs.
 
@@ -368,4 +368,4 @@ Standard logging covers WS start/stop, Pub/Sub reconnect, publication errors, me
 - image_processing.py owns a bounded shared CPU pool and image transform, not DB. Media/avatar/emoji services use public functions.
 - media_access_repo.py constructs authorization queries; media_access_service.py checks path and ACL and exits DB transaction before file transmission; router handles transport/headers.
 - message_renderer.py serializes authorized history/thread/change batches; reaction_presenter.py uses one JOIN and one schema for history and WS.
-- Client Sidebar handles navigation; SearchPanel history and user directory; GroupInfoModal member picker shares directory hook; ProfilePanel profile/preferences. Message operations unified for DM, group and channel (services/messages.js), as are reactions/sticker list. Gallery avoids unseen Blob downloads, and thread events respect their root.
+- Client Sidebar handles navigation; row context actions use the shared ActionMenu and the same favorite, visibility, notification and unread services as the open chat. SearchPanel history and user directory; GroupInfoModal member picker shares directory hook; ProfilePanel profile/preferences. Message operations unified for DM, group and channel (services/messages.js), as are reactions/sticker list. Gallery avoids unseen Blob downloads, and thread events respect their root.

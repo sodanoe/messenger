@@ -1,6 +1,6 @@
 # Security
 
-**English** · [Русский](../SECURITY.md)
+**English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/SECURITY.md) ([local](../SECURITY.md))
 
 This document describes implemented safeguards and known limitations as of 0.9.48 (personal recovery codes were added in 0.9.48). See the [0.9 audit](../AUDIT_0.9.md) and [pre-release audit](../AUDIT_1.0.md) for verified results and remaining risks. Independent assessment is recommended before public deployment.
 

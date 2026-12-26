@@ -1,6 +1,6 @@
 # Operations
 
-**English** · [Русский](../OPERATIONS.md)
+**English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/OPERATIONS.md) ([local](../OPERATIONS.md))
 
 ## 1. Directories and files
 

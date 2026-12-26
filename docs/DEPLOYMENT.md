@@ -1,6 +1,6 @@
 # Деплой
 
-[English](en/DEPLOYMENT.md) · **Русский**
+[English](https://github.com/sodanoe/messenger/blob/master/docs/en/DEPLOYMENT.md) ([локально](en/DEPLOYMENT.md)) · **Русский**
 
 ## Self-hosted: отдельный полный стек
 

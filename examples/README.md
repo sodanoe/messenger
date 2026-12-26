@@ -1,6 +1,6 @@
 # Примеры внешних клиентов Messenger
 
-[English](README.en.md) · **Русский**
+[English](https://github.com/sodanoe/messenger/blob/master/examples/README.en.md) ([локально](README.en.md)) · **Русский**
 
 Из корня репозитория, Python 3.12+, сторонние библиотеки не нужны. Нужен **ваш** сервер. По умолчанию используется локальная установка `http://127.0.0.1:8080`; для другого сервера укажите его HTTPS-origin.
 

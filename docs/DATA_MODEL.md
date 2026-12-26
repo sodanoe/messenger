@@ -1,6 +1,6 @@
 # Модель данных
 
-[English](en/DATA_MODEL.md) · **Русский**
+[English](https://github.com/sodanoe/messenger/blob/master/docs/en/DATA_MODEL.md) ([локально](en/DATA_MODEL.md)) · **Русский**
 
 Актуально для ревизии 0.9.48, схема `38_personal_recovery`. Источник истины — PostgreSQL 16. Redis хранит временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox, настройки медиа, групповые позиции чтения и статусы профилей. Постоянные личные резервные коды с 0.9.48 хранятся в PostgreSQL в виде дайджестов.
 

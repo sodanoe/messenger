@@ -1,6 +1,6 @@
 # Эксплуатация
 
-[English](en/OPERATIONS.md) · **Русский**
+[English](https://github.com/sodanoe/messenger/blob/master/docs/en/OPERATIONS.md) ([локально](en/OPERATIONS.md)) · **Русский**
 
 ## 1. Каталоги и файлы
 

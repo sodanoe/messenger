@@ -42,3 +42,25 @@ export async function markConversationUnread(chatId) {
   const state = useAppStore.getState();
   if (state.sessionVersion === sessionVersion) state.setManualUnreadToken(chatId, result.manual_unread_token, previous);
 }
+
+// Keep navigation behavior identical for the header and sidebar actions.
+// A request for another row, or an account/chat switch while it is in flight,
+// must not close the newly selected chat.
+async function closeSelectedAfter(chatId, change) {
+  const {sessionVersion, chatVersion, currentChat} = useAppStore.getState();
+  await change();
+  const live = useAppStore.getState();
+  if (live.sessionVersion !== sessionVersion) return false;
+  if (currentChat?.id === chatId && live.currentChat?.id === chatId && live.chatVersion === chatVersion) {
+    live.clearCurrentChat();
+  }
+  return true;
+}
+
+export function closeDirectConversation(chatId) {
+  return closeSelectedAfter(chatId, () => setDirectChatHidden(chatId, true));
+}
+
+export function markUnreadAndClose(chatId) {
+  return closeSelectedAfter(chatId, () => markConversationUnread(chatId));
+}

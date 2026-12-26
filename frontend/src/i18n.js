@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 const english = {
+  "Действия чата: {}": "Chat actions: {}",
   "Резервные коды восстановления": "Backup recovery codes",
   "Сохраните коды вне мессенджера, чтобы восстановить пароль без администратора. После использования любого кода весь набор отзывается.": "Save the codes outside Messenger to recover your password without an administrator. Using any code revokes the whole set.",
   "Действительных кодов: {}": "Valid codes: {}",

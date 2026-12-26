@@ -1,6 +1,6 @@
 # HTTP API and WebSocket
 
-**English** · [Русский](../API.md)
+**English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/API.md) ([local](../API.md))
 
 Public API v1 is mounted at /api/v1. Swagger UI: /api/v1/docs; OpenAPI: /api/v1/openapi.json. Older /docs and /openapi.json are retained for compatibility. Swagger UI and ReDoc load locally bundled JS/CSS from /docs/assets/ with the appropriate v1 prefix; no CDN or Google Fonts.
 

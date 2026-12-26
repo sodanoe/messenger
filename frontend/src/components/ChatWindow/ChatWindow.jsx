@@ -4,7 +4,7 @@ import { isTouchLayout } from '../../utils/viewport';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useAppStore from '../../store/useAppStore';
 import { getTimeline } from '../../services/messages';
-import { markConversationUnread, setChatFavorite } from '../../services/chats';
+import { markUnreadAndClose, setChatFavorite } from '../../services/chats';
 import { groupIcon, groupKind } from '../../utils/chatPresentation';
 import toast from 'react-hot-toast';
 import { Avatar } from '../PrivateImage';
@@ -250,15 +250,9 @@ export default function ChatWindow({
 
   async function markUnread() {
     if (!currentChat || draft || unreadBusy) return;
-    const { sessionVersion } = useAppStore.getState();
     setUnreadBusy(true);
     try {
-      await markConversationUnread(currentChat.id);
-      const state = useAppStore.getState();
-      if (state.sessionVersion === sessionVersion && state.chatVersion === chatVersion) {
-        clearCurrentChat();
-        toast.success(tr("Чат отмечен непрочитанным"));
-      }
+      if (await markUnreadAndClose(currentChat.id)) toast.success(tr("Чат отмечен непрочитанным"));
     } catch (error) { toast.error(error.message); }
     finally { setUnreadBusy(false); }
   }

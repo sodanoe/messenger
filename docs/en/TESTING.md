@@ -1,6 +1,6 @@
 # Testing
 
-**English** · [Русский](../TESTING.md)
+**English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/TESTING.md) ([local](../TESTING.md))
 
 Tests create/delete data, alter login counters and write media. **Run integration and browser checks only on a separate disposable test stack, never on production.** Unit and Node tests do not require a live API.
 

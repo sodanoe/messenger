@@ -1,6 +1,6 @@
 # HTTP API и WebSocket
 
-[English](en/API.md) · **Русский**
+[English](https://github.com/sodanoe/messenger/blob/master/docs/en/API.md) ([локально](en/API.md)) · **Русский**
 
 Публичный API v1 доступен через `/api/v1`. Swagger UI: `/api/v1/docs`, спецификация: `/api/v1/openapi.json`. Старые `/docs` и `/openapi.json` сохранены для совместимости. Swagger UI и ReDoc берут JS/CSS из локальных ассетов `/docs/assets/`, включая v1-префикс; CDN и Google Fonts не нужны.
 

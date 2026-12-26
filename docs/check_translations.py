@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "docs" / "translations.json"
+GITHUB_BLOB = "https://github.com/sodanoe/messenger/blob/master/"
 LINK = re.compile(r"!?\[[^\]\n]+\]\(([^\s)]+)(?:\s+\"[^\"]*\")?\)")
 
 
@@ -55,6 +56,10 @@ def main():
                 errors.append(f"{path.relative_to(ROOT)}: missing file")
                 continue
             targets = links(path)
+            lines = path.read_text(encoding="utf-8").splitlines()
+            switch = lines[2] if len(lines) > 2 else ""
+            if f"]({GITHUB_BLOB}{other.relative_to(ROOT).as_posix()})" not in switch:
+                errors.append(f"{path.relative_to(ROOT)}: missing canonical GitHub language switch")
             if other.resolve() not in targets:
                 errors.append(f"{path.relative_to(ROOT)}: missing language switch to {other.relative_to(ROOT)}")
             for target in sorted(targets):

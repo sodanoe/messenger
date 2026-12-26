@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { api } from '../../../services/api';
 import { setUserBlocked } from '../../../services/contacts';
-import { setDirectChatHidden } from '../../../services/chats';
+import { closeDirectConversation } from '../../../services/chats';
 import { chatMuted } from '../../../utils/notificationPreferences';
 import { setChatNotifications } from '../../../services/notificationPreferences';
 import { initials } from '../../../utils/format';
@@ -151,14 +151,9 @@ export default function ContactPanel({ onClose, onMembers }) {
   async function closeDialog() {
     if (closeBusy || !currentChat?.id) return;
     const chatId = currentChat.id;
-    const { sessionVersion } = useAppStore.getState();
     setCloseBusy(true);
     try {
-      await setDirectChatHidden(chatId, true);
-      const state = useAppStore.getState();
-      if (state.sessionVersion !== sessionVersion) return;
-      if (state.currentChat?.id === chatId) state.clearCurrentChat();
-      toast.success(tr("Диалог закрыт только у вас. История сохранена."));
+      if (await closeDirectConversation(chatId)) toast.success(tr("Диалог закрыт только у вас. История сохранена."));
     } catch (error) {
       toast.error(error.message);
     } finally {

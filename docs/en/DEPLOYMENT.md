@@ -1,6 +1,6 @@
 # Deployment
 
-**English** · [Русский](../DEPLOYMENT.md)
+**English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/DEPLOYMENT.md) ([local](../DEPLOYMENT.md))
 
 ## Self-hosted: a complete standalone stack
 

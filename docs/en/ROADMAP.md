@@ -1,6 +1,6 @@
 # Roadmap to 1.0
 
-**English** · [Русский](../ROADMAP.md)
+**English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/ROADMAP.md) ([local](../ROADMAP.md))
 
 Goal: a lightweight self-hosted team messenger with an open API, without artificial caps on users or message history. Availability free of charge and public usage terms depend on the owner's separate licensing decision. One installation serves one organization. Focus on small teams, data control, local networks, simple operations and reliable tests. Keep the modular monolith (FastAPI, React/Vite, PostgreSQL, Redis, WebSocket, Docker Compose). Do not promise features before implementation and verification.
 
@@ -44,7 +44,7 @@ Core workflows are implemented. A limited set of improvements remains before 1.0
 | Planned | Formatting: links, code blocks and emoji already exist; safe basic Markdown without raw HTML or remote inline images. |
 | Planned | @channel/@here: notify only eligible members, server-enforced permissions/rate limits; @here uses presence. |
 | Planned | Bounded administrative action log (who, action, when, result; no passwords, tokens or content). |
-| Planned | Compact ⋯ context menu on conversation/user list rows: hide a DM without opening it, favorite, mute and other applicable actions using existing server ACL; keyboard and mobile accessibility, preserve history. |
+| Done, 0.9.49 | Compact ⋯ context menu on conversation/user list rows: hide a DM without opening it, favorite, mute and other applicable actions using existing server ACL; keyboard and mobile accessibility, preserve history. |
 | After 1.0 if needed | Optional video compression (currently stored without transcoding). Separate tightly controlled background FFmpeg/ffprobe worker, no network/secrets/root, allowed containers/protocols, limited CPU/RAM/time/disk/duration/resolution and original fallback on failure. With current 20 MiB limit, low priority. No placeholder settings implying nonfunctional feature. |
 | After 1.0 | Optional offline TOTP (RFC 6238) for humans. Separate second-factor recovery codes (not password reset), encrypted TOTP secret, reauthenticated setup/disable, short one-time login ticket without issuing access/refresh before second step, throttling and replay protection, session revocation, private notices and audit. Legacy/v1 equally protected, bots continue separate tokens. Admin enforcement requires separate safe-recovery policy, no covert disable by delegated admins. |
 | After 1.0 / on demand | Server Web Push for a closed tab, currently no notifications when closed. Media quota and basic operational diagnostics already exist. |

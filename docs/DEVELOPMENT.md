@@ -1,6 +1,6 @@
 # Разработка
 
-[English](en/DEVELOPMENT.md) · **Русский**
+[English](https://github.com/sodanoe/messenger/blob/master/docs/en/DEVELOPMENT.md) ([локально](en/DEVELOPMENT.md)) · **Русский**
 
 ## 1. Требования
 

@@ -118,3 +118,37 @@ test('Личная ручная отметка переживает старые
   assert.equal(env.get().chats[0].has_unread,false);
   assert.equal(env.get().readThrough[base.id],20);
 });
+
+
+test('Sidebar hide leaves an unrelated or newly selected conversation open', async () => {
+  let reply;
+  const env = await setup(url => {
+    if (url === '/chats/11/visibility') return new Response(null,{status:204});
+    if (url === '/chats/') return new Promise(resolve=>{reply=resolve;});
+    throw new Error(url);
+  });
+  const {closeDirectConversation} = await env.load('services/chats.js');
+  env.get().setCurrentChat(env.direct);
+  env.get().saveDraft(11,'preserve draft',env.get().sessionVersion);
+  const closing = closeDirectConversation(11);
+  await tick();
+  env.get().setCurrentChat(env.group);
+  reply(Response.json({chats:[{id:11,hidden:true}]}));
+  assert.equal(await closing,true);
+  assert.equal(env.get().currentChat.id,22);
+  assert.equal(env.get().chats.find(c=>c.id===11).hidden,true);
+  assert.equal(env.get().drafts[11],'preserve draft');
+});
+
+test('Sidebar marks another conversation unread without closing the current one', async () => {
+  const env = await setup((url, opts) => {
+    assert.equal(url,'/chats/11/unread');
+    assert.equal(opts.method,'PATCH');
+    return Response.json({manual_unread_token:'manual-one'});
+  });
+  const {markUnreadAndClose} = await env.load('services/chats.js');
+  env.get().setCurrentChat(env.group);
+  assert.equal(await markUnreadAndClose(11),true);
+  assert.equal(env.get().currentChat.id,22);
+  assert.equal(env.get().chats.find(c=>c.id===11).manual_unread_token,'manual-one');
+});

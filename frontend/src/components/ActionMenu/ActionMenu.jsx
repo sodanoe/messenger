@@ -5,7 +5,7 @@ import styles from './ActionMenu.module.css';
 
 // One menu surface for contextual actions. Compact layouts use a reachable
 // bottom sheet; desktop retains its anchored, keyboard-accessible popover.
-export default function ActionMenu({ title, actions, onClose, compact = false, position }) {
+export default function ActionMenu({ title, actions, onClose, compact = false, position, restoreFocusOnAction = false }) {
   const panel = useRef(null);
   const opener = useRef(document.activeElement?.matches("button") ? document.activeElement : null);
   useEffect(() => {
@@ -17,6 +17,7 @@ export default function ActionMenu({ title, actions, onClose, compact = false, p
       if (restore && opener.current?.isConnected) opener.current.focus({preventScroll:true});
     }
     function outside(event) {
+      if (restoreFocusOnAction && opener.current?.contains(event.target)) return;
       if (!compact && panel.current && !panel.current.contains(event.target)) dismiss();
     }
     function key(event) {
@@ -41,10 +42,11 @@ export default function ActionMenu({ title, actions, onClose, compact = false, p
       document.removeEventListener('contextmenu', outside);
       document.removeEventListener('keydown', key, true);
     };
-  }, [compact, onClose]);
+  }, [compact, onClose, restoreFocusOnAction]);
 
   function choose(action, event) {
     onClose();
+    if (restoreFocusOnAction && opener.current?.isConnected) opener.current.focus({preventScroll:true});
     action.run(event);
   }
 

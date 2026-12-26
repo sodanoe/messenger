@@ -1,6 +1,6 @@
 # messenger
 
-**English** · [Русский](README.ru.md)
+**English** · [Русский](https://github.com/sodanoe/messenger/blob/master/README.ru.md) ([local](README.ru.md))
 
 [Changelog (RU)](CHANGELOG.md) · [Roadmap](docs/en/ROADMAP.md)
 
@@ -32,7 +32,7 @@ A self-hosted messenger built with FastAPI and React: private and group chats, i
 **Users**
 - Registration with single-use invitation codes.
 - User directory, search, blocking, and hiding conversations without losing history.
-- Compact workspace layout with an independent color theme.
+- Compact workspace layout with an independent color theme and quick conversation actions in the sidebar.
 - Profile name, status, avatar, online presence, and last seen with a privacy setting.
 - Change passwords; recover a forgotten password with a single-use code issued by the primary administrator, without SMTP; prepare personal offline backup codes, receive private recovery notices; view and revoke active sessions.
 
