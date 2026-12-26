@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import brand from '../../branding.json';
 import { tr, useLanguage } from '../../i18n';
 import notes from '../../changelog.generated.json';
 import BuildVersion from '../BuildVersion';
@@ -23,8 +24,8 @@ export default function AboutPanel() {
   const [count, setCount] = useState(5);
   return <section className={styles.about} aria-label={tr("О приложении")}>
     <div className={styles.appInfo}>
-      <img src="/favicon.svg" alt="" width="50" height="50" />
-      <h2>Messenger</h2>
+      <img src={brand.favicon} alt="" width="50" height="50" />
+      <h2>{brand.name}</h2>
       <BuildVersion />
     </div>
     <section className={styles.history} aria-label={tr("История версий")}>

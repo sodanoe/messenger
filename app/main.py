@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from app.core.api_docs import install_docs
+from app.core.branding import BRAND_NAME
 from app.core.config import settings
 from app.core.api_errors import ERROR_RESPONSES, install_v1_error_handlers, legacy_validation_error
 from app.core.redis_client import close_redis
@@ -97,7 +98,7 @@ def _include_application_routes(target: FastAPI) -> None:
         target.include_router(router.router)
 
 
-app = FastAPI(title="Messenger API (legacy)", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title=f"{BRAND_NAME} API (legacy)", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_exception_handler(RequestValidationError, legacy_validation_error)
 install_docs(app)
@@ -107,7 +108,7 @@ _include_application_routes(app)
 
 # A sub-application keeps its own OpenAPI schema and Swagger UI. It uses
 # the root app's lifespan and shared dependencies, not separate services.
-api_v1 = FastAPI(title="Messenger API", version="1.0.0", responses=ERROR_RESPONSES, docs_url=None, redoc_url=None)
+api_v1 = FastAPI(title=f"{BRAND_NAME} API", version="1.0.0", responses=ERROR_RESPONSES, docs_url=None, redoc_url=None)
 install_docs(api_v1)
 install_v1_error_handlers(api_v1)
 _include_application_routes(api_v1)

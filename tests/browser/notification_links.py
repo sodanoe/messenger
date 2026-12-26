@@ -1,5 +1,7 @@
 """Notification clicks resolve the target, preserve drafts and enforce membership."""
 import os
+import json
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -57,6 +59,7 @@ def main():
                 data=page.evaluate('qaNotices[0].options')
                 assert data['data']=={'chatId':target,'messageId':mid}
                 assert data['tag']==f'messenger-chat-{target}'
+                assert data['icon']==json.loads(Path('frontend/src/branding.json').read_text())['icon_192']
                 click_notice(0)
                 expect(page.locator(f'[data-msg-id="{mid}"]')).to_be_visible()
                 open_draft()

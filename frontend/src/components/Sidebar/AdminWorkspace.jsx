@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
+import brand from '../../branding.json';
 import { tr, useLanguage } from '../../i18n';
 import DeferredBoundary from '../DeferredBoundary';
 import { requestApplicationReload } from '../../services/appReload';
@@ -35,8 +36,8 @@ export default function AdminWorkspace({onClose}) {
   return <section ref={panel} className={styles.workspace} role="dialog" aria-modal="true"
     aria-labelledby="admin-title" onKeyDown={keydown}>
     <header className={styles.header}>
-      <button ref={close} type="button" className={styles.back} onClick={onClose} aria-label={tr("Вернуться в Messenger")}>
-        <span aria-hidden="true">←</span><span className={styles.backText}>Messenger</span>
+      <button ref={close} type="button" className={styles.back} onClick={onClose} aria-label={tr("Вернуться в {}",brand.name)}>
+        <span aria-hidden="true">←</span><span className={styles.backText}>{brand.name}</span>
       </button>
       <div className={styles.identity}>
         <span className={styles.eyebrow}>{tr("Администрирование сервера")}</span>

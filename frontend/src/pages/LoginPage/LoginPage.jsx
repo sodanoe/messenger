@@ -1,4 +1,5 @@
 import { tr } from '../../i18n';
+import brand from '../../branding.json';
 import { draftStorage } from '../../utils/draftStorage';
 import BuildVersion from '../../components/BuildVersion';
 import ForgotPasswordForm from './ForgotPasswordForm';
@@ -63,7 +64,7 @@ export default function LoginPage() {
 
   return (
     <div className={styles.screen}>
-      <div className={styles.logo}>// messenger</div>
+      <div className={styles.logo}>{brand.wordmark}</div>
 
       {tab !== 'reset' && <div className={styles.tabs}>
         <button

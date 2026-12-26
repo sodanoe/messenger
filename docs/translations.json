@@ -2,8 +2,8 @@
   {
     "ru": "README.ru.md",
     "en": "README.md",
-    "ru_sha256": "5d41570f739cce16b5e63151c0db425e43828da9762badbf358de0354463e34d",
-    "en_sha256": "496e1fac2b804a538ad7208ccab64b44c60a4c0c539c12785913a8fccab69193"
+    "ru_sha256": "c5a9f6de0c1c29123a665520dab40177ff64b9c275278ec8ad938f02550b9676",
+    "en_sha256": "c646ba173372b1619bcc361f812d5dc0d18e2a5ddc4fdcd8ac2ec254ed3a57df"
   },
   {
     "ru": "docs/ARCHITECTURE.md",
@@ -38,8 +38,8 @@
   {
     "ru": "docs/DEVELOPMENT.md",
     "en": "docs/en/DEVELOPMENT.md",
-    "ru_sha256": "d834daa8b229403b0d4352be817883577b28207fc210817e01af9a330522e025",
-    "en_sha256": "5f805950a4a6ab9823cd9a6d32df57a45af2a673f106e983cf8ae1944777b511"
+    "ru_sha256": "a0f32945fc5011c65b62f4666ce04f8521714538a06c2c07e928d48c1705e907",
+    "en_sha256": "dceef953179a2695aee9916e88991dca5437f397dd1d901e3d44c7fadcfea084"
   },
   {
     "ru": "docs/TESTING.md",
@@ -56,8 +56,8 @@
   {
     "ru": "docs/ROADMAP.md",
     "en": "docs/en/ROADMAP.md",
-    "ru_sha256": "b9337eb9854b32e24a35bb93c72aac3c826b80e36ff45e36097baab949880163",
-    "en_sha256": "df806d53602bd764c444d063e3cb82c44c3e0fbc4d6176e04936b9f5ccc34956"
+    "ru_sha256": "bde5f48d4134ffa1efe445fa652797200556a7989b0db7669c6219a47e840d6e",
+    "en_sha256": "987693a5029802e593af79f4d8128cb1c57e65a09d218b5768cb05e175d1f634"
   },
   {
     "ru": "examples/README.md",

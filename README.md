@@ -44,7 +44,7 @@ A self-hosted messenger built with FastAPI and React: private and group chats, i
 - Storage and media dashboard: database and accounted attachment/avatar size, filesystem capacity and retention, image quality and dimensions, primary-admin upload limit within the installation ceiling.
 
 **Interface**
-- Responsive web client and PWA manifest.
+- Responsive web client and PWA manifest, with a centralized [display brand configuration](docs/en/DEVELOPMENT.md#preparing-a-rebrand) independent of server/storage identity.
 - Dark, light, and system themes.
 - English and Russian languages.
 - Browser notifications and sound while the web client is open and connected. **No new notifications arrive when the tab is closed or the browser is stopped:** server-side Web Push is not implemented. Messages and unread counts synchronize when the client reopens.

@@ -4,6 +4,7 @@ The Redis-only revoke control message is deliberately not a public event.
 """
 from typing import Literal
 
+from app.core.branding import BRAND_NAME
 from pydantic import TypeAdapter
 
 from app.schemas.chat import AttachmentResponse, ReactionResponse, ReplyResponse
@@ -108,6 +109,6 @@ def server_event_schema() -> dict:
     """JSON Schema 2020-12 describing the current payloads, not Redis internals."""
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Messenger WebSocket server event v1",
+        "title": f"{BRAND_NAME} WebSocket server event v1",
         **server_event_adapter.json_schema(mode="serialization"),
     }

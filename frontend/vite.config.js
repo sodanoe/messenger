@@ -31,9 +31,39 @@ if (releaseNotes.releases[0]?.version !== version || (
   throw new Error("Release notes are stale: run python3 frontend/scripts/sync_changelog.py from the repository root");
 }
 
+const brand = JSON.parse(readFileSync(new URL("./src/branding.json", import.meta.url), "utf8"));
+const manifest = JSON.parse(readFileSync(new URL("./public/manifest.json", import.meta.url), "utf8"));
+if (manifest.name !== brand.name || manifest.short_name !== brand.short_name
+    || manifest.description !== brand.description || manifest.start_url !== '/'
+    || manifest.id !== undefined || manifest.scope !== undefined
+    || manifest.icons?.[0]?.src !== brand.icon_192
+    || manifest.icons?.[1]?.src !== brand.icon_512 || manifest.icons?.[2]?.src !== brand.icon_512) {
+  throw new Error("Brand metadata is stale: run python3 frontend/scripts/sync_branding.py from the repository root");
+}
+
+const escapeHtml = value => String(value).replace(/[&<>"']/g, ch =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+const brandHtml = {
+  __BRAND_NAME__: brand.name,
+  __BRAND_SHORT_NAME__: brand.short_name,
+  __BRAND_FAVICON__: brand.favicon,
+  __BRAND_FAVICON_TYPE__: brand.favicon.endsWith('.svg') ? 'image/svg+xml' : 'image/png',
+  __BRAND_APPLE_ICON__: brand.apple_touch_icon,
+};
+const brandPlugin = {
+  name: 'public-brand-metadata',
+  // Vite uses this for both the development server and static production HTML.
+  transformIndexHtml(html) {
+    return html.replace(/__BRAND_[A-Z_]+__/g, key => {
+      if (!(key in brandHtml)) throw new Error("Unknown brand placeholder: " + key);
+      return escapeHtml(brandHtml[key]);
+    });
+  },
+};
+
 export default defineConfig({
   define: { 'import.meta.env.VITE_BUILD_SHA': JSON.stringify(buildCommit) },
-  plugins: [react(), {
+  plugins: [react(), brandPlugin, {
     name: 'messenger-build-version',
     apply: 'build',
     generateBundle() {

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import brand from '../branding.json';
 import { notificationOptions, openNotificationTarget } from '../utils/notificationTarget';
 
-const PAGE_TITLE = document.title;
+const PAGE_TITLE = brand.name;
 let _audioCtx = null;
 let swReg = null;
 let registration = null;
@@ -46,7 +47,7 @@ function playNotifSound() {
 }
 
 async function showBrowserNotif(title,body,target) {
-  const options = notificationOptions(body,target);
+  const options = {...notificationOptions(body,target), icon:brand.icon_192};
   if (swReg) {
     try { await swReg.showNotification(title,options); return; }
     catch { /* desktop browsers can still show a regular notification */ }

@@ -212,3 +212,18 @@ Use orphan_media in the API environment with the correct MEDIA_DIR and DB. Repor
 .gitignore excludes .env, *.key, *.pem, .venv, __pycache__, media/, app/media/, .idea, .vscode, .venv-tests. Never commit secrets or user media.
 
 .dockerignore uses an allowlist for requirements, Alembic and app/, with additional exclusions for media, caches, keys, env and local docs assets. Backend image does not include tests, frontend or local backups.
+
+## Preparing a rebrand
+
+The public display brand lives in [frontend/src/branding.json](../../frontend/src/branding.json): `name`, PWA `short_name`, `wordmark`, description and local favicon/Apple/PWA icon paths. Messenger remains the default. Put new icon assets in `frontend/public` at the matching PNG sizes; use a new filename for changed assets to avoid a cached old icon.
+
+After changing the configuration, run from the repository root:
+
+```bash
+python3 frontend/scripts/sync_branding.py
+python3 frontend/scripts/sync_branding.py --check
+```
+
+The generator synchronizes the PWA manifest and Python API-title constant. Vite escapes the HTML title and icon references, and React uses the same JSON for login, About, admin and notifications. The independently built Docker contexts receive the correct metadata without changing a private webhook script. Build both components, verify /version.json, /manifest.json, OpenAPI, RU/EN UI, browser notifications and the installed PWA. Unit tests check generated metadata; the `branding` browser scenario works with any test brand.
+
+Do not globally replace the word messenger: localStorage/draft keys, cookies, X-Messenger-* headers, UUID namespaces, WebSocket/service-worker events, PWA start URL/ID/scope, table/Redis/Docker names and volumes are compatibility identifiers. DNS, GitHub URL, TLS, Nginx and webhook changes are a separate operation after choosing a name. Browser sessions, local drafts and installed PWAs cannot automatically move to a new origin.

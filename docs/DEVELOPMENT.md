@@ -213,3 +213,18 @@ python -m alembic upgrade head
 `.gitignore` исключает `.env`, `*.key`, `*.pem`, `.venv`, `__pycache__`, `media/`, `app/media/`, `.idea`, `.vscode`, `.venv-tests`. Не коммитьте секреты и пользовательские медиа.
 
 `.dockerignore` использует allowlist: разрешены только requirements, Alembic и `app/`, с дополнительными исключениями медиа, кэшей, ключей, env и локальных docs assets. В образ backend не входят тесты, frontend или локальные резервные копии.
+
+## Подготовка смены бренда
+
+Отображаемое название хранится в [frontend/src/branding.json](../frontend/src/branding.json): `name`, короткое имя PWA `short_name`, логотип-надпись `wordmark`, описание и локальные пути favicon/Apple/PWA иконок. По умолчанию Messenger. Разместите новые иконки в `frontend/public`, PNG соответствующих размеров; для будущей смены изображения лучше использовать новое имя файла, чтобы браузер не показывал кэшированную старую иконку.
+
+После изменения конфигурации выполните из корня:
+
+```bash
+python3 frontend/scripts/sync_branding.py
+python3 frontend/scripts/sync_branding.py --check
+```
+
+Генератор синхронизирует PWA manifest и Python-константу заголовка API. Vite подставляет имя и ссылки в HTML с экранированием, React читает тот же JSON для входа, About, админки и уведомлений. Оба независимых Docker-контекста получают свои проверенные данные; менять частный скрипт webhook не нужно. Соберите оба компонента, проверьте `/version.json`, `/manifest.json`, OpenAPI, интерфейс RU/EN, браузерные уведомления и установленное PWA. Проверка генератора включена в unit-тесты; сценарий `branding` работает с любым тестовым названием.
+
+Не заменяйте механически слово messenger: ключи localStorage/черновиков, cookie, заголовки X-Messenger-*, UUID namespace, WebSocket/service worker события, PWA start_url/идентификатор/область, имена таблиц, Redis и Docker/томов являются техническими идентификаторами совместимости. Смена DNS, Github URL, TLS, Nginx и webhook — отдельная операция после выбора названия. На новом origin браузерные сессии, локальные черновики и PWA не переносятся автоматически.

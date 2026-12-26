@@ -171,8 +171,14 @@ from pathlib import Path
 import httpx
 
 fixture=json.loads(Path(os.environ['QA_PATH'],'fixture.json').read_text())
+brand=json.loads(Path('frontend/src/branding.json').read_text())
 for port in ('ORIGIN_PORT','RESTORED_PORT'):
-    with httpx.Client(base_url='http://127.0.0.1:'+os.environ[port]+'/api/v1',timeout=10) as client:
+    web='http://127.0.0.1:'+os.environ[port]
+    manifest=httpx.get(web+'/manifest.json',timeout=10).raise_for_status().json()
+    assert manifest['name']==brand['name'] and manifest['short_name']==brand['short_name']
+    assert manifest['start_url']=='/' and 'id' not in manifest and 'scope' not in manifest
+    with httpx.Client(base_url=web+'/api/v1',timeout=10) as client:
+        assert client.get('/openapi.json').raise_for_status().json()['info']['title']==brand['name']+' API'
         previous={'Authorization':'Bearer '+fixture['token']}
         assert client.get('/users/me',headers=previous).status_code == (200 if port=='ORIGIN_PORT' else 401)
         token=client.post('/auth/login',json={'username':'admin','password':os.environ['ADMIN_PASSWORD']}).raise_for_status().json()['access_token']

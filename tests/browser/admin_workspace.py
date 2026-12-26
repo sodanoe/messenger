@@ -1,5 +1,7 @@
 """Full-screen admin on desktop/phone, keyboard return and retained chat draft."""
 import os
+import json
+from pathlib import Path
 import time
 
 from playwright.sync_api import expect, sync_playwright
@@ -53,7 +55,7 @@ def main():
                 assert page.locator("[inert]").count() == 1
                 box = dialog.bounding_box()
                 assert box["width"] >= 1278 and box["height"] >= 798, box
-                back = dialog.get_by_role("button",name="Вернуться в Messenger",exact=True)
+                back = dialog.get_by_role("button",name="Вернуться в "+json.loads(Path("frontend/src/branding.json").read_text())["name"],exact=True)
                 expect(back).to_be_focused()
                 incoming = call(path + "/messages", a, json={"content":"Arrived while admin open"})["id"]
                 reply = call(path + "/messages", a, json={"content":"Reply while admin open","thread_root_id":mid})["id"]
