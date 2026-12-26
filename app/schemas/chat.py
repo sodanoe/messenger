@@ -81,6 +81,7 @@ class ReadRequest(BaseModel):
 
 class EditMessageRequest(BaseModel):
     new_content: str = Field(max_length=32768, pattern=r"\S")
+    expected_content: str | None = Field(default=None, max_length=32768)
 
 
 class AddMemberRequest(BaseModel):

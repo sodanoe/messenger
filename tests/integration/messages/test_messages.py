@@ -350,3 +350,32 @@ def test_seeded_unicode_messages_and_membership(client, make_user, qa_rng):
         assert client.post(path, headers=x, json={"content": "not a member"}).status_code == 403
     finally:
         client.delete(f"/chats/{chat}", headers=a).raise_for_status()
+
+
+def test_concurrent_edit_uses_expected_text_without_conflicting_with_reaction(client, make_user):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    alice, bob = make_user(), make_user()
+    chat_id = _dm(client, alice, bob)
+    a, b = auth(alice), auth(bob)
+    root = f"/chats/{chat_id}/messages"
+    message = client.post(root, json={"content": "original"}, headers=a).raise_for_status().json()
+    path = f"{root}/{message['id']}"
+    client.post(path + "/reactions", json={"emoji": "👍"}, headers=b).raise_for_status()
+    barrier = Barrier(2)
+
+    def save(text):
+        barrier.wait(timeout=5)
+        return text, client.put(path, json={"new_content": text, "expected_content": "original"}, headers=a)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(save, ["first edit", "second edit"]))
+    assert sorted(response.status_code for _, response in results) == [200, 409]
+    winner = next(text for text, response in results if response.status_code == 200)
+    history = client.get(root, headers=b, params={"mark_read": False}).raise_for_status().json()
+    item = next(m for m in history["messages"] if m["id"] == message["id"])
+    assert item["content"] == winner and item["reactions"][0]["emoji"] == "👍"
+    # Old clients remain supported; a matching expected text can be written again.
+    client.put(path, json={"new_content": "legacy"}, headers=a).raise_for_status()
+    assert client.put(path, json={"new_content": "final", "expected_content": "legacy"}, headers=a).status_code == 200

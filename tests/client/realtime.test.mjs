@@ -227,3 +227,52 @@ test('Полноэкранная админка сохраняет входящ�
   env.get().setAdminWorkspaceOpen(true);
   assert.equal(env.get().adminWorkspaceOpen,false);
 });
+
+test('Частичные события правки и реакции сходятся независимо от порядка', async () => {
+  for (const order of ['reaction-first','edit-first']) {
+    const {get,group} = await setup();
+    get().setCurrentChat(group);
+    get().mergeHistory(get().chatVersion,[{id:7,content:'old',change_version:10,reactions:[],group_mention:'here',group_mentioned:true}],null,10);
+    if (order === 'reaction-first') {
+      get().updateMessageReactions(7,[{emoji:'👍'}],12);
+      get().editMessage(7,'new',11,[{user_id:1}],null);
+    } else {
+      get().editMessage(7,'new',12,[{user_id:1}],null);
+      get().updateMessageReactions(7,[{emoji:'👍'}],11);
+    }
+    const m=get().messages[0];
+    assert.equal(m.content,'new');
+    assert.equal(m.reactions[0].emoji,'👍');
+    assert.equal(m.change_version,12);
+    assert.equal(m.group_mentioned,false);
+    assert.equal(m.mentions[0].user_id,1);
+    get().editMessage(7,'stale',9,[],null);
+    get().updateMessageReactions(7,[],9);
+    assert.equal(get().messages[0].content,'new');
+    assert.equal(get().messages[0].reactions.length,1);
+  }
+});
+
+test('Полный снимок заполняет пропущенное поле, но не откатывает более новую реакцию', async () => {
+  const {get,group}=await setup();
+  get().setCurrentChat(group);
+  get().mergeHistory(get().chatVersion,[{id:7,content:'old',change_version:10,reactions:[],group_mention:'here',group_mentioned:true}],null,10);
+  get().updateMessageReactions(7,[{emoji:'👍'}],12);
+  get().applyChanges(get().chatVersion,10,{messages:[{id:7,content:'correct',change_version:11,reactions:[],group_mention:'here'}],deleted_ids:[],sync_cursor:11});
+  let m=get().messages[0];
+  assert.equal(m.content,'correct');
+  assert.equal(m.reactions[0].emoji,'👍');
+  assert.equal(m.group_mentioned,true);
+  get().applyChanges(get().chatVersion,11,{messages:[{id:7,content:'plain',change_version:13,reactions:[],group_mention:null}],deleted_ids:[],sync_cursor:13});
+  m=get().messages[0];
+  assert.equal(m.content,'plain');
+  assert.equal(m.reactions.length,0);
+  assert.notEqual(m.group_mentioned,true);
+});
+
+test('Редактор посылает исходный текст для атомарной проверки', async () => {
+  const {load,calls}=await setup(()=>Response.json({ok:true}));
+  const {editMessageContent}=await load('services/messages.js');
+  await editMessageContent(22,7,'new','old');
+  assert.deepEqual(JSON.parse(calls.at(-1).opts.body),{new_content:'new',expected_content:'old'});
+});

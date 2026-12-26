@@ -37,9 +37,10 @@ async def require_member(
 @router.get("/{chat_id}/media", dependencies=[Depends(require_member)], response_model=GalleryResponse)
 async def gallery(
     chat_id: PathId, cursor: CursorId = None, limit: int = Query(100, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    rows = await MediaRepository(db).gallery(chat_id, cursor, limit + 1)
+    rows = await MediaRepository(db).gallery(chat_id, current_user.id, cursor, limit + 1)
     return {
         "media": [{"id": mid, "url": path} for mid, path in rows[:limit]],
         "next_cursor": rows[limit - 1].id if len(rows) > limit else None,

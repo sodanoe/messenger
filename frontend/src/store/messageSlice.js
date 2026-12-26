@@ -27,6 +27,39 @@ function decorateThreadCount(msg, counts) {
   return entry && entry.count !== msg.thread_reply_count ? { ...msg, thread_reply_count: entry.count } : msg;
 }
 
+// A delivery version is global to the message, but edit/reaction events are
+// partial snapshots. Keep independent watermarks so either ordering converges.
+function fieldVersion(message, field) {
+  return message?.[field] ?? message?.change_version ?? 0;
+}
+
+function applySnapshot(current, incoming) {
+  if (!current) return incoming;
+  if (current.change_version === undefined && incoming.change_version === undefined) return incoming;
+  const version = incoming.change_version ?? 0;
+  const contentVersion = fieldVersion(current, '_contentVersion');
+  const reactionVersion = fieldVersion(current, '_reactionVersion');
+  const preserveContent = contentVersion > version;
+  const preserveReactions = reactionVersion > version;
+  const next = {
+    ...incoming,
+    ...(preserveContent ? {
+      content: current.content, mentions: current.mentions,
+      group_mention: current.group_mention, group_mentioned: current.group_mentioned,
+    } : {}),
+    ...(preserveReactions ? { reactions: current.reactions } : {}),
+    _contentVersion: Math.max(version, contentVersion),
+    _reactionVersion: Math.max(version, reactionVersion),
+    change_version: Math.max(version, current.change_version ?? 0),
+  };
+  // HTTP deliberately does not expose group-recipient membership. Retain the
+  // live per-viewer bit only while the same group mention is still present.
+  if (!preserveContent && incoming.group_mentioned === undefined &&
+      incoming.group_mention && incoming.group_mention === current.group_mention &&
+      current.group_mentioned === true) next.group_mentioned = true;
+  return next;
+}
+
 export const messageSlice = (set) => ({
   // ── Messages ──────────────────────────────────────────
   messages: [],
@@ -75,7 +108,15 @@ export const messageSlice = (set) => ({
       let loadedOlder = false;
       for (const msg of state.messages) {
         if (before.length && msg.id < before[0].id) loadedOlder = true;
-        if ((!old.has(msg.id) && !msg.replay) || (byId.has(msg.id) && old.get(msg.id) !== msg && !msg.replay)) {
+        if (!msg.replay && byId.has(msg.id)) {
+          const snapshot = byId.get(msg.id);
+          // Old servers and optimistic local edits may have no version.
+          if (old.get(msg.id) !== msg && msg.change_version === undefined && snapshot.change_version === undefined) {
+            byId.set(msg.id, msg);
+          } else {
+            byId.set(msg.id, applySnapshot(msg, snapshot));
+          }
+        } else if (!old.has(msg.id) && !msg.replay) {
           byId.set(msg.id, msg);
         }
       }
@@ -107,8 +148,7 @@ export const messageSlice = (set) => ({
       rememberThreadCount(threadCounts, msg);
       const current = items.get(id);
       if (deletedIds.has(id) || (!current && state.hasMore && id < state.nextCursor)) continue;
-      if (current?.change_version > msg.change_version) continue;
-      items.set(id, msg);
+      items.set(id, applySnapshot(current, msg));
     }
     const messages = [...items.values()].sort((a, b) => a.id - b.id).map(m => decorateThreadCount(m, threadCounts)).map(msg => {
       if (!msg.reply_to) return msg;
@@ -163,12 +203,18 @@ export const messageSlice = (set) => ({
     }),
 
   editMessage: (id, content, version, mentions, groupMention) => set(state => {
-    if (state.messages.find(m => m.id === id)?.change_version > version) return state;
+    const current = state.messages.find(m => m.id === id);
+    if (version !== undefined && fieldVersion(current, '_contentVersion') > version) return state;
     return {
       threadRevision: state.threadRevision + 1,
       messages: state.messages.map(m => {
-        if (m.id === id) return { ...m, content, change_version: version ?? m.change_version,
-          ...(mentions !== undefined ? {mentions} : {}), ...(groupMention !== undefined ? {group_mention:groupMention} : {}) };
+        if (m.id === id) return { ...m, content,
+          _contentVersion: version ?? fieldVersion(m, '_contentVersion'),
+          _reactionVersion: fieldVersion(m, '_reactionVersion'),
+          change_version: version === undefined ? m.change_version : Math.max(version, m.change_version ?? 0),
+          ...(mentions !== undefined ? {mentions} : {}),
+          ...(groupMention !== undefined ? {group_mention:groupMention} : {}),
+          ...(groupMention === null ? {group_mentioned:false} : {}) };
         if (m.reply_to?.id === id) return { ...m, reply_to: { ...m.reply_to, content: content.slice(0, 120) } };
         return m;
       }),
@@ -180,7 +226,11 @@ export const messageSlice = (set) => ({
     set((state) => ({
       threadRevision: state.threadRevision + 1,
       messages: state.messages.map((m) =>
-        m.id === msgId && !(m.change_version > version) ? { ...m, reactions, change_version: version ?? m.change_version } : m
+        m.id === msgId && !(fieldVersion(m, '_reactionVersion') > version) ? {
+          ...m, reactions, _contentVersion: fieldVersion(m, '_contentVersion'),
+          _reactionVersion: version ?? fieldVersion(m, '_reactionVersion'),
+          change_version: version === undefined ? m.change_version : Math.max(version, m.change_version ?? 0),
+        } : m
       ),
     })),
   updateThreadCount: (rootId, count, version) => set(state => {

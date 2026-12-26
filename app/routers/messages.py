@@ -130,5 +130,5 @@ async def edit_message(
     current_user: User = Depends(get_message_writer),
     service: MessageService = Depends(get_message_service),
 ):
-    await service.edit_message(chat_id, current_user.id, message_id, body.new_content)
+    await service.edit_message(chat_id, current_user.id, message_id, body.new_content, body.expected_content)
     return {"ok": True}

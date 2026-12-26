@@ -9,6 +9,7 @@ from time import monotonic
 from fastapi import HTTPException
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import aliased
+from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as DatabaseTimeoutError
 
 from app.core.database import AsyncSessionLocal
 from app.core.outgoing_transport import BlockedTarget, parse_target, send_signed
@@ -123,6 +124,11 @@ async def deliver(claim: Claim) -> None:
         payload=await load_payload(claim)
     except BlockedTarget:
         await finish(claim,"blocked_target")
+        return
+    except (OperationalError, InterfaceError, DatabaseTimeoutError, TimeoutError) as error:
+        # A temporary database failure is not proof of an invalid payload.
+        logger.warning("Outgoing webhook payload temporarily unavailable (%s)", type(error).__name__)
+        await finish(claim, "payload_error", retry=True)
         return
     except Exception as error:
         # No ciphertext, key, URL, payload or remote response in the log.

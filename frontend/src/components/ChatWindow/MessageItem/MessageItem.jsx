@@ -99,7 +99,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     if(before.currentChat?.id!==currentChat.id) return;
     const latest=before.messages.find(item=>item.id===message.id);
     if(!latest || (latest.content || '')!==original) throw new Error(tr('Сообщение уже изменилось. Отмените и откройте его заново.'));
-    await editMessageContent(currentChat.id,message.id,content);
+    await editMessageContent(currentChat.id,message.id,content,original);
     const state=useAppStore.getState();
     if(state.sessionVersion!==before.sessionVersion || state.chatVersion!==before.chatVersion || state.currentChat?.id!==currentChat.id) return;
     const live=state.messages.find(item=>item.id===message.id);

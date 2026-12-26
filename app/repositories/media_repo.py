@@ -96,10 +96,10 @@ class MediaRepository:
         blobs = [blob_id for _, blob_id in rows if blob_id is not None]
         return legacy + await self.blobs.collect_unused(blobs)
 
-    async def gallery(self, chat_id: int, cursor: int | None, limit: int):
+    async def gallery(self, chat_id: int, user_id: int, cursor: int | None, limit: int):
         query = select(ChatMessage.id, MediaFile.path).join(
             MediaFile, MediaFile.id == ChatMessage.media_id
-        ).where(
+        ).join(ChatMember, and_(ChatMember.chat_id == ChatMessage.chat_id, ChatMember.user_id == user_id)).where(
             ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False),
             ~MediaFile.path.endswith(FILE_EXTENSION),
         )

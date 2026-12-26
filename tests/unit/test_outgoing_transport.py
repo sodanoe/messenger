@@ -100,3 +100,19 @@ class OutgoingTransportTests(IsolatedAsyncioTestCase):
         self.assertEqual(classify_status(302),("http_error",False))
         self.assertEqual(classify_status(429),("http_error",True))
         self.assertEqual(first_token("  !qa  message"),"!qa")
+
+
+def test_temporary_payload_failure_retries_but_invalid_payload_does_not():
+    import asyncio
+    from sqlalchemy.exc import OperationalError
+
+    async def run():
+        claim = Claim(1, 2, 1)
+        for error, retry in [(OperationalError("SELECT", {}, Exception()), True), (ValueError("invalid"), False)]:
+            with patch("app.services.outgoing_webhook_worker.load_payload", AsyncMock(side_effect=error)), \
+                 patch("app.services.outgoing_webhook_worker.finish", AsyncMock()) as finish, \
+                 patch("app.services.outgoing_webhook_worker.send_signed", AsyncMock()) as send:
+                await deliver(claim)
+                finish.assert_awaited_once_with(claim, "payload_error", **({"retry": True} if retry else {}))
+                send.assert_not_awaited()
+    asyncio.run(run())

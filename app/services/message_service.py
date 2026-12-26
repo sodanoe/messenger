@@ -9,7 +9,7 @@ from app.core.rate_limit import rate_limit
 from app.core.redis_client import get_redis
 from app.crypto.service import async_decrypt_text, async_encrypt_text
 from app.services.chat_policy import require_active_chat
-from app.models.chat import Chat, ChatMember, ChatMessage, ChatRole, ChatType
+from app.models.chat import ChatMember, ChatMessage, ChatRole, ChatType
 from app.models.media_file import MediaFile
 from app.models.thread import MessageThread, ThreadFollow
 from app.models.user import User
@@ -386,9 +386,10 @@ class MessageService:
         position = await self.delivery.latest(chat_id) if cursor is None else None
 
         rows = await self.messages.get_history_with_details(
-            chat_id, cursor, limit + 1, timeline_only=timeline_only
+            chat_id, cursor, limit + 1, timeline_only=timeline_only, viewer_id=user_id
         )
         if not rows:
+            await self._require_history_access(chat_id, user_id)
             return {"messages": [], "next_cursor": None, "sync_cursor": position}
 
         next_cursor = rows[limit - 1][0].id if len(rows) > limit else None
@@ -399,6 +400,7 @@ class MessageService:
         # Legacy clients mark only the page actually returned, never a later send.
         if mark_read and cursor is None:
             await self.mark_read(chat_id, user_id, messages[0]["id"], legacy=True)
+        await self._require_history_access(chat_id, user_id)
         return {
             "messages": messages,
             "next_cursor": next_cursor,
@@ -407,15 +409,16 @@ class MessageService:
 
     async def list_threads(self, chat_id: int, user_id: int, cursor: int | None, limit: int) -> dict:
         await self._require_history_access(chat_id, user_id)
-        rows = await self.messages.list_threads(chat_id, cursor, limit + 1)
+        rows = await self.messages.list_threads(chat_id, user_id, cursor, limit + 1)
         page = rows[:limit]
         ids = list({message_id for root_id, _, last_id in page for message_id in (root_id, last_id)})
-        messages = await self.messages.get_history_with_details(chat_id, None, len(ids), ids=ids) if ids else []
+        messages = await self.messages.get_history_with_details(chat_id, None, len(ids), ids=ids, viewer_id=user_id) if ids else []
         rendered = {item["id"]: item for item in await self.renderer.render(messages)}
         followed = set(await self.db.scalars(select(ThreadFollow.root_id).where(
             ThreadFollow.user_id == user_id, ThreadFollow.chat_id == chat_id,
             ThreadFollow.following.is_(True), ThreadFollow.root_id.in_([row[0] for row in page]),
         ))) if page else set()
+        await self._require_history_access(chat_id, user_id)
         return {
             "threads": [
                 {"root_id": root_id, "root": rendered.get(root_id), "last_reply": rendered[last_id], "reply_count": count, "following": root_id in followed}
@@ -429,16 +432,18 @@ class MessageService:
         anchor = await self.db.get(MessageThread, root_id)
         if anchor and anchor.chat_id != chat_id:
             raise HTTPException(404, "Thread not found")
-        roots = await self.messages.get_history_with_details(chat_id, None, 1, ids=[root_id], timeline_only=True)
+        roots = await self.messages.get_history_with_details(chat_id, None, 1, ids=[root_id], timeline_only=True, viewer_id=user_id)
         if not anchor and not roots:
             raise HTTPException(404, "Thread root not found")
         root = (await self.renderer.render(roots))[0] if roots else None
-        rows = await self.messages.get_history_with_details(chat_id, cursor, limit + 1, thread_root_id=root_id)
+        rows = await self.messages.get_history_with_details(chat_id, cursor, limit + 1, thread_root_id=root_id, viewer_id=user_id)
         count = (await self.messages.thread_counts(chat_id, [root_id])).get(root_id, 0)
         following = await self.db.get(ThreadFollow, (user_id, root_id))
+        messages = await self.renderer.render(rows[:limit])
+        await self._require_history_access(chat_id, user_id)
         return {
             "root_id": root_id, "root": root,
-            "messages": await self.renderer.render(rows[:limit]),
+            "messages": messages,
             "next_cursor": rows[limit - 1][0].id if len(rows) > limit else None,
             "reply_count": count,
             "following": bool(following and following.chat_id == chat_id and following.following),
@@ -460,14 +465,16 @@ class MessageService:
         ids = [r.message_id for r in page]
         rows = (
             await self.messages.get_history_with_details(
-                chat_id, None, limit, ids=ids
+                chat_id, None, limit, ids=ids, viewer_id=user_id
             )
             if ids
             else []
         )
         present = {r[0].id for r in rows}
+        messages = await self.renderer.render(rows)
+        await self._require_history_access(chat_id, user_id)
         return {
-            "messages": await self.renderer.render(rows),
+            "messages": messages,
             "deleted_ids": [mid for mid in ids if mid not in present],
             "sync_cursor": page[-1].version if more else end,
             "through": end,
@@ -476,13 +483,12 @@ class MessageService:
 
     # ── get_history: steps ──────────────────────────────────────────────
 
-    async def _require_history_access(self, chat_id: int, user_id: int) -> Chat:
-        """Проверяет членство и возвращает чат, либо кидает 403."""
+    async def _require_history_access(self, chat_id: int, user_id: int) -> None:
+        """Повторно проверяет актуальное членство, включая после чтения/рендеринга."""
         if not await self.members.get_single_member(chat_id, user_id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Not a member"
             )
-        return await self.chats.get_by_id(chat_id)
 
     async def mark_read(
         self, chat_id: int, user_id: int, message_id: int, *, legacy: bool = False,
@@ -581,7 +587,7 @@ class MessageService:
             await self.notifier.thread_updated(member_ids, chat_id, *thread_update)
 
     async def edit_message(
-        self, chat_id: int, user_id: int, message_id: int, new_content: str
+        self, chat_id: int, user_id: int, message_id: int, new_content: str, expected_content: str | None = None
     ) -> None:
         chat = await self.chats.lock(chat_id)
         msg = await self.messages.get_by_id(message_id)
@@ -604,12 +610,15 @@ class MessageService:
                 detail="Сообщение не найдено",
             )
 
+        old_content = await async_decrypt_text(msg.content_encrypted)
+        if expected_content is not None and old_content != expected_content:
+            raise HTTPException(409, "Сообщение уже изменилось. Отмените и откройте его заново.")
         previous = (await self.mentions.for_messages([msg.id])).get(msg.id, [])
         group_chat = chat.type == ChatType.group
         names, groups = parse_mentions(new_content, group_chat=group_chat)
         old_names, old_groups = set(), set()
         if names or groups:
-            old_names, old_groups = parse_mentions(await async_decrypt_text(msg.content_encrypted), group_chat=group_chat)
+            old_names, old_groups = parse_mentions(old_content, group_chat=group_chat)
         if groups - old_groups:
             raise HTTPException(400, "Group mentions can only be added to new messages")
         legacy_groups = old_groups - {msg.group_mention}

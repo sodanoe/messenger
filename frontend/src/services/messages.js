@@ -32,9 +32,9 @@ export function markChatRead(chatId, messageId, marker = null) {
   return api(`/chats/${chatId}/read`, 'POST', {message_id:messageId, manual_unread_token:marker});
 }
 
-export async function editMessageContent(chatId, messageId, content) {
+export async function editMessageContent(chatId, messageId, content, expectedContent) {
   if (!content.trim()) throw new Error(tr('Введите текст сообщения'));
   if ([...content].length > 32768) throw new Error(tr('В сообщении больше 32 768 символов'));
-  await api(`/chats/${chatId}/messages/${messageId}`, 'PUT', {new_content:content});
+  await api(`/chats/${chatId}/messages/${messageId}`, 'PUT', {new_content:content, expected_content:expectedContent});
   return content;
 }

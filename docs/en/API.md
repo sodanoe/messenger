@@ -497,6 +497,8 @@ Idempotent retry returns same message with deduplicated:true and sender_username
 { "new_content": "исправленный текст" }
 ```
 
+Optional `expected_content` is the original editor text. If it changed, the server atomically returns 409 without overwriting it; reactions do not cause a conflict. Older clients without the field still work.
+
 200 {"ok":true}; author only.
 
 ## 7. Group members

@@ -85,6 +85,15 @@ else:
     raise AssertionError('Missing hashed asset must not return the SPA')
 print('PASS: SPA CSP and privacy headers, immutable JS assets, version no-store, missing asset 404')
 assert json.loads(fetch('/health/ready'))['status'] == 'ready'
+for route in ('/saved/', '/threads/following', '/api/v1/saved/', '/api/v1/threads/following'):
+    try:
+        fetch(route)
+    except urllib.error.HTTPError as error:
+        assert error.code == 401 and 'application/json' in error.headers['Content-Type']
+    else:
+        raise AssertionError(f'Unauthenticated API route returned SPA or data: {route}')
+print('PASS: legacy saved/followed threads and v1 route through Nginx return JSON 401')
+
 assert '$defs' in json.loads(fetch('/api/v1/ws/schema.json'))
 page = fetch('/api/v1/docs')
 assert b'/api/v1/docs/assets/swagger-ui-bundle.js' in page

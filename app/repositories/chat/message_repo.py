@@ -71,6 +71,7 @@ class MessageRepo:
         ids: list[int] | None = None,
         timeline_only: bool = False,
         thread_root_id: int | None = None,
+        viewer_id: int | None = None,
     ):
         """Получает историю сообщений со всеми связанными данными за 1 запрос (через JOIN)"""
 
@@ -115,6 +116,8 @@ class MessageRepo:
             )
         )
 
+        if viewer_id is not None:
+            query = query.join(ChatMember, and_(ChatMember.chat_id == ChatMessage.chat_id, ChatMember.user_id == viewer_id))
         if timeline_only:
             query = query.where(ChatMessage.thread_root_id.is_(None))
         if thread_root_id is not None:
@@ -129,7 +132,7 @@ class MessageRepo:
         result = await self.db.execute(query)
         return result.all()
 
-    async def list_threads(self, chat_id: int, cursor: int | None, limit: int):
+    async def list_threads(self, chat_id: int, viewer_id: int, cursor: int | None, limit: int):
         query = (
             select(MessageThread.root_id, func.count(ChatMessage.id), func.max(ChatMessage.id))
             .join(ChatMessage, and_(
@@ -137,6 +140,7 @@ class MessageRepo:
                 ChatMessage.thread_root_id == MessageThread.root_id,
                 ChatMessage.is_deleted.is_(False),
             ))
+            .join(ChatMember, and_(ChatMember.chat_id == MessageThread.chat_id, ChatMember.user_id == viewer_id))
             .where(MessageThread.chat_id == chat_id)
             .group_by(MessageThread.root_id)
         )

@@ -343,7 +343,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
   async function edit(msg,content,original) {
     const live=snapshot.current?.key===key && snapshot.current.items.find(item=>item.id===msg.id);
     if(!live || (live.content || '')!==original) throw new Error(tr('Сообщение уже изменилось. Отмените и откройте его заново.'));
-    await editMessageContent(chatId,msg.id,content);
+    await editMessageContent(chatId,msg.id,content,original);
     const state=useAppStore.getState();
     if(state.sessionVersion===sessionVersion && state.chatVersion===chatVersion) state.refreshThreads(rootId);
   }
