@@ -31,3 +31,18 @@ test('mentions mode includes personal messages; mute and off suppress only alert
   assert.equal(shouldNotify(null,group,true,storage),false);
   assert.equal(notificationLevel(me,{getItem(){throw Error('disabled');}}),'all');
 });
+
+test('temporary DND suppresses all notifications, expires using server clock and preserves preference', async ()=>{
+  const {dndActive} = await import('../../frontend/src/utils/notificationPreferences.js');
+  const now=Date.now();
+  const active={...me,notification_level:'all',dnd_until:new Date(now+60_000).toISOString(),dnd_clock_offset_ms:0};
+  assert.equal(shouldNotify(active,group,true,store({})),false);
+  assert.equal(shouldNotify(active,direct,true,store({})),false);
+  assert.equal(notificationLevel(active,store({})),'all');
+  assert.equal(dndActive(active,now+59_999),true);
+  assert.equal(dndActive(active,now+60_000),false);
+  const ahead={...active,dnd_clock_offset_ms:120_000};
+  assert.equal(dndActive(ahead,now),false);
+  assert.equal(shouldNotify(ahead,direct,false,store({})),true);
+  assert.equal(shouldNotify({...active,dnd_until:null},group,true,store({})),true);
+});

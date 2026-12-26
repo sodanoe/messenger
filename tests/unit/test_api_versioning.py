@@ -198,6 +198,8 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
             ("/auth/ws/ticket", "post", "200"): "WsTicketResponse",
             ("/users/me", "get", "200"): "UserProfileResponse",
             ("/users/me", "patch", "200"): "UserProfileResponse",
+            ("/users/me/dnd", "get", "200"): "TemporaryDndResponse",
+            ("/users/me/dnd", "patch", "200"): "TemporaryDndResponse",
             ("/users/search", "get", "200"): "UserSearchResponse",
             ("/users/directory", "get", "200"): "UserDirectoryResponse",
             ("/users/me/avatar", "post", "201"): "AvatarUploadResponse",
@@ -236,13 +238,13 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         from app.models.contact import ContactStatus
         from fastapi.encoders import jsonable_encoder
 
-        user = SimpleNamespace(id=6, username="alice", last_seen=datetime(2026, 12, 25, tzinfo=UTC), show_last_seen=True, notification_level=None, is_admin=False, recovery_requested_at=datetime(2026, 12, 26, tzinfo=UTC), recovery_used_at=None)
+        user = SimpleNamespace(id=6, username="alice", last_seen=datetime(2026, 12, 25, tzinfo=UTC), show_last_seen=True, notification_level=None, dnd_until=None, is_admin=False, recovery_requested_at=datetime(2026, 12, 26, tzinfo=UTC), recovery_used_at=None)
         avatar = SimpleNamespace(id=7, path="/media/avatars/users/test.jpg")
         for target in (self.app, self.api_v1):
             target.dependency_overrides[get_current_user] = lambda: user
             self.addCleanup(target.dependency_overrides.pop, get_current_user, None)
         profile = {"id": user.id, "username": user.username, "last_seen": user.last_seen,
-                   "avatar_url": avatar.path, "avatar_id": avatar.id, "is_admin": False, "can_manage_roles": False, "status": "test", "show_last_seen": True, "notification_level": None,
+                   "avatar_url": avatar.path, "avatar_id": avatar.id, "is_admin": False, "can_manage_roles": False, "status": "test", "show_last_seen": True, "notification_level": None, "dnd_until": None,
                    "recovery_requested_at": user.recovery_requested_at, "recovery_used_at": None, "recovery_pending": True}
         search = [{"id": 8, "username": "bob", "avatar_url": None}]
         contacts = [{"id": 9, "contact_user_id": 8, "avatar_url": None, "username": "bob",
@@ -272,7 +274,12 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
                 ):
                     status, _, response = await self.request(method, prefix + path, body)
                     self.assertEqual(status, code)
-                    self.assertEqual(json.loads(response), jsonable_encoder(expected))
+                    actual = json.loads(response)
+                    if path == "/users/me":
+                        server_time = actual["dnd_server_time"]
+                        self.assertLess(abs((datetime.now(UTC) - datetime.fromisoformat(server_time)).total_seconds()), 5)
+                        expected = {**expected, "dnd_server_time": server_time}
+                    self.assertEqual(actual, jsonable_encoder(expected))
 
     def test_base_success_contracts_serialize_existing_field_shapes(self):
         from datetime import UTC, datetime

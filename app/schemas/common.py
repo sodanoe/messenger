@@ -41,6 +41,8 @@ class UserProfileResponse(ApiResponse):
     last_seen: IsoDateTime | None
     show_last_seen: bool = True
     notification_level: NotificationLevel | None = None
+    dnd_until: IsoDateTime | None = None
+    dnd_server_time: IsoDateTime | None = None
     recovery_requested_at: IsoDateTime | None = None
     recovery_used_at: IsoDateTime | None = None
     recovery_pending: bool = False

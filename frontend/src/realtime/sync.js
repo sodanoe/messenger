@@ -9,6 +9,7 @@ export function createSync() {
   let syncId = 0;
   let refreshId = 0;
   let notificationId = 0;
+  let dndId = 0;
   let retryTimer;
   let delay = 2000;
 
@@ -44,7 +45,21 @@ export function createSync() {
     } catch { retry(); }
   }
 
+  async function reloadDnd() {
+    const {me,sessionVersion,dndRevision} = useAppStore.getState();
+    // Old API profiles don't advertise DND. Do not query their missing route.
+    if (!me?.id || !Object.hasOwn(me,'dnd_until')) return;
+    const run = ++dndId;
+    try {
+      const data = await fetchPage('/users/me/dnd');
+      const live = useAppStore.getState();
+      if (!cancelled && run === dndId && live.sessionVersion === sessionVersion &&
+          live.me?.id === me.id && live.dndRevision === dndRevision) live.setDndPreference(data);
+    } catch { /* periodic sync or realtime hint will retry */ }
+  }
+
   async function reloadNotificationPreferences() {
+    reloadDnd();
     const {me,sessionVersion,notificationRevision} = useAppStore.getState();
     if (!me?.id || !Object.hasOwn(me,'notification_level')) return;
     const run = ++notificationId;
@@ -132,6 +147,7 @@ export function createSync() {
     syncId++;
     refreshId++;
     notificationId++;
+    dndId++;
     clearTimeout(retryTimer);
     retryTimer = null;
   }

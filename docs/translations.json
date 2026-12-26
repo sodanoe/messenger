@@ -32,14 +32,14 @@
   {
     "ru": "docs/DATA_MODEL.md",
     "en": "docs/en/DATA_MODEL.md",
-    "ru_sha256": "8f360d9f867bf6194d979ac5366f5b9e7bb1cd559e16e13c1fcbddca34a6536c",
-    "en_sha256": "33bfd076030afde4ad51b3791ffc76ed060e9a71abce8724fe306dc5d91df680"
+    "ru_sha256": "07dc29586b6891c0a306d9f1ded299087eaffca3f2e8886646f7721397c629ec",
+    "en_sha256": "0d05b4223df1a4e0958a0441c73d0d3e294e7f19c349f1fc46f2dc5807587832"
   },
   {
     "ru": "docs/DEVELOPMENT.md",
     "en": "docs/en/DEVELOPMENT.md",
-    "ru_sha256": "a0f32945fc5011c65b62f4666ce04f8521714538a06c2c07e928d48c1705e907",
-    "en_sha256": "dceef953179a2695aee9916e88991dca5437f397dd1d901e3d44c7fadcfea084"
+    "ru_sha256": "c57204162dcb15afd070b2413e80665b8beaa4557af297844594162053b91abf",
+    "en_sha256": "6c504381b9a234aba8fe6dcc8cecd85556ffc3181293ba88663c9cf5e3df9f66"
   },
   {
     "ru": "docs/TESTING.md",
@@ -50,14 +50,14 @@
   {
     "ru": "docs/API.md",
     "en": "docs/en/API.md",
-    "ru_sha256": "930eab396e06037bd9bcf4f5b81daca808858c6c9aa8f695ebf05105651324aa",
-    "en_sha256": "43560386d03d0cc97d12d19b3185953bd055d0e7ac1b491f455f2fc865061865"
+    "ru_sha256": "90f8bae3830365b76976439e77b5df9dd0ee91cbe7b51e460a7f97a00d3e2c28",
+    "en_sha256": "d47d2fa92d39bb49a3c40429b8feed174e03ba45ae572a6d1343509b714630e2"
   },
   {
     "ru": "docs/ROADMAP.md",
     "en": "docs/en/ROADMAP.md",
-    "ru_sha256": "b8201c2cc6f28679f822dac8a4101748725e47b00dda3513d03039778c698c98",
-    "en_sha256": "96a685def9719092e4c6876a5aa04c488eb47b9f3bbec230494653bf425873df"
+    "ru_sha256": "2049ee2964d94fdeedadbac218d055b16cf8165d7a89550fedd4e2fc55278ae7",
+    "en_sha256": "ca7a5fbf4d3069b10da00bcf5737c56234c793b545ab93d43edacd84523c1b67"
   },
   {
     "ru": "examples/README.md",

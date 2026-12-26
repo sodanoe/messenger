@@ -211,6 +211,7 @@ Same object as GET /users/me. Reserved administrator username: adopting it or re
 
 - GET /users/me/notifications and notification_level in GET /users/me: null means no stored choice (client local preference/all), all, mentions (DMs and mentions), off.
 - PATCH /users/me/notifications {"level":"mentions"} changes own only; if_unset:true atomically imports legacy local choice only when server unset. Response is actual notification_level.
+- GET /users/me/dnd, PATCH /users/me/dnd (0.9.56): private timed silence. PATCH {"minutes":30}, strict integer 0–10080; 0 clears. Server computes absolute UTC expiry. Response {"dnd_until":"<ISO UTC>" | null,"dnd_server_time":"<ISO UTC>"}, private, no-store. Owner profile only; update event only to actor devices. 20 changes/min. Expiry uses the server clock in the client; notification level, mute, delivery and unread stay unchanged.
 - PATCH /chats/{chat_id}/notifications {"muted":true} changes own membership setting, 404 outsider; same if_unset. Response/chat list notifications_muted null means legacy local/default false.
 - notification_preferences_updated (user_id) and chat_notification_updated (chat_id) WS only to affected user's devices. Settings do not affect history, access or unread counts.
 

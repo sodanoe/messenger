@@ -29,6 +29,8 @@ class User(Base):
 
     # Null means the backend has not received a preference yet (legacy clients).
     notification_level: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Absolute UTC expiry; does not affect message delivery/read state.
+    dnd_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Durable actor-only security notices; never contain the recovery code.
     recovery_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     recovery_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from redis.exceptions import RedisError
 import logging
@@ -21,7 +23,7 @@ from app.schemas.identity import normalize_username
 from app.schemas.common import (
     AvatarResponse, AvatarUploadResponse, BlockedUserResponse, UserDirectoryResponse, UserProfileResponse, UserSearchResponse,
 )
-from app.schemas.notifications import NotificationPreferenceRequest, NotificationPreferenceResponse
+from app.schemas.notifications import NotificationPreferenceRequest, NotificationPreferenceResponse, TemporaryDndRequest, TemporaryDndResponse
 from app.services.notification_preferences import NotificationPreferences
 from app.services.avatar_service import AvatarService
 from app.services.contact_service import ContactService
@@ -65,6 +67,8 @@ async def get_me(
         "last_seen": current_user.last_seen,
         "show_last_seen": current_user.show_last_seen,
         "notification_level": current_user.notification_level,
+        "dnd_until": current_user.dnd_until,
+        "dnd_server_time": datetime.now(timezone.utc),
         "recovery_requested_at": current_user.recovery_requested_at,
         "recovery_used_at": current_user.recovery_used_at,
         "recovery_pending": bool(recovery_pending),
@@ -113,6 +117,22 @@ async def update_notification_preference(
     db: AsyncSession = Depends(get_db),
 ):
     return await NotificationPreferences(db).set_account(current_user.id, body.level, body.if_unset)
+
+
+@router.get("/me/dnd", response_model=TemporaryDndResponse)
+async def get_temporary_dnd(response: Response, current_user: User = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"dnd_until": current_user.dnd_until, "dnd_server_time": datetime.now(timezone.utc)}
+
+
+@router.patch("/me/dnd", response_model=TemporaryDndResponse)
+async def update_temporary_dnd(
+    body: TemporaryDndRequest, response: Response,
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    await rate_limit(get_redis(), f"dnd:write:{current_user.id}", 20)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await NotificationPreferences(db).set_temporary_dnd(current_user.id, body.minutes)
 
 
 class ProfileUpdate(BaseModel):

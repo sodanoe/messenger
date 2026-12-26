@@ -2,7 +2,7 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/DATA_MODEL.md) ([local](../DATA_MODEL.md))
 
-Current at 0.9.51, schema `39_media_blobs`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
+Current at 0.9.56, schema `40_temporary_dnd`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
 
 ## 1. ER diagram (main relationships)
 
@@ -46,6 +46,7 @@ erDiagram
 | last_activity_at | timestamptz | nullable | Actual last presence, no fabricated history |
 | show_last_seen | boolean | NOT NULL, default true | Privacy preference |
 | notification_level | varchar(8) | nullable, CHECK all/mentions/off | Personal notification preference; null until selected/imported |
+| dnd_until | timestamptz | nullable | Private UTC expiry of temporary DND, delivery unchanged |
 | is_active | boolean | NOT NULL, default true | Account can use API and sign in |
 | deactivated_at | timestamptz | nullable, CHECK state | Current deactivation time |
 | is_admin | boolean | NOT NULL, default false, CHECK active account | Delegated admin; primary determined by ADMIN_USERNAME |
@@ -260,7 +261,7 @@ Redis is not authoritative for history or personal recovery codes. Normal restar
 
 ## 4. Migrations
 
-Linear Alembic chain, current head 39_media_blobs.
+Linear Alembic chain, current head 40_temporary_dnd.
 
 | Revision | Change | Note |
 |---|---|---|
@@ -303,10 +304,11 @@ Linear Alembic chain, current head 39_media_blobs.
 | 37_recovery_notices | Private recovery notices | Last issuance/success time; downgrade protected when notices exist |
 | 38_personal_recovery | Personal backup codes | SHA-256 digests, user FK CASCADE, composite PK, expiry; downgrade protected when codes exist |
 | 39_media_blobs | Physical deduplication | Nullable blob_id, legacy paths unchanged; downgrade refused when blobs exist |
+| 40_temporary_dnd | Temporary Do Not Disturb | Nullable UTC expiry, downgrade blocks loss of active periods |
 
 ### Clean installation
 
-python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 39_media_blobs within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
+python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 40_temporary_dnd within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
 
 ### Existing database
 

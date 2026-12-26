@@ -1,5 +1,6 @@
 """Update only the actor's settings; legacy imports never replace server choices."""
 import logging
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from redis.exceptions import RedisError
@@ -39,6 +40,20 @@ class NotificationPreferences:
         if row is None:
             raise HTTPException(404, "User not found")
         return {"notification_level": row[0]}
+
+    async def set_temporary_dnd(self, user_id: int, minutes: int) -> dict:
+        now = datetime.now(timezone.utc)
+        until = now + timedelta(minutes=minutes) if minutes else None
+        stmt = update(User).where(User.id == user_id, User.dnd_until.is_distinct_from(until))
+        row = (await self.db.execute(stmt.values(dnd_until=until).returning(User.dnd_until))).first()
+        if row is not None:
+            await self.db.commit()
+            await self._refresh(user_id, {"type": "notification_preferences_updated", "user_id": user_id})
+            return {"dnd_until": row[0], "dnd_server_time": datetime.now(timezone.utc)}
+        row = (await self.db.execute(select(User.dnd_until).where(User.id == user_id))).first()
+        if row is None:
+            raise HTTPException(404, "User not found")
+        return {"dnd_until": row[0], "dnd_server_time": datetime.now(timezone.utc)}
 
     async def set_chat(self, chat_id: int, user_id: int, muted: bool, if_unset: bool = False) -> dict:
         membership = (ChatMember.chat_id == chat_id, ChatMember.user_id == user_id)

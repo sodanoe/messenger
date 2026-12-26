@@ -28,7 +28,21 @@ export function chatMuted(me,chat,storage) {
   return chat.notifications_muted ?? legacyChatMuted(me.id,chat.id,storage) ?? false;
 }
 
+// A server UTC timestamp offsets an inaccurate device clock. DND is
+// independent of legacy/account/chat preferences and expires without writes.
+export function dndClockOffset(serverTime) {
+  const instant = Date.parse(serverTime);
+  return Number.isFinite(instant) ? instant - Date.now() : 0;
+}
+
+export function dndActive(me, now = Date.now()) {
+  const expiry = Date.parse(me?.dnd_until);
+  const offset = Number.isFinite(me?.dnd_clock_offset_ms) ? me.dnd_clock_offset_ms : 0;
+  return Number.isFinite(expiry) && expiry > now + offset;
+}
+
 export function shouldNotify(me,chat,mentioned,storage) {
+  if (dndActive(me)) return false;
   const level = notificationLevel(me,storage);
   if (level === 'off' || chatMuted(me,chat,storage)) return false;
   return level === 'all' || Boolean(mentioned) || chat?.type === 'direct';

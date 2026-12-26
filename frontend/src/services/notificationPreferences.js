@@ -26,6 +26,21 @@ export function setAccountNotifications(level,ifUnset = false) {
     (state,data) => state.setNotificationLevel(data.notification_level));
 }
 
+export async function setTemporaryDnd(minutes) {
+  const {me,sessionVersion} = useAppStore.getState();
+  if (!me?.id) return;
+  const key = `temporary-dnd:${me.id}`;
+  const request = Symbol(key);
+  latest.set(key,request);
+  try {
+    const data = await api('/users/me/dnd','PATCH',{minutes});
+    const live = useAppStore.getState();
+    if (live.sessionVersion !== sessionVersion || live.me?.id !== me.id || latest.get(key) !== request) return;
+    live.setDndPreference(data);
+    return data;
+  } finally { if (latest.get(key) === request) latest.delete(key); }
+}
+
 export function setChatNotifications(chatId,muted,ifUnset = false) {
   const {me} = useAppStore.getState();
   return change(`/chats/${chatId}/notifications`,chatPreferenceKey(me?.id,chatId),{muted,if_unset:ifUnset},
