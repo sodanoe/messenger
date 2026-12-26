@@ -21,11 +21,13 @@ def pytest_addoption(parser):
     group.addoption("--qa-seed", type=int, default=None, help="Reproduce QA order and generated data")
     group.addoption("--qa-no-shuffle", action="store_true", help="Preserve collection order")
     group.addoption("--qa-no-retry", action="store_true", help="Fail on the first transport timeout")
+    group.addoption("--local-qa", action="store_true", help="Opt into tests/local on disposable runner only")
 
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "unit: offline unit and ASGI contract tests")
     config.addinivalue_line("markers", "integration: requires a disposable API/Redis stack")
+    config.addinivalue_line("markers", "local_qa: opt-in heavy local tests, never production deploy")
     seed = config.getoption("qa_seed")
     if seed is None:
         try:
@@ -47,11 +49,23 @@ def relative_path(item):
     return item.path.relative_to(ROOT).as_posix()
 
 
+def pytest_ignore_collect(collection_path, config):
+    # The webhook runs pytest tests/ on production infrastructure. Never
+    # discover optional fuzz/load/stateful scenarios in that default suite.
+    if collection_path == ROOT / "local" and not config.getoption("local_qa"):
+        return True
+    return None
+
+
 def pytest_collection_modifyitems(config, items):
     retries = disposable_stack(os.environ) and not config.getoption("qa_no_retry")
     for item in items:
         path = relative_path(item)
         suite = path.split("/", 1)[0]
+        if suite == "local":
+            if not config.getoption("local_qa"):
+                raise pytest.UsageError("Heavy QA requires --local-qa and the disposable runner")
+            item.add_marker(pytest.mark.local_qa)
         if suite in ("unit", "integration"):
             item.add_marker(getattr(pytest.mark, suite))
         if retries and f"{path}::{item.name}" in RETRY_CASES:

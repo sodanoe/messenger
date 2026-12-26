@@ -4,6 +4,21 @@
 
 Tests create/delete data, alter login counters and write media. **Run integration and browser checks only on a separate disposable test stack, never on production.** Unit and Node tests do not require a live API.
 
+## Local laboratory and CI
+
+Heavy checks live in [tests/local](../../tests/local/README.md), including `tests/local/highload/`. Default deployment `pytest tests/` does not collect them or install optional dependencies. The runner starts disposable PostgreSQL/Redis, two API processes on random loopback ports, temporary credentials and media; checks an isolation marker, never reads the installation's `.env`, and removes only its own resources.
+
+```bash
+python3 -m venv .venv-local-qa
+.venv-local-qa/bin/python -m pip install -r tests/local/requirements.txt
+.venv-local-qa/bin/python -m tests.local.runner smoke
+.venv-local-qa/bin/python -m tests.local.runner extended --seed 1147
+.venv-local-qa/bin/python -m tests.local.runner coverage
+.venv-local-qa/bin/python -m tests.local.runner load --load-max 100
+```
+
+GitHub Actions `QA` runs the portable `fast` profile on push/PR with read-only checkout and no server credentials. Schema, explicit ACL classification, stateful, Toxiproxy, k6, coverage, WebKit/Firefox/axe, scanners, actual upgrade from an earlier commit, and targeted mutmut use separate profiles; see [local instructions](../../tests/local/README.md) for pinned tools and reports in `.qa-results/`. Run load tests separately from other heavy checks. Thresholds are local baselines, not a production SLA.
+
 ## Structure
 
 ```text

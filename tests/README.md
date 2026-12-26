@@ -6,5 +6,6 @@
 - `browser/`: Playwright suites and shared browser setup.
 - `ops/`: disposable-stack installation, backup/restore and on-disk smoke checks.
 - `support/`: shared Python helpers; test modules never import other test modules.
+- `local/`: explicit opt-in disposable laboratory (OpenAPI, ACL, stateful, load, faults, upgrades, security scans and browser matrix). Excluded from the standard deploy suite; see [local QA](local/README.md).
 
 See [Testing](../docs/TESTING.md) for running the entire suite or selected sets.

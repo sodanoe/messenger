@@ -40,3 +40,7 @@ pre_for_github.py
 
 # Generated pinned API documentation assets
 app/_docs_assets/
+
+# Local-only QA reports and optional tooling environment.
+.qa-results/
+.venv-local-qa/

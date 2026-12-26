@@ -4,6 +4,21 @@
 
 Тесты создают и удаляют данные, изменяют счётчики входа и пишут медиа. **Запускайте интеграционные и браузерные проверки только на отдельном тестовом стенде, никогда на production.** Unit и Node-проверки работают без живого API.
 
+## Локальная лаборатория и CI
+
+Тяжёлые проверки хранятся в [tests/local](../tests/local/README.md), нагрузка — в `tests/local/highload/`. Обычный серверный `pytest tests/` их не собирает и не устанавливает их зависимости. Runner поднимает только одноразовые PostgreSQL/Redis, два API-процесса на случайных loopback-портах, временные ключи и медиа; проверяет маркер стенда, не читает рабочий `.env` и удаляет только собственные ресурсы.
+
+```bash
+python3 -m venv .venv-local-qa
+.venv-local-qa/bin/python -m pip install -r tests/local/requirements.txt
+.venv-local-qa/bin/python -m tests.local.runner smoke
+.venv-local-qa/bin/python -m tests.local.runner extended --seed 1147
+.venv-local-qa/bin/python -m tests.local.runner coverage
+.venv-local-qa/bin/python -m tests.local.runner load --load-max 100
+```
+
+GitHub Actions `QA` использует переносимый профиль `fast` на push/PR с read-only checkout, без серверных токенов. Схема, явная классификация ACL, stateful, Toxiproxy, k6, coverage, WebKit/Firefox/axe, сканеры, реальный upgrade со старого коммита и точечный mutmut запускаются отдельными профилями; подробности, установка pinned инструментов и отчёты в `.qa-results/` — в [локальной инструкции](../tests/local/README.md). Нагрузку запускайте отдельно от других тяжёлых проверок. Порог — baseline для локальной машины, не SLA production.
+
 ## Структура
 
 ```text

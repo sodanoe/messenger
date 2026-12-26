@@ -1,0 +1,172 @@
+{
+  "credential_exchange": [
+    "POST /auth/register",
+    "POST /auth/login",
+    "POST /auth/refresh",
+    "POST /auth/logout",
+    "POST /auth/reset-password"
+  ],
+  "public": [
+    "GET /ws/schema.json",
+    "GET /emojis/{shortcode}.png"
+  ],
+  "self": [
+    "POST /auth/change-password",
+    "GET /auth/recovery-codes",
+    "POST /auth/recovery-codes",
+    "DELETE /auth/recovery-codes",
+    "DELETE /auth/password-reset",
+    "GET /auth/sessions",
+    "DELETE /auth/sessions/{session_id}",
+    "POST /auth/sessions/revoke-others",
+    "POST /auth/ws/ticket",
+    "GET /contacts",
+    "POST /contacts",
+    "GET /contacts/blocked",
+    "DELETE /contacts/{contact_user_id}",
+    "POST /contacts/{contact_user_id}/block",
+    "POST /contacts/{contact_user_id}/unblock",
+    "GET /users/me",
+    "DELETE /users/me",
+    "PATCH /users/me",
+    "PATCH /users/me/presence",
+    "GET /users/me/notifications",
+    "PATCH /users/me/notifications",
+    "GET /users/me/dnd",
+    "PATCH /users/me/dnd",
+    "GET /users/me/blocked",
+    "POST /users/{user_id}/block",
+    "DELETE /users/{user_id}/block",
+    "GET /users/me/avatar",
+    "POST /users/me/avatar",
+    "GET /users/me/avatar/history",
+    "DELETE /users/me/avatar/{avatar_id}",
+    "GET /chats/",
+    "GET /mentions/",
+    "POST /search/messages",
+    "GET /threads/following",
+    "GET /saved/",
+    "PATCH /users/me/dnd/schedule"
+  ],
+  "authenticated_directory": [
+    "GET /users/directory",
+    "GET /users/search",
+    "GET /users/{user_id}/avatar",
+    "GET /media/policy",
+    "GET /emojis/",
+    "POST /emojis/"
+  ],
+  "media_owner": [
+    "POST /media/upload",
+    "POST /media/files",
+    "POST /media/reuse",
+    "DELETE /emojis/{emoji_id}"
+  ],
+  "media_acl": [
+    "GET /media/{path}"
+  ],
+  "server_admin": [
+    "POST /auth/invite",
+    "GET /admin/media-settings",
+    "PATCH /admin/media-settings",
+    "GET /admin/storage",
+    "GET /admin/storage/orphan-report",
+    "GET /admin/invites",
+    "POST /admin/invites",
+    "PATCH /admin/invites/{invite_id}/revoke",
+    "GET /admin/users",
+    "PATCH /admin/users/{user_id}/active",
+    "POST /admin/users/{user_id}/revoke-sessions"
+  ],
+  "primary_admin": [
+    "POST /admin/storage/orphan-preview",
+    "POST /admin/storage/orphan-execute",
+    "PATCH /admin/storage-policy",
+    "POST /admin/invites/cleanup",
+    "DELETE /admin/invites/{invite_id}",
+    "POST /admin/users/{user_id}/password-reset",
+    "PATCH /admin/users/{user_id}/role",
+    "GET /admin/audit"
+  ],
+  "bot_administration": [
+    "GET /admin/bots",
+    "POST /admin/bots",
+    "PATCH /admin/bots/{bot_id}/active",
+    "GET /admin/bots/{bot_id}/tokens",
+    "POST /admin/bots/{bot_id}/tokens",
+    "DELETE /admin/bots/{bot_id}/tokens/{token_id}",
+    "GET /admin/bots/{bot_id}/webhook-chats",
+    "GET /admin/bots/{bot_id}/webhooks",
+    "POST /admin/bots/{bot_id}/webhooks",
+    "DELETE /admin/bots/{bot_id}/webhooks/{hook_id}",
+    "GET /admin/bots/{bot_id}/outgoing-webhooks",
+    "POST /admin/bots/{bot_id}/outgoing-webhooks",
+    "DELETE /admin/bots/{bot_id}/outgoing-webhooks/{hook_id}"
+  ],
+  "chat_creation": [
+    "POST /chats/direct",
+    "POST /chats/direct/messages",
+    "POST /chats/group",
+    "POST /channels/"
+  ],
+  "channel_visibility_membership": [
+    "GET /channels/",
+    "GET /channels/{channel_id}",
+    "POST /channels/{channel_id}/join",
+    "DELETE /channels/{channel_id}/membership"
+  ],
+  "channel_owner": [
+    "PATCH /channels/{channel_id}",
+    "PATCH /channels/{channel_id}/ownership"
+  ],
+  "chat_member": [
+    "GET /chats/{chat_id}/media",
+    "GET /chats/{chat_id}/files",
+    "PATCH /chats/{chat_id}/unread",
+    "PATCH /chats/{chat_id}/favorite",
+    "PATCH /chats/{chat_id}/notifications",
+    "PATCH /chats/{chat_id}/archive",
+    "PATCH /chats/{chat_id}/visibility",
+    "GET /chats/{chat_id}/avatar",
+    "GET /chats/{chat_id}/avatar/history",
+    "GET /chats/{chat_id}/messages",
+    "POST /chats/{chat_id}/messages",
+    "GET /chats/{chat_id}/messages/{message_id}/location",
+    "GET /chats/{chat_id}/threads/",
+    "GET /chats/{chat_id}/threads/{root_id}/messages",
+    "GET /chats/{chat_id}/changes",
+    "POST /chats/{chat_id}/read",
+    "GET /chats/{chat_id}/members",
+    "GET /chats/{chat_id}/mentionable",
+    "POST /chats/{chat_id}/messages/{message_id}/reactions",
+    "DELETE /chats/{chat_id}/messages/{message_id}/reactions/{emoji}",
+    "PATCH /chats/{chat_id}/threads/{root_id}/follow",
+    "POST /chats/{chat_id}/threads/{root_id}/read",
+    "GET /chats/{chat_id}/messages/{message_id}/saved",
+    "PATCH /chats/{chat_id}/messages/{message_id}/saved",
+    "GET /chats/{chat_id}/pins",
+    "GET /chats/{chat_id}/messages/{message_id}/pinned"
+  ],
+  "chat_admin_or_contextual_owner": [
+    "PATCH /chats/{chat_id}/name",
+    "DELETE /chats/{chat_id}",
+    "POST /chats/{chat_id}/avatar",
+    "DELETE /chats/{chat_id}/avatar/{avatar_id}",
+    "POST /chats/{chat_id}/members",
+    "PATCH /chats/{chat_id}/members/{user_id}/role",
+    "DELETE /chats/{chat_id}/members/{user_id}",
+    "PATCH /chats/{chat_id}/messages/{message_id}/pinned"
+  ],
+  "message_author_or_moderator": [
+    "DELETE /chats/{chat_id}/messages/{message_id}",
+    "PUT /chats/{chat_id}/messages/{message_id}"
+  ],
+  "scoped_bot": [
+    "GET /bot/chats",
+    "GET /bot/chats/{chat_id}/messages",
+    "POST /bot/chats/{chat_id}/messages"
+  ],
+  "incoming_webhook_token": [
+    "POST /hooks/incoming"
+  ]
+}

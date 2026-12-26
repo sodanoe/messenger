@@ -51,6 +51,7 @@ Core workflows are implemented. A limited set of improvements remains before 1.0
 | After 1.0 if needed | Optional video compression (currently stored without transcoding). Separate tightly controlled background FFmpeg/ffprobe worker, no network/secrets/root, allowed containers/protocols, limited CPU/RAM/time/disk/duration/resolution and original fallback on failure. With current 20 MiB limit, low priority. No placeholder settings implying nonfunctional feature. |
 | After 1.0 | Optional offline TOTP (RFC 6238) for humans. Separate second-factor recovery codes (not password reset), encrypted TOTP secret, reauthenticated setup/disable, short one-time login ticket without issuing access/refresh before second step, throttling and replay protection, session revocation, private notices and audit. Legacy/v1 equally protected, bots continue separate tokens. Admin enforcement requires separate safe-recovery policy, no covert disable by delegated admins. |
 | After 1.0 / on demand | Server Web Push for a closed tab, currently no notifications when closed. Media quota and basic operational diagnostics already exist. |
+| After 1.0 | WYSIWYG rich-text composer for messages and threads: inline formatting, safe serialization to the existing Markdown contract, roundtrip, mobile IME/selection/undo, paste, mentions, emoji and drafts. Keep the current Markdown toolbar until separately implemented. |
 
 ## 1.0.0 readiness criteria
 
