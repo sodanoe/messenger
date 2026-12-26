@@ -9,7 +9,7 @@ from pydantic import TypeAdapter
 
 from app.schemas.chat import AttachmentResponse, ReactionResponse, ReplyResponse
 from app.schemas.common import ApiResponse, IsoDateTime
-from app.schemas.mention import MentionResponse
+from app.schemas.mention import GroupMention, MentionResponse
 
 
 class MessageEvent(ApiResponse):
@@ -25,6 +25,8 @@ class MessageEvent(ApiResponse):
     attachment: AttachmentResponse | None = None
     thread_root_id: int | None = None
     mentions: list[MentionResponse] | None = None
+    group_mention: GroupMention | None = None
+    group_mentioned: bool = False
 
 
 class NewMessageEvent(MessageEvent):
@@ -62,6 +64,7 @@ class MessageEditedEvent(MessageReferenceEvent):
     content: str
     mentions: list[MentionResponse] | None = None
     new_mention_user_ids: list[int] | None = None
+    group_mention: GroupMention | None = None
 
 
 class ReactionUpdateEvent(MessageReferenceEvent):

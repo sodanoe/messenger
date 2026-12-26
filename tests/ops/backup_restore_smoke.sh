@@ -66,6 +66,8 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     bot = client.post('/admin/bots',json={'username':'restore-bot'}).raise_for_status().json()
     bot_id = bot['id']
     chat = client.post('/chats/group',json={'name':'Restore test','member_ids':[peer_id,bot_id]}).raise_for_status().json()['id']
+    broadcast=client.post(f'/chats/{chat}/messages',json={'content':'@channel restore broadcast'}).raise_for_status().json()
+    assert broadcast['group_mention']=='channel'
     bot_path = f'/admin/bots/{bot_id}'
     bot_token = client.post(bot_path+'/tokens',json={'name':'Backup bot','scopes':['chats:read','messages:write']}).raise_for_status().json()['token']
     hook_token = client.post(bot_path+'/webhooks',json={'name':'Backup incoming','chat_id':chat}).raise_for_status().json()['token']
@@ -80,7 +82,7 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     thread=client.post(f'/chats/{chat}/messages',json={'content':f'Follow up @{peer_name}','media_id':attachment['id'],'thread_root_id':message['id']}).raise_for_status().json()
     image.seek(0)
     sticker=client.post('/emojis/',headers=peer_headers,data={'shortcode':'restore_sticker'},files={'file':('sticker.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
-    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'media_id':media['id'],'duplicate':duplicate['url'],'duplicate_id':duplicate['id'],'legacy':'/media/2025/01/01/11111111111111111111111111111111.bin','sha':hashlib.sha256(actual).hexdigest(),'raw_sha':hashlib.sha256(image.getvalue()).hexdigest(),'raw_size':len(image.getvalue()),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'dnd_until':dnd_until,'dnd_schedule':dnd_schedule,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id'],'bot_id':bot_id,'bot_token':bot_token,'hook_token':hook_token,'recovery_code':recovery_code,'expired_code':expired_code}))
+    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'broadcast':broadcast['id'],'url':media['url'],'media_id':media['id'],'duplicate':duplicate['url'],'duplicate_id':duplicate['id'],'legacy':'/media/2025/01/01/11111111111111111111111111111111.bin','sha':hashlib.sha256(actual).hexdigest(),'raw_sha':hashlib.sha256(image.getvalue()).hexdigest(),'raw_size':len(image.getvalue()),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'dnd_until':dnd_until,'dnd_schedule':dnd_schedule,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id'],'bot_id':bot_id,'bot_token':bot_token,'hook_token':hook_token,'recovery_code':recovery_code,'expired_code':expired_code}))
 PY
 # Verify actual digest-only storage and real expiry in the disposable origin.
 digest=$("$python" -c 'import hashlib,json,os; print(hashlib.sha256(json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")))["recovery_code"].encode("ascii")).hexdigest())')
@@ -249,6 +251,7 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
 
         history=client.get(f'/chats/{fixture["chat"]}/messages?scope=timeline&mark_read=false').raise_for_status().json()['messages']
         assert history[0]['content']=='Encrypted restore fixture' and history[0]['id']==fixture['id']
+        assert next(row for row in history if row['id']==fixture['broadcast'])['group_mention']=='channel'
         assert hashlib.sha256(client.get(fixture['url']).raise_for_status().content).hexdigest()==fixture['sha']
         assert hashlib.sha256(client.get(fixture['duplicate']).raise_for_status().content).hexdigest()==fixture['sha']
         assert client.get(fixture['legacy']).raise_for_status().content==b'legacy restore fixture'
@@ -270,6 +273,7 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
         assert thread['id']==fixture['thread'] and thread['attachment']['name']=='restore.txt'
         assert client.get(fixture['file'],headers=peer_headers).raise_for_status().content==b'private restore attachment'
         assert any(item['message_id']==fixture['thread'] for item in client.get('/mentions/',headers=peer_headers).raise_for_status().json()['mentions'])
+        assert any(item['message_id']==fixture['broadcast'] for item in client.get('/mentions/',headers=peer_headers).raise_for_status().json()['mentions'])
         assert any(item['message_id']==fixture['id'] for item in client.post('/search/messages',headers=peer_headers,json={'q':'Encrypted restore fixture'}).raise_for_status().json()['results'])
         assert next(item for item in client.get('/emojis/',headers=peer_headers).raise_for_status().json()['emojis'] if item['id']==fixture['sticker'])['can_delete'] is True
         bot_path=f'/admin/bots/{fixture["bot_id"]}'

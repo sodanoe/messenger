@@ -10,7 +10,12 @@ class ChatNotifier:
         member_ids: list[int],
         sender_id: int,
         payload: dict,
+        *, group_targets: set[int] | None = None,
     ) -> None:
+        if group_targets:
+            targets = [uid for uid in member_ids if uid != sender_id and uid in group_targets]
+            await publish_to_many(targets, {**payload, "group_mentioned": True})
+            member_ids = [uid for uid in member_ids if uid == sender_id or uid not in group_targets]
         await publish_to_many(member_ids, payload)
 
     async def thread_follow_updated(self, user_ids: list[int], chat_id: int, root_id: int) -> None:
@@ -56,6 +61,7 @@ class ChatNotifier:
         content: str,
         version: int,
         *, mentions: list[dict] | None = None, new_mentions: list[int] | None = None,
+        removed_group: bool = False,
     ) -> None:
         await publish_to_many(
             member_ids,
@@ -66,6 +72,7 @@ class ChatNotifier:
                 "content": content,
                 "message_id": message_id,
                 **({"mentions": mentions, "new_mention_user_ids": new_mentions or []} if mentions is not None else {}),
+                **({"group_mention": None} if removed_group else {}),
             },
         )
 

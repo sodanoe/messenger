@@ -20,6 +20,7 @@ class MessageRepo:
         media_id: int | None = None,
         reply_to_id: int | None = None,
         thread_root_id: int | None = None,
+        group_mention: str | None = None,
     ) -> ChatMessage:
         msg = ChatMessage(
             created_at=func.clock_timestamp(),
@@ -29,6 +30,7 @@ class MessageRepo:
             media_id=media_id,
             reply_to_id=reply_to_id,
             thread_root_id=thread_root_id,
+            group_mention=group_mention,
         )
         self.db.add(msg)
         await self.db.flush()

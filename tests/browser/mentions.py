@@ -5,6 +5,7 @@ import re
 
 from playwright.sync_api import expect, sync_playwright
 
+from tests.browser.notification_preferences import NOTIFICATIONS
 from tests.browser.support import sign_in
 from tests.browser.support import account, api, call, users
 
@@ -23,9 +24,27 @@ def exercise(browser, alice, bob, a, b, bid):
     path = f'/chats/{group}'
     try:
         first = sign_in(browser,alice,errors)
+        call('/users/me/notifications', b, 'PATCH', json={'level': 'mentions'})
         second = sign_in(browser,bob,errors)
+        second.evaluate('(' + NOTIFICATIONS + ')()')
         first.locator('aside').get_by_text('Mention UI',exact=True).click()
         editor = first.locator('.chat-area textarea')
+        editor.fill('@he')
+        here = first.get_by_role('option', name=re.compile('@here'))
+        expect(here).to_be_visible()
+        expect(here).to_have_attribute('aria-selected', 'false')
+        editor.press('ArrowDown')
+        expect(editor).to_have_attribute('aria-activedescendant', here.get_attribute('id'))
+        editor.press('Enter')
+        expect(editor).to_have_value('@here ')
+        editor.fill('@here online check')
+        editor.press('Enter')
+        expect(first.locator('[data-mention="here"]')).to_be_visible()
+        second.wait_for_function('qaNotices.length === 1')
+        assert '@here online check' in second.evaluate('qaNotices[0].body')
+        second.get_by_role('button',name='Упоминания',exact=True).click()
+        second.locator('section[aria-label="Упоминания"]').get_by_role('button').filter(has_text='online check').click()
+        expect(second.locator('[data-mention="here"]')).to_be_visible()
         select_member(first,editor,bob)
         editor.fill('@'+bob+' old mention')
         editor.press('Enter')
@@ -45,6 +64,9 @@ def exercise(browser, alice, bob, a, b, bid):
         first.locator(f'[data-msg-id="{root}"]').get_by_title('Ответить в треде').click()
         panel_a = first.locator('section[aria-label="Треды"]')
         thread_input = panel_a.get_by_label('Ответ в треде')
+        thread_input.fill('@ch')
+        panel_a.get_by_role('option', name=re.compile('@channel')).click()
+        expect(thread_input).to_have_value('@channel ')
         select_member(first,thread_input,bob)
         thread_input.fill('@'+bob+' in thread')
         panel_a.get_by_role('button',name='Отправить',exact=True).click()
@@ -55,7 +77,7 @@ def exercise(browser, alice, bob, a, b, bid):
         expect(panel_b.get_by_text('in thread',exact=False)).to_be_visible()
         expect(panel_b.locator(f'[data-mention="{bob}"]')).to_be_visible()
         assert not errors, errors
-        print('PASS: mention autocomplete in chat/thread, highlight, old history jump and thread inbox navigation')
+        print('PASS: group autocomplete, live @here alert, highlights, history jump and thread inbox navigation')
         first.close()
         second.close()
     finally:

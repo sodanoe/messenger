@@ -3,13 +3,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
-from app.schemas.text import NO_NUL_PATTERN
 from app.schemas.ids import PathId
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.chat.mention_repo import MentionRepo
 from app.schemas.chat import AddMemberRequest, MemberListResponse, MemberRoleRequest
 from app.models.chat import ChatRole
 from app.schemas.mention import MentionCandidateResponse
+from app.schemas.text import NO_NUL_PATTERN
 from app.services.member_service import MemberService
 
 router = APIRouter(prefix="/chats", tags=["members"])
@@ -62,14 +62,15 @@ async def remove_member(
     await service.remove_member(chat_id, user_id, current_user.id)
 
 
-@router.get("/{chat_id}/mentionable", response_model=list[MentionCandidateResponse])
+@router.get("/{chat_id}/mentionable", response_model=list[MentionCandidateResponse], response_model_exclude_unset=True)
 async def mentionable_members(
     chat_id: PathId,
     q: str = Query("", max_length=64, pattern=NO_NUL_PATTERN),
     limit: int = Query(20, ge=1, le=50),
+    include_groups: bool = False,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     if not await MemberRepo(db).get_single_member(chat_id, current_user.id):
         raise HTTPException(403, "Not a member")
-    return await MentionRepo(db).suggestions(chat_id, current_user.id, q.strip(), limit)
+    return await MentionRepo(db).suggestions(chat_id, current_user.id, q.strip(), limit, include_groups=include_groups)

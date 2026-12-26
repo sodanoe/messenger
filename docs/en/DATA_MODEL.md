@@ -2,7 +2,7 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/DATA_MODEL.md) ([local](../DATA_MODEL.md))
 
-Current at 0.9.57, schema `41_scheduled_dnd`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
+Current at 0.9.59, schema `42_group_mentions`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
 
 ## 1. ER diagram (main relationships)
 
@@ -263,7 +263,7 @@ Redis is not authoritative for history or personal recovery codes. Normal restar
 
 ## 4. Migrations
 
-Linear Alembic chain, current head 41_scheduled_dnd.
+Linear Alembic chain, current head 42_group_mentions.
 
 | Revision | Change | Note |
 |---|---|---|
@@ -308,10 +308,11 @@ Linear Alembic chain, current head 41_scheduled_dnd.
 | 39_media_blobs | Physical deduplication | Nullable blob_id, legacy paths unchanged; downgrade refused when blobs exist |
 | 40_temporary_dnd | Temporary Do Not Disturb | Nullable UTC expiry, downgrade blocks loss of active periods |
 | 41_scheduled_dnd | Daily quiet hours | Three nullable fields, all-or-none CHECK, downgrade blocks loss of configured schedules |
+| 42_group_mentions | Group mention snapshots | Nullable kind, private membership-bound recipients, downgrade protects recorded broadcasts |
 
 ### Clean installation
 
-python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 41_scheduled_dnd within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
+python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 42_group_mentions within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
 
 ### Existing database
 
@@ -367,3 +368,5 @@ incoming_webhooks fixes (chat_id,bot_id) with FK on unique membership. Removing 
 ### Outgoing webhooks
 
 outgoing_webhooks: fixed membership FK CASCADE, URL, trigger, AES-GCM encrypted signing key, expiry/revocation, diagnostics and dropped_count. outgoing_deliveries: webhook/message FKs CASCADE, unique pair, created_at/next_attempt_at, attempts 0–3, state pending/sending/delivered/failed/cancelled. No copies of message text or recipient responses. Matching events created in same message transaction; worker claims FOR UPDATE SKIP LOCKED with lease, rechecks ACL and state. Terminal records retained seven days.
+
+Group mentions store the kind (channel/here) in chat_messages and a private snapshot in group_mention_recipients (message_id, member_id). Cascading membership deletion removes the group entry; clients never receive the audience list.

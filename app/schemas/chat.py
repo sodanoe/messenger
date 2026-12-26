@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from app.schemas.channel import ChannelSummary
 from app.schemas.common import ApiResponse, IsoDateTime
 from app.schemas.ids import EntityId
-from app.schemas.mention import MentionResponse
+from app.schemas.mention import GroupMention, MentionResponse
 
 # ---------------------------------------------------------------------------
 # Requests
@@ -210,6 +210,7 @@ class MessageFields(ApiResponse):
     thread_root_id: int | None = None
     thread_reply_count: int | None = None
     mentions: list[MentionResponse] | None = None
+    group_mention: GroupMention | None = None
 
 
 class MessageResponse(MessageFields):

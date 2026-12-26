@@ -111,6 +111,7 @@ async def drain_inbox(user_id: int) -> None:
                     "media_url": path,
                     **attachment_fields(path, name, size),
                     "replay": True,
+                    **({"group_mention": msg.group_mention} if msg.group_mention else {}),
                     **({"mentions": mentions_by_message[msg.id]} if msg.id in mentions_by_message else {}),
                     **({"thread_root_id": msg.thread_root_id} if msg.thread_root_id is not None else {}),
                 },

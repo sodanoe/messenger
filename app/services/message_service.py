@@ -1,21 +1,22 @@
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from redis.exceptions import RedisError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.crypto.service import (
-    async_encrypt_text,
-)
+from app.core.rate_limit import rate_limit
+from app.core.redis_client import get_redis
+from app.crypto.service import async_decrypt_text, async_encrypt_text
 from app.services.chat_policy import require_active_chat
-from app.models.chat import Chat, ChatMessage, ChatType
+from app.models.chat import Chat, ChatMember, ChatMessage, ChatRole, ChatType
 from app.models.media_file import MediaFile
 from app.models.thread import MessageThread, ThreadFollow
 from app.models.user import User
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.chat.member_repo import MemberRepo
-from app.repositories.chat.mention_repo import MentionRepo
+from app.repositories.chat.mention_repo import MAX_RESOLVED_MENTIONS, MentionRepo, parse_mentions
 from app.repositories.chat.message_repo import MessageRepo
 from app.repositories.contact_repo import ContactRepository
 from app.repositories.media_repo import MediaRepository
@@ -26,6 +27,7 @@ from app.services.contact_service import ContactService
 from app.services.file_cleanup import remove_files
 from app.services.message_renderer import MessageRenderer, decrypt_preview
 from app.services.outgoing_webhook_service import enqueue_outgoing
+from app.services.presence import online_ids
 from app.services.thread_service import auto_follow_thread, ensure_thread_anchor
 from app.ws.notifier import ChatNotifier
 
@@ -120,7 +122,12 @@ class MessageService:
             for member in stale_markers:
                 member.manual_unread_token = None
                 cleared_markers.append(member.user_id)
-        mentions = await self.mentions.resolve(chat_id, sender_id, content)
+        names, groups = parse_mentions(content, group_chat=chat.type == ChatType.group)
+        if len(groups) > 1:
+            raise HTTPException(400, "Choose either @channel or @here")
+        group = next(iter(groups), None)
+        recipients = await self._group_recipients(chat_id, sender_id, members, group) if group else {}
+        mentions = await self.mentions.resolve(chat_id, sender_id, names)
         encrypted = await async_encrypt_text(content)
         msg = await self.messages.create(
             chat_id=chat_id,
@@ -129,15 +136,18 @@ class MessageService:
             media_id=media_id,
             reply_to_id=reply_to_id,
             thread_root_id=thread_root_id,
+            group_mention=group,
         )
 
+        if recipients:
+            self.mentions.save_group(msg.id, recipients)
         if mentions:
             await self.mentions.replace(msg.id, mentions)
         auto_followed = []
         if thread_root_id is not None:
             auto_followed = await auto_follow_thread(
                 self.db, chat_id, thread_root_id, member_ids,
-                {sender_id, *(item["user_id"] for item in mentions)}, include_root_author=True, before_id=msg.id,
+                {sender_id, *recipients, *(item["user_id"] for item in mentions)}, include_root_author=True, before_id=msg.id,
             )
         version = await self.delivery.record(chat_id, msg.id, sender_id, client_id)
         thread_update = await self._thread_update(chat_id, thread_root_id)
@@ -189,9 +199,11 @@ class MessageService:
         }
         if mentions:
             ws_payload["mentions"] = mentions
+        if group:
+            ws_payload["group_mention"] = group
         if thread_root_id is not None:
             ws_payload["thread_root_id"] = thread_root_id
-        await self.notifier.new_message(member_ids, sender_id, ws_payload)
+        await self.notifier.new_message(member_ids, sender_id, ws_payload, group_targets=set(recipients))
         if cleared_markers:
             await self.notifier.chat_updated(cleared_markers, chat_id)
         if thread_update:
@@ -215,9 +227,33 @@ class MessageService:
             **attachment,
             **({"thread_root_id": thread_root_id} if thread_root_id is not None else {}),
             **({"mentions": mentions} if mentions else {}),
+            **({"group_mention": group} if group else {}),
         }
 
     # ── send_message: steps ─────────────────────────────────────────────
+
+    async def _group_recipients(
+        self, chat_id: int, sender_id: int, members: list[ChatMember], group: str,
+    ) -> dict[int, int]:
+        """Called under the chat lock, after replay detection and send authorization."""
+        sender = await self.db.get(User, sender_id)
+        if not sender or sender.is_bot or not any(
+            member.user_id == sender_id and member.role == ChatRole.admin for member in members
+        ):
+            raise HTTPException(403, "Only chat admins can use @channel or @here")
+        if len(members) - 1 > MAX_RESOLVED_MENTIONS:
+            raise HTTPException(400, f"Group mentions require at most {MAX_RESOLVED_MENTIONS} other members")
+        redis = get_redis()
+        try:
+            await rate_limit(redis, f"mention:sender:{sender_id}", 3, detail="Group mention sender limit exceeded")
+            await rate_limit(redis, f"mention:chat:{chat_id}", 1, detail="Group mention chat limit exceeded")
+            recipients = await self.mentions.eligible_members(chat_id, sender_id)
+            if group == "here":
+                online = await online_ids(redis, list(recipients))
+                recipients = {uid: member_id for uid, member_id in recipients.items() if uid in online}
+            return recipients
+        except RedisError as exc:
+            raise HTTPException(503, "Group mentions temporarily unavailable") from exc
 
     async def _retry_response(
         self,
@@ -530,6 +566,8 @@ class MessageService:
 
         locked_media = await self.media.lock_files([msg.media_id]) if msg.media_id is not None else []
         await self.messages.soft_delete(msg.id)
+        if msg.group_mention:
+            await self.mentions.clear_group(msg.id)
         paths = await self.media.remove_unreferenced(locked_media)
         await self.delivery.record(chat_id, msg.id)
         thread_update = await self._thread_update(chat_id, msg.thread_root_id)
@@ -567,7 +605,20 @@ class MessageService:
             )
 
         previous = (await self.mentions.for_messages([msg.id])).get(msg.id, [])
-        mentions = await self.mentions.resolve(chat_id, user_id, new_content, previous)
+        group_chat = chat.type == ChatType.group
+        names, groups = parse_mentions(new_content, group_chat=group_chat)
+        old_names, old_groups = set(), set()
+        if names or groups:
+            old_names, old_groups = parse_mentions(await async_decrypt_text(msg.content_encrypted), group_chat=group_chat)
+        if groups - old_groups:
+            raise HTTPException(400, "Group mentions can only be added to new messages")
+        legacy_groups = old_groups - {msg.group_mention}
+        removed_group = bool(msg.group_mention and msg.group_mention not in groups)
+        if removed_group:
+            await self.mentions.clear_group(msg.id)
+            msg.group_mention = None
+        historical = groups & legacy_groups
+        mentions = await self.mentions.resolve(chat_id, user_id, names | historical, previous, old_names | legacy_groups)
         changed_mentions = mentions != previous
         if changed_mentions:
             await self.mentions.replace(msg.id, mentions)
@@ -587,7 +638,8 @@ class MessageService:
 
         await self.notifier.message_edited(
             member_ids, chat_id, message_id, new_content, version,
-            mentions=mentions if changed_mentions else None, new_mentions=new_mentions,
+            mentions=mentions if changed_mentions or removed_group else None, new_mentions=new_mentions,
+            removed_group=removed_group,
         )
         if auto_followed:
             await self.notifier.thread_follow_updated(auto_followed, chat_id, msg.thread_root_id)

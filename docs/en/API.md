@@ -680,10 +680,10 @@ Machine-readable JSON Schema 2020-12 GET /ws/schema.json (public/no token) or /a
 
 | type | Fields | Meaning |
 |---|---|---|
-| new_message | id,chat_id,sender_id,sender_username,content,created_at,media_url; optional sender_is_bot,attachment,thread_root_id,mentions; live change_version,reply_to; replay replay:true | New message |
+| new_message | id,chat_id,sender_id,sender_username,content,created_at,media_url; optional sender_is_bot,attachment,thread_root_id,mentions,group_mention; live change_version,reply_to and optional private group_mentioned flag; replay replay:true | New message |
 | thread_updated | chat_id,root_id,reply_count,change_version | Thread reply count |
 | thread_follow_updated | chat_id,root_id | Personal follow/read change |
-| message_edited | change_version,chat_id,message_id,content; optional mentions,new_mention_user_ids | Edit |
+| message_edited | change_version,chat_id,message_id,content; optional mentions,new_mention_user_ids,group_mention | Edit |
 | message_deleted | chat_id,message_id | Deletion |
 | reaction_update | change_version,chat_id,message_id,reactions[] | Reaction change |
 | chat_read | chat_id,message_id | Own read position |
@@ -782,13 +782,19 @@ role admin (owner), member or null (public, not joined). Lower ASCII slug 3–64
 
 ## 15. Mentions
 
-@username (case-sensitive) or @{Name with spaces} resolves only current chat members excluding sender; email/URLs/code blocks/inline code not parsed. @all no special mass action; @channel/@here not implemented in 0.9.48. Up to 100 resolved mentions per message; old messages not backfilled.
+@username (case-sensitive) or @{Name with spaces} resolves only current chat members excluding sender; email/URLs/code blocks/inline code not parsed. @all has no special mass action. Up to 100 resolved mentions per message; old messages not backfilled.
+
+**Groups and channels.** Only an active human chat admin may send `@channel` to eligible members or `@here` to the subset with at least one unexpired Redis WS lease at send time. Excludes sender, bots, inactive users and blocks in either direction. No broadcast in DMs. `@{here}` and `@{channel}` always name individual users. Repetition and overlap with a personal mention create one inbox item. Normal thread auto-follow rules respect explicit unfollow. Muting notifications does not remove inbox entries.
+
+Missing permission: `403`. Mixing both tokens or exceeding 100 other members before filtering: `400`, never a partial broadcast. After ordinary authorization and idempotency checks, both tokens share Redis fixed windows: 3 attempts per sender across chats per 60 seconds, then 1 per chat across admins per 60 seconds. A chat rejection consumes a sender attempt. `429` includes `Retry-After`; ordinary write limits still apply. Empty audiences count. Presence failure never falls back to `@channel`.
+
+`group_mention: "here" | "channel"` on send, history, changes and WS identifies the kind, never the audience. Only targets receive `group_mentioned: true` on live `new_message`; account and chat notification settings still apply. Neither `client_id` retry, edit nor replay recomputes the audience. Leaving removes group entries even after rejoining. Editing may keep or remove the token (`message_edited.group_mention: null` on removal), not add or replace it (`400`). Historical personal tokens never become broadcasts.
 
 Store ID and spelling on mention. Editing remaining text after rename doesn't retarget preserved mention to old name's new owner. Removing tokens deletes mentions. Optional mentions:[{user_id,username}] in history, send response, changes, new_message/replay. message_edited on mention change includes mentions (possibly []) and new_mention_user_ids for notifications. Retry doesn't generate new alert.
 
 | Method | Path | Result |
 |---|---|---|
-| GET | /chats/{id}/mentionable?q=<string>&limit=<n> | [{user_id,username,token}], other current members; 1–50 default 20 |
+| GET | /chats/{id}/mentionable?q=<string>&limit=<n> | [{user_id,username,token}], eligible peers; 1–50 default 20. `include_groups=true` adds allowed suggestions like `{user_id:null, username:"here", token:"@here", group:"here"}` within the same limit. |
 | GET | /mentions/?cursor=<message_id>&limit=<n> | {mentions:[{message_id,chat_id,chat_name,sender_id,sender_username,content_preview,created_at,thread_root_id,read}],next_cursor}, own accessible mentions |
 
 Membership checked each query; leaving private channel hides its mentions. Deleted messages excluded. read compatible with shared read position and personal thread reply position. Pagination 1–100, default 50.

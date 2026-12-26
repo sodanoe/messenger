@@ -522,6 +522,8 @@ const english = {
   "Упоминаний пока нет": "No mentions yet",
   "Упоминания": "Mentions",
   "Упомянуть участника": "Mention a member",
+  "Все участники чата": "Everyone in this chat",
+  "Участники онлайн": "Members online now",
   "Снять реакцию {}": "Remove {} reaction",
   "Добавить реакцию {}": "Add {} reaction",
   "Отправить": "Send",

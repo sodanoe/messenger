@@ -353,6 +353,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
         >
           <MentionSuggestions composer={mention} />
           <textarea
+            {...mention.inputProps}
             ref={inputRef}
             className={styles.textarea}
             rows={1}

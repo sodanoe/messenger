@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { findMentionQuery, insertMention, mentionSuggestions } from '../services/mentions';
 
 export function useMentionComposer(chatId, contextKey, inputRef, onInsert) {
+  const listId = useId();
   const [match, setMatch] = useState(null);
   const [result, setResult] = useState(null);
   const [index, setIndex] = useState(0);
   const active = match?.contextKey === contextKey ? match : null;
-  const requestKey = active ? `${chatId}:${contextKey}:${active.query}` : null;
+  const requestKey = active ? `${chatId}:${contextKey}:${active.braced}:${active.query}` : null;
   const items = result?.key === requestKey ? result.items : [];
 
   function update(value, caret) {
@@ -17,18 +18,18 @@ export function useMentionComposer(chatId, contextKey, inputRef, onInsert) {
       return { ...next, contextKey };
     });
   }
-  function close() { setMatch(null); }
+  function close() { setMatch(null); setResult(null); }
   useEffect(() => {
     if (!requestKey || !chatId) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const members = await mentionSuggestions(chatId, active.query, controller.signal);
-        if (!controller.signal.aborted) { setResult({key:requestKey,items:members || []}); setIndex(0); }
+        const members = await mentionSuggestions(chatId, active.query, controller.signal, !active.braced);
+        if (!controller.signal.aborted) { setResult({key:requestKey,items:members || []}); setIndex(members?.[0]?.group ? -1 : 0); }
       } catch { if (!controller.signal.aborted) setResult({key:requestKey,items:[]}); }
     }, 140);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [chatId, requestKey, active?.query]);
+  }, [chatId, requestKey, active?.query, active?.braced]);
 
   function select(item) {
     if (!active || !inputRef.current) return;
@@ -44,14 +45,19 @@ export function useMentionComposer(chatId, contextKey, inputRef, onInsert) {
     if (!items.length) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      setIndex(value => (value + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
+      const direction = e.key === 'ArrowDown' ? 1 : -1;
+      setIndex(value => value < 0 ? (direction === 1 ? 0 : items.length - 1) : (value + direction + items.length) % items.length);
       return true;
     }
-    if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+    if (index >= 0 && ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab')) {
       e.preventDefault(); select(items[Math.min(index, items.length - 1)]); return true;
     }
     return false;
   }
 
-  return { items, activeIndex: index, update, close, select, handleKey };
+  const inputProps = items.length ? {
+    'aria-controls': listId, 'aria-autocomplete': 'list',
+    'aria-activedescendant': index >= 0 ? `${listId}-${index}` : undefined,
+  } : {};
+  return { items, listId, inputProps, activeIndex: index, update, close, select, handleKey };
 }

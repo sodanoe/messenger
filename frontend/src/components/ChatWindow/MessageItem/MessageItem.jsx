@@ -1,3 +1,4 @@
+import { displayMentions } from '../../../services/mentions';
 import FileAttachment from '../../FileAttachment';
 import { tr, useLanguage } from '../../../i18n';
 import { visibleViewport } from '../../../utils/viewport';
@@ -46,7 +47,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
 
   const formatContent = (text, preview = false) => formatMessageContent(text, customEmojis, {
     preview, query, selected, emoji: styles.inlineEmoji, mention: styles.mention,
-    mentions: preview ? message.reply_to?.mentions : message.mentions,
+    mentions: displayMentions(preview ? (message.reply_to || {}) : message),
   });
 
   const trimmed = message.content?.trim() || '';

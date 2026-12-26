@@ -143,6 +143,7 @@ class ChatMessage(Base):
     )
 
     thread_root_id: Mapped[int | None] = mapped_column(nullable=True)
+    group_mention: Mapped[str | None] = mapped_column(String(7), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -171,6 +172,7 @@ class ChatMessage(Base):
     )
 
     __table_args__ = (
+        CheckConstraint("group_mention IS NULL OR group_mention IN ('channel', 'here')", name="ck_chat_message_group_mention"),
         Index("ix_chat_messages_chat_id", "chat_id"),
         Index("ix_messages_chat_thread_id", "chat_id", "thread_root_id", "id"),
         ForeignKeyConstraint(

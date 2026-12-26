@@ -1,3 +1,4 @@
+import { displayMentions } from '../../../services/mentions';
 import { draftStorage } from '../../../utils/draftStorage';
 import FileAttachment from '../../FileAttachment';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
@@ -45,7 +46,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
   if (!message) return <div className={styles.deleted}>{tr('Исходное сообщение удалено')}</div>;
   const formatContent = (text, preview = false) => formatMessageContent(text, customEmojis, {
     preview, emoji: styles.emoji, mention: styles.mention,
-    mentions: preview ? message.reply_to?.mentions : message.mentions,
+    mentions: displayMentions(preview ? (message.reply_to || {}) : message),
   });
   const reactions = groupReactions(message.reactions || [], me?.id);
   async function handleReact(emoji) {

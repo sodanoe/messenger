@@ -79,7 +79,7 @@ export function receive(msg, sync, notifyUser) {
     if (msg.replay && store.syncCursor != null) return;
     const chatId = msg.chat_id;
     const target = store.chats.find(c => c.id === chatId);
-    const mentioned = msg.mentions?.some(item => item.user_id === myId);
+    const mentioned = msg.group_mentioned === true || msg.mentions?.some(item => item.user_id === myId);
     if (mentioned) store.refreshMentions();
     if (chat?.id === chatId && store.deletedIds.has(msg.id)) return;
     const newer = !(target?.last_message_id >= msg.id);
@@ -98,7 +98,8 @@ export function receive(msg, sync, notifyUser) {
     } else if (incoming) {
       if (msg.thread_root_id == null || !separateTimeline) store.setChatUnread(chatId, true);
     }
-    if (incoming && (chat?.id !== chatId || document.hidden || store.adminWorkspaceOpen) && shouldNotify(store.me,target ?? {id:chatId},mentioned)) {
+    const eligible = !msg.group_mention || (target && mentioned);
+    if (incoming && eligible && (chat?.id !== chatId || document.hidden || store.adminWorkspaceOpen) && shouldNotify(store.me,target ?? {id:chatId},mentioned)) {
       notifyUser(mentioned ? tr("Вас упомянули в {}", target?.name || tr("Чат")) : target?.name || tr("Новое сообщение"), msg.content || '', {chatId,messageId:msg.id});
     }
     if (!msg.replay && (newer || (separateTimeline && newTimelineIncoming))) {
@@ -126,7 +127,7 @@ export function receive(msg, sync, notifyUser) {
     if (msg.chat_id === chat?.id) store.refreshPins();
     store.refreshSavedInbox();
     store.refreshThreadInbox();
-    if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version, msg.mentions);
+    if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version, msg.mentions, msg.group_mention);
     if (Array.isArray(msg.mentions)) store.refreshMentions();
     const target = store.chats.find(c => c.id === msg.chat_id);
     if ((msg.chat_id !== chat?.id || document.hidden || store.adminWorkspaceOpen) && msg.new_mention_user_ids?.includes(myId) &&

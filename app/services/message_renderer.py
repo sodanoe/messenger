@@ -88,6 +88,7 @@ class MessageRenderer:
                     "change_version": row.delivery_version or 0,
                     "sender_id": msg.sender_id,
                     "sender_username": row.sender_username,
+                    **({"group_mention": msg.group_mention} if msg.group_mention else {}),
                     **({"sender_is_bot": True} if row.sender_is_bot else {}),
                     "content": contents[i],
                     "created_at": msg.created_at,

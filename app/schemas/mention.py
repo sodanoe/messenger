@@ -1,4 +1,8 @@
+from typing import Literal
+
 from app.schemas.common import ApiResponse, IsoDateTime
+
+GroupMention = Literal["channel", "here"]
 
 
 class MentionResponse(ApiResponse):
@@ -6,8 +10,11 @@ class MentionResponse(ApiResponse):
     username: str
 
 
-class MentionCandidateResponse(MentionResponse):
+class MentionCandidateResponse(ApiResponse):
+    user_id: int | None
+    username: str
     token: str
+    group: GroupMention | None = None
 
 
 class InboxMentionResponse(ApiResponse):

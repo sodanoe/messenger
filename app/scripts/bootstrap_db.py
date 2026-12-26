@@ -15,7 +15,7 @@ from app.core.database import engine
 from app.models import Base, User
 from app.services.auth_service import _hash_password
 
-REVISION = "41_scheduled_dnd"
+REVISION = "42_group_mentions"
 
 
 def initialize(conn):

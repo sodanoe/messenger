@@ -78,6 +78,39 @@ test('Mention autocomplete works at the caret and ignores email addresses', asyn
   assert.equal(findMentionQuery('@{John D',8).query,'John D');
   await mentionSuggestions(22,'jo');
   assert.equal(env.calls[0].url,'/chats/22/mentionable?q=jo&limit=20');
+  await mentionSuggestions(22,'he',undefined,true);
+  assert.equal(env.calls[1].url,'/chats/22/mentionable?q=he&limit=20&include_groups=true');
+  for (const text of ['https://site.test/?q=@he','www.example.com/@ch','`@here','```js\n@ch','~~~\n@he','\\@here']) {
+    assert.equal(findMentionQuery(text,text.length),null);
+  }
+  assert.equal(findMentionQuery('@{here',6).braced,true);
+});
+
+test('Group pings require a private live target and honor notification settings', async t => {
+  const env = await setup();
+  const ws = await env.connect(t);
+  const event = {type:'new_message',chat_id:22,sender_id:2,content:'@here',group_mention:'here'};
+  env.get().setMe({id:1,notification_level:'mentions'});
+  ws.receive({...event,id:31});
+  assert.equal(env.notifications.length,0);
+  const targeted = {...event,group_mentioned:true};
+  ws.receive({...targeted,id:32});
+  ws.receive({...targeted,id:32});
+  assert.equal(env.notifications.length,1);
+  ws.receive({...targeted,id:33,replay:true});
+  ws.receive({...targeted,id:34,sender_id:1});
+  env.get().setChats([{...env.group,notifications_muted:true}]);
+  ws.receive({...targeted,id:35});
+  env.get().setChats([env.group]);
+  env.get().setMe({id:1,notification_level:'off'});
+  ws.receive({...targeted,id:36});
+  env.get().setMe({id:1,notification_level:'all'});
+  ws.receive({...event,id:37});
+  assert.equal(env.notifications.length,1);
+  env.get().setCurrentChat(env.group);
+  ws.receive({...targeted,id:38});
+  ws.receive({type:'message_edited',chat_id:22,message_id:38,content:'removed',group_mention:null,mentions:[]});
+  assert.equal(env.get().messages.find(item=>item.id===38).group_mention,null);
 });
 
 test('Mention inbox refreshes from live mention and handles navigation requests', async t => {

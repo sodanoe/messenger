@@ -162,12 +162,13 @@ export const messageSlice = (set) => ({
       };
     }),
 
-  editMessage: (id, content, version, mentions) => set(state => {
+  editMessage: (id, content, version, mentions, groupMention) => set(state => {
     if (state.messages.find(m => m.id === id)?.change_version > version) return state;
     return {
       threadRevision: state.threadRevision + 1,
       messages: state.messages.map(m => {
-        if (m.id === id) return { ...m, content, change_version: version ?? m.change_version, ...(mentions !== undefined ? {mentions} : {}) };
+        if (m.id === id) return { ...m, content, change_version: version ?? m.change_version,
+          ...(mentions !== undefined ? {mentions} : {}), ...(groupMention !== undefined ? {group_mention:groupMention} : {}) };
         if (m.reply_to?.id === id) return { ...m, reply_to: { ...m.reply_to, content: content.slice(0, 120) } };
         return m;
       }),
