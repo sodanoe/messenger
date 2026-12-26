@@ -201,3 +201,34 @@ em-emoji-picker {
   --on-accent: #11151C;
   --accent-rgb: 143, 168, 245;
 }
+
+/* Workspace density: shared 4px spacing scale and two rectangular radii.
+   Avatar circles, tiny badges and icon glyphs retain their dedicated geometry. */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --font-caption: 12px;
+  --font-body: 14px;
+  --font-heading: 16px;
+  --font-title: 20px;
+  --prose-width: 72ch;
+  --prose-line: 1.5;
+  --state-hover: var(--bg2);
+  --state-selected: var(--accent-muted);
+  --focus-ring: var(--accent);
+  --status-online-text: #176C39;
+}
+[data-theme="dark"] { --status-online-text: #78D99A; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --status-online-text: #78D99A; }
+}
+button:focus-visible, a:focus-visible, select:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

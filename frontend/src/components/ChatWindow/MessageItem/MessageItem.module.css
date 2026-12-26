@@ -5,7 +5,7 @@
   gap: 10px;
   margin-bottom: 5px;
   padding: 5px 8px;
-  border-radius: 4px;
+  border-radius:var(--radius-control);
   position: relative;
 }
 .bubbleWrap {
@@ -32,7 +32,7 @@
   color: var(--text);
   min-width: 0;
   box-shadow: none;
-  font-size: 14px;
+  font-size: var(--font-body);
   line-height: 1.45;
   position: relative;
   word-break: break-word;
@@ -64,11 +64,11 @@
   right: 32px;
   width: 27px;
   height: 25px;
-  border-radius: 5px;
+  border-radius:var(--radius-control);
   border: 1px solid var(--border);
   background: var(--bg2);
   color: var(--text2);
-  font-size: 14px;
+  font-size: var(--font-body);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -89,11 +89,11 @@
   right: 2px;
   width: 25px;
   height: 25px;
-  border-radius: 5px;
+  border-radius:var(--radius-control);
   border: 1.5px solid var(--bg2);
   background: var(--bg3);
   color: var(--text2);
-  font-size: 14px;
+  font-size: var(--font-body);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -112,9 +112,9 @@
 /* ─── Цитата (ответ) ─── */
 .replyQuote {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius:var(--radius-control);
   margin-bottom: 5px;
   cursor: pointer;
   background: var(--bg2);
@@ -124,7 +124,7 @@
 .replyInner  { flex: 1; min-width: 0; }
 .replyAuthor { font-size: 11px; font-weight: 600; display: block; opacity: 0.9; }
 .replyContent {
-  font-size: 12px;
+  font-size: var(--font-caption);
   opacity: 0.75;
   display: block;
   overflow: hidden;
@@ -134,7 +134,7 @@
 .replyThumb {
   width: 32px;
   height: 32px;
-  border-radius: 4px;
+  border-radius:var(--radius-control);
   object-fit: cover;
   flex-shrink: 0;
 }
@@ -142,8 +142,8 @@
 /* ─── Медиа ─── */
 .media {
   position: relative;
-  margin-bottom: 4px;
-  border-radius: 8px;
+  margin-bottom: var(--space-1);
+  border-radius:var(--radius-control);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -151,7 +151,7 @@
   max-width: fit-content;
 }
 
-.mediaOnly { margin: 0; border-radius: 6px; }
+.mediaOnly { margin: 0; border-radius:var(--radius-control); }
 .mediaBlur {
   position: absolute;
   inset: 0;
@@ -189,7 +189,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
   position: absolute;
   top: -23px;
   right: 66px;
@@ -210,7 +210,7 @@
 .reactions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
   justify-content: flex-start;
   margin-top: 3px;
   padding: 0;
@@ -271,7 +271,7 @@
 .lightbox img {
   max-width: 92vw;
   max-height: calc(var(--app-height) * .92);
-  border-radius: 8px;
+  border-radius:var(--radius-control);
   object-fit: contain;
   cursor: default;
 }
@@ -303,7 +303,7 @@
   font-size: 20px;
   cursor: pointer;
   padding: 4px 6px;
-  border-radius: 8px;
+  border-radius:var(--radius-control);
   transition: background 0.15s;
   flex-shrink: 0;
 }
@@ -322,8 +322,8 @@
 
 .loadingMore {
   text-align: center;
-  padding: 8px;
-  font-size: 12px;
+  padding: var(--space-2);
+  font-size: var(--font-caption);
   color: var(--text2);
   opacity: 0.6;
 }
@@ -335,10 +335,10 @@
 .text mark { background-color: #ffe16a; color: #201900; border-radius: 2px; }
 .text mark[data-selected="true"] { background-color: #ff9a42; color: #201200; }
 
-.threadBtn { align-self: flex-start; margin: 3px 4px 0 0; padding: 2px 6px; font: inherit; font-size: 11px; color: var(--work-link); background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
+.threadBtn { align-self: flex-start; margin: 3px 4px 0 0; padding: 2px 6px; font: inherit; font-size: 11px; color: var(--work-link); background: transparent; border: 0; border-radius:var(--radius-control); cursor: pointer; }
 .threadBtn:hover { background: var(--bg3); }
 
-.mention { font-weight: 700; color: inherit; background: var(--accent-muted); border-radius: 4px; padding: 0 2px; }
+.mention { font-weight: 700; color: inherit; background: var(--accent-muted); border-radius:var(--radius-control); padding: 0 2px; }
 
 .moreActions { background: transparent; border: 0; color: inherit; padding: 0 3px; line-height: 1; font-size: 15px; cursor: pointer; opacity: .7; }
 @media (hover: hover) { .moreActions { opacity: 0; } .row:hover .moreActions,.moreActions:focus-visible { opacity: 1; } }
@@ -349,7 +349,7 @@
 .workspaceAvatar {
   width: 32px; height: 32px; border-radius: 50%; flex: 0 0 32px;
   display: flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 650; color: white; overflow: hidden;
+  font-size: var(--font-caption); font-weight: 650; color: white; overflow: hidden;
 }
 .workspaceSender {
   display: flex; align-items: baseline; gap: 9px;
@@ -367,7 +367,7 @@
 :global(:root) .row .replyBtn:focus-visible,
 :global(:root) .row .reactBtn:focus-visible { opacity: 1; outline: 2px solid var(--accent); }
 @media (max-width: 767px) {
-  :global(:root) .row { gap: 8px; padding: 5px 0; }
+  :global(:root) .row { gap: var(--space-2); padding: 5px 0; }
   .workspaceAvatar { width: 28px; height: 28px; flex-basis: 28px; }
   .workspaceSender { gap: 6px; }
 }
@@ -414,9 +414,9 @@
   :global(:root) .row[data-sender-group-start="false"] .bubbleRow { padding-bottom: 0; }
   :global(:root) .row[data-sender-group-start="false"] .meta { top: 0; bottom: auto; }
   .compactActions { flex: 0 0 36px; width: 36px; min-height: 36px; margin-top: -3px;
-    background: none; color: var(--work-secondary); border: 0; border-radius: 8px; font-size: 21px; cursor: pointer; }
+    background: none; color: var(--work-secondary); border: 0; border-radius:var(--radius-control); font-size: 21px; cursor: pointer; }
   .compactActions:focus-visible { outline: 2px solid var(--accent); }
-  .threadBtn { min-height: 32px; padding: 4px 8px; font-size: 12px; font-weight: 600; background: var(--bg2); }
+  .threadBtn { min-height: 32px; padding: 4px 8px; font-size: var(--font-caption); font-weight: 600; background: var(--bg2); }
   .meta { position: static; justify-content: flex-end; min-height: 0; }
   .meta:empty { display: none; }
 }
@@ -424,4 +424,13 @@
   .compactActions { -webkit-tap-highlight-color: transparent; }
   .compactActions:active { background: var(--bg2); }
 }
-.botBadge { flex-shrink:0; background:var(--accent-muted); color:var(--text); font-size:10px; font-weight:600; padding:2px 5px; border-radius:4px; }
+.botBadge { flex-shrink:0; background:var(--accent-muted); color:var(--text); font-size:10px; font-weight:600; padding:2px 5px; border-radius:var(--radius-control); }
+
+/* A readable line on a wide monitor, while controls and media keep full row space. */
+.text { max-inline-size: min(100%, var(--prose-width)); line-height: var(--prose-line); overflow-wrap: anywhere; }
+.replyQuote { max-inline-size: min(100%, var(--prose-width)); }
+.workspaceSender { gap: var(--space-2); }
+.workspaceSender strong { font-size: var(--font-body); }
+.workspaceSender time { font-size: var(--font-caption); }
+.replyContent { color: var(--text2); opacity: 1; }
+:global(:root) .row:hover { background: var(--state-hover); }

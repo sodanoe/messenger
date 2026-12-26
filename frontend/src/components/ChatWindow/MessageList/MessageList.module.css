@@ -34,7 +34,7 @@
   color: var(--text2);
   background: none;
   border: 0;
-  padding: 8px;
+  padding: var(--space-2);
   cursor: pointer;
 }
 .item {

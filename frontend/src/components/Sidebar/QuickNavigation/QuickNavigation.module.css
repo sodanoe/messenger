@@ -1,10 +1,13 @@
-.bar{display:flex;align-items:center;gap:4px;padding:4px 8px;flex-shrink:0;min-width:0;border-bottom:1px solid var(--border)}
-.button{display:flex;align-items:center;justify-content:center;gap:4px;flex:1 1 0;min-width:0;white-space:nowrap;min-height:32px;padding:3px 4px;color:var(--work-secondary);background:transparent;border:0;border-radius:5px;font:inherit;font-size:12px;cursor:pointer}
+.bar{display:flex;align-items:center;gap: var(--space-1);padding:4px 8px;flex-shrink:0;min-width:0;border-bottom:1px solid var(--border)}
+.button{display:flex;align-items:center;justify-content:center;gap: var(--space-1);flex:1 1 0;min-width:0;white-space:nowrap;min-height:32px;padding:3px 4px;color:var(--work-secondary);background:transparent;border:0;border-radius:var(--radius-control);font:inherit;font-size:var(--font-caption);cursor:pointer}
 .button:hover,.button:focus-visible{background:var(--bg2);color:var(--text)}
 .button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .button[aria-current='page']{background:var(--accent-muted);color:var(--text);font-weight:650}
 .saved{flex:0 0 32px}.icon{font-size:15px;line-height:1;flex-shrink:0}.saved .icon{font-size:22px}
 .label{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.badge{flex:0 0 auto;min-width:17px;max-width:45px;padding:1px 5px;border-radius:12px;background:var(--accent);color:var(--work-on-accent,#111827);font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center;line-height:15px;overflow:hidden}
+.badge{flex:0 0 auto;min-width:17px;max-width:45px;padding:1px 5px;border-radius:var(--radius-panel);background:var(--accent);color:var(--work-on-accent,#111827);font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center;line-height:15px;overflow:hidden}
 @media (max-width:767px),(pointer:coarse){.button{min-height:44px;font-size:13px}.saved{flex-basis:44px}}
 @media (max-width:359px){.label{display:none}.button{justify-content:center;gap:7px}.saved{flex:1 1 0}}
+
+.button:hover, .button:focus-visible { background: var(--state-hover); }
+.button[aria-current="page"] { background: var(--state-selected); }

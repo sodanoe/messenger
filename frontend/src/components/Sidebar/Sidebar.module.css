@@ -908,3 +908,10 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
 .accentSwatch{width:24px;height:24px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:var(--swatch-light);color:#fff;font-size:13px;font-weight:700}
 [data-theme='dark'] .accentSwatch{background:var(--swatch-dark);color:#11151c}
 @media (prefers-color-scheme:dark){:root:not([data-theme]) .accentSwatch{background:var(--swatch-dark);color:#11151c}}
+
+.fieldHint { font-size: var(--font-caption); opacity: 1; }
+.fieldLabel { font-size: var(--font-caption); }
+.fieldInput::placeholder { opacity: 1; }
+.accentOption { border-radius: var(--radius-control); font-size: var(--font-caption); }
+.compactHeader .searchBtn { border-radius: var(--radius-control); }
+.compactHeader .activeFilter { background: var(--state-selected); }

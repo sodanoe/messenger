@@ -8,10 +8,10 @@
 .replyPreview {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 6px 12px;
   margin-bottom: 6px;
-  border-radius: 10px;
+  border-radius:var(--radius-panel);
   background: var(--bg2);
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
@@ -36,14 +36,14 @@
   background: none;
   cursor: pointer;
   flex-shrink: 0;
-  padding: 4px;
+  padding: var(--space-1);
 }
 
 .replyClose {
   background: none;
   border: none;
   color: var(--text2);
-  font-size: 14px;
+  font-size: var(--font-body);
   cursor: pointer;
   padding: 2px;
   flex-shrink: 0;
@@ -61,7 +61,7 @@
 
 .mediaPreview img {
   height: 80px;
-  border-radius: 10px;
+  border-radius:var(--radius-panel);
   display: block;
   object-fit: cover;
 }
@@ -89,7 +89,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius:var(--radius-panel);
   background: rgba(0, 0, 0, 0.35);
 }
 
@@ -111,7 +111,7 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .attachBtn {
@@ -206,14 +206,14 @@
   transform: none;
 }
 
-.filePreview { padding: 10px 24px 10px 10px; color: var(--text); background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; max-width: 260px; }
+.filePreview { padding: 10px 24px 10px 10px; color: var(--text); background: var(--bg2); border: 1px solid var(--border); border-radius:var(--radius-control); overflow-wrap: anywhere; max-width: 260px; }
 
 :global(:root) .row {
-  border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; gap: 8px;
+  border: 1px solid var(--border); border-radius:var(--radius-control); padding: 7px 9px; gap: var(--space-2);
   background: var(--bg);
 }
 :global(:root) .row:focus-within { border-color: var(--accent); }
-:global(:root) .sendBtn { border-radius: 5px; }
+:global(:root) .sendBtn { border-radius:var(--radius-control); }
 :global(:root) .inputArea { min-width: 0; }
 :global(:root) .textarea { min-width: 0; }
 
@@ -225,3 +225,8 @@
   .textarea { min-width: 0; max-height: min(120px, calc(var(--app-height) * .30)); }
   .removeMedia { width: 32px; height: 32px; }
 }
+
+.textarea::placeholder { opacity: 1; }
+.replyPreview { border: 0; border-left: 2px solid var(--accent); background: var(--bg2); }
+:global(:root) .row { padding: var(--space-2); border-radius: var(--radius-control); }
+:global(:root) .sendBtn { border-radius: var(--radius-control); }
