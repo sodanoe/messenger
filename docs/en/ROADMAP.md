@@ -1,0 +1,76 @@
+# Roadmap to 1.0
+
+**English** · [Русский](../ROADMAP.md)
+
+Goal: a lightweight self-hosted team messenger with an open API, without artificial caps on users or message history. Availability free of charge and public usage terms depend on the owner's separate licensing decision. One installation serves one organization. Focus on small teams, data control, local networks, simple operations and reliable tests. Keep the modular monolith (FastAPI, React/Vite, PostgreSQL, Redis, WebSocket, Docker Compose). Do not promise features before implementation and verification.
+
+| Stage | Result and readiness criteria |
+|---|---|
+| 0.6 — Reliability | Safe key/DB backup and restore, QA, health checks, reproducible builds and isolated update verification. |
+| 0.7 — API-first | Public /api/v1, independent OpenAPI, migrating own web client initially, HTTP/WS and protected media checks, stable error format, typed success responses (chats, messages, sync), compatibility policy, uniform limit and WS JSON Schema. |
+| 0.8 — Installation | Standalone Compose with SPA and API, safe admin initialization, offline mode, local docs; backup/restore and update checked in isolated Docker stacks; HTTPS documented. |
+| 0.9 — Teams | Public/private channels, directory, create/join/membership/ownership: server ACL and UI verified; threads with independent history and stable anchors checked with migrations and browser; mention autocomplete and personal inbox including legacy history/threads; encrypted history search with ACL, bounded scan and message navigation; protected attachments/download in timeline and threads. Core 0.9 features complete. |
+| 0.9.x — Daily workflows | Small verified releases covering blocking, DM hiding, people directory, role/channel settings, archiving, unread/pins, threads, links, files/filters, drafts and notifications. |
+| 0.9.x — Workspace | Mattermost-inspired dense timeline with aligned avatars and no bubbles. Owner removed previous bubbles/style toggle in 0.9.16; independent color themes, desktop/mobile checks. |
+| 0.9.x — Integrations | Admin panel, server roles, separate bots/scoped API keys, incoming/outgoing webhooks implemented/tested; simple incoming webhooks and client examples added in 0.9.47. |
+| 1.0 — Stable release | Complete checklist, trial use, owner's decision. |
+| After 1.0 | LDAP/SSO, SDK, expanded permissions and PWA; only if actual demand warrants. |
+
+## Pre-release review
+
+[0.9 review (Russian)](../AUDIT_0.9.md) and [pre-release review (Russian)](../AUDIT_1.0.md).
+
+Core workflows are implemented. A limited set of improvements remains before 1.0, prioritized by owner feedback: storage, limits, deduplication and safe cleanup; then notifications, formatting, mass mentions, admin audit log and documentation. Deliver them in small, verified releases. Then freeze feature development and conduct a deep review of security, architecture/refactoring, performance, tests, desktop/mobile UX, migrations/recovery and documentation. Resolve confirmed findings with repeated QA. Do not announce 1.0 without the owner's review of results.
+
+## Remaining work before 1.0 (2026-12-26)
+
+| Status | Criterion |
+|---|---|
+| Done | Core functionality, ACL, sessions, channels, DMs, threads, search, attachments, mentions, drafts, roles, bots and integrations; own-password change with session revocation. |
+| Done | 0.9.42: 279 Python + 94 subtests, 90 Node, 43 browser scenarios; clean/repeat install, migrations and backup/restore in isolated stacks. |
+| Done | 0.9.43: fullscreen desktop/mobile administration, draft/unread preservation, role/navigation. 91 Node and 44 browser scenarios. |
+| Done | 0.9.44: unified full emoji picker for timeline/thread reactions and composer; 45 browser scenarios. |
+| Done | 0.9.45: safe individual and bulk deletion of completed invites by primary; preservation of accounts, history and active codes verified. |
+| Done | 0.9.46: forgotten-password recovery without SMTP, one-use code valid 15 minutes, session revocation; primary admin recovered by interactive operator utility. |
+| Done | 0.9.47: code issuance primary-only, private notices and cancellation, simple JSON incoming webhook, client examples. |
+| Done; repeated server gate passed | 0.9.48: personal single-use backup codes including for delegated admins; primary administrator remains local-only. Local 296 Python + 100 subtests, 91 Node, 46 browser, isolated backup/restore/update code 0; server 296 + 100 subtests. SMTP and email verification remain optional separate work. |
+| Before 1.0 | Final documentation and Git structure review: English/Russian versions with language links, updated operational instructions and validated references. |
+| Final gate before 1.0 | Independent deep review by the strongest available Astra with maximum available reasoning (if unavailable, best available alternative explicitly identified). Security, clean architecture, duplication/dead code, performance, UX, test coverage, documentation and Git; then small justified refactors, migration/restore testing, full local and server regression. No 1.0 tag without owner's decision. |
+| Owner decision | Reconcile existing deployment's Nginx config and rotate the previously supplied deploy secret; confirm license; real team pilot (suggested 2–4 weeks), test upgrading an existing deployment with live data and restore of its copy on an isolated stack. |
+| Planned | Storage/media panel: DB and accounted attachments/avatar sizes, free volume capacity; actual image compression settings, quotas, maximum upload under safe deployment ceiling. Respect API hard cap, multipart overhead, and Nginx; raising ceiling requires memory/concurrent upload controls. |
+| Planned | Per-account media deduplication: separate physical blob and logical attachment with independent ACL, expiry/name; server SHA-256 of original bytes plus transform profile, physical removal only after last reference. Client SHA-256 preflight can reuse own accessible verified upload without transferring bytes; miss uploads original independently hashed by server; client hash not trusted. Do not reveal other users' files, count each logical attachment towards quota. WebCrypto only on HTTPS/localhost; otherwise normal upload. Global cross-account reuse postponed. No mass recompression during migration. |
+| Planned | Separate unattached/expired and orphan diagnostics: preview/report, bounded scan, confirmation, race protection, reversible quarantine. Never remove live references as "orphans"; existing TTL for old attached files explicitly separate. |
+| Planned | Do Not Disturb: timed and scheduled notification suppression without changing delivery/read/unread state. |
+| Planned | Formatting: links, code blocks and emoji already exist; safe basic Markdown without raw HTML or remote inline images. |
+| Planned | @channel/@here: notify only eligible members, server-enforced permissions/rate limits; @here uses presence. |
+| Planned | Bounded administrative action log (who, action, when, result; no passwords, tokens or content). |
+| Planned | Compact ⋯ context menu on conversation/user list rows: hide a DM without opening it, favorite, mute and other applicable actions using existing server ACL; keyboard and mobile accessibility, preserve history. |
+| After 1.0 if needed | Optional video compression (currently stored without transcoding). Separate tightly controlled background FFmpeg/ffprobe worker, no network/secrets/root, allowed containers/protocols, limited CPU/RAM/time/disk/duration/resolution and original fallback on failure. With current 20 MiB limit, low priority. No placeholder settings implying nonfunctional feature. |
+| After 1.0 | Optional offline TOTP (RFC 6238) for humans. Separate second-factor recovery codes (not password reset), encrypted TOTP secret, reauthenticated setup/disable, short one-time login ticket without issuing access/refresh before second step, throttling and replay protection, session revocation, private notices and audit. Legacy/v1 equally protected, bots continue separate tokens. Admin enforcement requires separate safe-recovery policy, no covert disable by delegated admins. |
+| After 1.0 / on demand | Server Web Push for a closed tab, currently no notifications when closed. Media quota and basic operational diagnostics already exist. |
+
+## 1.0.0 readiness criteria
+
+Aim for basic work scenarios of Mattermost, not parity with every edition. One organization and web client are sufficient:
+
+- Employee directory, direct messages without required friends, hiding/reopening without losing history, personal blocking.
+- Public/private channels, search, membership, edit, clear roles, archives and restoration.
+- Messages, files, reactions, followed threads and unread state, mentions, permalinks, saved/pinned messages, filtered search, drafts and notifications.
+- Admin manages invites, accounts, roles and sessions; deactivation preserves history.
+- API v1, scoped tokens and webhooks with ACL checks; reliable multi-device operation, clean installation, verified update and backup/restore, docs and agreed license.
+- Full QA, security/performance review and trial use by an actual team. Version number alone is not readiness.
+
+Actual releases listed in [CHANGELOG](../../CHANGELOG.md); product version is frontend/src/release.json, displayed in client and /version.json along with SHA. OpenAPI contract v1 and npm build-package version are independent. 0.9.x consists of small verified releases; 1.0.0 only after final review and owner's explicit decision.
+
+Reference workflows: [channel types](https://docs.mattermost.com/end-user-guide/collaborate/channel-types), [thread notifications](https://docs.mattermost.com/end-user-guide/preferences/manage-your-thread-reply-notifications), [saved and pinned messages](https://docs.mattermost.com/end-user-guide/collaborate/save-pin-messages), [user management](https://docs.mattermost.com/administration-guide/configure/user-management-configuration-settings).
+
+## Principles
+
+- One API for own frontend, third-party clients and bots; enforce authorization on server.
+- Do not break stable contracts without migration and compatibility period.
+- Preserve history and keys during ordinary updates; test clean installation and recovery, not just lint.
+- No internet required for installed-system operation. Offline image import and local Swagger/assets.
+- Before a public release, confirm licensing (owner has not confirmed terms; LICENSE absent), dependencies and rights to included assets.
+- Never commit private webhook scripts, secrets, user data or backups.
+
+Calls, native apps, federation, SaaS, multi-organization instances and embedded AI are out of scope for 1.0.

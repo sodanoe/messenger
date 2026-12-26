@@ -1,0 +1,290 @@
+# Deployment
+
+**English** · [Русский](../DEPLOYMENT.md)
+
+## Self-hosted: a complete standalone stack
+
+New installations do not require a separate VPS script, Nginx, Node.js or Python on the host. You need Docker Engine, Compose v2 with `up --wait`, Bash, curl, and openssl.
+
+```bash
+bash install.sh
+```
+
+The installer creates a mode-600 `.env.selfhost` with independent random keys, builds backend and frontend images, starts PostgreSQL and Redis, initializes an empty database with `bootstrap_db`, and starts the API and SPA behind Nginx. The administrator password is requested interactively on first installation (for automation, `ADMIN_PASSWORD` may be supplied in the environment; do not save it to a file). Rerunning the installer preserves the administrator and `.env.selfhost`; an unknown database revision is rejected. For schema updates, use the backup-and-Alembic update procedure, not bootstrap.
+
+The default address, `http://127.0.0.1:8080`, is local only. Database, Redis and API ports are not published. PostgreSQL, Redis and media use separate named volumes; do not remove them with `down -v`. Management commands:
+
+```bash
+docker compose -p messenger-selfhost --env-file .env.selfhost -f deploy/selfhost/compose.yml ps
+docker compose -p messenger-selfhost --env-file .env.selfhost -f deploy/selfhost/compose.yml logs -f app
+docker compose -p messenger-selfhost --env-file .env.selfhost -f deploy/selfhost/compose.yml down
+```
+
+`MESSENGER_PORT` in `.env.selfhost` sets the port (8080 by default). Never publish plain HTTP on the internet or an untrusted network. For remote access, keep the bind on loopback, configure an external HTTPS proxy/tunnel, set `COOKIE_SECURE=true`, and restart the stack. If the external proxy does not forward the trusted client address, sign-in rate limiting will be shared by its clients. Do not set `MESSENGER_BIND=0.0.0.0` without understanding that risk.
+
+For a separate test installation, set `MESSENGER_PROJECT`, `MESSENGER_ENV_FILE` (outside the repository), and a separate port. The installation smoke test requires Python 3 and websockets>=13: `bash tests/ops/install_smoke.sh` creates a random isolated project, checks the SPA, API, message creation and repeat installation, and removes only its own volumes.
+
+### Backup and migration of an installation
+
+Use an absolute path outside the repository to a directory that does not yet exist.
+
+```bash
+# Абсолютный путь вне репозитория, ещё не существующий каталог:
+bash install.sh backup /srv/backups/messenger-2026-12-25
+```
+
+The script checks readiness, temporarily stops only the selected self-hosted stack's API and SPA, and captures a consistent PostgreSQL and media snapshot, configuration with keys, persistent Redis data (profile statuses, media settings, read positions), schema revision and image IDs. It attempts to resume the source stack after success or failure. This causes a short planned outage; schedule it and do not run an update at the same time. The directory uses mode 700 and its files mode 600. `SHA256SUMS` detects accidental corruption, not malicious tampering. The backup contains confidential media and secrets: encrypt it before storage or transfer and never commit it.
+
+Restore only on a new host or in a new empty Compose project. The local images matching the backup's version must be present (see offline transfer below). If the source runs on the same host, use a different port. For example, on a server with no existing messenger-selfhost project or .env.selfhost:
+
+```bash
+# На новом сервере, где ещё нет messenger-selfhost и .env.selfhost:
+bash install.sh restore /srv/backups/messenger-2026-12-25
+```
+
+`install.sh restore` checks checksums and the absence of existing containers, network, volumes and environment file, restores PostgreSQL, media and allowlisted Redis data, verifies the encryption key and readiness, and only then starts the API and SPA. Old refresh sessions, access tokens, WS tickets, and presence are not restored: users sign in again. Machine API tokens and incoming/outgoing webhook credentials in the restored database are revoked, pending or incomplete outgoing deliveries are cancelled, and the outbound host allowlist is emptied before API startup. Starting with 0.9.48, personal password recovery codes are also deleted in a restored copy; users must generate new ones. Integration configuration remains visible; issue new credentials and explicitly allow required outgoing domains only after validation. A normal update preserves active credentials, queue, and personal recovery codes in the source installation. The restored instance defaults to local HTTP on loopback; configure HTTPS before network access. The source remains untouched if restore fails; a partially restored **new** project remains for diagnosis and is not reported as successful. Never restore over a live project.
+
+For testing or migration on the same host, assign a new `MESSENGER_PROJECT`, new `MESSENGER_ENV_FILE` outside the repository, and `MESSENGER_PORT`. Tag the prepared images as `<project>-api:local` and `<project>-web:local`. Do not switch live traffic until you verify sign-in, history and media.
+
+### Updating a self-hosted installation
+
+Download and verify the required release, check out its Git commit, then run in that checkout:
+
+```bash
+bash install.sh update /srv/backups/messenger-before-update
+```
+
+New images are built under separate temporary tags while the old API continues running. The update script saves the old images under `pre-update-*` tags, stops the API and SPA, and captures a consistent backup via `install.sh backup --keep-stopped`. Alembic runs from the candidate image; the script checks the key, schema revision and dependencies before starting the new containers. Do not run a manual deploy concurrently. Building requires dependency access; prepare compatible images ahead of time for an offline release.
+
+If validation fails after migrations begin, the script attempts to leave the API and SPA stopped, because the old image may not support the changed schema. The backup and old images remain available. Do not perform automatic downgrades or use `down -v`. For safe rollback, restore the backup into a new stack using matching old images, validate it, and only then switch traffic. Users temporarily cannot send messages during the update.
+
+### Offline installation
+
+On a connected machine with the same processor architecture, in the intended commit's checkout:
+
+```bash
+bash install.sh --prepare-images
+docker save postgres:16-alpine redis:7-alpine messenger-selfhost-api:local messenger-selfhost-web:local | gzip > messenger-images.tar.gz
+sha256sum messenger-images.tar.gz > messenger-images.tar.gz.sha256
+```
+
+Transfer the archive, checksum and checkout of the same commit to the isolated server. **Do not transfer `.env.selfhost` from the build machine:** installation generates independent keys. Docker and Compose v2 must already be installed.
+
+```bash
+sha256sum -c messenger-images.tar.gz.sha256
+docker load -i messenger-images.tar.gz
+bash install.sh --offline
+```
+
+`--offline` checks all four images locally and never builds or pulls from a registry. Swagger UI and ReDoc documentation assets (including JS, CSS and icons) are bundled in the backend image; no CDN or Google Fonts requests are necessary. User-posted external links may lead to the internet, but the service itself does not require outbound access for ordinary operation.
+
+The remaining sections describe the older VPS topology, which the standalone installer does not change.
+
+## 1. Production topology
+
+```text
+Internet
+   │
+   ▼
+Nginx (TLS, статика SPA, прокси)
+   │ 127.0.0.1:8000
+   ▼
+Docker Compose
+   ├── app    (FastAPI + Uvicorn, образ messenger-backend)
+   ├── db     (PostgreSQL 16, без публикации порта)
+   └── redis  (Redis 7, только 127.0.0.1)
+```
+
+Media is a host bind mount. PostgreSQL does not publish a port; Redis and API publish only to loopback (`127.0.0.1:6379` and `127.0.0.1:8000`). Only Nginx should be reachable externally.
+
+## 2. Requirements
+
+- Linux VPS (Ubuntu/Debian), 2+ CPUs, 2+ GB RAM, space for PostgreSQL and media.
+- Docker Engine and Compose v2.
+- Nginx.
+- Certbot (Let's Encrypt).
+- Domain with an A record pointing to the server.
+- Ports 80 and 443 open.
+
+## 3. Preparing `.env`
+
+Copy `.env.prod.example` to `.env` and fill in the values. The Russian placeholders in the snippet indicate a strong password and 64 hexadecimal characters, respectively; generate real, independent secrets.
+
+```dotenv
+POSTGRES_USER=messenger
+POSTGRES_PASSWORD=<сильный пароль>
+POSTGRES_DB=messenger
+
+MEDIA_HOST_PATH=/home/your_vps_user/messenger/media
+
+JWT_SECRET=<openssl rand -hex 32>
+JWT_EXPIRE_MINUTES=60
+
+CRYPTO_KEY=<64 hex-символа: openssl rand -hex 32>
+
+ADMIN_USERNAME=admin
+COOKIE_SECURE=true
+```
+
+Requirements:
+
+- `CRYPTO_KEY` is exactly 64 hexadecimal characters (32 bytes). Losing it makes history unreadable.
+- `JWT_SECRET` and `CRYPTO_KEY` must be independent.
+- Use `COOKIE_SECURE=true` with HTTPS (the supplied VPS Compose uses the application's secure default).
+- Do not commit `.env` or bake it into an image.
+
+`MEDIA_HOST_PATH` is an absolute host path mounted as `/app/media`. It must exist and be writable by the container user. Without it Compose fails with `Set MEDIA_HOST_PATH in .env`.
+
+## 4. Building
+
+### Backend
+
+```bash
+docker build -t messenger-backend:latest .
+```
+
+The multi-stage Dockerfile installs dependencies in a builder, copies only runtime libraries and code into the final image, and runs as the unprivileged user `appuser`.
+
+### Frontend
+
+```bash
+cd frontend
+npm ci --legacy-peer-deps
+npm run build
+```
+
+The output is `frontend/dist/`. Copy its contents to the Nginx document root, such as `/var/www/messenger`. For same-origin deployment, leave `VITE_API_URL` empty so the client uses the page's origin.
+
+For Docker builds from the root of the repository, pass `--build-arg VITE_BUILD_SHA="$(git rev-parse --short=12 HEAD)"` (see [frontend/README.md](../../frontend/README.md)). Check `/version.json` after publication and compare its SHA to the profile or sign-in screen. Example SPA Nginx location: `location = /version.json { try_files $uri =404; add_header Cache-Control "no-store"; }`.
+
+## 5. First startup
+
+Prepare the selected VPS project's image and environment. Start only the infrastructure first and wait for readiness:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --wait db redis
+```
+
+For an **empty** database, initialize the tables and primary administrator in a one-off container. The password is requested interactively:
+
+```bash
+docker compose -f docker-compose.prod.yml run --rm --no-deps --pull never app python -m app.scripts.bootstrap_db
+```
+
+For an **existing** database, use the update procedure below, with the old API stopped and a consistent backup. Do not bootstrap instead of migrating.
+
+After successful initialization or migration, check readiness from that same image and then start the API:
+
+```bash
+docker compose -f docker-compose.prod.yml run --rm --no-deps --pull never app python -m app.scripts.check_ready
+docker compose -f docker-compose.prod.yml up -d --wait --no-build --pull never app
+bash deploy/check-ready.sh
+docker compose -f docker-compose.prod.yml ps
+```
+
+The application does not apply migrations automatically. Do not expose API traffic before database readiness.
+
+## 6. Nginx
+
+The supplied [deploy/nginx_vps.conf](../../deploy/nginx_vps.conf) template terminates TLS, serves the SPA, routes legacy and `/api/v1` endpoints, WebSocket, and protected media. Customize `messenger.example.com`, certificate paths and `root /var/www/messenger`. Check with `nginx -t` before reload. The template already contains freshness rules for SPA, service worker and `/version.json`, SPA CSP, HSTS only under TLS, and disables caching of authenticated API requests. Update a live external config separately, preserving private webhooks, TLS and paths. Never replace an existing config blindly.
+
+Protected media uses the Bearer `Authorization` header; WebSocket requires `Upgrade`/`Connection`. `client_max_body_size 25M` must exceed `MEDIA_MAX_UPLOAD_MB`.
+
+`/media/emojis/*` can be served directly from `MEDIA_DIR/emojis`, though FastAPI StaticFiles serves them in the current topology.
+
+**When switching to API v1:** proxy `/api/v1/` without stripping the prefix (no trailing slash on `proxy_pass`). The newer React client uses v1 for API and WebSocket. The refresh cookie path changed, so older sessions may require a one-time sign-in. Legacy API remains for compatibility.
+
+Never configure `alias` or `root` for all of `/media/`: this bypasses FastAPI membership and ownership checks. Remove such a rule, or replace it with an uncached proxy forwarding Authorization. Previously public-cached files cannot be retroactively revoked. Check `nginx -t` before deployment, and after reload confirm that unauthenticated GET requests to a random test path `/media/private-check.jpg` and `/api/v1/media/private-check.jpg` return 401. Only use test users to verify access to existing attachments.
+
+## 7. External webhook and manual deployment
+
+Use `bash install.sh` for standalone installation and `bash install.sh update /path/to/backup` for updates. The older VPS topology uses `Dockerfile`, `docker-compose.prod.yml`, the [Nginx template](../../deploy/nginx_vps.conf), and `deploy/check-ready.sh`; these paths are unchanged. The old SSH `deploy.sh` template was removed because it duplicated manual steps without migrations or QA checks.
+
+Private webhook scripts (`server_deploy.sh`, `webhook.py`) and their secrets remain on the host, outside the repository. Keep the server's own `$DATA/.env`; do not replace it with a local environment. Verify the `tests` target on a disposable stack first, and use your verified webhook for backend, frontend and full deployment. Ensure the container user can write to the media directory.
+
+Both temporary API workers after bootstrap and the live API after recreation must pass `bash deploy/check-ready.sh http://127.0.0.1:PORT`. After migrations and before switching the latest tag, the candidate container runs `python -m app.scripts.check_ready` with the same Compose override. A failure stops deployment; completed migrations are never automatically rolled back. On an empty database, only the key's format can be checked. With history, one of the three most recent nonempty ciphertexts must decrypt. If it fails, restore the key from a backup and check record integrity. Do not generate a new key for an existing database.
+
+Runtime packages are pinned in `requirements.lock` for Linux and Python 3.12. To update dependencies, resolve `requirements.txt` without its `-c` line in a clean environment, export versions with `python -m pip freeze`, inspect the diff, run `pip check`, build and test. Test tooling and base images are updated separately.
+
+## 8. Updating an existing VPS
+
+For standalone use `install.sh update`, which manages shutdown, backup and migrations. For an existing VPS, schedule a short maintenance window. First build a separate `messenger-backend:candidate` image, run QA on an isolated stack, and prepare the static frontend. The existing API keeps running until maintenance begins.
+
+1. Verify the correct Compose project, environment and volumes. Save the actually running image ID under a separate old-image tag. Stop the API, exclude other writers to the database and media, and make a consistent backup (section 9). Do not replace `latest` before validating the backup.
+2. After tests and backup, tag the verified candidate as the image expected by Compose. Run migrations from a **one-off container of the new image**, not via `exec` in the old container.
+
+Run the following during maintenance, only after the old API is stopped and the backup has succeeded:
+
+```bash
+docker tag messenger-backend:candidate messenger-backend:latest
+docker compose -f docker-compose.prod.yml run --rm --no-deps --pull never -T app python -m alembic upgrade head
+docker compose -f docker-compose.prod.yml run --rm --no-deps --pull never -T app python -m app.scripts.check_ready
+```
+
+Only if both checks succeed, publish the matching SPA build, start the API and check readiness:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --wait --no-build --pull never app
+bash deploy/check-ready.sh
+docker compose -f docker-compose.prod.yml logs --tail=100 app
+```
+
+Verify sign-in and history with a test account, and the expected SHA in `/version.json`; then restore traffic. Normal updates preserve active credentials, sessions, integration queue and, from 0.9.48, personal recovery codes.
+
+**If failure occurs after migrations start, keep the old API stopped.** Do not automatically start the old image against a changed schema. Migration backward compatibility is not guaranteed and blue/green deployment is not implemented. Safe rollback means restoring a verified backup into a separate new stack with matching old images and validating before switching traffic. Never automatically downgrade or use `down -v`.
+
+## 9. Backups and recovery of an existing VPS
+
+### Backup contents
+
+| Data | Method | Frequency |
+|---|---|---|
+| PostgreSQL | `pg_dump` with API stopped | Daily and before an update |
+| Media | `tar` / `rsync` while DB and media writers are stopped | Together with DB |
+| `.env`, JWT/crypto keys, Compose and Nginx | Protected copy | On change and before updates |
+| Redis | Only allowlisted persistent profile, read and media settings, if needed | Together with DB |
+
+History cannot be decrypted without `CRYPTO_KEY`. Protect backups and keep the key securely available for recovery. Never transfer an entire Redis RDB/AOF to a restored copy: it may contain sessions and temporary secrets.
+
+### Recovery
+
+For standalone, use the built-in `install.sh restore` (new empty project only). An existing VPS needs an operator-specific recovery plan matching its real topology and variables. The repository provides no universal script to overwrite the data of an existing VPS.
+
+1. Prepare a **new isolated** project and volumes with matching images and the correct `CRYPTO_KEY`. Keep API, SPA and external outgoing integrations disabled.
+2. Restore the consistent PostgreSQL and media snapshot. Restore only allowlisted persistent Redis data as in `app.scripts.selfhost_state`; do not restore old sessions, refresh/access/WS tokens, presence or password reset codes from Redis.
+3. Before starting the API, revoke old machine API tokens and incoming/outgoing webhooks in the restored database, cancel pending or incomplete outgoing deliveries, and clear `OUTGOING_WEBHOOK_ALLOWED_HOSTS`. Starting in 0.9.48, delete personal recovery codes as well. The reference procedure is [deploy/selfhost/restore.sh](../../deploy/selfhost/restore.sh); do not apply its SQL to the source live database.
+4. Check schema revision, key, media, Redis and readiness, allowing local test access only. Verify sign-in, history and media. Users must sign in again, obtain new integration credentials, and generate new personal recovery codes if needed.
+5. For service recovery after an incident, switch traffic only after validating the new copy. Do not automatically resume outgoing integrations.
+
+## 10. Monitoring
+
+- `docker compose -f docker-compose.prod.yml ps` — service status.
+- `docker compose ... logs -f app` — application errors.
+- `df -h` and `du -sh <media>` — disk and media.
+- `docker compose ... exec db pg_isready` — PostgreSQL.
+- `docker compose ... exec redis redis-cli ping` — Redis.
+- `GET /health/live` checks the process. `GET /health/ready` verifies schema revision, history readability, Redis and media directory permissions. It returns HTTP 503 on failure. Use the local API port.
+
+Recommended: disk-capacity alerts, alerts for increasing error logs, and monitoring of media usage.
+
+## 11. Public deployment checklist
+
+- [ ] HTTPS and HTTP redirect.
+- [ ] `COOKIE_SECURE=true`.
+- [ ] Strong `POSTGRES_PASSWORD`, `JWT_SECRET` and `CRYPTO_KEY`.
+- [ ] `CRYPTO_KEY` stored securely.
+- [ ] PostgreSQL and Redis inaccessible externally.
+- [ ] Nginx serves the SPA and proxies API, WS, and media.
+- [ ] `client_max_body_size` exceeds the upload limit.
+- [ ] Trusted proxy settings for rate limiting (`FORWARDED_ALLOW_IPS`).
+- [ ] Security headers (CSP, HSTS, X-Frame-Options, Referrer-Policy).
+- [ ] Restrict or disable interactive `/docs` access as appropriate.
+- [ ] Backups configured and recovery tested.
+- [ ] Sticker deletion authorization checked (see [Security](SECURITY.md)).
+- [ ] Dependencies updated and build verified.
+
+## 12. Known deployment asset limitations
+
+- No CORS: frontend and API require a common origin.
+- Media uses one local volume; multiple hosts require shared storage or S3.
+- `frontend/.env.production` is empty by default: the client uses the page's origin. `VITE_API_URL` can specify an API location, but does not itself configure cross-origin access.

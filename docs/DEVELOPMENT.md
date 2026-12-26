@@ -1,5 +1,7 @@
 # Разработка
 
+[English](en/DEVELOPMENT.md) · **Русский**
+
 ## 1. Требования
 
 | Инструмент | Версия |
@@ -31,10 +33,14 @@ bash setup_local.sh
 6. Выполняет `python -m app.scripts.bootstrap_db`.
 7. Запускает Uvicorn с `--reload` на `127.0.0.1:8000`.
 
-При первом запуске bootstrap запросит пароль администратора (от 6 символов до 72 байт UTF-8). Логин — `ADMIN_USERNAME`, по умолчанию `admin`. Для автоматической установки:
+При первом запуске bootstrap запросит пароль администратора (от 6 символов до 72 байт UTF-8). Логин — `ADMIN_USERNAME`, по умолчанию `admin`. Для автоматизации можно передать `ADMIN_PASSWORD` через временное окружение; не сохраняйте пароль в истории shell или в файле. Для обычной установки используйте интерактивный запрос. Например, в Bash:
 
 ```bash
-ADMIN_PASSWORD='...' bash setup_local.sh
+read -rsp "Local administrator password: " ADMIN_PASSWORD
+printf '\n'
+export ADMIN_PASSWORD
+bash setup_local.sh
+unset ADMIN_PASSWORD
 ```
 
 Повторный запуск сохраняет существующий `.env`, пароль администратора и ключи.
@@ -47,7 +53,7 @@ cp .env.example .env
 bash setup_local.sh --existing-services
 ```
 
-Скрипт не перезаписывает существующий `.env`.
+Скрипт не перезаписывает существующий `.env`. Используйте только свою локальную БД/Redis; loopback сам по себе не означает одноразовый стенд.
 
 ## 3. Frontend
 
@@ -60,7 +66,7 @@ npm run dev -- --host 127.0.0.1
 ```
 
 - Откройте `http://127.0.0.1:5173`.
-- Vite проксирует `/auth`, `/users`, `/contacts`, `/chats`, `/media`, `/admin`, `/emojis` и `/ws` на `http://127.0.0.1:8000`.
+- Vite проксирует `/api/v1` (используется текущим клиентом), а также legacy `/auth`, `/users`, `/contacts`, `/chats`, `/channels`, `/mentions`, `/search`, `/media`, `/admin`, `/emojis` и `/ws` на `http://127.0.0.1:8000`.
 - Другой адрес: `VITE_PROXY_TARGET=http://127.0.0.1:8001 npm run dev`.
 - `VITE_API_URL` при локальной разработке оставьте пустым: клиент использует `window.location.origin`.
 
@@ -84,12 +90,14 @@ npm run build
 | `JWT_EXPIRE_MINUTES` | нет | `15` | Срок access-токена |
 | `COOKIE_SECURE` | нет | `true` | `false` только для локального HTTP |
 | `CRYPTO_KEY` | да | — | 64 hex-символа (32 байта) |
-| `ADMIN_USERNAME` | нет | `admin` | Логин администратора |
+| `ADMIN_USERNAME` | нет | `admin` | Логин основного администратора |
 | `MESSAGE_WRITE_LIMIT_PER_MINUTE` | нет | `300` | Общий лимит действий с сообщениями на аккаунт в минуту (30–5000) |
 | `OUTGOING_WEBHOOK_ALLOWED_HOSTS` | нет | пусто | Точные публичные HTTPS-домены через запятую, пусто отключает воркер |
 | `MEDIA_DIR` | нет | `/app/media` | Каталог медиа; локально `./media` |
 | `MEDIA_MAX_UPLOAD_MB` | нет | `20` | Лимит загрузки |
-| `MEDIA_STORAGE_LIMIT_MB` | нет | `2048` | Лимит хранилища |
+| `MEDIA_STORAGE_LIMIT_MB` | нет | `2048` | Лимит хранилища в МиБ |
+| `MEDIA_USER_LIMIT_MB` | нет | `0` | Квота вложений пользователя в МиБ, 0 отключает проверку |
+| `MEDIA_MIN_FREE_MB` | нет | `128` | Резерв свободного места для загрузок в МиБ |
 | `MEDIA_MAX_SIZE` | нет | `1024` | Максимальная сторона, px |
 | `MEDIA_COLORS` | нет | `64` | Legacy-параметр палитры; сейчас не применяется |
 | `MEDIA_QUALITY` | нет | `55` | Качество JPEG |
@@ -122,6 +130,8 @@ python -m app.scripts.bootstrap_db
 
 ### Существующая база
 
+Команды ниже предназначены для разработки на отдельной БД. Для рабочей установки следуйте [DEPLOYMENT.md](DEPLOYMENT.md): сначала согласованный бэкап, затем миграция из проверенного нового образа при остановленном старом API.
+
 ```bash
 python -m alembic upgrade head
 ```
@@ -140,7 +150,7 @@ python -m alembic upgrade head
 
 - не редактировать уже применённые миграции;
 - не переписывать историческую цепочку;
-- проверять `upgrade` и `downgrade` на копии БД;
+- проверять `upgrade` и `downgrade` на отдельной проверенной копии БД; downgrade может быть намеренно запрещён при наличии данных, например личных кодов в ревизии 38; не очищать рабочую БД ради отката;
 - помнить, что `08_drop_old_tables` имеет пустой `downgrade()`, а `11_drop_nonce_tag` удаляет колонки.
 
 ## 6. Скрипты обслуживания
@@ -148,10 +158,12 @@ python -m alembic upgrade head
 | Скрипт | Назначение |
 |---|---|
 | `python -m app.scripts.bootstrap_db` | Инициализация пустой БД и создание администратора |
-| `python -m app.scripts.cleanup_media` | Разовая очистка медиа по TTL |
+| `python -m app.scripts.cleanup_media` | Разовая очистка медиа по TTL (может удалить старые живые вложения) |
 | `python -m app.scripts.orphan_media` | Аудит осиротевших файлов; по умолчанию только отчёт |
+| `python -m app.scripts.reset_owner_password` | Интерактивное восстановление только основного администратора, с отзывом сеансов; не для обычных QA |
+| `python -m app.scripts.check_ready` | Проверка схемы, ключа и зависимостей перед запуском API |
 
-`orphan_media` запускается в окружении API с тем же `MEDIA_DIR` и базой. Режимы `report`, `quarantine`, `purge`, `restore` описаны в [OPERATIONS.md](OPERATIONS.md).
+`orphan_media` запускается в окружении API с тем же `MEDIA_DIR` и базой. Отчёт запускается без флагов; режимы `--quarantine`, `--purge`, `--restore` описаны в [OPERATIONS.md](OPERATIONS.md).
 
 ## 7. Структура и соглашения
 
@@ -161,11 +173,11 @@ python -m alembic upgrade head
 - `services` — транзакции, блокировки, бизнес-правила, публикация событий.
 - `repositories` — SQL, блокировки, запросы.
 - `models` — SQLAlchemy; связи помечены `lazy="raise"`, чтобы случайный N+1 падал в тестах, а не молча работал медленно. Явно используйте `joinedload`/`selectinload`.
-- `ws/notifier.py` — единственный модуль, формирующий WS-события.
+- `ws/notifier.py` формирует типизированные события чатов; сервисы также публикуют приватные события профиля/сеанса.
 - `ws/pubsub.py` — единственный модуль, публикующий в Redis.
-- Любая запись в чат начинается с `ChatRepo.lock(chat_id)`.
+- Изменения чатов сериализуются блокировкой строки чата (`ChatRepo.lock(chat_id)`); изменения аккаунтов/восстановления — отдельной блокировкой строки пользователя.
 - Любое изменение пары контактов начинается с `ContactRepository.lock_pair(a, b)`.
-- Публикация события — только после commit.
+- События изменения сообщений/чатов публикуются после commit; отзыв сеансов при auth-операциях подчиняется отдельному протоколу с блокировкой аккаунта.
 - Файлы удаляются только после commit (`remove_files`).
 
 ### Frontend
@@ -179,7 +191,7 @@ python -m alembic upgrade head
 ## 8. Линтеры и форматирование
 
 - Frontend: `npm run lint` (ESLint), Prettier-конфиг `.prettierrc`.
-- Backend: отдельного настроенного линтера в репозитории нет; есть `.ruff_cache`, но `ruff` не входит в зависимости. Можно использовать `ruff check app tests` после установки отдельно.
+- Backend: отдельной настройки линтера в репозитории нет, `ruff` не входит в зависимости. После отдельной установки используйте `ruff check --no-cache app tests examples`.
 - Единый style guide для Python не зафиксирован; следуйте существующему стилю (black-подобное форматирование, длина строк ~88).
 
 ## 9. Типичные проблемы
@@ -188,8 +200,8 @@ python -m alembic upgrade head
 |---|---|---|
 | `Set POSTGRES_PASSWORD in .env` | Нет `.env` или не заполнен пароль | Создайте `.env` по `.env.example` |
 | `Для локального HTTP укажите COOKIE_SECURE=false` | В `.env` `COOKIE_SECURE=true` | Установите `false` для локальной разработки |
-| `Непустая БД неизвестной версии` | Bootstrap запущен на существующей БД | Выполните `alembic upgrade head` |
-| `CRYPTO_KEY must be 32 bytes` | Ключ не 64 hex-символа | `openssl rand -hex 32` |
+| `Непустая БД неизвестной версии` | Bootstrap запущен на существующей БД | Проверьте ревизию и миграции на копии; применяйте штатный процесс обновления |
+| `CRYPTO_KEY must be 32 bytes` | Ключ не 64 hex-символа | Для новой пустой БД — новый ключ, для существующей — восстановить исходный ключ из защищённой копии |
 | `401` на всех запросах | Access истёк, refresh не сработал | Проверьте cookie, `COOKIE_SECURE`, домен |
 | Сообщения отображаются как Base64 | Неверный `CRYPTO_KEY` или старые данные | Восстановите ключ; не меняйте его на существующей базе |
 | Порт занят | Другой процесс | Освободите `5432`, `6379`, `8000`, `5173` |
@@ -200,4 +212,4 @@ python -m alembic upgrade head
 
 `.gitignore` исключает `.env`, `*.key`, `*.pem`, `.venv`, `__pycache__`, `media/`, `app/media/`, `.idea`, `.vscode`, `.venv-tests`. Не коммитьте секреты и пользовательские медиа.
 
-`.dockerignore` дополнительно исключает `tests/`, `deploy/`, `*.sh`, compose-файлы, `*.md`, `frontend/` и `node_modules` — в образ backend попадает только рантайм-код.
+`.dockerignore` использует allowlist: разрешены только requirements, Alembic и `app/`, с дополнительными исключениями медиа, кэшей, ключей, env и локальных docs assets. В образ backend не входят тесты, frontend или локальные резервные копии.

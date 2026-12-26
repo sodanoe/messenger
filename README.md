@@ -1,83 +1,85 @@
 # messenger
 
-[История версий (CHANGELOG)](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
+**English** · [Русский](README.ru.md)
 
-Мессенджер для собственного сервера на FastAPI и React: личные и групповые чаты, обмен изображениями и файлами, реакции, ответы, статусы прочтения и доставка сообщений в реальном времени.
+[Changelog (RU)](CHANGELOG.md) · [Roadmap](docs/en/ROADMAP.md)
 
-> Это self-hosted-проект для личного или командного использования. Сообщения шифруются на сервере (AES-256-GCM), но это **не** сквозное шифрование (E2EE): ключ хранится на сервере вместе с данными.
+A self-hosted messenger built with FastAPI and React: private and group chats, images and file sharing, reactions, replies, read receipts, and real-time message delivery.
 
-## Возможности
+> Messenger is intended for personal or team use and is currently in the 0.9.x pre-release series. Version 1.0 has not been announced. Message text is encrypted on the server (AES-256-GCM), but this is **not** end-to-end encryption (E2EE): the server holds the key alongside the data.
 
-**Чаты и сообщения**
-- личные и групповые чаты;
-- публичные и приватные командные каналы, каталог, самостоятельное вступление и приглашения;
-- текст, изображения, закрытые файловые вложения и ответы на сообщения;
-- треды с отдельной историей, вложениями, черновиками и восстановлением после удаления корня;
-- @упоминания участников, подсказки имён и отдельный список обращений с переходом к сообщению;
-- редактирование и удаление своих сообщений;
-- emoji-реакции, включая кастомные стикеры;
-- кликабельные ссылки и блоки кода с подсветкой синтаксиса;
-- поиск по зашифрованной истории доступных чатов и тредов, с переходом к сообщению;
-- галерея изображений чата, ограничение квот файлов и очистка после последней ссылки.
+## Features
 
-**Доставка и синхронизация**
-- WebSocket + Redis Pub/Sub с поддержкой нескольких воркеров API;
-- идемпотентная отправка через `client_id` и повтор при сбое;
-- восстановление пропущенных событий после переподключения (`/changes`);
-- статусы прочтения и счётчики непрочитанного;
-- виртуализированная история для больших чатов.
+**Chats and messages**
+- Direct and group chats.
+- Public and private team channels, a channel directory, self-service joining, and invitations.
+- Text, images, access-controlled file attachments, and replies.
+- Threads with their own history, attachments, drafts, and recovery after a root message is deleted.
+- @mentions, username suggestions, and a separate mentions list with links to messages.
+- Editing and deleting your own messages.
+- Emoji reactions, including custom stickers.
+- Clickable links and syntax-highlighted code blocks.
+- Search through encrypted history in accessible chats and threads, with navigation to matching messages.
+- Chat image galleries, attachment storage quotas, and cleanup when the last reference is removed.
 
-**Пользователи**
-- регистрация по одноразовым инвайт-кодам;
-- каталог сотрудников, поиск пользователей, личные блокировки, закрытие диалогов без потери истории;
-- компактный рабочий интерфейс с независимой цветовой темой;
-- профиль: имя, статус и аватар, онлайн и последнее посещение с настройкой приватности;
-- смена пароля, восстановление забытого пароля одноразовым кодом от основного администратора без SMTP, личные резервные коды и приватные уведомления о восстановлении, список активных устройств и отзыв сессий.
+**Delivery and synchronization**
+- WebSocket and Redis Pub/Sub, supporting multiple API workers.
+- Idempotent sending via `client_id` and retries after a failure.
+- Catch-up after reconnecting via `/changes`.
+- Read receipts and unread counts.
+- Virtualized message history for large chats.
 
-**Администрирование**
-- полноэкранная админ-панель, управление инвайтами, аккаунтами, ролями и сессиями;
-- деактивация без уничтожения рабочей истории;
-- отдельные боты, ограниченные API-токены, входящие и подписанные исходящие вебхуки (исходящие выключены по умолчанию);
-- настройки обработки изображений через API.
+**Users**
+- Registration with single-use invitation codes.
+- User directory, search, blocking, and hiding conversations without losing history.
+- Compact workspace layout with an independent color theme.
+- Profile name, status, avatar, online presence, and last seen with a privacy setting.
+- Change passwords; recover a forgotten password with a single-use code issued by the primary administrator, without SMTP; prepare personal offline backup codes, receive private recovery notices; view and revoke active sessions.
 
-**Интерфейс**
-- адаптивный веб-интерфейс и PWA-манифест;
-- тёмная, светлая и системная темы;
-- русский и английский язык;
-- браузерные уведомления и звук, пока веб-клиент открыт и поддерживает соединение. **При закрытой вкладке или остановленном браузере новых уведомлений нет:** серверный Web Push не реализован. После повторного открытия синхронизируются сообщения и непрочитанные.
+**Administration**
+- Full-screen admin panel for invites, accounts, and sessions; the primary administrator can grant and remove delegated admin roles and issue recovery codes to ordinary users.
+- Deactivate accounts without destroying conversation history.
+- Separate bot accounts, scoped API tokens, incoming webhooks and signed outgoing webhooks (outgoing webhooks are disabled by default).
+- Image processing settings via the API.
 
-## Стек
+**Interface**
+- Responsive web client and PWA manifest.
+- Dark, light, and system themes.
+- English and Russian languages.
+- Browser notifications and sound while the web client is open and connected. **No new notifications arrive when the tab is closed or the browser is stopped:** server-side Web Push is not implemented. Messages and unread counts synchronize when the client reopens.
 
-| Слой | Технологии |
+## Technology stack
+
+| Layer | Technologies |
 |---|---|
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic 2 |
-| База данных | PostgreSQL 16 |
-| Кэш и Pub/Sub | Redis 7 |
-| Realtime | WebSocket + Redis Pub/Sub |
-| Аутентификация | JWT (HS256), refresh cookie, bcrypt |
-| Шифрование | AES-256-GCM (серверное) |
+| Database | PostgreSQL 16 |
+| Cache and Pub/Sub | Redis 7 |
+| Real-time delivery | WebSocket + Redis Pub/Sub |
+| Authentication | JWT (HS256), refresh cookie, bcrypt |
+| Encryption | AES-256-GCM (server-side) |
 | Frontend | React 19, Vite 8, Zustand 5, CSS Modules |
-| Медиа | Pillow, pillow-heif |
-| Инфраструктура | Docker, Docker Compose, Nginx |
+| Media | Pillow, pillow-heif |
+| Infrastructure | Docker, Docker Compose, Nginx |
 
-## Архитектура
+## Architecture
 
 ```mermaid
 flowchart LR
-    U[Браузер] -->|HTTPS / WSS| N[Nginx]
+    U[Browser] -->|HTTPS / WSS| N[Nginx]
     N -->|HTTP / WebSocket| A[FastAPI]
     A --> P[(PostgreSQL)]
     A --> R[(Redis)]
-    A --> M[(Каталог медиа)]
+    A --> M[(Media directory)]
 ```
 
-Backend — модульный монолит с разделением `routers → services → repositories → models`. PostgreSQL остаётся источником истины, Redis отвечает за Pub/Sub, presence и сессии. Подробное описание — в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The backend is a modular monolith organized into `routers → services → repositories → models`. PostgreSQL is the source of truth; Redis handles Pub/Sub, presence, and sessions. See [Architecture](docs/en/ARCHITECTURE.md).
 
-## Быстрый старт
+## Quick start
 
-### Self-hosted установка
+### Self-hosted installation
 
-Требования: Linux, Docker Engine, Compose v2, Bash, curl и openssl. Python, Node.js и Nginx на хосте не нужны.
+Requirements: Linux, Docker Engine, Compose v2, Bash, curl, and openssl. Python, Node.js, and Nginx are not required on the host.
 
 ```bash
 git clone <repo-url>
@@ -85,22 +87,22 @@ cd messenger
 bash install.sh
 ```
 
-Откройте [http://127.0.0.1:8080](http://127.0.0.1:8080), войдите как `admin` с паролем, который запросил установщик. По умолчанию порт доступен только на машине установки. Ключи и данные сохраняются при повторном запуске. Для обслуживания: `bash install.sh --help` (backup, restore, update). Для HTTPS, резервных копий и настройки сети см. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in as `admin` with the password you entered during installation. The installation listens on loopback by default. Rerunning the installer preserves keys and data. For maintenance, run `bash install.sh --help` (backup, restore, update). See [Deployment](docs/en/DEPLOYMENT.md) for HTTPS, backups, and networking.
 
-### Локальная разработка
+### Local development
 
-Требования: Linux или macOS, Bash, Python 3.12, Node.js 22.12+ или 24, npm, Docker и Compose v2. Должны быть свободны порты `5432`, `6379`, `8000` и `5173`.
+Requirements: Linux or macOS, Bash, Python 3.12, Node.js 22.12+ or 24, npm, Docker, and Compose v2. Ports `5432`, `6379`, `8000`, and `5173` must be available.
 
 ```bash
 git clone <repo-url>
 cd messenger
 
-# Создаст .env со случайными ключами, .venv, локальные PostgreSQL и Redis,
-# подготовит пустую БД и спросит пароль администратора.
+# Creates .env with random keys, .venv, local PostgreSQL and Redis;
+# initializes an empty database and prompts for an administrator password.
 bash setup_local.sh
 ```
 
-Во втором терминале запустите фронтенд:
+In a second terminal, start the frontend:
 
 ```bash
 cd frontend
@@ -108,131 +110,127 @@ npm ci --legacy-peer-deps
 npm run dev -- --host 127.0.0.1
 ```
 
-Откройте [http://127.0.0.1:5173](http://127.0.0.1:5173) и войдите как администратор (по умолчанию `admin`). API-документация доступна на [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). Для регистрации второго пользователя создайте инвайт в профиле администратора.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and sign in as the administrator (default: `admin`). Interactive API v1 documentation is available at [http://127.0.0.1:8000/api/v1/docs](http://127.0.0.1:8000/api/v1/docs). Create an invite in the admin panel to register a second user.
 
-Если PostgreSQL 16 и Redis 7 уже запущены локально, подготовьте `.env` по `.env.example` и запустите:
+If PostgreSQL 16 and Redis 7 are already running locally, configure `.env` using `.env.example`, then run:
 
 ```bash
 bash setup_local.sh --existing-services
 ```
 
-## Конфигурация
+## Configuration
 
-| Переменная | По умолчанию | Назначение |
+| Variable | Default | Purpose |
 |---|---|---|
-| `DATABASE_URL` | — | PostgreSQL, драйвер `postgresql+asyncpg` |
-| `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD` | — | Параметры контейнера БД, должны совпадать с `DATABASE_URL` |
-| `REDIS_URL` | `redis://localhost:6379` | Redis для сессий, Pub/Sub и presence |
-| `JWT_SECRET` | — | Ключ подписи JWT |
-| `JWT_EXPIRE_MINUTES` | `15` | Срок жизни access-токена |
-| `COOKIE_SECURE` | `true` | `false` только для локального HTTP |
-| `CRYPTO_KEY` | — | 64 hex-символа (32 байта) для AES-256-GCM |
-| `ADMIN_USERNAME` | `admin` | Имя администратора |
-| `MESSAGE_WRITE_LIMIT_PER_MINUTE` | `300` | Общий защитный лимит действий с сообщениями на аккаунт за минуту |
-| `OUTGOING_WEBHOOK_ALLOWED_HOSTS` | пусто | Точные разрешённые публичные HTTPS-домены; пусто отключает исходящие вебхуки |
-| `MEDIA_DIR` | `/app/media` | Каталог медиафайлов (локально `./media`) |
-| `MEDIA_MAX_UPLOAD_MB` | `20` | Максимальный размер загрузки |
-| `MEDIA_STORAGE_LIMIT_MB` | `2048` | Лимит хранилища медиа |
-| `MEDIA_USER_LIMIT_MB` | `0` | Квота вложений пользователя в МиБ, 0 отключает проверку |
-| `MEDIA_MIN_FREE_MB` | `128` | Резерв места для новых загрузок в МиБ |
-| `MEDIA_MAX_SIZE` | `1024` | Максимальная сторона изображения, px |
-| `MEDIA_COLORS` | `64` | Legacy-параметр палитры; сейчас не применяется |
-| `MEDIA_QUALITY` | `55` | Качество JPEG |
-| `MEDIA_TTL_DAYS` | `365` | Срок хранения вложений |
-| `MEDIA_UNATTACHED_TTL_HOURS` | `24` | Срок жизни незавершённых загрузок |
-| `EMOJI_MAX_COUNT` | `1000` | Общее число стикеров |
-| `EMOJI_USER_MAX_COUNT` | `100` | Число стикеров пользователя; 0 отключает лимит |
+| `DATABASE_URL` | — | PostgreSQL URL using the `postgresql+asyncpg` driver |
+| `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD` | — | Database container settings; must match `DATABASE_URL` |
+| `REDIS_URL` | `redis://localhost:6379` | Redis for sessions, Pub/Sub, and presence |
+| `JWT_SECRET` | — | JWT signing key |
+| `JWT_EXPIRE_MINUTES` | `15` | Access token lifetime in minutes |
+| `COOKIE_SECURE` | `true` | Set to `false` only for local HTTP |
+| `CRYPTO_KEY` | — | 64 hexadecimal characters (32 bytes) for AES-256-GCM |
+| `ADMIN_USERNAME` | `admin` | Primary administrator username |
+| `MESSAGE_WRITE_LIMIT_PER_MINUTE` | `300` | Shared per-account rate limit for message modifications |
+| `OUTGOING_WEBHOOK_ALLOWED_HOSTS` | empty | Exact allowed public HTTPS hosts; empty disables outgoing webhooks |
+| `MEDIA_DIR` | `/app/media` | Media directory (`./media` locally) |
+| `MEDIA_MAX_UPLOAD_MB` | `20` | Maximum upload size |
+| `MEDIA_STORAGE_LIMIT_MB` | `2048` | Media storage limit |
+| `MEDIA_USER_LIMIT_MB` | `0` | Per-user attachment quota in MiB; 0 disables the check |
+| `MEDIA_MIN_FREE_MB` | `128` | Free disk space reserve for new uploads, in MiB |
+| `MEDIA_MAX_SIZE` | `1024` | Maximum image dimension in pixels |
+| `MEDIA_COLORS` | `64` | Legacy palette parameter; currently unused |
+| `MEDIA_QUALITY` | `55` | JPEG quality |
+| `MEDIA_TTL_DAYS` | `365` | Attachment retention period in days |
+| `MEDIA_UNATTACHED_TTL_HOURS` | `24` | Unattached upload lifetime in hours |
+| `EMOJI_MAX_COUNT` | `1000` | Total sticker limit |
+| `EMOJI_USER_MAX_COUNT` | `100` | Per-user sticker limit; 0 disables the limit |
 
-Полное описание переменных и принципы настройки — в [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+See [Development](docs/en/DEVELOPMENT.md) for all configuration variables and guidance.
 
-## Продакшен
+## Production
 
-Для production используется `docker-compose.prod.yml` и Nginx с TLS. Порядок установки, миграции, backup и ограничения — в [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+For a new standalone installation, use `install.sh`. The interface listens on loopback by default; configure HTTPS for remote access. The existing VPS topology uses `docker-compose.prod.yml` and the `deploy/nginx_vps.conf` template. See [Deployment](docs/en/DEPLOYMENT.md) for installation, migrations, backup and restore, and limitations.
 
-Кратко:
+Before upgrading, make a consistent database and media backup, verify the new image, and apply migrations from that image before starting the new API. If an upgrade fails after a migration attempt, do not restart the old API against a potentially changed schema.
 
-1. Подготовьте `.env` для production и замените плейсхолдеры.
-2. Соберите образ backend и статическую сборку frontend.
-3. Запустите `docker compose -f docker-compose.prod.yml up -d`.
-4. Для пустой БД выполните `python -m app.scripts.bootstrap_db`, для существующей — `python -m alembic upgrade head`.
-5. Настройте Nginx: статика SPA, прокси `/media`, `/ws` и API.
+## Tests
 
-## Тесты
-
-Тесты — интеграционные и запускаются против отдельного тестового стенда с собственной PostgreSQL, Redis и каталогом медиа. Не запускайте их на production.
+Quick local checks without a running API:
 
 ```bash
 source .venv/bin/activate
 python -m pip install -r requirements-test.txt
-export BASE_URL=http://127.0.0.1:8000
-export REDIS_URL=redis://127.0.0.1:6379/0
-read -rsp 'Пароль администратора тестового стенда ' ADMIN_PASSWORD
-export ADMIN_PASSWORD
-python -m pytest -q tests
+python -m pytest -q tests/unit
 node --experimental-vm-modules --test tests/client/*.test.mjs
 (cd frontend && npm run lint && npm run build)
 ```
 
-Подробности, браузерные сценарии и проверка двух процессов API — в [docs/TESTING.md](docs/TESTING.md).
+Integration and browser tests may create and delete data. Run them **only** on a separate disposable test stack with its own PostgreSQL, Redis, ports, credentials, and media directory, never against a working installation. See [Testing](docs/en/TESTING.md) to set up the test stack and verify two concurrent API workers.
 
-## Структура проекта
+## Project structure
 
 ```text
 ├── app/                    # Backend
-│   ├── core/               # Конфигурация, БД, JWT, Redis
+│   ├── core/               # Configuration, DB, JWT, Redis
 │   ├── crypto/             # AES-256-GCM
-│   ├── models/             # SQLAlchemy-модели
-│   ├── repositories/       # Доступ к данным
-│   ├── services/           # Бизнес-логика
-│   ├── routers/            # HTTP и WebSocket endpoints
-│   ├── schemas/            # Pydantic-схемы
-│   ├── scripts/            # Bootstrap и обслуживание медиа
-│   └── ws/                 # WebSocket-менеджер и Redis Pub/Sub
-├── alembic/                # Миграции PostgreSQL
-├── deploy/                 # Шаблон VPS, health-check и standalone-утилиты
-│   └── selfhost/           # Compose и install/backup/restore/update реализации
-├── frontend/               # React-клиент
+│   ├── models/             # SQLAlchemy models
+│   ├── repositories/       # Data access
+│   ├── services/           # Business logic
+│   ├── routers/            # HTTP and WebSocket endpoints
+│   ├── schemas/            # Pydantic schemas
+│   ├── scripts/            # Bootstrap and maintenance
+│   └── ws/                 # WebSocket manager and Redis Pub/Sub
+├── alembic/                # PostgreSQL migrations
+├── deploy/                 # VPS template, health check, standalone tooling
+│   └── selfhost/           # Compose and install/backup/restore/update
+├── frontend/               # React client
 │   └── src/
-│       ├── components/     # ChatWindow, Sidebar, MessageItem, панели
-│       ├── hooks/          # WebSocket, загрузка медиа, уведомления
+│       ├── components/     # ChatWindow, Sidebar, MessageItem, panels
+│       ├── hooks/          # WebSocket, media uploads, notifications
 │       ├── pages/          # ChatPage, LoginPage
-│       ├── realtime/       # transport, events, sync
-│       ├── services/       # API-клиент
-│       ├── store/          # Zustand-срезы состояния
-│       └── utils/          # Форматирование сообщений
-├── tests/                  # unit, integration, client, browser, ops, support
-├── install.sh              # Единая команда установки, backup/restore и update
-├── setup_local.sh          # Локальная разработка
-├── Dockerfile              # Multi-stage образ backend
-├── docker-compose.yml      # Локальная разработка: PostgreSQL и Redis
-└── docker-compose.prod.yml # Существующий VPS-стек (без SPA)
+│       ├── realtime/       # Transport, events, sync
+│       ├── services/       # API client
+│       ├── store/          # Zustand state slices
+│       └── utils/          # Message formatting
+├── docs/                   # Documentation
+├── examples/               # API client examples
+├── tests/                  # Unit, integration, client, browser, ops, support
+├── install.sh              # Install, backup, restore, update
+├── setup_local.sh          # Local development
+├── Dockerfile              # Multi-stage backend image
+├── docker-compose.yml      # Local development: PostgreSQL and Redis
+└── docker-compose.prod.yml # Existing VPS stack (without SPA)
 ```
 
-## Документация
+## Documentation
 
-- [Архитектура](docs/ARCHITECTURE.md) — компоненты, потоки данных, модель консистентности.
-- [Модель данных](docs/DATA_MODEL.md) — таблицы, ограничения, ключи Redis, миграции.
-- [HTTP API и WebSocket](docs/API.md) — v1, эндпоинты, события, ошибки.
-- [Примеры внешних клиентов](examples/README.md) — пользователь, бот и входящий вебхук на стандартной библиотеке Python.
-- [Roadmap](docs/ROADMAP.md) — направление развития и этапы к 1.0.
-- [Предрелизная ревизия](docs/AUDIT_1.0.md) — проверенные исправления и оставшиеся условия 1.0.
-- [Безопасность](docs/SECURITY.md) — аутентификация, авторизация, шифрование, ограничения.
-- [Разработка](docs/DEVELOPMENT.md) — локальный запуск, конфигурация, соглашения.
-- [Тестирование](docs/TESTING.md) — наборы тестов и изолированный стенд.
-- [Деплой](docs/DEPLOYMENT.md) — production, Nginx, миграции, backup.
-- [Эксплуатация](docs/OPERATIONS.md) — медиа, очистка, диагностика.
-- [Архитектурные решения](docs/DECISIONS.md) — ADR и их последствия.
+English guides are linked where available; the Russian originals remain accessible from each language switch. Untranslated historical/technical documents are marked below. HTTP API v1 also provides interactive OpenAPI documentation.
 
-## Безопасность
+- [Architecture](docs/en/ARCHITECTURE.md): components, data flows, and consistency model.
+- [Data model](docs/en/DATA_MODEL.md): tables, constraints, Redis keys, and migrations.
+- [HTTP API and WebSocket](docs/en/API.md): v1, endpoints, events, and errors.
+- [External client examples](examples/README.en.md): human user, bot, and incoming webhook using Python's standard library.
+- [Roadmap](docs/en/ROADMAP.md): development direction and milestones toward 1.0.
+- [Pre-release audit (RU)](docs/AUDIT_1.0.md): verified fixes and remaining 1.0 conditions.
+- [Security](docs/en/SECURITY.md): authentication, authorization, encryption, and limitations.
+- [Development](docs/en/DEVELOPMENT.md): local setup, configuration, and conventions.
+- [Testing](docs/en/TESTING.md): suites and disposable test stack.
+- [Deployment](docs/en/DEPLOYMENT.md): production, Nginx, migrations, and backup.
+- [Operations](docs/en/OPERATIONS.md): media, cleanup, and troubleshooting.
+- [Architecture decisions (RU)](docs/DECISIONS.md): ADRs and consequences.
 
-- Пароли хранятся в bcrypt; access-токен живёт 15 минут по умолчанию, refresh — в HttpOnly cookie.
-- Сессии можно отозвать: выход завершает текущую сессию, смена пароля инвалидирует все устройства.
-- Тексты сообщений шифруются AES-256-GCM на сервере. Это защищает от чтения базы без ключа, но не является E2EE.
-- Приватные медиа и файлы отдаются после проверки прав; изображения перекодируются Pillow, обычные вложения выдаются только на скачивание.
-- Вход ограничен 5 попытками в минуту на пару IP/имя, дополнительно действует общий лимит IP и аккаунта.
+To maintain the bilingual guides, review both versions when changing a translated document, then run `python3 docs/check_translations.py --refresh` followed by `python3 docs/check_translations.py`.
 
-Известные ограничения и рекомендации перед публичным запуском — в [docs/SECURITY.md](docs/SECURITY.md).
+## Security
 
-## Лицензия
+- Passwords are hashed with bcrypt; access tokens have a default lifetime of 15 minutes; refresh tokens use an HttpOnly cookie.
+- Sessions can be revoked. Signing out ends the current session; changing or recovering a password invalidates all devices. In the application, only the primary administrator can issue a single-use recovery code for an ordinary user. Users (except the primary administrator) can create five personal backup codes, valid for one year, using their current password; any successfully used code revokes the batch and all sessions. The primary administrator's account is recovered using an interactive server-side tool.
+- Message text is encrypted on the server with AES-256-GCM. This protects against reading a database dump without the key, but it is not E2EE.
+- Private media and files are served after authorization checks. Images are re-encoded with Pillow; other file attachments are delivered for download.
+- Login is limited to five attempts a minute per IP/username pair, with additional overall IP and account limits.
 
-MIT
+See [Security](docs/en/SECURITY.md) for known limitations and recommendations before a public launch.
+
+## License
+
+The project's licensing terms have not yet been confirmed by the owner; there is no separate LICENSE file. See the [Roadmap](docs/en/ROADMAP.md).
