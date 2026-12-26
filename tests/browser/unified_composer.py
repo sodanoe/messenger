@@ -46,6 +46,7 @@ def main():
                 main_input.fill("Main draft remains separate")
                 base = geometry(timeline)
                 row = page.locator(f'[data-msg-id="{root}"]')
+                row.hover()
                 row.get_by_title("Ответить в треде").click()
                 panel = page.get_by_role("region", name="Треды")
                 thread = panel.locator('[data-composer="thread"]')

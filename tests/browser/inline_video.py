@@ -71,6 +71,7 @@ def main():
                 row.get_by_role("button",name="Воспроизвести видео sample.mp4").click()
                 source=ready(page,row)
                 assert source.startswith("blob:") and len(gets)==1, gets
+                row.hover()
                 row.get_by_title("Ответить в треде").click()
                 panel=page.get_by_role("region",name="Треды")
                 thread=panel.locator(f'[data-thread-message-id="{reply}"]')

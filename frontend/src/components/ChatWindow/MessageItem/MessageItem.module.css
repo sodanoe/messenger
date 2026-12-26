@@ -313,7 +313,7 @@
 /* ─── Анимации ─── */
 @keyframes highlightFade {
   0%   { background: var(--accent-muted); }
-  100% { background: transparent; }
+  100% { background: var(--message-fill, transparent); }
 }
 
 .highlight {
@@ -436,3 +436,71 @@
 :global(:root) .row:hover { background: var(--state-hover); }
 
 :global(:root) .row[data-editing="true"] .bubble { padding-right: 0; }
+
+/* Adjacent rows of the same sender form a continuous visual band. Only
+   the hovered/focused row overlays its own band, never the entire group. */
+:global(:root) .row {
+  --message-band: var(--message-peer);
+  --message-fill: var(--message-band);
+  margin: 0;
+  border-radius: 0;
+  padding: var(--space-2) var(--space-6);
+  gap: var(--space-2);
+  background: var(--message-fill);
+}
+:global(:root) .row[data-own="true"] { --message-band: var(--message-own); }
+:global(:root) .row[data-mentioned="true"] {
+  --message-fill: color-mix(in srgb, var(--message-band) 88%, var(--accent) 12%);
+  box-shadow: inset 3px 0 var(--accent);
+}
+:global(:root) .row[data-sender-group-start="false"] { margin: 0; padding-block: var(--space-1); }
+:global(:root) .row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+:global(:root) .row:hover, :global(:root) .row:focus-visible, :global(:root) .row:has(:focus-visible), :global(:root) .row[data-time-visible="true"] {
+  background: color-mix(in srgb, var(--message-fill) 93%, var(--text) 7%);
+}
+:global(:root) .row.highlight { background: var(--accent-muted); }
+.continuationTime { opacity: 0; }
+.row:hover .continuationTime, .row:focus-visible .continuationTime, .row:has(:focus-visible) .continuationTime,
+.row[data-time-visible="true"] .continuationTime { opacity: 1; }
+.workspaceSender { padding-right: var(--space-6); }
+:global(:root) .row[data-sender-group-start="false"] .bubble { padding-right: 0; }
+.meta { right: 0; }
+.actionRail {
+  position: absolute;
+  left: 72px;
+  top: calc(100% - 6px);
+  display: flex;
+  align-items: center;
+  padding: var(--space-1);
+  gap: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 4;
+  white-space: nowrap;
+}
+:global(:root) .row:hover, :global(:root) .row:focus-visible, :global(:root) .row:has(:focus-visible), :global(:root) .row[data-actions-open="true"] { z-index: 3; }
+.row:hover .actionRail, .row:focus-visible .actionRail, .row:has(:focus-visible) .actionRail, .row[data-actions-open="true"] .actionRail {
+  opacity: 1; visibility: visible; pointer-events: auto;
+}
+:global(:root) .row .actionRail .replyBtn,
+:global(:root) .row .actionRail .reactBtn,
+:global(:root) .row .actionRail .threadBtn,
+:global(:root) .row .actionRail .moreActions {
+  position: static; width: auto; height: 32px; min-width: 32px;
+  margin: 0; padding: 0 var(--space-2); opacity: 1;
+  background: transparent; color: var(--text2); border: 0; border-radius: var(--radius-control);
+  transform: none; box-shadow: none; display: inline-flex; align-items: center; justify-content: center;
+}
+:global(:root) .row .actionRail button:hover { color: var(--accent); background: var(--state-hover); }
+@media (max-width:767px),(pointer:coarse) {
+  :global(:root) .row { padding-inline: var(--space-3); }
+  .workspaceSender { padding-right: 0; }
+}
+@media (hover:none) {
+  .row:hover:not(:focus-visible):not(:has(:focus-visible)):not([data-time-visible="true"]) .continuationTime { opacity: 0; }
+}

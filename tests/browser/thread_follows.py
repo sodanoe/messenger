@@ -22,6 +22,7 @@ def main():
                 for page in (first, second):
                     page.locator("aside").get_by_text("Follow UI QA", exact=True).click()
                     row = page.locator(f'[data-msg-id="{root}"]')
+                    row.hover()
                     row.get_by_title("Ответить в треде").click()
                     expect(page.get_by_role("button", name="Подписаться на тред")).to_be_visible()
                 first.get_by_role("button", name="Подписаться на тред").click()
@@ -39,10 +40,14 @@ def main():
                 # Reply author is automatically subscribed; other members
                 # cannot access a peer's private subscription before replying.
                 expect(peer.get_by_role("region", name="Мои треды").get_by_text("Fresh followed reply", exact=True)).to_be_visible()
-                inbox.get_by_role("button").filter(has_text="Fresh followed reply").click()
-                expect(first.locator(f'[data-thread-message-id="{reply}"]')).to_be_visible()
-                # Read cursor is personal and follows the visible thread, not the chat timeline.
-                first.wait_for_timeout(500)
+                # This page represents the visible reader, not the background peer.
+                first.bring_to_front()
+                with first.expect_response(lambda response: response.request.method == "POST"
+                                           and response.url.endswith(f"/chats/{cid}/threads/{root}/read")) as received:
+                    inbox.get_by_role("button").filter(has_text="Fresh followed reply").click()
+                    expect(first.locator(f'[data-thread-message-id="{reply}"]')).to_be_visible()
+                # Wait for the actual debounced read receipt instead of sleeping 500ms.
+                assert received.value.ok and received.value.json()["read_through"] >= reply
                 assert call("/threads/following", a, "GET")["threads"][0]["unread_count"] == 0
                 first.get_by_role("button", name="Закрыть треды").click()
                 first.get_by_role("button", name="Мои треды", exact=True).click()
@@ -54,6 +59,7 @@ def main():
                 first.get_by_role("button", name="Закрыть треды").click()
                 first.locator(".chat-area").get_by_role("button", name="‹", exact=True).click()
                 first.get_by_role("button", name="Мои треды", exact=True).click()
+                second.locator(f'[data-msg-id="{root}"]').hover()
                 second.locator(f'[data-msg-id="{root}"]').get_by_title("Ответить в треде").click()
                 second.get_by_role("button", name="Отписаться от треда").click()
                 expect(inbox.get_by_text("Подписок на треды пока нет", exact=True)).to_be_visible()

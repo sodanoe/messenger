@@ -97,6 +97,7 @@ def main():
                 expect(continuation.locator("time")).to_be_visible()
                 expect(peer_row).to_have_attribute("data-sender-group-start", "true")
                 screenshot(page, "workspace")
+                peer_row.hover()
                 peer_row.get_by_title("Ответить в треде").click()
                 expect(page.get_by_role("region", name="Треды").get_by_text("Thanks, looks good!", exact=True)).to_be_visible()
                 expect(page.locator(f'[data-thread-message-id="{thread_continued["id"]}"]')).to_have_attribute("data-sender-group-start", "false")

@@ -3,10 +3,10 @@ import { draftStorage } from '../../../utils/draftStorage';
 import FileAttachment from '../../FileAttachment';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../../i18n';
-import { visibleViewport } from '../../../utils/viewport';
+import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
-import { startsSenderGroup } from '../../../utils/chatPresentation';
+import { differentMessageDay, messageMentionsViewer, startsSenderGroup } from '../../../utils/chatPresentation';
 import { checkUploadPolicy, uploadMedia } from '../../../services/api';
 import { getThread, listThreads, setThreadFollow, markThreadRead } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
@@ -20,7 +20,7 @@ import { useFormattingComposer } from '../../../hooks/useFormattingComposer';
 import ComposerBox from '../MessageInput/ComposerBox';
 import InlineMessageEditor from '../MessageInput/InlineMessageEditor';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
-import { fmtWorkspaceTime } from '../../../utils/format';
+import { fmtDateTime, fmtDay, fmtWorkspaceTime } from '../../../utils/format';
 import CodeBlock from '../MessageItem/CodeBlock/CodeBlock';
 import ReactionPicker from '../MessageItem/ReactionPicker/ReactionPicker';
 import ActionMenu from '../../ActionMenu/ActionMenu';
@@ -46,6 +46,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
   const messageRef = useRef(null);
   const [reacting, setReacting] = useState(false);
   const [editing,setEditing] = useState(false);
+  const [timeVisible,setTimeVisible] = useState(false);
   if (!message) return <div className={styles.deleted}>{tr('Исходное сообщение удалено')}</div>;
   const formatContent = (text, preview = false) => formatMessageContent(text, customEmojis, {
     preview, emoji: styles.emoji, mention: styles.mention,
@@ -87,10 +88,14 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     setActionNonce(n => n + 1);
     setActionsOpen(true);
   }
-  return <article ref={messageRef} className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id} data-sender-group-start={String(showSender)} data-editing={String(editing && canEdit)}>
+  return <article ref={messageRef} className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id} data-sender-group-start={String(showSender)} data-editing={String(editing && canEdit)}
+    data-own={String(message.sender_id===me?.id)} data-mentioned={String(messageMentionsViewer(message,me?.id))}
+    data-time-visible={String(timeVisible)} tabIndex={0} onClick={event=>{
+      if(isTouchLayout() && !showSender && !event.target.closest?.('button,a,input,textarea,select,video,[contenteditable],[data-inline-editor]') && !window.getSelection()?.toString()) setTimeVisible(value=>!value);
+    }}>
     <header>{showSender && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}
       {showSender && <strong>{message.sender_username || tr('Неизвестный')}{message.sender_is_bot && ' · '+tr('Бот')}</strong>}
-      <time>{fmtWorkspaceTime(message.created_at)}</time></header>
+      <time title={fmtDateTime(message.created_at)}>{fmtWorkspaceTime(message.created_at)}</time></header>
     {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {formatContent(message.reply_to.content, true) || message.reply_to.attachment?.name || tr('Фото')}</div>}
     {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo /> : message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
     {editing && canEdit ? <InlineMessageEditor key={message.id} chatId={chatId} message={message}
@@ -377,7 +382,10 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       </> : liveData && <>
         <ThreadMessage root compact={compact} message={liveData.root} senderAvatars={senderAvatars} onReact={react} />
         {liveData.cursor != null && <button className={styles.more} onClick={() => load(true)} disabled={loading}>{tr('Показать предыдущие сообщения')}</button>}
-        {[...liveData.items].reverse().map((msg, index, rows) => <ThreadMessage key={msg.id} compact={compact} message={msg} showSender={startsSenderGroup(rows[index - 1], msg)} senderAvatars={senderAvatars} onEdit={edit} onDelete={remove} onReact={react} />)}
+        {[...liveData.items].reverse().map((msg,index,rows) => <Fragment key={msg.id}>
+          {differentMessageDay(rows[index-1],msg) && <div className={styles.dayDivider}>{fmtDay(msg.created_at)}</div>}
+          <ThreadMessage compact={compact} message={msg} showSender={startsSenderGroup(rows[index-1],msg)} senderAvatars={senderAvatars} onEdit={edit} onDelete={remove} onReact={react} />
+        </Fragment>)}
       </>}
       {loading && <div className={styles.empty}>{tr('Загрузка…')}</div>}
     </div>

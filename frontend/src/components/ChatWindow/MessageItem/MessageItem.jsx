@@ -1,14 +1,14 @@
 import { displayMentions } from '../../../services/mentions';
 import FileAttachment from '../../FileAttachment';
 import { tr, useLanguage } from '../../../i18n';
-import { visibleViewport } from '../../../utils/viewport';
+import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
 import { Fragment, useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
-import { senderDisplayName } from '../../../utils/chatPresentation';
+import { messageMentionsViewer, senderDisplayName } from '../../../utils/chatPresentation';
 import { deleteMessage, editMessageContent, copyMessageLink } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
-import { fmtTime, fmtWorkspaceTime } from '../../../utils/format';
+import { fmtDateTime, fmtWorkspaceTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { useMessageSaved } from '../../../hooks/useMessageSaved';
 import { useMessagePinned } from '../../../hooks/useMessagePinned';
@@ -39,6 +39,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   const [ctxMenuState, setCtxMenuState] = useState({ open: false, top: 0, left: 0 });
   const [lightboxUrl, setLightboxUrl] = useState(null);
   const [editing,setEditing] = useState(false);
+  const [timeVisible,setTimeVisible] = useState(false);
   const saveAction = useMessageSaved(currentChat?.id, message.id, ctxMenuState.open ? ctxMenuState.nonce : null);
   const pinAction = useMessagePinned(currentChat?.id, message.id, ctxMenuState.open && !archived ? ctxMenuState.nonce : null);
   const rowRef = useRef(null);
@@ -193,23 +194,28 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
         data-msg-id={message.id}
         data-sender-group-start={String(showSender)}
         data-editing={String(editing && canEdit)}
+        data-own={String(isMe)}
+        data-mentioned={String(messageMentionsViewer(message,me?.id))}
+        data-time-visible={String(timeVisible)}
+        data-actions-open={String(ctxMenuState.open || pickerState.open)}
+        tabIndex={0}
+        onClick={event=>{
+          if(isTouchLayout() && !showSender && !event.target.closest?.('button,a,input,textarea,select,video,[contenteditable],[data-inline-editor]') && !window.getSelection()?.toString()) setTimeVisible(value=>!value);
+        }}
         onContextMenu={handleContextMenu}
       >
         <span className={styles.workspaceGutter}>
           {showSender
             ? <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />
-            : <time className={styles.continuationTime} title={fmtTime(message.created_at)}>{fmtWorkspaceTime(message.created_at)}</time>}
+            : <time className={styles.continuationTime} title={fmtDateTime(message.created_at)}>{fmtWorkspaceTime(message.created_at)}</time>}
         </span>
         <div className={styles.bubbleWrap}>
           {showSender && <div className={styles.workspaceSender}>
             <strong>{senderDisplayName(message, me, currentChat)}</strong>
             {message.sender_is_bot && <span className={styles.botBadge}>{tr('Бот')}</span>}
-            <time>{fmtWorkspaceTime(message.created_at)}</time>
+            <time title={fmtDateTime(message.created_at)}>{fmtWorkspaceTime(message.created_at)}</time>
           </div>}
           <div className={styles.bubbleRow}>
-            {!editing && !compact && canReply && (
-              <button className={styles.replyBtn} title={tr("Ответить")} onClick={handleReply}>↩</button>
-            )}
 
             <div className={`${styles.bubble} ${isSingleEmoji ? styles.singleEmoji : ''} ${mediaOnly ? styles.mediaBubble : ''}`}>
               {replyTo && (
@@ -248,8 +254,6 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
               )}
 
               <div className={styles.meta}>
-                {!editing && !compact && actionItems.length > 0 && <button type="button" className={styles.moreActions} aria-label={tr("Действия с сообщением")} aria-haspopup="dialog" aria-expanded={ctxMenuState.open}
-                  onClick={event => {event.stopPropagation();const rect=event.currentTarget.getBoundingClientRect();openContextMenu(rect.left,rect.bottom);}}>⋯</button>}
                 {isMe && currentChat?.type === 'direct' && (
                   <span data-read={read} title={read ? tr("Прочитано") : tr("Отправлено")} className={`${styles.status} ${read ? styles.read : ''}`}>
                     {read ? '✓✓' : '✓'}
@@ -258,12 +262,9 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
               </div>
             </div>
 
-            {!editing && !compact && canReply && (
-              <button type="button" className={styles.reactBtn} title={tr("Добавить реакцию")} onClick={handleOpenPicker}>+</button>
-            )}
           </div>
 
-          {canThread && (!compact || message.thread_reply_count > 0) && (
+          {canThread && message.thread_reply_count > 0 && (
             <button type="button" className={styles.threadBtn} data-has-replies={Boolean(message.thread_reply_count)} title={tr(archived ? "Открыть тред" : "Ответить в треде")}
               onClick={() => onOpenThread(message.id)}>{message.thread_reply_count ? tr("Ответов: {}", message.thread_reply_count) : tr("Тред")}</button>
           )}
@@ -286,6 +287,15 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
             </div>
           )}
         </div>
+        {!editing && !compact && actionItems.length > 0 && <div className={styles.actionRail} data-action-rail="" role="group" aria-label={tr('Панель действий')}>
+          {canReply && <button type="button" className={styles.reactBtn} title={tr('Добавить реакцию')} aria-label={tr('Добавить реакцию')} onClick={handleOpenPicker}>☺+</button>}
+          {canReply && <button type="button" className={styles.replyBtn} title={tr('Ответить')} aria-label={tr('Ответить')} onClick={handleReply}>↩</button>}
+          {canThread && !message.thread_reply_count && <button type="button" className={styles.threadBtn} data-has-replies="false"
+            title={tr(archived?'Открыть тред':'Ответить в треде')} onClick={()=>onOpenThread(message.id)}>☰ {tr('Тред')}</button>}
+          <button type="button" className={styles.moreActions} aria-label={tr('Действия с сообщением')} title={tr('Действия с сообщением')}
+            aria-haspopup="dialog" aria-expanded={ctxMenuState.open}
+            onClick={event=>{event.stopPropagation();const rect=event.currentTarget.getBoundingClientRect();openContextMenu(rect.left,rect.bottom);}}>⋯</button>
+        </div>}
         {!editing && compact && actionItems.length > 0 && <button type="button" className={styles.compactActions} aria-label={tr("Действия с сообщением")}
           aria-haspopup="dialog" aria-expanded={ctxMenuState.open}
           onClick={event => {event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); openContextMenu(rect.left, rect.bottom);}}>⋯</button>}

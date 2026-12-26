@@ -35,6 +35,7 @@ def exercise(browser, alice, bob, a, bid):
         assert result.suggested_filename == file['name']
         assert result.path().read_bytes() == file['buffer']
         root = next(m for m in call(path+'/messages?mark_read=false',a,'GET')['messages'] if m['content']=='File message')
+        first.locator(f'[data-msg-id="{root["id"]}"]').hover()
         first.locator(f'[data-msg-id="{root["id"]}"]').get_by_title('Ответить в треде').click()
         panel = first.locator('section[aria-label="Треды"]')
         panel.locator('input[type=file]').set_input_files({'name':'thread-note.txt','mimeType':'text/plain','buffer':file['buffer']})

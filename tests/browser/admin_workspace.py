@@ -40,6 +40,7 @@ def main():
                 editor = page.locator(".chat-area textarea").first
                 editor.fill("Draft before admin")
                 wait_read(mid)
+                page.locator(f'[data-msg-id="{mid}"]').hover()
                 page.locator(f'[data-msg-id="{mid}"]').get_by_title("Ответить в треде").click()
                 page.get_by_role("button",name="Подписаться на тред").click()
                 expect(page.get_by_role("button",name="Отписаться от треда")).to_be_visible()

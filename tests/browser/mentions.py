@@ -61,6 +61,7 @@ def exercise(browser, alice, bob, a, b, bid):
         # New mention inside a thread opens that thread and locates the reply.
         root = call(path+'/messages',a,json={'content':'Mention thread root'})['id']
         first.locator(f'[data-msg-id="{root}"]').wait_for()
+        first.locator(f'[data-msg-id="{root}"]').hover()
         first.locator(f'[data-msg-id="{root}"]').get_by_title('Ответить в треде').click()
         panel_a = first.locator('section[aria-label="Треды"]')
         thread_input = panel_a.get_by_label('Ответ в треде')

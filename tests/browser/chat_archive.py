@@ -43,6 +43,7 @@ def main():
                 expect(second.get_by_role("textbox", name="Ответ в треде")).to_have_count(0)
                 second.get_by_role("button", name="Закрыть треды").click()
                 second.set_viewport_size({"width": 390, "height": 780})
+                row.hover()
                 row.get_by_role("button", name="Действия с сообщением", exact=True).click()
                 menu = second.get_by_role("dialog", name="Действия с сообщением", exact=True)
                 expect(menu.get_by_role("button", name="Скопировать", exact=True)).to_be_visible()

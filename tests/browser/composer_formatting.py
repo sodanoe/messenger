@@ -64,6 +64,7 @@ def main():
                     area.get_by_role('button',name='Отправить',exact=True).click()
                     expect(page.get_by_role('link',name='Docs '+suffix,exact=True)).to_have_attribute('href','https://example.test/docs')
                     # Shared tool in the independently persisted thread editor.
+                    page.locator(f'[data-msg-id="{root}"]').hover()
                     page.locator(f'[data-msg-id="{root}"]').get_by_title('Ответить в треде').click()
                     panel = page.locator('section[aria-label="Треды"]')
                     thread = panel.get_by_label('Ответ в треде')

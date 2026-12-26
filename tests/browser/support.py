@@ -93,6 +93,7 @@ def message_action(page, row, name):
     if page.evaluate("matchMedia('(max-width: 767px)').matches"):
         row.get_by_role("button", name="Действия с сообщением", exact=True).click()
         return page.get_by_role("dialog", name="Действия с сообщением", exact=True).get_by_role("button", name=name, exact=True)
+    row.hover()
     return row.get_by_title(name, exact=True)
 
 

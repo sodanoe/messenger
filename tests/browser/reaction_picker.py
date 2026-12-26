@@ -70,6 +70,7 @@ def main():
                 expect(editor).to_have_value("🚀")
                 editor.fill("")
 
+                row.hover()
                 row.get_by_title("Ответить в треде",exact=True).click()
                 thread = page.locator(f'[data-thread-message-id="{reply}"]')
                 expect(thread).to_be_visible()
@@ -92,6 +93,7 @@ def main():
                     route.abort()
                 page.route("**/assets/native-*.js", fail)
                 page.locator("aside").get_by_text("Reaction picker QA",exact=True).click()
+                page.locator(f'[data-msg-id="{root}"]').hover()
                 page.locator(f'[data-msg-id="{root}"]').get_by_title("Добавить реакцию",exact=True).click()
                 panel = page.get_by_role("dialog",name="Выбрать реакцию",exact=True)
                 expect(panel.get_by_text("Не удалось загрузить эмодзи",exact=True)).to_be_visible()

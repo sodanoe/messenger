@@ -24,3 +24,13 @@ export function startsSenderGroup(previous, current) {
   const gap = now.getTime() - before.getTime();
   return !Number.isFinite(gap) || gap < 0 || gap > 5 * 60 * 1000 || before.toDateString() !== now.toDateString();
 }
+
+export function differentMessageDay(previous, current) {
+  if (!previous || !current) return true;
+  return new Date(normalizeDate(previous.created_at)).toDateString() !== new Date(normalizeDate(current.created_at)).toDateString();
+}
+
+export function messageMentionsViewer(message, viewerId) {
+  return Boolean(viewerId && message?.sender_id!==viewerId &&
+    (message?.mentions?.some(mention=>mention.user_id===viewerId) || message?.group_mentioned===true));
+}

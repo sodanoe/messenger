@@ -7,6 +7,7 @@ from tests.browser.support import account, api, call, cleanup_users, sign_in
 
 
 def menu_action(page, row, name):
+    row.hover()
     row.get_by_role("button", name="Действия с сообщением", exact=True).click()
     return page.get_by_role("dialog", name="Действия с сообщением", exact=True).get_by_role("button", name=name, exact=True)
 
@@ -36,6 +37,7 @@ def main():
                 expect(peer.get_by_text("Сохранённых сообщений пока нет", exact=True)).to_be_visible()
                 expect(menu_action(first, row, "Убрать из сохранённых")).to_be_enabled()
                 first.keyboard.press("Escape")
+                row.hover()
                 row.get_by_title("Ответить в треде", exact=True).click()
                 thread = first.locator(f'[data-thread-message-id="{reply}"]')
                 first.set_viewport_size({"width":390,"height":800})

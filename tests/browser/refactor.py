@@ -36,6 +36,7 @@ def exercise(browser, alice, bob, a, bid):
         expect(row).to_be_visible()
         mid = row.get_attribute("data-msg-id")
         row = page.locator(f'[data-msg-id="{mid}"]')
+        row.hover()
         row.get_by_label("Действия с сообщением").click()
         expect(page.get_by_role("button",name="Редактировать",exact=True)).to_be_visible()
         page.get_by_role("button",name="Редактировать",exact=True).click()
@@ -46,6 +47,7 @@ def exercise(browser, alice, bob, a, bid):
 
         page.set_viewport_size({"width":390,"height":844})
         row=page.locator(f'[data-msg-id="{mid}"]')
+        row.hover()
         row.get_by_label("Действия с сообщением").click()
         page.get_by_role("button",name="Редактировать",exact=True).click()
         edit_form = row.locator('[data-inline-editor]')

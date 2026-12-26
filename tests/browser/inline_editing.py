@@ -50,6 +50,7 @@ def main():
                 peer_row=peer.locator(f'[data-msg-id="{root}"]')
 
                 def open_edit(box):
+                    box.hover()
                     box.get_by_role("button",name="Действия с сообщением",exact=True).click()
                     page.get_by_role("button",name="Редактировать",exact=True).click()
                     editor=box.locator("[data-inline-editor]")
@@ -102,9 +103,11 @@ def main():
                 edited=next(m for m in messages if m["id"]==root)
                 assert not edited.get("mentions"),edited
                 # Other user's message has no edit action.
+                page.locator(f'[data-msg-id="{other}"]').hover()
                 page.locator(f'[data-msg-id="{other}"]').get_by_role("button",name="Действия с сообщением",exact=True).click()
                 expect(page.get_by_role("button",name="Редактировать",exact=True)).to_have_count(0)
                 page.keyboard.press("Escape")
+                row.hover()
                 row.get_by_title("Ответить в треде").click()
                 panel=page.get_by_role("region",name="Треды")
                 thread=panel.locator(f'[data-thread-message-id="{reply}"]')

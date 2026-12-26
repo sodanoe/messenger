@@ -59,6 +59,7 @@ def main():
                 assert page.evaluate("parseFloat(getComputedStyle(document.activeElement).outlineWidth)") >= 2
                 screenshot(page, "density-desktop")
                 row.hover()
+                row.hover()
                 row.get_by_title("Ответить в треде").click()
                 expect(page.get_by_role("region", name="Треды").get_by_text("Thread reply", exact=True)).to_be_visible()
                 screenshot(page, "density-thread")

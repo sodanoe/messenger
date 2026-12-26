@@ -73,3 +73,17 @@ test('Измерение начала серии не применяется к 
   assert.equal(layoutRows([{message:{id:1},showSender:true}], measured, false, 40).offset[1], 12+73);
   assert.equal(layoutRows([{message:{id:1},showSender:false}], measured, false, 40).offset[1], 12+40);
 });
+
+test('day boundaries and recipient-specific mentions preserve the sender band semantics',async()=>{
+  const {load}=await setup();
+  const {differentMessageDay,messageMentionsViewer}=await load('utils/chatPresentation.js');
+  const first={sender_id:20,created_at:new Date(2026,11,25,23,59).toISOString()};
+  const second={sender_id:20,created_at:new Date(2026,11,26,0,1).toISOString()};
+  assert.equal(differentMessageDay(first,second),true);
+  assert.equal(differentMessageDay(second,{...second,created_at:new Date(2026,11,26,18,0).toISOString()}),false);
+  assert.equal(messageMentionsViewer({...first,mentions:[{user_id:10}]},10),true);
+  assert.equal(messageMentionsViewer({...first,mentions:[{user_id:11}]},10),false);
+  assert.equal(messageMentionsViewer({...first,group_mention:'here'},10),false);
+  assert.equal(messageMentionsViewer({...first,group_mentioned:true},10),true);
+  assert.equal(messageMentionsViewer({...first,group_mentioned:true},20),false);
+});

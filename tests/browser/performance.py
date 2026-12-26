@@ -52,6 +52,7 @@ def exercise(browser, alice, a, b, bid):
         expect(cells.last.locator("img")).to_be_visible(timeout=10000)
         assert first_count < len(requested) < 70, (first_count, len(requested))
         page.get_by_title("Закрыть (Esc)").click()
+        page.locator(f'[data-msg-id="{root}"]').hover()
         page.locator(f'[data-msg-id="{root}"]').get_by_title("Ответить в треде").click()
         thread=page.locator('section[aria-label="Треды"]')
         expect(thread.get_by_text("First reply",exact=True)).to_be_visible()

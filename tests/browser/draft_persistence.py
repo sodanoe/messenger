@@ -25,6 +25,7 @@ def main():
                     page.locator('aside').get_by_text(('Draft QA One','Draft QA Two')[index],exact=True).click()
                     expect(editor).to_be_visible()
                 def open_thread(root):
+                    page.locator(f'[data-msg-id="{root}"]').hover()
                     page.locator(f'[data-msg-id="{root}"]').get_by_title('Ответить в треде').click()
                     expect(panel.get_by_label('Ответ в треде')).to_be_visible()
                 def close_thread():

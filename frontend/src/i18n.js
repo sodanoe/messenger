@@ -241,6 +241,7 @@ const english = {
   "Красный": "Red",
   "Форматирование текста": "Text formatting",
   "Панель форматирования": "Formatting toolbar",
+  "Панель действий": "Message actions toolbar",
   "Жирный текст": "Bold",
   "Курсив": "Italic",
   "Зачёркнутый текст": "Strikethrough",

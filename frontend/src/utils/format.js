@@ -36,7 +36,7 @@ export function fmtDay(iso, language = useLanguage.getState()) {
   const y = new Date(now);
   y.setDate(y.getDate() - 1);
   if (d.toDateString() === y.toDateString()) return tr("Вчера");
-  return d.toLocaleDateString(language, { day: 'numeric', month: 'long' });
+  return d.toLocaleDateString(language, { day: 'numeric', month: 'long', ...(d.getFullYear()!==now.getFullYear()?{year:'numeric'}:{}) });
 }
 
 export function formatBinarySize(bytes, language = useLanguage.getState()) {

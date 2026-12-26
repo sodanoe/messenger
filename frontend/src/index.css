@@ -232,3 +232,14 @@ button:focus-visible, a:focus-visible, select:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+/* Message author bands are neutral in either palette; the selected accent
+   marks a personal mention, while hover affects only the individual row. */
+:root {
+  --message-own: #FFFFFF;
+  --message-peer: #ECEEF2;
+}
+[data-theme="dark"] { --message-own: #111111; --message-peer: #1D1D21; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --message-own: #111111; --message-peer: #1D1D21; }
+}

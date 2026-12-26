@@ -36,11 +36,13 @@ def main():
                 first.context.grant_permissions(["clipboard-read", "clipboard-write"])
                 first.locator("aside").get_by_text("Permalink QA", exact=True).click()
                 row = first.locator(f'[data-msg-id="{root}"]')
+                row.hover()
                 row.get_by_role("button", name="Действия с сообщением", exact=True).click()
                 first.get_by_role("button", name="Скопировать ссылку", exact=True).click()
                 expect(first.get_by_text("Ссылка скопирована", exact=True)).to_be_visible()
                 root_link = first.evaluate("navigator.clipboard.readText()")
                 assert root_link == WEB.rstrip("/") + f"/#message/{cid}/{root}"
+                row.hover()
                 row.get_by_title("Ответить в треде", exact=True).click()
                 thread = first.locator(f'[data-thread-message-id="{reply}"]')
                 thread.get_by_role("button", name="Действия с сообщением", exact=True).click()
