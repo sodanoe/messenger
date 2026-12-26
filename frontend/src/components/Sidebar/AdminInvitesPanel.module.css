@@ -41,3 +41,64 @@
 .integrationTabs { display:flex; gap:6px; }
 .integrationTabs button { flex:1; }
 .integrationTabs button[aria-pressed="true"] { background:var(--accent-muted); border-color:var(--accent); font-weight:600; }
+
+.workspaceLayout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workspaceLayout .tabs {
+  flex-direction: column;
+  gap: 8px;
+  background: var(--work-sidebar);
+  border-right: 1px solid var(--border);
+  padding: 20px 14px;
+}
+
+.workspaceLayout .tabs button {
+  flex: 0 0 auto;
+  text-align: left;
+  min-height: 44px;
+  padding: 10px 14px;
+}
+
+.workspaceContent {
+  overflow-y: auto;
+  min-width: 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.workspaceContent > .panel {
+  width: 100%;
+  max-width: 1280px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: clamp(16px, 3vw, 36px);
+  overflow: visible;
+  gap: 16px;
+}
+
+.workspaceContent .panel > h3 { font-size: 24px; }
+.workspaceContent .panel > .hint { font-size: 14px; max-width: 76ch; }
+.workspaceContent .create, .workspaceContent .toolbar, .workspaceContent .botForm, .workspaceContent .panel > .search { max-width: 760px; }
+.workspaceContent .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.workspaceContent .list > button, .workspaceContent .list > .empty { grid-column: 1 / -1; }
+.workspaceContent .list > .card { padding: 16px; }
+.workspaceContent .card .row strong { font-size: 15px; }
+.workspaceContent .integrationTabs { max-width: 760px; }
+.workspaceContent .panel > .card { max-width: 100%; }
+
+@media (max-width: 767px) {
+  .workspaceLayout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .workspaceLayout .tabs { flex-direction: row; gap: 5px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .workspaceLayout .tabs button { flex: 1 1 0; text-align: center; padding: 8px 5px; }
+  .workspaceContent > .panel { padding: 14px 12px 24px; gap: 12px; }
+  .workspaceContent .panel > h3 { font-size: 20px; }
+  .workspaceContent .panel > .hint { font-size: 12px; }
+  .workspaceContent .list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .workspaceContent .list > .card { padding: 11px; }
+}

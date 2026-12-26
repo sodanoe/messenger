@@ -220,11 +220,12 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     return () => observer.disconnect();
   }, [rootId]);
 
+  const adminCovered = useAppStore(s => s.adminWorkspaceOpen);
   const markRead = useCallback(async () => {
     const latest = liveData?.items[0]?.id;
     const state = useAppStore.getState();
     if (rootId == null || !latest || !liveData?.readTracked || latest <= (liveData.readThrough || 0) ||
-        document.hidden || !nearBottom(scroll.current) || state.chatVersion !== chatVersion || readInFlight.current) return;
+        document.hidden || adminCovered || state.adminWorkspaceOpen || !nearBottom(scroll.current) || state.chatVersion !== chatVersion || readInFlight.current) return;
     readInFlight.current = true;
     try {
       const receipt = await markThreadRead(chatId, rootId, latest);
@@ -237,7 +238,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       }
     } catch { /* Retry on the next visible scroll/focus/reload. */ }
     finally { readInFlight.current = false; }
-  }, [chatId, rootId, key, chatVersion, liveData]);
+  }, [chatId, rootId, key, chatVersion, liveData, adminCovered]);
   useEffect(() => {
     const timer = setTimeout(markRead, 250);
     document.addEventListener('visibilitychange', markRead);

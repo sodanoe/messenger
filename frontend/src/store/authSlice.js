@@ -23,6 +23,8 @@ export const authSlice = (set, get) => ({
   token: localStorage.getItem('msng_token'),
   me: null,
   isAdmin: false,
+  adminWorkspaceOpen: false,
+  setAdminWorkspaceOpen: open => set(state => ({adminWorkspaceOpen: Boolean(open && state.isAdmin)})),
   sessionVersion: 0,
   chatVersion: 0,
   galleryVersion: 0,
@@ -54,6 +56,7 @@ export const authSlice = (set, get) => ({
     const saved = localStorage.getItem('msng_token');
     if (me?.id && (!saved || saved !== state.token && !sameSession(saved,state.token))) return state;
     const profile = {me,isAdmin:Boolean(me?.is_admin),
+      adminWorkspaceOpen:Boolean(me?.is_admin && me.id === state.me?.id && state.adminWorkspaceOpen),
       ...(me?.id === state.me?.id && me?.notification_level !== state.me?.notification_level ?
         {notificationRevision:state.notificationRevision+1} : {}),
     };
@@ -75,7 +78,7 @@ export const authSlice = (set, get) => ({
     }
     return {...profile,drafts,threadDrafts};
   }),
-  setIsAdmin: (isAdmin) => set({ isAdmin }),
+  setIsAdmin: (isAdmin) => set(state => ({isAdmin, adminWorkspaceOpen: Boolean(isAdmin && state.adminWorkspaceOpen)})),
   setNotificationLevel: notification_level => set(state => state.me && state.me.notification_level !== notification_level ? {
     me:{...state.me,notification_level}, notificationRevision:state.notificationRevision+1,
   } : state),
@@ -103,7 +106,7 @@ export const authSlice = (set, get) => ({
       drafts: {}, failedSends: {}, retries: {}, directDraftSends: {}, composerOperations: 0, readThrough: {}, threadDrafts: {},
       sessionVersion: state.sessionVersion + 1,
       chatVersion: state.chatVersion + 1,
-      token: null, me: null, isAdmin: false, filesVersion: 0, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0, notificationRevision:0,
+      token: null, me: null, isAdmin: false, adminWorkspaceOpen: false, filesVersion: 0, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0, notificationRevision:0,
       currentChat: null, onlineIds: null, chats: [], chatsLoaded:false,
       customEmojis: [], inputRef: null,
     }));

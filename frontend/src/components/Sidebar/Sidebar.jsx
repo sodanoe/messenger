@@ -31,7 +31,7 @@ function SearchIcon() {
   );
 }
 
-export default function Sidebar() {
+export default function Sidebar({onOpenAdmin, onNavigateChat}) {
   useLanguage();
   const availableBuild = useBuildUpdate();
   const me = useAppStore(s => s.me);
@@ -92,7 +92,8 @@ export default function Sidebar() {
     setCurrentChat(chat);
     if (messageTarget) useAppStore.getState().requestMessageJump(id, messageTarget.message_id, messageTarget.thread_root_id);
     setScreen('chats');
-  }, [setChats, setCurrentChat]);
+    onNavigateChat();
+  }, [setChats, setCurrentChat, onNavigateChat]);
 
   useEffect(() => {
     if (!me?.id) return;
@@ -144,7 +145,7 @@ export default function Sidebar() {
   function renderHeader() {
     return (
       <div className={styles.header}>
-        <span className={styles.title}>{tr(['profile', 'editProfile', 'settings', 'privacy', 'about', 'admin', 'sessions'].includes(screen) ? "Профиль" : "Чаты")}</span>
+        <span className={styles.title}>{tr(['profile', 'editProfile', 'settings', 'privacy', 'about', 'sessions'].includes(screen) ? "Профиль" : "Чаты")}</span>
         <button
           className={`${styles.searchBtn} ${screen === 'search' ? styles.active : ''}`}
           onClick={() => setScreen('search')}
@@ -153,9 +154,9 @@ export default function Sidebar() {
           <SearchIcon />
         </button>
         <button
-          className={`${styles.myAvatarBtn} ${['profile', 'editProfile', 'settings', 'privacy', 'about', 'admin', 'sessions'].includes(screen) ? styles.active : ''}`}
+          className={`${styles.myAvatarBtn} ${['profile', 'editProfile', 'settings', 'privacy', 'about', 'sessions'].includes(screen) ? styles.active : ''}`}
           onClick={() => setScreen(['chats', 'search'].includes(screen) ? 'profile' : 'chats')}
-          title={tr("Профиль")}
+          title={tr("Профиль")} data-profile-menu=""
         >
           <div className={styles.myAvatar} style={!me?.avatar_url ? { background: getAvatarColor(me?.username) } : {}}>
             <Avatar path={me?.avatar_url}>{initials(me?.username || '?')}</Avatar>
@@ -224,5 +225,5 @@ export default function Sidebar() {
     return <SearchPanel onClose={() => setScreen('chats')} onOpenChat={openChatFromDirectory} />;
   }
 
-  return <ProfilePanel screen={screen} setScreen={setScreen} theme={theme} setTheme={setTheme} header={renderHeader()} />;
+  return <ProfilePanel screen={screen} setScreen={setScreen} theme={theme} setTheme={setTheme} header={renderHeader()} onOpenAdmin={onOpenAdmin} />;
 }

@@ -1,5 +1,5 @@
 import { tr, useLanguage, setLanguage } from '../../i18n';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { notificationLevel } from '../../utils/notificationPreferences';
 import { setAccountNotifications } from '../../services/notificationPreferences';
 import { useNotificationPermission } from '../../hooks/useNotifications';
@@ -17,7 +17,6 @@ import styles from './Sidebar.module.css';
 
 const BlockedUsersPanel = lazy(() => import('./BlockedUsersPanel'));
 const AboutPanel = lazy(() => import('./AboutPanel'));
-const AdminPanel = lazy(() => import('./AdminPanel'));
 const SessionsPanel = lazy(() => import('./SessionsPanel'));
 
 function DeferredPanel({children}) {
@@ -32,13 +31,10 @@ function DeferredPanel({children}) {
   </DeferredBoundary>;
 }
 
-export default function ProfilePanel({ screen, setScreen, theme, setTheme, header }) {
+export default function ProfilePanel({ screen, setScreen, theme, setTheme, header, onOpenAdmin }) {
   const language = useLanguage();
   const me = useAppStore(s => s.me);
   const isAdmin = useAppStore(s => s.isAdmin);
-  useEffect(() => {
-    if (screen === 'admin' && !isAdmin) setScreen('profile');
-  }, [screen,isAdmin,setScreen]);
   const { setMe } = useAppStore.getState();
   const fileInputRef = useRef(null);
 
@@ -225,7 +221,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
             </div>
             {isAdmin && (
               <div className={styles.profileSection}>
-                <button type="button" className={styles.menuRow} onClick={() => setScreen('admin')}>
+                <button type="button" className={styles.menuRow} onClick={onOpenAdmin}>
                   <span className={styles.menuRowIcon} style={{ color: '#F2D900' }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M2 4l3 12h14l3-12-6 5-4-7-4 7-6-5zm3 16h14" />
@@ -233,7 +229,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                   </span>
                   <div className={styles.menuRowBody}>
                     <div className={styles.menuRowLabel}>{tr("Админ-панель")}</div>
-                    <div className={styles.menuRowSub}>{tr("Управление пользователями и приглашениями")}</div>
+                    <div className={styles.menuRowSub}>{tr("Управление сервером, пользователями и интеграциями")}</div>
                   </div>
                   <span className={styles.menuRowChevron}><ChevronRight /></span>
                 </button>
@@ -267,19 +263,6 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
           <span className={styles.subHeaderTitle}>{tr("Активные сеансы")}</span>
         </button>
         <DeferredPanel><SessionsPanel /></DeferredPanel>
-      </div>
-    </aside>;
-  }
-
-  if (screen === 'admin') {
-    return <aside className={styles.sidebar + ' sidebar'}>
-      {header}
-      <div className={styles.panel}>
-        <button type="button" className={styles.subHeader} onClick={() => setScreen('profile')} aria-label={tr("Назад к профилю")}>
-          <span className={styles.subHeaderBack}><ChevronLeft /></span>
-          <span className={styles.subHeaderTitle}>{tr("Админ-панель")}</span>
-        </button>
-        {isAdmin && <DeferredPanel><AdminPanel /></DeferredPanel>}
       </div>
     </aside>;
   }

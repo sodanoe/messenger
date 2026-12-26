@@ -77,13 +77,14 @@ export function receive(msg, sync, notifyUser) {
     if (chat?.id === chatId) {
       store.addMessage({ ...msg, content: msg.content || '', reactions: msg.reactions || [] });
       // Replies have their own personal unread state on the new API.
+      if (store.adminWorkspaceOpen && incoming && (msg.thread_root_id == null || !separateTimeline)) store.setChatUnread(chatId, true);
       if (!separateTimeline && msg.thread_root_id != null && msg.sender_id !== myId && !(store.readThrough[chatId] >= msg.id)) {
         store.setChatUnread(chatId, true);
       }
     } else if (incoming) {
       if (msg.thread_root_id == null || !separateTimeline) store.setChatUnread(chatId, true);
     }
-    if (incoming && (chat?.id !== chatId || document.hidden) && shouldNotify(store.me,target ?? {id:chatId},mentioned)) {
+    if (incoming && (chat?.id !== chatId || document.hidden || store.adminWorkspaceOpen) && shouldNotify(store.me,target ?? {id:chatId},mentioned)) {
       notifyUser(mentioned ? tr("Вас упомянули в {}", target?.name || tr("Чат")) : target?.name || tr("Новое сообщение"), msg.content || '', {chatId,messageId:msg.id});
     }
     if (!msg.replay && (newer || (separateTimeline && newTimelineIncoming))) {
@@ -114,7 +115,7 @@ export function receive(msg, sync, notifyUser) {
     if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version, msg.mentions);
     if (Array.isArray(msg.mentions)) store.refreshMentions();
     const target = store.chats.find(c => c.id === msg.chat_id);
-    if ((msg.chat_id !== chat?.id || document.hidden) && msg.new_mention_user_ids?.includes(myId) &&
+    if ((msg.chat_id !== chat?.id || document.hidden || store.adminWorkspaceOpen) && msg.new_mention_user_ids?.includes(myId) &&
         shouldNotify(store.me,target ?? {id:msg.chat_id},true)) {
       notifyUser(tr('Вас упомянули в {}', target?.name || tr('Чат')), msg.content || '', {chatId:msg.chat_id,messageId:msg.message_id});
     }

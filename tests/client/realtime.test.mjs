@@ -208,3 +208,22 @@ test('Новый статус WS имеет приоритет над уже о�
   get().setChats([direct], get().onlineIds);
   assert.equal(get().chats[0].is_online, false);
 });
+
+test('Полноэкранная админка сохраняет входящее непрочитанным и уведомляет', async t => {
+  const env = await setup();
+  env.get().setCurrentChat(env.group);
+  env.get().setIsAdmin(true);
+  env.get().setAdminWorkspaceOpen(true);
+  const ws = await env.connect(t);
+  const msg = {type:'new_message', id:107, sender_id:2, chat_id:env.group.id,
+    content:'Скрытый чат', created_at:'2026-01-11T12:00:00Z'};
+  ws.receive(msg);
+  ws.receive(msg);
+  assert.equal(env.get().messages.length,1);
+  assert.equal(env.get().chats.find(c=>c.id===env.group.id).has_unread,true);
+  assert.equal(env.notifications.length,1);
+  env.get().setIsAdmin(false);
+  assert.equal(env.get().adminWorkspaceOpen,false);
+  env.get().setAdminWorkspaceOpen(true);
+  assert.equal(env.get().adminWorkspaceOpen,false);
+});

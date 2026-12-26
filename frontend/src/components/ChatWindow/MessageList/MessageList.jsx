@@ -10,6 +10,7 @@ import styles from './MessageList.module.css';
 
 export default function MessageList({ matchId, query, onOpenThread, jumpNonce, suppressRead = false, senderAvatars, compact = false }) {
   const messages = useAppStore((s) => s.messages);
+  const adminCovered = useAppStore(s => s.adminWorkspaceOpen);
   const nextCursor = useAppStore((s) => s.nextCursor);
   const hasMore = useAppStore((s) => s.hasMore);
   const currentChat = useAppStore((s) => s.currentChat);
@@ -37,7 +38,7 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
     // A replayed offline message still counts as read when the user has
     // actually opened the visible chat and reached the bottom. Replay is
     // not itself a reason to acknowledge or notify; visibility below is.
-    if (!needsRead || !chatId || suppressRead) return;
+    if (!needsRead || !chatId || suppressRead || adminCovered) return;
     let active = true;
     let sending = false;
     let timer;
@@ -45,7 +46,7 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
       const wrap = wrapRef.current;
       return active && wrap && wrap.clientHeight > 0 && !document.hidden &&
         !away && wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight <= 48 &&
-        useAppStore.getState().chatVersion === chatVersion;
+        !useAppStore.getState().adminWorkspaceOpen && useAppStore.getState().chatVersion === chatVersion;
     }
     async function confirm() {
       if (!visible() || sending) return;
@@ -83,7 +84,7 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
       document.removeEventListener('visibilitychange', schedule);
       window.removeEventListener('online', schedule);
     };
-  }, [chatId, chatVersion, id, latest?.replay, needsRead, manualToClear, away, incoming, unread, isLive, wrapRef, itemsRef, suppressRead]);
+  }, [chatId, chatVersion, id, latest?.replay, needsRead, manualToClear, away, incoming, unread, isLive, wrapRef, itemsRef, suppressRead, adminCovered]);
 
   async function loadMore() {
     if (!hasMore || !nextCursor || !currentChat || loading.current) return;

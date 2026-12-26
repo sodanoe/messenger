@@ -15,3 +15,8 @@
   .app.chatOpen :global(.sidebar)   { display: none; }
   .app.chatOpen :global(.chat-area) { display: flex; }
 }
+/* Preserve mounted chat, scroll position, thread and composer under admin. */
+.adminOpen {
+  visibility: hidden;
+  pointer-events: none;
+}
