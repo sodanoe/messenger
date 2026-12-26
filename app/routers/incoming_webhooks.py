@@ -17,6 +17,6 @@ async def receive_event(body: IncomingEventRequest, hook: IncomingPrincipal = De
                         db: AsyncSession = Depends(get_db)):
     await limit_message_writes(hook.bot_id)
     result = await MessageService(db).send_message(
-        hook.chat_id, hook.bot_id, body.text, client_id=delivery_id(hook.hook_id,body.event_id),
+        hook.chat_id, hook.bot_id, body.text, client_id=delivery_id(hook.hook_id,body.event_id) if body.event_id is not None else None,
     )
     return {"id":result["id"], "deduplicated":result.get("deduplicated",False)}

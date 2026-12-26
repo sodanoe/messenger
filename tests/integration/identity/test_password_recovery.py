@@ -11,7 +11,23 @@ import pytest
 from websockets.exceptions import ConnectionClosed
 
 from tests.support.api import ADMIN_PASSWORD, BASE_URL, REDIS_URL, auth
-from tests.support.realtime import open_device
+from tests.support.realtime import open_device, until_event
+
+
+@pytest.fixture(autouse=True)
+def isolated_issue_budget(client, admin_token, redis_client):
+    redis_url, api_url = urlparse(REDIS_URL), urlparse(BASE_URL)
+    if (redis_url.hostname not in ("127.0.0.1", "localhost") or redis_url.port in (None, 6379)
+            or api_url.hostname not in ("127.0.0.1", "localhost") or api_url.port in (None, 80, 443, 8000)):
+        yield
+        return
+    primary = client.get("/users/me", headers=auth(admin_token)).raise_for_status().json()
+    key = f"password-reset:issue:issuer:{primary['id']}"
+    redis_client.delete(key)
+    try:
+        yield
+    finally:
+        redis_client.delete(key)
 
 
 def issue(client, headers, target, password=ADMIN_PASSWORD):
@@ -60,6 +76,11 @@ def test_recovery_reauth_reissue_and_revokes_two_workers(client, admin_token, ma
     first = issue(client,admin,user).raise_for_status()
     assert first.headers.get("cache-control") == "private, no-store"
     old_code = first.json()["code"]
+    profile = client.get("/users/me", headers=auth(user)).raise_for_status().json()
+    assert profile["recovery_pending"] and profile["recovery_requested_at"]
+    assert profile["recovery_used_at"] is None
+    other = client.get("/users/me", headers=auth(outsider)).raise_for_status().json()
+    assert not other["recovery_pending"] and other["recovery_requested_at"] is None
     current = issue(client,admin,user).raise_for_status().json()
     code = current["code"]
     malformed = redeem(client,user,"unicode-☃")
@@ -92,7 +113,9 @@ def test_recovery_reauth_reissue_and_revokes_two_workers(client, admin_token, ma
         assert redeem(client,user,code).status_code == 400
         assert client.post("/auth/login",json={"username":user["username"],"password":user["password"]}).status_code == 401
         user["token"],_=login(client,user,"new-pass-123!")
-        assert client.get("/users/me",headers=auth(user["token"])).raise_for_status().json()["id"] == user["id"]
+        profile = client.get("/users/me",headers=auth(user["token"])).raise_for_status().json()
+        assert profile["id"] == user["id"] and profile["recovery_used_at"]
+        assert not profile["recovery_pending"]
 
 
 def test_recovery_atomic_consume_and_actual_redis_ttl(client, admin_token, make_user, redis_client):
@@ -140,53 +163,63 @@ def test_recovery_invalidated_on_role_and_password_changes(client, admin_token, 
     primary=client.get("/users/me",headers=admin).raise_for_status().json()
     assert issue(client,issuer_headers,primary,issuer["password"]).status_code == 403
     try:
-        code = issue(client,issuer_headers,target,issuer["password"]).raise_for_status().json()["code"]
-        assert issue(client,issuer_headers,issuer,issuer["password"]).status_code == 403
+        assert issue(client,issuer_headers,target,issuer["password"]).status_code == 403
         change_role(issuer,"member")
         change_role(issuer,"admin")
-        assert redeem(client,target,code).status_code == 400
+        assert issue(client,issuer_headers,target,issuer["password"]).status_code == 403
 
-        code = issue(client,issuer_headers,target,issuer["password"]).raise_for_status().json()["code"]
+        code = issue(client,admin,target).raise_for_status().json()["code"]
         change_role(target,"admin")
         change_role(target,"member")
         assert redeem(client,target,code).status_code == 400
 
-        code = issue(client,issuer_headers,target,issuer["password"]).raise_for_status().json()["code"]
+        code = issue(client,admin,target).raise_for_status().json()["code"]
         client.patch(f"/admin/users/{target['id']}/active",headers=admin,json={"active":False}).raise_for_status()
-        assert issue(client,issuer_headers,target,issuer["password"]).status_code == 403
+        assert issue(client,admin,target).status_code == 403
         client.patch(f"/admin/users/{target['id']}/active",headers=admin,json={"active":True}).raise_for_status()
         assert redeem(client,target,code).status_code == 400
         target["token"],_=login(client,target)
 
-        code = issue(client,issuer_headers,target,issuer["password"]).raise_for_status().json()["code"]
+        code = issue(client,admin,target).raise_for_status().json()["code"]
         client.post("/auth/change-password",headers=auth(target["token"]),json={
             "old_password":target["password"],"new_password":"changed-pass-123!",
         }).raise_for_status()
         target["token"],_=login(client,target,"changed-pass-123!")
         assert redeem(client,target,code).status_code == 400
 
-        # Administrative revocation of a compromised issuer also cancels
-        # outstanding codes, even after the issuer signs in again.
-        code = issue(client,issuer_headers,target,issuer["password"]).raise_for_status().json()["code"]
-        client.post(f"/admin/users/{issuer['id']}/revoke-sessions",headers=admin).raise_for_status()
-        issuer["token"],_=login(client,issuer)
+        # Administrative revocation of a compromised target also cancels
+        # outstanding codes, even after the target signs in again.
+        code = issue(client,admin,target).raise_for_status().json()["code"]
+        client.post(f"/admin/users/{target['id']}/revoke-sessions",headers=admin).raise_for_status()
+        target["token"],_=login(client,target,"changed-pass-123!")
         assert redeem(client,target,code).status_code == 400
     finally:
         change_role(issuer,"member")
         change_role(target,"member")
 
 
-def test_issuer_password_change_cancels_outstanding_recovery(client, admin_token, make_user):
+def test_private_recovery_notification_and_cancellation(client, admin_token, make_user):
+    user, outsider = make_user(), make_user()
     admin = auth(admin_token)
-    issuer,target = make_user(),make_user()
-    role_path = f"/admin/users/{issuer['id']}/role"
-    client.patch(role_path,headers=admin,json={"role":"admin"}).raise_for_status()
-    try:
-        code = issue(client,auth(issuer["token"]),target,issuer["password"]).raise_for_status().json()["code"]
-        client.post("/auth/change-password",headers=auth(issuer["token"]),json={
-            "old_password":issuer["password"],"new_password":"changed-admin-pass-123!",
-        }).raise_for_status()
-        issuer["token"],_=login(client,issuer,"changed-admin-pass-123!")
-        assert redeem(client,target,code).status_code == 400
-    finally:
-        client.patch(role_path,headers=admin,json={"role":"member"}).raise_for_status()
+    with open_device(client, auth(user)) as device, open_device(client, auth(outsider)) as other:
+        pong(device)
+        pong(other)
+        code = issue(client, admin, user).raise_for_status().json()["code"]
+        event = until_event(device, "password_recovery_requested")
+        assert event["user_id"] == user["id"] and code not in json.dumps(event)
+        other.send("ping:sync")
+        while True:
+            event = json.loads(other.recv(timeout=5))
+            assert not event["type"].startswith("password_recovery_")
+            if event["type"] == "pong":
+                break
+        assert client.delete("/auth/password-reset", headers=auth(outsider)).status_code == 204
+        assert client.get("/users/me", headers=auth(user)).raise_for_status().json()["recovery_pending"]
+        assert client.delete("/auth/password-reset", headers=auth(user)).status_code == 204
+        assert until_event(device, "password_recovery_cancelled")["user_id"] == user["id"]
+        assert redeem(client, user, code).status_code == 400
+        profile = client.get("/users/me", headers=auth(user)).raise_for_status().json()
+        assert not profile["recovery_pending"] and profile["recovery_requested_at"] and not profile["recovery_used_at"]
+        assert client.delete("/auth/password-reset", headers=auth(user)).status_code == 204
+        replacement = issue(client, admin, user).raise_for_status().json()["code"]
+        assert replacement != code

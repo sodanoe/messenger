@@ -92,7 +92,7 @@ export default function AdminUsersPanel() {
             <button type="button" className={user.is_active ? styles.danger : ''} disabled={busy}
               onClick={()=>toggle(user)}>{tr(user.is_active ? 'Деактивировать' : 'Активировать')}</button>
           </div>}
-          {!user.is_admin && user.is_active && <button type="button" disabled={busy || Boolean(resetTarget)}
+          {canManageRoles && !user.is_admin && user.is_active && <button type="button" disabled={busy || Boolean(resetTarget)}
             onClick={()=>setResetTarget(user)}>{tr("Восстановить пароль")}</button>}
           {canManageRoles && !user.is_primary_admin && user.is_active && <div className={styles.actions}>
             {user.is_admin && <button type="button" disabled={busy} onClick={()=>revokeSessions(user)}>{tr('Завершить сеансы')}</button>}

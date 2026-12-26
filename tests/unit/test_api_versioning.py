@@ -236,13 +236,14 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         from app.models.contact import ContactStatus
         from fastapi.encoders import jsonable_encoder
 
-        user = SimpleNamespace(id=6, username="alice", last_seen=datetime(2026, 12, 25, tzinfo=UTC), show_last_seen=True, notification_level=None, is_admin=False)
+        user = SimpleNamespace(id=6, username="alice", last_seen=datetime(2026, 12, 25, tzinfo=UTC), show_last_seen=True, notification_level=None, is_admin=False, recovery_requested_at=datetime(2026, 12, 26, tzinfo=UTC), recovery_used_at=None)
         avatar = SimpleNamespace(id=7, path="/media/avatars/users/test.jpg")
         for target in (self.app, self.api_v1):
             target.dependency_overrides[get_current_user] = lambda: user
             self.addCleanup(target.dependency_overrides.pop, get_current_user, None)
         profile = {"id": user.id, "username": user.username, "last_seen": user.last_seen,
-                   "avatar_url": avatar.path, "avatar_id": avatar.id, "is_admin": False, "can_manage_roles": False, "status": "test", "show_last_seen": True, "notification_level": None}
+                   "avatar_url": avatar.path, "avatar_id": avatar.id, "is_admin": False, "can_manage_roles": False, "status": "test", "show_last_seen": True, "notification_level": None,
+                   "recovery_requested_at": user.recovery_requested_at, "recovery_used_at": None, "recovery_pending": True}
         search = [{"id": 8, "username": "bob", "avatar_url": None}]
         contacts = [{"id": 9, "contact_user_id": 8, "avatar_url": None, "username": "bob",
                      "status": ContactStatus.accepted, "has_unread": False, "is_online": True, "is_active": True, "last_message": None, "last_seen_at": None}]
@@ -255,7 +256,10 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
             patch("app.routers.contacts.get_redis"),
         ):
             avatars.return_value.get_current_user_avatar = AsyncMock(return_value=avatar)
-            redis.return_value.get = AsyncMock(return_value="test")
+            from unittest.mock import MagicMock
+            pipeline = MagicMock()
+            pipeline.execute = AsyncMock(return_value=["test", 1])
+            redis.return_value.pipeline.return_value.__aenter__.return_value = pipeline
             users.return_value.search_users = AsyncMock(return_value=search)
             contact_service.return_value.list_contacts = AsyncMock(return_value=contacts)
             contact_service.return_value.add_contact = AsyncMock(return_value=created)

@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.redis_client import get_redis
+from app.services.password_recovery_store import recovery_key
 from app.core.server_roles import is_primary_admin, is_server_admin
 from app.core.rate_limit import rate_limit
 from app.models import ChatMember
@@ -54,17 +55,24 @@ async def get_me(
     current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     avatar = await AvatarService(db).get_current_user_avatar(current_user.id)
+    async with get_redis().pipeline(transaction=False) as pipe:
+        pipe.get(f"profile:status:{current_user.id}")
+        pipe.exists(recovery_key(current_user.id))
+        status_text, recovery_pending = await pipe.execute()
     return {
         "id": current_user.id,
         "username": current_user.username,
         "last_seen": current_user.last_seen,
         "show_last_seen": current_user.show_last_seen,
         "notification_level": current_user.notification_level,
+        "recovery_requested_at": current_user.recovery_requested_at,
+        "recovery_used_at": current_user.recovery_used_at,
+        "recovery_pending": bool(recovery_pending),
         "avatar_url": avatar.path if avatar else None,
         "avatar_id": avatar.id if avatar else None,
         "is_admin": is_server_admin(current_user),
         "can_manage_roles": is_primary_admin(current_user),
-        "status": await get_redis().get(f"profile:status:{current_user.id}") or "",
+        "status": status_text or "",
     }
 
 

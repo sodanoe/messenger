@@ -100,6 +100,9 @@ class PasswordRecoveryStore:
             record.raw, record.issuer_epoch,
         ))
 
+    async def cancel_target(self, user_id: int) -> bool:
+        return bool(await self.redis.delete(recovery_key(user_id)))
+
     async def invalidate(self, user_id: int) -> None:
         # Invalidate both recovery for this account and codes it issued.
         await self.redis.eval(

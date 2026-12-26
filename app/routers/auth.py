@@ -159,6 +159,15 @@ async def reset_password(
     await PasswordRecoveryService(db, get_redis()).reset(body.username, body.code, body.new_password, ip)
 
 
+@router.delete("/password-reset", status_code=204)
+async def cancel_password_reset(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The account holder can cancel an outstanding recovery code."""
+    await PasswordRecoveryService(db, get_redis()).cancel(current_user.id)
+
+
 @router.post("/invite", response_model=InviteResponse)
 async def create_invite(
     admin: User = Depends(get_admin_user),

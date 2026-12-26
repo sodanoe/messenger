@@ -104,7 +104,7 @@ def main():
                     root.screenshot(path=os.environ['QA_HOOK_SCREENSHOT'])
                 member=sign_in(browser,alice,errors)
                 member.get_by_text('Webhook QA group',exact=True).click()
-                sent=call('/hooks/incoming',secret,json={'text':'Webhook delivered','event_id':'event-'+uuid4().hex})
+                sent=call('/hooks/incoming',secret,json={'text':'Webhook delivered'})
                 row=member.locator(f'[data-msg-id="{sent["id"]}"]')
                 expect(row.get_by_text('Webhook delivered',exact=True)).to_be_visible()
                 expect(row.get_by_text('Бот',exact=True)).to_be_visible()
@@ -112,7 +112,7 @@ def main():
                 root.get_by_role('button',name='Отозвать',exact=True).click()
                 expect(root.get_by_text('Отозвано',exact=True)).to_be_visible()
                 assert not errors,errors
-                print('PASS: mobile incoming webhook, pagination dedup and stale request discarded, one-time secret, real delivery and revoke')
+                print('PASS: mobile incoming webhook, pagination dedup and stale request discarded, one-time secret, real text-only delivery and revoke')
             finally:
                 browser.close()
     finally:

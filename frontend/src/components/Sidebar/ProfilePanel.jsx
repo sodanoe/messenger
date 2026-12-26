@@ -6,6 +6,7 @@ import { useNotificationPermission } from '../../hooks/useNotifications';
 import { api, IMAGE_ACCEPT, logoutSession, uploadAvatar } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
 import BuildVersion from '../BuildVersion';
+import RecoveryNotice from './RecoveryNotice';
 import DeferredBoundary from '../DeferredBoundary';
 import { requestApplicationReload } from '../../services/appReload';
 import { Avatar } from '../PrivateImage';
@@ -158,6 +159,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
         <div className={styles.panel}>
           {renderProfileSummary(true)}
           <BuildVersion />
+          <RecoveryNotice />
           <div className={styles.profileMenu}>
             <div className={styles.profileSection}>
               <button type="button" className={styles.menuRow} onClick={openEditProfile}>

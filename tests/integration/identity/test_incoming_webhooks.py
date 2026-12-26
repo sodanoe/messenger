@@ -112,3 +112,43 @@ def test_revoke_and_membership_removal_serialize(v1,admin_token,make_user):
     finally:
         v1.patch(path+"/active",headers=admin,json={"active":False})
         v1.delete(f"/chats/{chat}",headers=a)
+
+
+def test_plain_text_webhook_and_runnable_example_client(v1,admin_token,make_user):
+    from examples.http_api import ApiClient
+
+    user=make_user()
+    a,admin=auth(user),auth(admin_token)
+    bot=v1.post("/admin/bots",headers=admin,json={"username":"plainhook_"+uuid4().hex[:8]}).raise_for_status().json()
+    path=f"/admin/bots/{bot['id']}"
+    chat=v1.post("/chats/group",headers=a,json={"name":"Plain webhook QA","member_ids":[bot["id"]]}).raise_for_status().json()["id"]
+    human=None
+    try:
+        # Exercise the same dependency-free client shipped in examples.
+        hook=v1.post(path+"/webhooks",headers=admin,json={"chat_id":chat,"name":"Plain text"}).raise_for_status().json()
+        h=auth(hook["token"])
+        hook_client=ApiClient(str(v1.base_url),hook["token"])
+        one=hook_client.request("/hooks/incoming","POST",{"text":"Build complete"})
+        two=hook_client.request("/hooks/incoming","POST",{"text":"Build complete"})
+        assert one["id"] != two["id"] and not one["deduplicated"] and not two["deduplicated"]
+        third=hook_client.request("/hooks/incoming","POST",{"text":"No explicit ID","event_id":None})
+        assert third["id"] not in (one["id"],two["id"]) and not third["deduplicated"]
+        assert v1.post("/hooks/incoming",headers=h,json={"text":" ","event_id":None}).status_code==422
+        assert v1.post("/hooks/incoming",headers=h,json={"text":"No","chat_id":chat}).status_code==422
+        assert v1.post("/hooks/incoming",headers=h,json={"text":"No","event_id":""}).status_code==422
+
+        token=v1.post(path+"/tokens",headers=admin,json={"name":"Example","scopes":["messages:write"]}).raise_for_status().json()["token"]
+        bot_client=ApiClient(str(v1.base_url),token)
+        bot_message=bot_client.request(f"/bot/chats/{chat}/messages","POST",{"content":"Bot example","client_id":str(uuid4())})
+        human=ApiClient(str(v1.base_url))
+        human.token=human.request("/auth/login","POST",{"username":user["username"],"password":user["password"]})["access_token"]
+        assert any(row["id"]==chat for row in human.request("/chats/")["chats"])
+        human_message=human.request(f"/chats/{chat}/messages","POST",{"content":"Client example","client_id":str(uuid4())})
+        assert q_ids(v1,a,chat)=={one["id"],two["id"],third["id"],bot_message["id"],human_message["id"]}
+        v1.delete(f"{path}/webhooks/{hook['id']}",headers=admin).raise_for_status()
+        assert v1.post("/hooks/incoming",headers=h,json={"text":"Revoked"}).status_code==401
+    finally:
+        if human and human.token:
+            human.request("/auth/logout","POST")
+        v1.patch(path+"/active",headers=admin,json={"active":False})
+        v1.delete(f"/chats/{chat}",headers=a)

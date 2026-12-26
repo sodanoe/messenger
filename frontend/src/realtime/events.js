@@ -13,6 +13,20 @@ export function receive(msg, sync, notifyUser) {
     sync.refresh();
     return;
   }
+  if (['password_recovery_requested','password_recovery_used','password_recovery_cancelled'].includes(msg.type)) {
+    if (msg.user_id === myId) {
+      if (msg.type === 'password_recovery_requested') toast.error(tr("Владелец сервера выдал код восстановления вашего пароля. Проверьте профиль."));
+      if (msg.type === 'password_recovery_used') toast.error(tr("Код восстановления вашего пароля использован. Прежние сеансы завершаются."));
+      if (msg.type !== 'password_recovery_used') {
+        const session = store.sessionVersion;
+        fetchMe().then(profile => {
+          const live = useAppStore.getState();
+          if (live.sessionVersion === session && live.me?.id === myId) live.setMe(profile);
+        }).catch(() => {});
+      }
+    }
+    return;
+  }
   if (msg.type === 'account_role_updated') {
     if (msg.user_id === myId) {
       const session = store.sessionVersion;

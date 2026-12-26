@@ -123,10 +123,10 @@ async def revoke_user_sessions(user_id: PathId,admin: User = Depends(get_admin_u
 @router.post("/users/{user_id}/password-reset", status_code=201, response_model=PasswordRecoveryIssueResponse)
 async def issue_password_reset(
     user_id: PathId, body: PasswordRecoveryIssueRequest,
-    credentials=Depends(bearer_scheme), admin: User = Depends(get_admin_user),
+    credentials=Depends(bearer_scheme), admin: User = Depends(get_primary_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """Issue a one-use recovery code for an active ordinary account."""
+    """Primary owner only; issue a one-use recovery code for an active ordinary account."""
     _, sid = decode_access_token(credentials.credentials)
     return await PasswordRecoveryService(db, get_redis()).issue(admin.id, sid, user_id, body.admin_password)
 

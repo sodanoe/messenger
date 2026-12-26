@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import hmac
 import logging
+from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from redis.exceptions import RedisError
@@ -10,11 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import rate_limit
-from app.core.server_roles import is_server_admin
+from app.core.server_roles import is_primary_admin, is_server_admin
 from app.models.user import User
 from app.services.auth_service import _hash_password, _verify_password
 from app.services.password_recovery_store import PasswordRecoveryStore, RECOVERY_TTL, recovery_digest, password_fingerprint
 from app.services.token_service import revoke_all, session_active
+from app.ws.pubsub import publish
 
 logger = logging.getLogger(__name__)
 INVALID_CODE = "Invalid or expired recovery code"
@@ -26,7 +28,7 @@ def eligible_target(user: User | None) -> bool:
 
 
 def eligible_issuer(user: User | None) -> bool:
-    return bool(user and user.is_active and not user.is_bot and is_server_admin(user))
+    return bool(user and user.is_active and not user.is_bot and is_primary_admin(user))
 
 
 class PasswordRecoveryService:
@@ -52,7 +54,7 @@ class PasswordRecoveryService:
             users = await self.lock_users(issuer_id, target_id)
             issuer, target = users.get(issuer_id), users.get(target_id)
             if not eligible_issuer(issuer):
-                raise HTTPException(403, "Admin only")
+                raise HTTPException(403, "Primary administrator only")
             if target is None:
                 raise HTTPException(404, "User not found")
             if not eligible_target(target):
@@ -63,7 +65,9 @@ class PasswordRecoveryService:
                 raise HTTPException(401, "Invalid token")
             await rate_limit(self.redis, f"password-reset:issue:target:{target_id}", 5, seconds=RECOVERY_TTL)
             code = await self.store.issue(target_id, issuer_id, password_fingerprint(target.password_hash), password_fingerprint(issuer.password_hash))
+            target.recovery_requested_at = datetime.now(timezone.utc)
             await self.db.commit()
+            await publish(target_id, {"type": "password_recovery_requested", "user_id": target_id})
         except RedisError:
             raise HTTPException(503, UNAVAILABLE) from None
         logger.info("Password recovery issued actor_id=%d target_id=%d", issuer_id, target_id)
@@ -96,7 +100,12 @@ class PasswordRecoveryService:
             if not await self.store.consume(target_id, record):
                 raise HTTPException(400, INVALID_CODE)
             target.password_hash = hashed
+            target.recovery_used_at = datetime.now(timezone.utc)
             await self.db.flush()
+            # Inform any still-connected device that a code has been consumed
+            # before revoke_all disconnects it. The timestamp is committed
+            # with the password and remains visible on later sign-in.
+            await publish(target_id, {"type": "password_recovery_used", "user_id": target_id})
             # Same exclusive row lock as ordinary password change; login
             # holds a shared lock while creating its Redis session.
             await revoke_all(self.redis, target_id)
@@ -104,3 +113,15 @@ class PasswordRecoveryService:
         except RedisError:
             raise HTTPException(503, UNAVAILABLE) from None
         logger.info("Password recovery redeemed actor_id=%d target_id=%d", record.issuer_id, target_id)
+
+    async def cancel(self, user_id: int) -> None:
+        try:
+            user = (await self.lock_users(user_id)).get(user_id)
+            if user is None or not user.is_active or user.is_bot:
+                raise HTTPException(404, "User not found")
+            cancelled = await self.store.cancel_target(user_id)
+            await self.db.commit()
+        except RedisError:
+            raise HTTPException(503, UNAVAILABLE) from None
+        if cancelled:
+            await publish(user_id, {"type": "password_recovery_cancelled", "user_id": user_id})

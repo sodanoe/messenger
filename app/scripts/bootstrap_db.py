@@ -15,7 +15,7 @@ from app.core.database import engine
 from app.models import Base, User
 from app.services.auth_service import _hash_password
 
-REVISION = "36_outgoing_webhooks"
+REVISION = "37_recovery_notices"
 
 
 def initialize(conn):

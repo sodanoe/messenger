@@ -49,6 +49,10 @@ def main():
                 assert code not in root.locator("body").inner_text()
                 expect(old.get_by_title("Профиль",exact=True)).to_be_visible()
 
+                old.get_by_title("Профиль",exact=True).click()
+                notice = old.get_by_role("region",name="Безопасность аккаунта")
+                expect(notice.get_by_role("button",name="Отменить код восстановления")).to_be_visible()
+
                 reset = browser.new_page(viewport={"width":390,"height":844})
                 reset.set_default_timeout(12000)
                 reset.on("pageerror",lambda e: errors.append(str(e)))
@@ -67,6 +71,8 @@ def main():
                 reset.locator("input[type=password]").fill(NEW_PASSWORD)
                 reset.get_by_role("button",name="Войти",exact=True).click()
                 expect(reset.get_by_title("Профиль",exact=True)).to_be_visible()
+                reset.get_by_title("Профиль",exact=True).click()
+                expect(reset.get_by_role("region",name="Безопасность аккаунта")).to_contain_text("Восстановление пароля:")
                 new = call("/auth/login", json={"username":alice,"password":NEW_PASSWORD})["access_token"]
                 users.remove(a)
                 users.append(new)

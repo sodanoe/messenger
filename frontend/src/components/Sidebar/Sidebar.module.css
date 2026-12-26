@@ -865,3 +865,17 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
   font-size: 13px;
   line-height: 1.5;
 }
+
+.recoveryNotice {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  margin:8px 12px;
+  padding:12px;
+  border:1px solid var(--red-muted);
+  border-radius:10px;
+  color:var(--text);
+  font-size:13px;
+}
+.recoveryNotice small { color:var(--work-secondary); line-height:1.4; }
+.recoveryNotice button { align-self:flex-start; }

@@ -83,7 +83,7 @@ class ChatUpdateEvent(ChatEvent):
 
 
 class UserEvent(ApiResponse):
-    type: Literal["user_online", "user_offline", "profile_updated", "contact_updated", "presence_privacy_updated", "saved_messages_updated", "notification_preferences_updated", "account_role_updated"]
+    type: Literal["user_online", "user_offline", "profile_updated", "contact_updated", "presence_privacy_updated", "saved_messages_updated", "notification_preferences_updated", "account_role_updated", "password_recovery_requested", "password_recovery_used", "password_recovery_cancelled"]
     user_id: int
 
 

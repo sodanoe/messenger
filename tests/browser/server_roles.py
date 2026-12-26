@@ -43,6 +43,7 @@ def main():
                 member.get_by_role('button',name='Пользователи',exact=True).click()
                 expect(member.get_by_role('region',name='Управление пользователями')).to_be_visible()
                 expect(member.get_by_role('button',name='Назначить администратором',exact=True)).to_have_count(0)
+                expect(member.get_by_role('button',name='Восстановить пароль',exact=True)).to_have_count(0)
                 assert call('/users/me',a,'GET')['is_admin'] is True
                 root.once('dialog',lambda dialog:dialog.accept())
                 row.get_by_role('button',name='Снять роль администратора',exact=True).click()

@@ -49,7 +49,7 @@ export default function IncomingWebhooksPanel({bot}) {
     <p className={styles.hint}>{tr('Входящий вебхук отправляет сообщения только в выбранный канал или группу. Добавьте бота в чат перед созданием вебхука.')}</p>
     <div className={styles.card}>
       <strong>POST</strong><code className={styles.secret}>{endpoint}</code>
-      <small>{tr('Передавайте ключ в заголовке Authorization: Bearer, не в адресе. Тело JSON: event_id и text.')}</small>
+      <small>{tr('Передавайте ключ в заголовке Authorization: Bearer, не в адресе. Тело JSON: text; event_id необязателен и предотвращает дубли при повторе.')}</small>
       <button type="button" onClick={copyUrl}>{tr('Скопировать адрес')}</button>
     </div>
     {bot.is_active && <form className={styles.botForm} onSubmit={issue}>

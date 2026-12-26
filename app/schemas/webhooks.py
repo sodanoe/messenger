@@ -47,7 +47,7 @@ class IncomingWebhookChatsResponse(ApiResponse):
 
 class IncomingEventRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    event_id: str = Field(min_length=1, max_length=128, pattern=r"\S")
+    event_id: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"\S")
     text: str = Field(min_length=1, max_length=32768, pattern=r"\S")
 
 

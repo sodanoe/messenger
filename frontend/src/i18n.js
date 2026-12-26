@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 
 const english = {
+  "Владелец сервера выдал код восстановления вашего пароля. Проверьте профиль.": "The server owner issued a recovery code for your password. Check your profile.",
+  "Код восстановления вашего пароля использован. Прежние сеансы завершаются.": "Your password recovery code was used. Previous sessions are ending.",
+  "Безопасность аккаунта": "Account security",
+  "Код восстановления выдан: {}": "Recovery code issued: {}",
+  "Восстановление пароля: {}": "Password recovery: {}",
+  "Если вы не запрашивали восстановление, отмените выданный код.": "If you did not request recovery, cancel the issued code.",
+  "Отменить код восстановления": "Cancel recovery code",
+  "Код восстановления отменён": "Recovery code cancelled",
   "Восстановление пароля": "Password recovery",
   "Восстановить пароль": "Recover password",
   "Забыли пароль?": "Forgot your password?",
@@ -70,7 +78,7 @@ const english = {
   "Вебхуки": "Webhooks",
   "Интеграции бота": "Bot integrations",
   "Входящий вебхук отправляет сообщения только в выбранный канал или группу. Добавьте бота в чат перед созданием вебхука.": "An incoming webhook sends messages only to the selected channel or group. Add the bot to the conversation before creating a webhook.",
-  "Передавайте ключ в заголовке Authorization: Bearer, не в адресе. Тело JSON: event_id и text.": "Pass the key in the Authorization: Bearer header, not the URL. JSON body: event_id and text.",
+  "Передавайте ключ в заголовке Authorization: Bearer, не в адресе. Тело JSON: text; event_id необязателен и предотвращает дубли при повторе.": "Pass the key in the Authorization: Bearer header, not the URL. JSON body: text; optional event_id prevents duplicates on retries.",
   "Скопировать адрес": "Copy address",
   "Новый входящий вебхук": "New incoming webhook",
   "Название вебхука": "Webhook name",
