@@ -8,6 +8,10 @@ export async function register(username, password, invite_code) {
   return api('/auth/register', 'POST', { username, password, invite_code });
 }
 
+export async function resetPassword(username, code, new_password) {
+  return api('/auth/reset-password', 'POST', {username, code, new_password});
+}
+
 export async function fetchMe() {
   return api('/users/me');
 }

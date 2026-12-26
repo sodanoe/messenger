@@ -16,7 +16,10 @@ from app.schemas.admin_users import AccountActivationRequest, AccountRoleRequest
 from app.services.admin_user_service import AdminUserService
 from app.schemas.invites import AdminInviteResponse, AdminInvitesResponse, InviteCreateRequest, InviteFilter, InviteRevokeResponse, InviteCleanupRequest, InviteCleanupResponse
 from app.services.invite_service import InviteService
-from app.core.deps import get_admin_user, get_primary_admin
+from app.core.deps import bearer_scheme, get_admin_user, get_primary_admin
+from app.core.jwt import decode_access_token
+from app.schemas.password_recovery import PasswordRecoveryIssueRequest, PasswordRecoveryIssueResponse
+from app.services.password_recovery_service import PasswordRecoveryService
 from app.core.redis_client import get_redis
 from app.schemas.common import MediaSettingsResponse
 
@@ -115,6 +118,17 @@ async def set_user_active(user_id: PathId,body: AccountActivationRequest,_=Depen
 @router.post("/users/{user_id}/revoke-sessions",status_code=204)
 async def revoke_user_sessions(user_id: PathId,admin: User = Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
     await AdminUserService(db).revoke_sessions(user_id,admin)
+
+
+@router.post("/users/{user_id}/password-reset", status_code=201, response_model=PasswordRecoveryIssueResponse)
+async def issue_password_reset(
+    user_id: PathId, body: PasswordRecoveryIssueRequest,
+    credentials=Depends(bearer_scheme), admin: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Issue a one-use recovery code for an active ordinary account."""
+    _, sid = decode_access_token(credentials.credentials)
+    return await PasswordRecoveryService(db, get_redis()).issue(admin.id, sid, user_id, body.admin_password)
 
 
 @router.patch("/users/{user_id}/role",response_model=AdminUserResponse)

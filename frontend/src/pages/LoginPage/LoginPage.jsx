@@ -1,6 +1,7 @@
 import { tr } from '../../i18n';
 import { draftStorage } from '../../utils/draftStorage';
 import BuildVersion from '../../components/BuildVersion';
+import ForgotPasswordForm from './ForgotPasswordForm';
 import { useState } from 'react';
 import { login, register } from '../../services/auth';
 import useAppStore from '../../store/useAppStore';
@@ -11,6 +12,7 @@ export default function LoginPage() {
   const [tab, setTab] = useState('login');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const [lUser, setLUser] = useState('');
   const [lPass, setLPass] = useState('');
@@ -63,20 +65,20 @@ export default function LoginPage() {
     <div className={styles.screen}>
       <div className={styles.logo}>// messenger</div>
 
-      <div className={styles.tabs}>
+      {tab !== 'reset' && <div className={styles.tabs}>
         <button
           className={`${styles.tab} ${tab === 'login' ? styles.active : ''}`}
-          onClick={() => { setTab('login'); setError(''); }}
+          onClick={() => { setTab('login'); setError(''); setNotice(''); }}
         >
           {tr("Вход")}
         </button>
         <button
           className={`${styles.tab} ${tab === 'register' ? styles.active : ''}`}
-          onClick={() => { setTab('register'); setError(''); }}
+          onClick={() => { setTab('register'); setError(''); setNotice(''); }}
         >
           {tr("Регистрация")}
         </button>
-      </div>
+      </div>}
 
       {tab === 'login' && (
         <div className={styles.form}>
@@ -103,9 +105,15 @@ export default function LoginPage() {
           <button className={styles.btn} onClick={doLogin} disabled={loading}>
             {loading ? '…' : tr("Войти")}
           </button>
+          <button type="button" className={styles.textButton} disabled={loading}
+            onClick={()=>{setTab('reset');setError('');setNotice('');setLPass('');}}>{tr("Забыли пароль?")}</button>
+          {notice && <p role="status" className={styles.success}>{notice}</p>}
         </div>
       )}
 
+      {tab === 'reset' && <ForgotPasswordForm onCancel={()=>setTab('login')} onRecovered={username=>{
+        setLUser(username);setLPass('');setError('');setTab('login');setNotice(tr("Пароль изменён. Войдите с новым паролем."));
+      }}/>}
       {tab === 'register' && (
         <div className={styles.form}>
           <div className={styles.field}>

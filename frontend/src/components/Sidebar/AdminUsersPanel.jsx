@@ -4,6 +4,7 @@ import { api } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
 import { usePagedApiList } from '../../hooks/usePagedApiList';
 import { fmtDateTime } from '../../utils/format';
+import PasswordRecoveryForm from './PasswordRecoveryForm';
 import toast from 'react-hot-toast';
 import styles from './AdminInvitesPanel.module.css';
 
@@ -25,6 +26,7 @@ export default function AdminUsersPanel() {
   const [term,setTerm] = useState('');
   const [filter,setFilter] = useState('all');
   const [busy,setBusy] = useState(false);
+  const [resetTarget,setResetTarget] = useState(null);
   useEffect(() => {
     const timer=setTimeout(()=>setTerm(query.trim()),300);
     return () => clearTimeout(timer);
@@ -69,6 +71,7 @@ export default function AdminUsersPanel() {
   return <section className={styles.panel} aria-label={tr('Управление пользователями')}>
     <h3>{tr('Пользователи')}</h3>
     <p className={styles.hint}>{tr('Деактивация отключает доступ и завершает сессии, но сохраняет сообщения, файлы и членство.')}</p>
+    {resetTarget && <PasswordRecoveryForm key={resetTarget.id} user={resetTarget} onClose={()=>setResetTarget(null)}/>}
     <input className={styles.search} aria-label={tr('Поиск пользователей')} placeholder={tr('Поиск пользователей')} value={query} maxLength={64} onChange={event=>setQuery(event.target.value)} />
     <div className={styles.toolbar}>
       <select aria-label={tr('Состояние аккаунтов')} value={filter} onChange={event=>setFilter(event.target.value)}>
@@ -89,6 +92,8 @@ export default function AdminUsersPanel() {
             <button type="button" className={user.is_active ? styles.danger : ''} disabled={busy}
               onClick={()=>toggle(user)}>{tr(user.is_active ? 'Деактивировать' : 'Активировать')}</button>
           </div>}
+          {!user.is_admin && user.is_active && <button type="button" disabled={busy || Boolean(resetTarget)}
+            onClick={()=>setResetTarget(user)}>{tr("Восстановить пароль")}</button>}
           {canManageRoles && !user.is_primary_admin && user.is_active && <div className={styles.actions}>
             {user.is_admin && <button type="button" disabled={busy} onClick={()=>revokeSessions(user)}>{tr('Завершить сеансы')}</button>}
             <button type="button" disabled={busy} className={user.is_admin ? styles.danger : ''} onClick={()=>changeRole(user)}>{tr(user.is_admin ? 'Снять роль администратора' : 'Назначить администратором')}</button>

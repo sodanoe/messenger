@@ -20,6 +20,7 @@ from app.models.user import User
 from app.repositories.invite_repo import InviteRepository
 from app.services.invite_service import InviteService
 from app.services.session_store import SessionStore
+from app.services.password_recovery_store import PasswordRecoveryStore
 from app.repositories.user_repo import UserRepository
 
 
@@ -131,6 +132,7 @@ class AuthService:
         ):
             raise HTTPException(400, "Неверный текущий пароль")
         user.password_hash = await asyncio.to_thread(_hash_password, new)
+        await PasswordRecoveryStore(redis).invalidate(user_id)
         await self.db.flush()
         # Логин берёт разделяемую блокировку этой строки до выдачи сессии.
         await revoke_all(redis, user_id)

@@ -17,6 +17,7 @@ from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.contact_repo import ContactRepository
 from app.services.token_service import revoke_all
+from app.services.password_recovery_store import PasswordRecoveryStore
 from app.ws.pubsub import publish, publish_to_many
 
 
@@ -64,6 +65,8 @@ class AdminUserService:
                 raise HTTPException(409,"Transfer channel ownership before deactivating the account")
             if await MemberRepo(self.db).last_admin_group(user_id) is not None:
                 raise HTTPException(409,"Appoint another active group administrator before deactivating the account")
+        if not user.is_bot:
+            await PasswordRecoveryStore(get_redis()).invalidate(user_id)
         user.is_active = active
         user.deactivated_at = None if active else datetime.now(timezone.utc)
         await self.db.flush()
@@ -94,6 +97,7 @@ class AdminUserService:
             raise HTTPException(409, "Manage bot API tokens instead")
         if is_server_admin(target) and not is_primary_admin(admin):
             raise HTTPException(403,"Only the primary administrator can revoke another administrator's sessions")
+        await PasswordRecoveryStore(get_redis()).invalidate(user_id)
         await revoke_all(get_redis(),user_id)
         await self.db.commit()
 
@@ -109,6 +113,7 @@ class AdminUserService:
         if desired and not user.is_active:
             raise HTTPException(409,"Cannot promote an inactive account")
         if user.is_admin != desired:
+            await PasswordRecoveryStore(get_redis()).invalidate(user_id)
             user.is_admin = desired
             await self.db.commit()
             # The target's own devices reload their privileges; no session

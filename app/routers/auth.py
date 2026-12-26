@@ -17,6 +17,8 @@ from app.schemas.identity import normalize_username
 from app.schemas.sessions import SessionListResponse
 from app.services.session_store import SessionStore
 from app.services.auth_service import AuthService
+from app.schemas.password_recovery import PasswordRecoveryRequest
+from app.services.password_recovery_service import PasswordRecoveryService
 from app.services.token_service import TokenService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -146,6 +148,15 @@ async def change_password(
         current_user.id, body.old_password, body.new_password, get_redis()
     )
     _clear_refresh_cookie(request, response)
+
+
+@router.post("/reset-password", status_code=204)
+async def reset_password(
+    body: PasswordRecoveryRequest, request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    ip = request.client.host if request.client else "unknown"
+    await PasswordRecoveryService(db, get_redis()).reset(body.username, body.code, body.new_password, ip)
 
 
 @router.post("/invite", response_model=InviteResponse)

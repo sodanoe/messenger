@@ -100,3 +100,9 @@
   max-width: 320px;
   text-align: center;
 }
+
+.textButton { background:none;border:0;color:var(--work-link);cursor:pointer;font:inherit;font-size:13px;padding:8px; }
+.textButton:disabled { opacity:.55;cursor:default; }
+.recoveryTitle { font-size:19px;color:var(--text); }
+.recoveryHint { color:var(--work-secondary);font-size:13px;line-height:1.45; }
+.success { color:var(--text);background:var(--green-bg);padding:10px;border-radius:8px;font-size:13px; }

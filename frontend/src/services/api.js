@@ -4,7 +4,7 @@ import useAppStore, { sameSession } from '../store/useAppStore';
 
 const refreshes = new Map();
 let pendingLogout = null;
-const sessionEndpoints = new Set(['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']);
+const sessionEndpoints = new Set(['/auth/login', '/auth/register', '/auth/reset-password', '/auth/refresh', '/auth/logout']);
 
 function checkSession(version) {
   useAppStore.getState().syncSession();
