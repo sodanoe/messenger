@@ -40,7 +40,7 @@ A self-hosted messenger built with FastAPI and React: private and group chats, i
 - Full-screen admin panel for invites, accounts, and sessions; the primary administrator can grant and remove delegated admin roles and issue recovery codes to ordinary users.
 - Deactivate accounts without destroying conversation history.
 - Separate bot accounts, scoped API tokens, incoming webhooks and signed outgoing webhooks (outgoing webhooks are disabled by default).
-- Image processing settings via the API.
+- Storage and media dashboard: database and accounted attachment/avatar size, filesystem capacity and retention, image quality and dimensions, primary-admin upload limit within the installation ceiling.
 
 **Interface**
 - Responsive web client and PWA manifest.

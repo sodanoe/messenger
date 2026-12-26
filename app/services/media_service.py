@@ -9,6 +9,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.redis_client import get_redis
+from app.services.media_policy import max_upload_mb
 from app.repositories.media_repo import MediaRepository
 from app.core.media_types import FILE_EXTENSION
 from app.services.attachment import attachment_name, check_file_content
@@ -31,8 +33,6 @@ class MediaService:
         """Один mget вместо N последовательных get."""
         keys = list(keys_defaults.keys())
         try:
-            from app.core.redis_client import get_redis
-
             values = await get_redis().mget(*[f"admin:media:{k}" for k in keys])
             return {
                 k: (int(v) if v else keys_defaults[k]) for k, v in zip(keys, values)
@@ -42,7 +42,7 @@ class MediaService:
             return dict(keys_defaults)
 
     async def upload(self, user_id: int, file: UploadFile) -> dict:
-        content, mime_type = await read_image(file)
+        content, mime_type = await read_image(file, await max_upload_mb(get_redis()))
         # One MGET for the actual active image settings.
         _s = await self._get_settings_bulk(
             {
@@ -71,10 +71,11 @@ class MediaService:
 
     async def upload_file(self, user_id: int, file: UploadFile) -> dict:
         name = attachment_name(file.filename or "")
-        limit = settings.MEDIA_MAX_UPLOAD_MB * 1024**2
+        max_mb = await max_upload_mb(get_redis())
+        limit = max_mb * 1024**2
         content = await file.read(limit + 1)
         if len(content) > limit:
-            raise HTTPException(413, f"File too large. Max {settings.MEDIA_MAX_UPLOAD_MB}MB")
+            raise HTTPException(413, f"File too large. Max {max_mb}MB")
         if not await asyncio.to_thread(check_file_content, content, Path(name).suffix.lower()):
             raise HTTPException(415, "Attachment contents do not match a supported format")
         return await self._store(user_id, content, FILE_EXTENSION, name)

@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 
 PROFILE_KEY = re.compile(r"profile:status:[1-9][0-9]*\Z")
 READ_KEY = re.compile(r"chat:reads:[1-9][0-9]*\Z")
-SETTINGS_KEYS = {"admin:media:quality", "admin:media:max_size", "admin:media:colors"}
+SETTINGS_KEYS = {"admin:media:quality", "admin:media:max_size", "admin:media:colors", "admin:media:max_upload_mb"}
 FIELDS = re.compile(r"(?:start|[1-9][0-9]*)\Z")
 DIGITS = re.compile(r"[0-9]+\Z")
 
@@ -31,6 +31,8 @@ def validate_state(state):
         elif key in SETTINGS_KEYS:
             if not isinstance(value, str) or not DIGITS.fullmatch(value):
                 raise ValueError("Invalid media setting")
+            if key == "admin:media:max_upload_mb" and (len(value) > 9 or int(value) < 1):
+                raise ValueError("Invalid upload limit")
         elif READ_KEY.fullmatch(key):
             if not isinstance(value, dict) or not value or any(
                 not FIELDS.fullmatch(field) or not isinstance(position, str)

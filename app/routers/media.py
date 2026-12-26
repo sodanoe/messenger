@@ -1,5 +1,5 @@
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +9,8 @@ from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
 from app.models.user import User
 from app.schemas.common import MediaResponse
+from app.schemas.storage import UploadPolicyResponse
+from app.services.media_policy import max_upload_mb
 from app.core.media_types import IMAGE_MIMES
 from app.services.media_access_service import MediaAccessService
 from app.services.media_service import MediaService
@@ -35,6 +37,13 @@ async def upload_file(
 ):
     await rate_limit(get_redis(), f"media:upload-attempts:{current_user.id}", 120)
     return await MediaService(db).upload_file(current_user.id, file)
+
+
+@router.get("/policy", response_model=UploadPolicyResponse)
+async def upload_policy(response: Response, _=Depends(get_current_user)):
+    limit = await max_upload_mb(get_redis())
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"max_upload_mb": limit, "max_upload_bytes": limit * 1024**2}
 
 
 @router.get(

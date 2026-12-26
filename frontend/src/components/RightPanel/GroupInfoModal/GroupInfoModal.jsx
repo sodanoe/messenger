@@ -11,7 +11,7 @@ import {
   renameGroup,
   setGroupArchived,
 } from '../../../services/groups';
-import { api, IMAGE_ACCEPT } from '../../../services/api';
+import { checkUploadPolicy, api, IMAGE_ACCEPT } from '../../../services/api';
 import { leaveChannel, transferChannelOwnership, updateChannel } from '../../../services/channels';
 import MemberInvitePanel from './MemberInvitePanel';
 import ConversationMetadataForm from './ConversationMetadataForm';
@@ -105,9 +105,12 @@ export default function GroupInfoModal({ onClose }) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    const {sessionVersion} = useAppStore.getState();
     const body = new FormData();
     body.append('file', file);
     try {
+      await checkUploadPolicy(file);
+      if (useAppStore.getState().sessionVersion !== sessionVersion) return;
       await api('/chats/' + groupId + '/avatar', 'POST', body);
       await refreshChats();
       toast.success(tr("Фото группы обновлено"));

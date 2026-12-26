@@ -6,7 +6,7 @@ import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { startsSenderGroup } from '../../../utils/chatPresentation';
-import { ATTACHMENT_ACCEPT, uploadMedia } from '../../../services/api';
+import { ATTACHMENT_ACCEPT, checkUploadPolicy, uploadMedia } from '../../../services/api';
 import { getThread, listThreads, setThreadFollow, markThreadRead } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
 import { deleteMessage, promptEditMessage, copyMessageLink } from '../../../services/messages';
@@ -297,7 +297,10 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     setUploading(true);
     useAppStore.getState().beginComposerOperation(sessionVersion);
     try {
-      const media = await uploadMedia(file);
+      const policy = await checkUploadPolicy(file);
+      const state = useAppStore.getState();
+      if (!mounted.current || state.sessionVersion !== sessionVersion || state.chatVersion !== chatVersion) return;
+      const media = await uploadMedia(file, policy);
       saveDraft({ media, retry: null });
     } catch (e) { if (mounted.current) toast.error(e.message); }
     finally { useAppStore.getState().endComposerOperation(sessionVersion); if (mounted.current) setUploading(false); }

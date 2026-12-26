@@ -105,7 +105,7 @@ export async function api(path, method = 'GET', body = null, _retry = true, sign
   }
 
   if (r.status === 204) return null;
-  const data = path.startsWith('/media/') && method === 'GET'
+  const data = path.startsWith('/media/') && path !== '/media/policy' && method === 'GET'
     ? await r.blob() : await r.json();
   checkSession(sessionVersion);
   return data;
@@ -125,10 +125,41 @@ export function isImageUpload(file) {
     || /\.(jpe?g|png|gif|webp|heic|heif)$/i.test(file.name);
 }
 
-export function uploadMedia(file) {
-  return uploadFile(isImageUpload(file) ? '/media/upload' : '/media/files', file);
+// The UI checks the current shared limit before sending any bytes. The
+// server independently enforces it, even if the setting changes in flight.
+function validateUploadPolicy(file, policy) {
+  if (!Number.isSafeInteger(policy.max_upload_bytes) || policy.max_upload_bytes < 1 ||
+      policy.max_upload_bytes !== policy.max_upload_mb * 1024**2) {
+    throw new Error(tr("Не удалось получить лимит загрузки"));
+  }
+  if (file.size > policy.max_upload_bytes) {
+    throw new Error(tr("Файл слишком большой (макс {} MiB)",policy.max_upload_mb));
+  }
+  return policy;
 }
 
-export function uploadAvatar(file) {
+export async function checkUploadPolicy(file) {
+  return validateUploadPolicy(file, await api('/media/policy'));
+}
+
+export function uploadMedia(file, knownPolicy = null) {
+  const {sessionVersion} = useAppStore.getState();
+  const upload = () => {
+    checkSession(sessionVersion);
+    return uploadFile(isImageUpload(file) ? '/media/upload' : '/media/files', file);
+  };
+  if (knownPolicy !== null) {
+    // The composer has already checked its chat/session after preflight.
+    // Avoid yielding again before api captures that session.
+    validateUploadPolicy(file, knownPolicy);
+    return upload();
+  }
+  return checkUploadPolicy(file).then(upload);
+}
+
+export async function uploadAvatar(file) {
+  const {sessionVersion} = useAppStore.getState();
+  await checkUploadPolicy(file);
+  checkSession(sessionVersion);
   return uploadFile('/users/me/avatar', file);
 }

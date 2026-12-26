@@ -20,12 +20,12 @@ test('При смене чата прежний адресат цитаты сб
 
 test('Загрузка из A завершилась в B и не поменяла его вложение', async () => {
   const pending = Promise.withResolvers();
-  const env = await setup(() => pending.promise);
+  const env = await setup(url => url === "/media/policy" ? Response.json({max_upload_mb:20,max_upload_bytes:20*1024**2}) : pending.promise);
   env.get().setCurrentChat(env.group);
   const { useMediaUpload } = await env.load('hooks/useMediaUpload.js');
   const upload = useMediaUpload().handleFile(new File(['A'], 'a.png', { type: 'image/png' }));
   await tick();
-  assert.equal(env.calls[0].url, '/media/upload');
+  assert.deepEqual(env.calls.map(call=>call.url), ['/media/policy','/media/upload']);
   env.get().setCurrentChat(env.direct);
   env.get().setPendingMedia({ id: 22 });
   pending.resolve(Response.json({ id: 11, url: 'a.png' }));
@@ -136,4 +136,34 @@ test('Первая отправка повторяет тот же ключ бе
   assert.equal(result.chat_id, 99);
   assert.deepEqual(keys, ['fixed-key', 'fixed-key']);
   assert.equal(env.calls.length, 2);
+});
+
+test('Upload policy rejects an oversized file locally without clearing an existing attachment', async () => {
+  const env = await setup(url => {
+    assert.equal(url,'/media/policy');
+    return Response.json({max_upload_mb:1,max_upload_bytes:1024**2});
+  });
+  env.get().setCurrentChat(env.group);
+  env.get().setPendingMedia({id:42});
+  const {useMediaUpload} = await env.load('hooks/useMediaUpload.js');
+  await useMediaUpload().handleFile(new File([new Uint8Array(1024**2+1)],'large.txt',{type:'text/plain'}));
+  assert.deepEqual(env.calls.map(call=>call.url),['/media/policy']);
+  assert.equal(env.get().pendingMedia.id,42);
+  assert.equal(env.get().isUploading,false);
+  assert.equal(env.toasts.at(-1)?.type,"error");
+  assert.match(env.toasts.at(-1)?.message,/1 MiB/);
+});
+
+test('Switching chats before the upload policy returns never sends the file', async () => {
+  const policy = Promise.withResolvers();
+  const env = await setup(() => policy.promise);
+  env.get().setCurrentChat(env.group);
+  const {useMediaUpload} = await env.load('hooks/useMediaUpload.js');
+  const upload = useMediaUpload().handleFile(new File(['A'],'a.txt',{type:'text/plain'}));
+  await tick();
+  env.get().setCurrentChat(env.direct);
+  policy.resolve(Response.json({max_upload_mb:1,max_upload_bytes:1024**2}));
+  await upload;
+  assert.deepEqual(env.calls.map(call=>call.url),['/media/policy']);
+  assert.equal(env.get().pendingMedia,null);
 });

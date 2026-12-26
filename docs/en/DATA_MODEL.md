@@ -234,6 +234,8 @@ UNIQUE(chat_id,sender_id,client_id) protects repeat send; (chat_id,version) inde
 | admin:media:quality | string | none | JPEG quality override |
 | admin:media:max_size | string | none | Max dimension override |
 | admin:media:colors | string | none | Legacy compatibility setting |
+| admin:media:max_upload_mb | string | none | Active upload limit, no higher than installation ceiling; backed up |
+| admin:storage:overview:v1 | JSON | 30 s | Aggregate DB/attachment/avatar/filesystem sample; excluded from backup |
 | login:attempts:ip:{ip}, login:attempts:account:{digest}, login:attempts:pair:{ip}:{digest} | string | 60 seconds | Atomic login counters and username digest |
 | register:attempts:{ip}, ws:ticket-requests:{user_id} | string | 60 seconds | Registration/WS ticket limits |
 | media:upload-attempts:{user_id}, emoji:upload-attempts:{user_id}, search:attempts:{user_id} | string | 60 seconds | Per-account resource limits |

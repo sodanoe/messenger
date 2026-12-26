@@ -52,6 +52,7 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     client.headers['Authorization'] = 'Bearer '+token
     client.patch('/users/me',json={'username':'admin','status':'Restored status'}).raise_for_status()
     client.patch('/admin/media-settings',json={'quality':77}).raise_for_status()
+    client.patch('/admin/storage-policy',json={'max_upload_mb':7}).raise_for_status()
     invite = client.post('/auth/invite').raise_for_status().json()['code']
     peer_name, peer_password = 'restore-peer', 'restore-peer-test-1234'
     peer_token = client.post('/auth/register',json={'username':peer_name,'password':peer_password,'invite_code':invite}).raise_for_status().json()['access_token']
@@ -161,6 +162,7 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
         client.headers['Authorization']='Bearer '+token
         assert client.get('/users/me').raise_for_status().json()['status']=='Restored status'
         assert client.get('/admin/media-settings').raise_for_status().json()['quality']==77
+        assert client.get('/media/policy').raise_for_status().json()=={'max_upload_mb':7,'max_upload_bytes':7*1024**2}
         history=client.get(f'/chats/{fixture["chat"]}/messages?scope=timeline&mark_read=false').raise_for_status().json()['messages']
         assert history[0]['content']=='Encrypted restore fixture' and history[0]['id']==fixture['id']
         assert hashlib.sha256(client.get(fixture['url']).raise_for_status().content).hexdigest()==fixture['sha']

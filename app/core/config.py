@@ -35,7 +35,7 @@ class Settings(BaseSettings):
 
     MEDIA_DIR: str = "/app/media"
 
-    MEDIA_MAX_UPLOAD_MB: int = 20
+    MEDIA_MAX_UPLOAD_MB: int = Field(20, ge=1)
 
     MEDIA_STORAGE_LIMIT_MB: int = Field(2048, ge=1)
 

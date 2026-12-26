@@ -29,6 +29,7 @@ export async function setup(respond) {
   const storage = new Map();
   const calls = [];
   const notifications = [];
+  const toasts = [];
   const sockets = [];
   const effects = [];
   class MockSocket {
@@ -76,7 +77,7 @@ export async function setup(respond) {
       useRef: current => ({ current }),
       useEffect: fn => effects.push(fn),
     }],
-    ['react-hot-toast', { default: () => {} }],
+    ['react-hot-toast', { default: Object.assign(() => {}, { error: message => toasts.push({type:'error',message}), success: message => toasts.push({type:'success',message}) }) }],
     [resolve(root, 'hooks/useNotifications.js'), {
       useNotifications: () => ({ notifyUser: (...args) => notifications.push(args) }),
     }],
@@ -125,6 +126,6 @@ export async function setup(respond) {
     assert.equal(sockets.length, 1, 'Expected one WebSocket');
     return sockets[0];
   }
-  return { get, direct, group, calls, notifications, load, connect, storage };
+  return { get, direct, group, calls, notifications, toasts, load, connect, storage };
 }
 export {tick};

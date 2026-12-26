@@ -7,6 +7,8 @@ from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.redis_client import get_redis
+from app.services.media_policy import max_upload_mb
 from app.models.avatar import ChatAvatar, UserAvatar
 from app.repositories.media_repo import MediaRepository
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
@@ -100,7 +102,7 @@ class AvatarService:
         file: UploadFile,
         subfolder: str,
     ) -> dict:
-        content, mime_type = await read_image(file)
+        content, mime_type = await read_image(file, await max_upload_mb(get_redis()))
 
         # Uses the same bounded image processor as regular uploads.
         try:

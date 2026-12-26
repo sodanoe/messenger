@@ -241,6 +241,8 @@ erDiagram
 | `admin:media:quality` | string | нет | Переопределение качества JPEG |
 | `admin:media:max_size` | string | нет | Переопределение максимальной стороны |
 | `admin:media:colors` | string | нет | Legacy-настройка, сохраняется для совместимости |
+| `admin:media:max_upload_mb` | string | нет | Действующий предел загрузки не выше потолка установки; включается в бэкап |
+| `admin:storage:overview:v1` | JSON | 30 с | Агрегированная статистика БД/вложений/аватаров/ФС; не бэкапируется |
 | `login:attempts:ip:{ip}`, `login:attempts:account:{digest}`, `login:attempts:pair:{ip}:{digest}` | string | 60 секунд | Атомарные счётчики входа; digest имени |
 | `register:attempts:{ip}`, `ws:ticket-requests:{user_id}` | string | 60 секунд | Лимиты регистрации/WS-тикетов |
 | `media:upload-attempts:{user_id}`, `emoji:upload-attempts:{user_id}`, `search:attempts:{user_id}` | string | 60 секунд | Лимиты ресурсов на пользователя |

@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {setup, tick} from './support.mjs';
 
 test('Аватар отправляется на существующий маршрут в поле file', async () => {
-  const env = await setup(() => Response.json({ id: 1, url: '/media/avatars/users/test.jpg' }));
+  const env = await setup(url => url === '/media/policy' ? Response.json({max_upload_mb:20,max_upload_bytes:20*1024**2}) : Response.json({ id: 1, url: '/media/avatars/users/test.jpg' }));
   const { uploadAvatar } = await env.load('services/api.js');
   await uploadAvatar(new File(['stub'], 'test.jpg', { type: 'image/jpeg' }));
-  assert.equal(env.calls.length, 1);
-  const { url, opts } = env.calls[0];
+  assert.equal(env.calls.length, 2);
+  assert.equal(env.calls[0].url, '/media/policy');
+  const { url, opts } = env.calls[1];
   assert.equal(url, '/users/me/avatar');
   assert.equal(opts.method, 'POST');
   assert.equal(opts.body.get('file')?.name, 'test.jpg');

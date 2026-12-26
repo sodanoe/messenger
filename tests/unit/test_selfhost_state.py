@@ -37,6 +37,10 @@ class SelfhostState(unittest.TestCase):
     def test_never_restore_sessions_or_tickets(self):
         state = {"profile:status:12": "test", "admin:media:quality": "60", "chat:reads:1": {"start": "0", "12": "10"}}
         self.assertEqual(validate_state(state), state)
+        self.assertEqual(validate_state({**state, "admin:media:max_upload_mb":"1"})["admin:media:max_upload_mb"], "1")
+        for value in ("0", "-1", "abc", "1000000000"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                validate_state({**state, "admin:media:max_upload_mb":value})
         for key in ("refresh:12:test", "session:version:12", "ws:ticket:test", "ws:pending:12", "login:attempts:127.0.0.1"):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 validate_state({**state, key: "test"})

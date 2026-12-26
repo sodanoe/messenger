@@ -1,6 +1,6 @@
 import { tr } from '../i18n';
 import { useEffect } from 'react';
-import { isImageUpload, uploadMedia } from '../services/api';
+import { checkUploadPolicy, isImageUpload, uploadMedia } from '../services/api';
 import useAppStore from '../store/useAppStore';
 import toast from 'react-hot-toast';
 
@@ -8,13 +8,15 @@ async function handleFile(file) {
   const state = useAppStore.getState();
   const {setPendingMedia, setIsUploading, removePendingMedia} = state;
   if (!file || !state.currentChat || state.currentChat.archived || state.currentChat.peer_active === false || state.isUploading || state.directDraftSends[state.currentChat.id]) return;
-  const isCurrent = () => useAppStore.getState().chatVersion === state.chatVersion;
-  if (file.size > 20 * 1024 * 1024) {
-    toast.error(tr("Файл слишком большой (макс 20MB)"));
-    return;
-  }
+  const isCurrent = () => {
+    const live = useAppStore.getState();
+    return live.sessionVersion === state.sessionVersion && live.chatVersion === state.chatVersion;
+  };
+  let staged = false;
   setIsUploading(true);
   try {
+    const policy = await checkUploadPolicy(file);
+    if (!isCurrent()) return;
     const previewUrl = isImageUpload(file) ? await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -23,13 +25,14 @@ async function handleFile(file) {
       reader.readAsDataURL(file);
     }) : null;
     if (!isCurrent()) return;
+    staged = true;
     setPendingMedia({ id: null, url: null, previewUrl, original_name: file.name, size: file.size });
-    const data = await uploadMedia(file);
+    const data = await uploadMedia(file, policy);
     if (isCurrent()) setPendingMedia({ ...data, previewUrl });
   } catch (e) {
     if (!isCurrent()) return;
     toast.error("" + tr("Ошибка загрузки:") + " " + e.message);
-    removePendingMedia();
+    if (staged) removePendingMedia();
   } finally {
     if (isCurrent()) setIsUploading(false);
   }

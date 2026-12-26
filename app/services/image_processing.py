@@ -14,13 +14,15 @@ IMAGE_EXECUTOR = ThreadPoolExecutor(max_workers=2)
 register_heif_opener()
 
 
-async def read_image(file: UploadFile) -> tuple[bytes, str]:
-    content = await file.read(settings.MEDIA_MAX_UPLOAD_MB * 1024 * 1024 + 1)
+async def read_image(file: UploadFile, max_mb: int | None = None) -> tuple[bytes, str]:
+    max_mb = settings.MEDIA_MAX_UPLOAD_MB if max_mb is None else max_mb
+    limit = max_mb * 1024**2
+    content = await file.read(limit + 1)
 
-    if len(content) > settings.MEDIA_MAX_UPLOAD_MB * 1024 * 1024:
+    if len(content) > limit:
         raise HTTPException(
             status_code=413,
-            detail=f"File too large. Max {settings.MEDIA_MAX_UPLOAD_MB}MB",
+            detail=f"File too large. Max {max_mb}MB",
         )
 
     mime_type = guess_mime(content[:1024])

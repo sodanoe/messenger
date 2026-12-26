@@ -4,7 +4,7 @@ Admin API — приглашения и настройки медиа (Redis ove
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,10 @@ from app.core.jwt import decode_access_token
 from app.schemas.password_recovery import PasswordRecoveryIssueRequest, PasswordRecoveryIssueResponse
 from app.services.password_recovery_service import PasswordRecoveryService
 from app.core.redis_client import get_redis
+from app.core.rate_limit import rate_limit
+from app.schemas.storage import StorageOverviewResponse, UploadPolicyRequest, UploadPolicyResponse
+from app.services.media_policy import UPLOAD_LIMIT_KEY, effective_limit, update_upload_limit
+from app.services.storage_service import StorageService
 from app.schemas.common import MediaSettingsResponse
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -40,13 +44,14 @@ async def get_media_settings(_=Depends(get_admin_user)):
         pipe.get("admin:media:quality")
         pipe.get("admin:media:max_size")
         pipe.get("admin:media:colors")
-        q, s, c = await pipe.execute()
+        pipe.get(UPLOAD_LIMIT_KEY)
+        q, s, c, upload_limit = await pipe.execute()
     return {
         "quality": int(q) if q else settings.MEDIA_QUALITY,
         "max_size": int(s) if s else settings.MEDIA_MAX_SIZE,
         "colors": int(c) if c else settings.MEDIA_COLORS,
         "ttl_days": settings.MEDIA_TTL_DAYS,
-        "max_upload_mb": settings.MEDIA_MAX_UPLOAD_MB,
+        "max_upload_mb": effective_limit(upload_limit),
     }
 
 
@@ -62,6 +67,30 @@ async def update_media_settings(body: MediaSettings, _=Depends(get_admin_user)):
         if body.colors is not None:
             pipe.set("admin:media:colors", body.colors)
         await pipe.execute()
+
+
+@router.get("/storage", response_model=StorageOverviewResponse)
+async def storage_overview(
+    response: Response,
+    admin: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Aggregated storage and policy, without private paths or file records."""
+    redis = get_redis()
+    await rate_limit(redis, f"admin:storage:read:{admin.id}", 12)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await StorageService(db, redis).overview()
+
+
+@router.patch("/storage-policy", response_model=UploadPolicyResponse)
+async def storage_policy(
+    body: UploadPolicyRequest, response: Response, admin: User = Depends(get_primary_admin),
+):
+    redis = get_redis()
+    await rate_limit(redis, f"admin:storage:write:{admin.id}", 10)
+    limit = await update_upload_limit(redis, body.max_upload_mb)
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"max_upload_mb": limit, "max_upload_bytes": limit * 1024**2}
 
 
 @router.get("/invites",response_model=AdminInvitesResponse)

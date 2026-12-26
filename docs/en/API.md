@@ -552,7 +552,7 @@ multipart/form-data, file field. 200:
 }
 ```
 
-413 exceeds MEDIA_MAX_UPLOAD_MB, 415 not image, 400 corrupt file.
+413 exceeds the active upload limit, 415 not image, 400 corrupt file.
 
 ### POST /media/files
 
@@ -599,6 +599,16 @@ multipart/form-data shortcode,file. 201 {id,shortcode,url,can_delete}. 512 KiB, 
 
 ## 11. Administration
 
+### GET /admin/storage
+
+Any administrator. Sample cached for 30 seconds; no paths or individual user data: `sampled_at`, `database_bytes`, `attachment_bytes`, `attachment_count`, `avatar_bytes`, `disk_total_bytes`, `disk_used_bytes`, `disk_free_bytes`. Filesystem fields are null if unavailable. Accounted attachments and avatars match the quota, excluding stickers and orphans. Do not add database size to filesystem usage. Live settings: `max_upload_mb`, `hard_max_upload_mb`, `storage_limit_mb`, `user_limit_mb`, `min_free_mb`, `ttl_days`, `unattached_ttl_hours`. 12 requests per minute per administrator.
+
+### PATCH /admin/storage-policy
+
+Primary administrator only, body `{"max_upload_mb": 10}` or `{"max_upload_mb": null}` to restore the installation default. Integer 1 through `MEDIA_MAX_UPLOAD_MB`, cannot raise the ceiling; 200 response with `max_upload_mb` and `max_upload_bytes`. Shared across workers for new attachments and avatars and retained in normal backups. 10 requests per minute per administrator.
+
+Authenticated GET /media/policy returns the same two fields for any user. The client checks before uploading, while the server independently validates actual bytes. If the policy cannot be retrieved, uploads fail closed; the separate sticker limit remains.
+
 ### GET /admin/media-settings
 
 ```json
@@ -617,7 +627,7 @@ multipart/form-data shortcode,file. 201 {id,shortcode,url,can_delete}. 512 KiB, 
 { "quality": 70, "max_size": 1280, "colors": 96 }
 ```
 
-204; Redis overrides quality and max_size apply to new images without restart. colors (8–256) legacy compatibility, no effect on present JPEG/GIF processing. quality 1–95, max_size 64–4096.
+204; the GET field max_upload_mb is the active limit. Redis overrides quality and max_size apply to new images without restart. colors (8–256) legacy compatibility, no effect on present JPEG/GIF processing. quality 1–95, max_size 64–4096.
 
 ## 12. WebSocket
 
