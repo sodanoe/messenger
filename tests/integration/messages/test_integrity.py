@@ -131,7 +131,7 @@ def test_pagination_messages(client, make_user):
             f"/chats/{chat_id}/messages",
             json={"content": f"msg {i}"},
             headers=auth(alice["token"]),
-        )
+        ).raise_for_status()
 
     # API использует cursor-пагинацию (limit захардкожен = 50 в PAGE_SIZE)
     # Проверяем что сообщения вообще возвращаются в правильном порядке

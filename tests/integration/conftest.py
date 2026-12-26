@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from tests.support.api import ADMIN_PASSWORD, ADMIN_USERNAME, BASE_URL, auth
+from tests.support.qa import disposable_stack
 
 
 @pytest.fixture
@@ -29,7 +30,11 @@ def redis_client():
 def client():
     if not os.environ.get("BASE_URL"):
         pytest.fail("Set BASE_URL to the disposable test API, never production")
-    with httpx.Client(base_url=BASE_URL, timeout=10) as c:
+    # The disposable deploy gate shares a small host with build/test workers.
+    # A transport read deadline is not a product latency assertion; assertions
+    # and the connect deadline remain unchanged. No retries for failed assertions.
+    timeout = httpx.Timeout(10, read=20) if disposable_stack(os.environ) else 10
+    with httpx.Client(base_url=BASE_URL, timeout=timeout) as c:
         yield c
 
 
