@@ -36,6 +36,87 @@ def measure(page):
     }""")
 
 
+def mobile_geometry(page, group_id, long_id, width):
+    """Actual mobile DOM geometry, including the widest supported badge strings."""
+    page.set_viewport_size({"width": width, "height": 844})
+    stats = page.locator("aside").evaluate("""(aside, ids) => {
+        const rect = el => el.getBoundingClientRect();
+        const style = el => getComputedStyle(el);
+        const size = el => Math.round(rect(el).height);
+        const fits = el => el.scrollWidth <= el.clientWidth + 1;
+        const list = aside.querySelector('[data-sidebar-list]');
+        const sections = [...list.querySelectorAll('[data-sidebar-section]')];
+        const header = aside.firstElementChild;
+        const title = header.firstElementChild;
+        const nav = aside.querySelector('[data-quick-navigation]');
+        const buttons = [...nav.querySelectorAll('button')];
+        const labels = buttons.slice(0, 2).map(b => b.querySelector('span:not([aria-hidden])'));
+        const badges = [...nav.querySelectorAll('[data-nav-count]')];
+        const row = list.querySelector('[data-chat-row="'+ids.group+'"]');
+        const long = list.querySelector('[data-chat-row="'+ids.long+'"]');
+        const item = row.firstElementChild;
+        const avatar = item.firstElementChild.firstElementChild;
+        const getName = row => row.firstElementChild.lastElementChild.firstElementChild.firstElementChild;
+        const longName = getName(long);
+        const originals = badges.map(b => b.textContent);
+        let stress;
+        try {
+            // The real thread and mention components have real badge nodes.
+            // Stress their documented maximum text synchronously for layout only;
+            // this is not a claim about backend unread counts.
+            badges.forEach(b => b.textContent = '999+');
+            stress = {
+                nav: fits(nav),
+                buttons: buttons.every(fits),
+                labels: labels.every(l => rect(l).width > 0 && fits(l)),
+                badges: badges.length === 2 && badges.every(fits),
+                contained: buttons.every(b => rect(b).left >= rect(nav).left - 1
+                    && rect(b).right <= rect(nav).right + 1)
+            };
+        } finally {
+            badges.forEach((b, i) => b.textContent = originals[i]);
+        }
+        const headers = sections.map(s => s.firstElementChild);
+        const rowHeights = [...list.querySelectorAll('[data-chat-row] > button:first-child')].map(size);
+        return {
+            width: innerWidth,
+            docFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+            listFits: fits(list), navFits: fits(nav), headerFits: fits(header),
+            titleFits: fits(title), titleFont: parseFloat(style(title).fontSize),
+            headerTargets: [...header.querySelectorAll('button')].map(b => [rect(b).width, rect(b).height]),
+            navFont: parseFloat(style(buttons[0]).fontSize),
+            navTargets: buttons.map(b => [rect(b).width, rect(b).height]),
+            navTops: buttons.map(b => rect(b).top),
+            labels: labels.map(l => ({width: rect(l).width, fits: fits(l)})),
+            stress,
+            rowHeights, rowFont: parseFloat(style(getName(row)).fontSize),
+            avatar: [rect(avatar).width, rect(avatar).height],
+            sectionFont: parseFloat(style(headers[0].querySelector('h3')).fontSize),
+            sectionHeights: headers.map(size),
+            listInset: rect(sections[0]).top - rect(list).top,
+            sectionGaps: sections.slice(1).map((sect, i) => rect(sect).top - rect(sections[i]).bottom),
+            headerRowGaps: sections.filter(s => s.querySelector('[data-chat-row]')).map(s =>
+                rect(s.querySelector('[data-chat-row]')).top - rect(s.firstElementChild).bottom),
+            longClipped: longName.scrollWidth > longName.clientWidth,
+            ellipsis: style(longName).textOverflow === 'ellipsis' && style(longName).whiteSpace === 'nowrap',
+        };
+    }""", {"group": group_id, "long": long_id})
+    assert stats["width"] == width, stats
+    assert all(stats[k] for k in ("docFits", "listFits", "navFits", "headerFits", "titleFits")), stats
+    assert stats["titleFont"] >= 18 and stats["navFont"] >= 14 and stats["rowFont"] >= 16, stats
+    assert stats["sectionFont"] >= 13 and min(stats["sectionHeights"]) >= 36, stats
+    assert all(w >= 44 and h >= 44 for w, h in stats["headerTargets"] + stats["navTargets"]), stats
+    assert min(stats["rowHeights"]) >= 44 and max(stats["rowHeights"]) <= 46, stats
+    assert min(stats["avatar"]) >= 32, stats
+    assert max(stats["navTops"]) - min(stats["navTops"]) < 2, stats
+    assert all(label["width"] > 0 and label["fits"] for label in stats["labels"]), stats
+    assert all(stats["stress"].values()), stats
+    assert stats["listInset"] <= 4 and max(stats["sectionGaps"], default=0) <= 2, stats
+    assert max(stats["headerRowGaps"], default=0) <= 2, stats
+    assert stats["longClipped"] and stats["ellipsis"], stats
+    return stats
+
+
 def main():
     directory = os.getenv("UI_BASELINE_DIR")
     output = Path(directory) if directory else None
@@ -240,14 +321,26 @@ def main():
                     ).to_have_attribute("aria-expanded", "true")
                     expect(channels.locator("[data-section-unread]")).to_have_count(0)
                     if name == "desktop":
-                        page.locator("aside").get_by_text("Дизайн", exact=True).click()
+                        selected = page.locator(f'[data-chat-row="{chats[8]}"]')
+                        selected.locator("button").first.click()
                         expect(page.locator("[data-message-scroll]")).to_be_visible()
+                        expect(selected).to_have_attribute("data-selected", "true")
+                        assert selected.evaluate("el=>getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'")
+                        selected.hover()
+                        action = selected.locator("button").last
+                        expect(action).to_have_css("opacity", "1")
+                        selected.locator("button").first.focus()
+                        page.keyboard.press("Tab")
+                        expect(action).to_be_focused()
+                        assert action.evaluate("el=>el.matches(':focus-visible') && parseFloat(getComputedStyle(el).outlineWidth)>=2")
                     expect(page.locator('[data-quick-nav="threads"] [data-nav-count]')).to_have_text('101')
                     expect(page.locator('[data-quick-nav="mentions"] [data-nav-count]')).to_have_text('1')
                     page.wait_for_timeout(100)
                     results[name] = measure(page)
                     min_rows = 15 if name == "desktop" else 11
                     assert results[name]["visible"] >= min_rows, results[name]
+                    if name == "desktop":
+                        assert results[name]["rowHeight"] == 32, results[name]
                     if output:
                         page.screenshot(path=str(output / f"after-{name}.png"))
                     if name == "mobile":
@@ -256,7 +349,13 @@ def main():
                         if output:
                             page.screenshot(path=str(output / "after-mobile-chat.png"))
                         page.get_by_role("button", name="‹", exact=True).click()
-                        for narrow in (320, 360):
+                        results["mobileGeometry"] = {}
+                        for narrow in (320, 360, 390):
+                            results["mobileGeometry"][str(narrow)] = mobile_geometry(
+                                page, chats[8], chats[17], narrow
+                            )
+                            if output:
+                                page.screenshot(path=str(output / f"after-mobile-{narrow}.png"))
                             page.set_viewport_size({"width": narrow, "height": 844})
                             bar = page.locator("[data-quick-navigation]")
                             assert bar.evaluate(
@@ -323,7 +422,7 @@ def main():
             )
         print("BASELINE", json.dumps(results, ensure_ascii=False))
         print(
-            "PASS: compact sidebar desktop/mobile row counts, badges, long press, disclosure persistence, filter/catalog and narrow viewport"
+            "PASS: compact sidebar desktop/mobile row counts, larger mobile typography/avatar, 44px targets, 320/360/390px labels & widest badges, minimal section gaps, long-name ellipsis, long press, focus/selection, disclosure/filter/catalog"
         )
     finally:
         for c in chats:

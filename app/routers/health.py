@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.redis_client import get_redis
 from app.crypto.service import decrypt_text, validate_key
-from app.models import ChatMessage, OutgoingWebhook
+from app.models import ChatMessage, OutgoingWebhook, User
 from app.scripts.bootstrap_db import REVISION
 
 router = APIRouter(prefix="/health", tags=["health"])
@@ -56,6 +56,14 @@ async def check_dependencies():
     async with AsyncSessionLocal() as db:
         if await db.scalar(text("SELECT version_num FROM alembic_version")) != REVISION:
             raise RuntimeError("Unexpected database revision")
+        # A migrated but uninitialized database must not receive client traffic.
+        # The primary owner is identified by the configured username, not is_admin.
+        if await db.scalar(select(User.id).where(
+            User.username == settings.ADMIN_USERNAME,
+            User.is_active.is_(True),
+            User.is_bot.is_(False),
+        )) is None:
+            raise RuntimeError("Primary owner unavailable")
         await check_key(db)
     if not await get_redis().ping():
         raise RuntimeError("Redis unavailable")

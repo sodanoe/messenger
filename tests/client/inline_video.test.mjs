@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { inlineVideoType, MAX_INLINE_VIDEO_BYTES, videoBlob } from '../../frontend/src/utils/inlineVideo.js';
+import { inlineVideoType, MAX_INLINE_VIDEO_BYTES, videoBlob, videoNameParts } from '../../frontend/src/utils/inlineVideo.js';
 
 const path='/media/2026/12/26/0123456789abcdef0123456789abcdef.bin';
 const fixture=ext=>readFile(new URL('../fixtures/inline-video.'+ext,import.meta.url));
@@ -24,5 +24,16 @@ test('opaque authenticated bytes become only a checked video blob',async()=>{
     await assert.rejects(videoBlob(attachment,new Blob([raw],{type:'text/html'})));
     await assert.rejects(videoBlob({...attachment,size:raw.length-1},new Blob([raw],{type:'application/octet-stream'})));
     await assert.rejects(videoBlob(attachment,new Blob([Buffer.alloc(raw.length)],{type:'application/octet-stream'})));
+  }
+});
+
+test('video display preserves original names and ends with the actual extension',()=>{
+  for (const [name,tail] of [
+    ['AQO-long-file-LmN.mp4','LmN.mp4'], ['sample.WEBM','ple.WEBM'],
+    ['a.mp4','.mp4'], ['🎥1📹2.mp4','1📹2.mp4'],
+  ]) {
+    const [start,end]=videoNameParts(name);
+    assert.equal(start+end,name);
+    assert.equal(end,tail);
   }
 });

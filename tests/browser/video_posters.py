@@ -1,4 +1,5 @@
 """A first frame is generated on upload or first owner playback, not fetched as video."""
+import hashlib
 import os
 from pathlib import Path
 
@@ -6,7 +7,37 @@ from playwright.sync_api import expect, sync_playwright
 
 from tests.browser.support import account, api, call, cleanup_users, sign_in
 
+LONG_NAME="AQO"+"abcdefghij"*16+"LmN.mp4"
 VIDEO=Path(__file__).resolve().parents[1]/"fixtures"/"inline-video.mp4"
+
+
+def single_card(row, name, size, poster):
+    card=row.locator("[data-video-card]")
+    expect(card).to_have_count(1)
+    play=card.get_by_role("button",name=f"Воспроизвести видео {name}")
+    download=card.get_by_role("button",name=f"Скачать {name}")
+    expect(play).to_have_attribute("data-has-poster",str(poster).lower())
+    expect(download).to_be_visible()
+    expect(row.get_by_role("button",name=f"Скачать {name}")).to_have_count(1)
+    expect(card.locator("[data-video-name]")).to_have_attribute("title",name)
+    expect(card.locator("[data-video-name]")).to_have_text(name)
+    expect(play.locator("small")).to_have_text(f"{size/1024:.1f} KB")
+    assert card.evaluate("""el=> {
+      const [play,download]=el.querySelectorAll('button');
+      const [c,p,d]=[el,play,download].map(e=>e.getBoundingClientRect());
+      const name=el.querySelector('[data-video-name]');
+      const suffix=name.lastElementChild.getBoundingClientRect();
+      return play.parentElement===el && download.parentElement===el &&
+        !play.contains(download) && d.bottom<=c.bottom+1 && Math.abs(p.bottom-d.bottom)<=1 &&
+        suffix.right<=name.getBoundingClientRect().right+1 &&
+        c.left>=0 && c.right<=innerWidth+1 && d.width>=40 && d.height>=40 &&
+        document.documentElement.scrollWidth<=document.documentElement.clientWidth+1;
+    }""")
+    if len(name)>100:
+        assert card.locator("[data-video-name]").evaluate(
+            "el=>el.firstElementChild.scrollWidth>el.firstElementChild.clientWidth && getComputedStyle(el.firstElementChild).textOverflow==='ellipsis' && el.lastElementChild.textContent==='LmN.mp4'"
+        )
+    return play, download
 
 
 def main():
@@ -31,7 +62,7 @@ def main():
                     page.locator("aside").get_by_text("Poster QA",exact=True).click()
                 old_row=sender.locator(f'[data-msg-id="{old_message}"]')
                 old_button=old_row.get_by_role("button",name="Воспроизвести видео old-video.webm")
-                expect(old_button).to_have_attribute("data-has-poster","false")
+                single_card(old_row,"old-video.webm",VIDEO.with_suffix(".webm").stat().st_size,False)
                 assert not peer_video_gets
                 # Opening by the owner creates a poster without a second video download.
                 with sender.expect_response(lambda r:r.request.method=="POST" and "/media/poster/" in r.url) as reply:
@@ -44,13 +75,16 @@ def main():
                 main=sender.locator('[data-composer="timeline"]')
                 with sender.expect_response(lambda r:r.request.method=="POST" and "/media/poster/" in r.url) as uploaded:
                     main.locator('input[type="file"]').set_input_files(
-                        {"name":"new-video.mp4","mimeType":"video/mp4","buffer":VIDEO.read_bytes()})
+                        {"name":LONG_NAME,"mimeType":"video/mp4","buffer":VIDEO.read_bytes()})
                 assert uploaded.value.status==204
                 main.locator("textarea").fill("Fresh upload")
                 main.get_by_role("button",name="Отправить",exact=True).click()
                 row=peer.locator("[data-msg-id]").filter(has_text="Fresh upload")
-                button=row.get_by_role("button",name="Воспроизвести видео new-video.mp4")
-                expect(button).to_have_attribute("data-has-poster","true")
+                button,download=single_card(row,LONG_NAME,VIDEO.stat().st_size,True)
+                for width in (320,360,1280):
+                    peer.set_viewport_size({"width":width,"height":800})
+                    button.scroll_into_view_if_needed()
+                    single_card(row,LONG_NAME,VIDEO.stat().st_size,True)
                 image=button.locator("img")
                 image.evaluate("el=>el.decode()")
                 assert image.evaluate("el=>el.naturalWidth===128 && el.naturalHeight===72")
@@ -66,13 +100,22 @@ def main():
                 if folder:
                     Path(folder).mkdir(parents=True,exist_ok=True)
                     peer.screenshot(path=str(Path(folder)/"video-poster-desktop.png"))
-                button.click()
-                expect(row.locator("video")).to_be_visible()
+                # Separate keyboard download does not activate playback.
+                download.focus()
+                with peer.expect_download() as downloaded:
+                    download.press("Enter")
+                assert downloaded.value.suggested_filename==LONG_NAME
+                assert hashlib.sha256(downloaded.value.path().read_bytes()).digest()==hashlib.sha256(VIDEO.read_bytes()).digest()
+                expect(row.locator("video")).to_have_count(0)
                 assert len(peer_video_gets)==1,peer_video_gets
+                button.focus()
+                button.press("Enter")
+                expect(row.locator("video")).to_be_visible()
+                assert len(peer_video_gets)==2,peer_video_gets
                 row.get_by_role("button",name="Закрыть видео").click()
                 expect(button).to_have_attribute("data-has-poster","true")
                 assert not errors,errors
-                print("PASS: real first frame from browser upload and existing owner playback, separate authorized poster, zero automatic video requests")
+                print("PASS: one video card with first frame, legacy fallback, 320/360/desktop truncation, independent keyboard download SHA and zero automatic video requests")
             finally:
                 browser.close()
     finally:

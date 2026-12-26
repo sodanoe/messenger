@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { tr } from '../i18n';
 import { api } from '../services/api';
 import useAppStore from '../store/useAppStore';
-import { videoBlob } from '../utils/inlineVideo';
+import { videoBlob, videoNameParts } from '../utils/inlineVideo';
 import { captureLocalVideo, posterPath } from '../utils/videoPoster';
 import { useVideoPoster } from '../hooks/useVideoPoster';
 import styles from './FileAttachment.module.css';
@@ -10,7 +10,7 @@ import styles from './FileAttachment.module.css';
 // One explicitly opened preview in the workspace; no offscreen video cache.
 let activePreview = null;
 
-export default function InlineVideo({ attachment, posterOwner = false }) {
+export default function InlineVideo({ attachment, posterOwner = false, download, busy, sizeLabel }) {
   const posterRef=useRef(null);
   const {status:posterStatus,url:posterUrl,reload:reloadPoster}=useVideoPoster(attachment,posterRef);
   const attemptedPoster=useRef(false);
@@ -88,19 +88,35 @@ export default function InlineVideo({ attachment, posterOwner = false }) {
     setResult({scope,status:'error',message:tr('Видео не поддерживается браузером. Скачайте файл.')});
   }
 
-  return <div className={styles.videoPreview} ref={posterRef}>
+  const [nameStart,nameEnd]=videoNameParts(attachment.name);
+  const showingPoster=Boolean(posterUrl) && current?.status!=='ready' && current?.status!=='loading';
+  const footer = (icon) => <span className={styles.videoFooter}>
+    <span className={styles.videoIcon} aria-hidden="true">{icon}</span>
+    <span className={styles.videoName} title={attachment.name} data-video-name>
+      <span className={styles.videoNameStart}>{nameStart}</span><span className={styles.videoNameEnd}>{nameEnd}</span>
+    </span>
+    <small className={styles.videoSize}>{sizeLabel}</small>
+  </span>;
+
+  return <div className={styles.videoCard} ref={posterRef} data-video-card data-poster-visible={String(showingPoster)}>
     {current?.status==='ready' ? <>
       <video src={current.url} className={styles.player} controls playsInline autoPlay
         preload="metadata" aria-label={tr('Видео {}',attachment.name)} onError={playbackError} />
-      <button type="button" className={styles.videoClose} onClick={close}>{tr('Закрыть видео')}</button>
-    </> : current?.status==='loading' ? <div className={styles.videoLoading} role="status">
-      <span>{tr('Загрузка видео…')}</span><button type="button" className={styles.videoClose} onClick={close}>{tr('Отмена')}</button>
-    </div> : <>
+      <button type="button" className={styles.videoClose} title={tr('Закрыть видео')} aria-label={tr('Закрыть видео')} onClick={close}>{footer('×')}</button>
+    </> : current?.status==='loading' ? <>
+      <div className={styles.videoLoading} role="status">{tr('Загрузка видео…')}</div>
+      <button type="button" className={styles.videoClose} title={tr('Отмена')} aria-label={tr('Отмена')} onClick={close}>{footer('×')}</button>
+    </> : <>
       {current?.status==='error' && <div className={styles.videoError} role="alert">{current.message}</div>}
-      <button type="button" className={styles.videoOpen} data-has-poster={String(Boolean(posterUrl))} aria-label={tr('Воспроизвести видео {}',attachment.name)} onClick={open}>
+      <button type="button" className={styles.videoOpen} data-has-poster={String(Boolean(posterUrl))} title={attachment.name} aria-label={tr('Воспроизвести видео {}',attachment.name)} onClick={open}>
         {posterUrl && <img className={styles.poster} src={posterUrl} alt="" />}
-        <span className={styles.playOverlay}><span aria-hidden="true">▶</span>{tr('Воспроизвести видео')}</span>
+        {footer('▶')}
       </button>
     </>}
+    <button type="button" className={styles.videoDownload} disabled={busy} onClick={download}
+      title={busy ? tr('Скачивание…') : tr('Скачать {}', attachment.name)}
+      aria-label={tr('Скачать {}', attachment.name)} aria-busy={busy}>
+      <span aria-hidden="true">{busy ? '…' : '↓'}</span>
+    </button>
   </div>;
 }

@@ -38,6 +38,48 @@ def exercise(page, name, peer_token, group):
         )
 
     loaded(50)
+    # Native Chromium wheel events: near-tail micro-scroll must not erase the
+    # intent of the following wheel gesture or jump back to the last row.
+    rect = box.bounding_box()
+    page.mouse.move(rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2)
+    page.mouse.wheel(0, -20)
+    page.wait_for_function("""() => {
+        const el = document.querySelector('[data-message-scroll]');
+        const distance = el.scrollHeight - el.clientHeight - el.scrollTop;
+        return distance > 1 && distance <= 48;
+    }""")
+    page.mouse.wheel(0, -180)
+    page.get_by_role("button", name="Вниз ↓").wait_for()
+    page.wait_for_timeout(170)
+    assert box.evaluate("el=>el.scrollHeight-el.clientHeight-el.scrollTop") > 48
+    page.get_by_role("button", name="Вниз ↓").click()
+    page.wait_for_function("""() => {
+        const el = document.querySelector('[data-message-scroll]');
+        return el.scrollHeight-el.clientHeight-el.scrollTop < 2;
+    }""")
+    print("Native near-tail wheel intent preserved")
+    # Launch Chromium with a visible native scrollbar. Hold the thumb longer
+    # than the intent grace period, then move it with a real mouse gesture.
+    gutter = box.evaluate("el=>el.offsetWidth-el.clientWidth")
+    assert gutter >= 2, "visible native scrollbar required for this scenario"
+    rect = box.bounding_box()
+    x = rect["x"] + rect["width"] - gutter / 2
+    y = rect["y"] + rect["height"] - 8
+    page.mouse.move(x, y)
+    page.mouse.down()
+    try:
+        page.wait_for_timeout(1750)
+        page.mouse.move(x, y - 40, steps=8)
+    finally:
+        page.mouse.up()
+    page.get_by_role("button", name="Вниз ↓").wait_for()
+    assert box.evaluate("el=>el.scrollHeight-el.clientHeight-el.scrollTop") > 48
+    page.get_by_role("button", name="Вниз ↓").click()
+    page.wait_for_function("""() => {
+        const el = document.querySelector('[data-message-scroll]');
+        return el.scrollHeight-el.clientHeight-el.scrollTop < 2;
+    }""")
+    print("Native scrollbar hold and drag preserved")
     peak = 0
     for target in range(100, 1001, 50):
         box.evaluate("el=>{el.dispatchEvent(new WheelEvent('wheel',{deltaY:-1000,bubbles:true}));el.scrollTop=25}")
@@ -109,7 +151,11 @@ def main():
                 reset_message_write_counter(peer)
         print("Test conversation populated")
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+            browser = pw.chromium.launch(
+                executable_path=os.getenv("CHROMIUM_PATH"),
+                ignore_default_args=["--hide-scrollbars"],
+                args=["--disable-features=OverlayScrollbar"],
+            )
             try:
                 exercise(
                     browser.new_page(viewport={"width": 1280, "height": 800}),

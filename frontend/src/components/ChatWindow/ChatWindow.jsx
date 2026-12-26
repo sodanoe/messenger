@@ -320,7 +320,7 @@ export default function ChatWindow({
 
   if (!currentChat) {
     return (
-      <div className={`${styles.area} chat-area`}>
+      <div className={`${styles.area} chat-area`} role="main">
         <div className={styles.placeholder}>
           <div className={styles.placeholderIcon}>💬</div>
           <div>{tr("Выбери диалог или найди сотрудника")}</div>
@@ -342,6 +342,7 @@ export default function ChatWindow({
   return (
     <div
       className={`${styles.area} chat-area`}
+      role="main"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={cancelTouch}

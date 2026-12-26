@@ -66,6 +66,8 @@ def main():
                 row=page.locator(f'[data-msg-id="{root}"]')
                 broken_row=page.locator(f'[data-msg-id="{broken}"]')
                 expect(row.get_by_role("button",name="Воспроизвести видео sample.mp4")).to_be_visible()
+                expect(row.locator("[data-video-card]")).to_have_count(1)
+                expect(row.locator("[data-video-card] button")).to_have_count(2)
                 expect(broken_row.get_by_role("button",name="Воспроизвести видео broken.mp4")).to_be_visible()
                 assert not gets
                 row.get_by_role("button",name="Воспроизвести видео sample.mp4").click()
@@ -76,6 +78,9 @@ def main():
                 panel=page.get_by_role("region",name="Треды")
                 thread=panel.locator(f'[data-thread-message-id="{reply}"]')
                 expect(thread.get_by_role("button",name="Воспроизвести видео sample.webm")).to_be_visible()
+                expect(thread.locator("[data-video-card]")).to_have_count(1)
+                expect(thread.locator("[data-video-card] button")).to_have_count(2)
+                expect(thread.locator("[data-video-card]").get_by_role("button",name="Скачать sample.webm")).to_be_visible()
                 assert len(gets)==1
                 thread.get_by_role("button",name="Воспроизвести видео sample.webm").click()
                 thread_source=ready(page,thread)
@@ -95,6 +100,8 @@ def main():
                 broken_row.get_by_role("button",name="Воспроизвести видео broken.mp4").click()
                 expect(broken_row.get_by_role("alert")).to_be_visible()
                 expect(broken_row.locator("video")).to_have_count(0)
+                expect(broken_row.locator("[data-video-card]")).to_have_count(1)
+                expect(broken_row.locator("[data-video-card]").get_by_role("button",name="Скачать broken.mp4")).to_be_visible()
                 with page.expect_download() as downloaded:
                     row.get_by_role("button",name="Скачать sample.mp4").click()
                 assert downloaded.value.suggested_filename=="sample.mp4"

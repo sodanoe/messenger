@@ -40,6 +40,6 @@ export default function FileAttachment({ attachment, inlineVideo = false, poster
     <span aria-hidden="true">↓</span>
   </button>;
   return inlineVideo && inlineVideoType(attachment)
-    ? <div className={styles.videoCard}><InlineVideo key={attachment.url} attachment={attachment} posterOwner={posterOwner} />{downloadButton}</div>
+    ? <InlineVideo key={attachment.url} attachment={attachment} posterOwner={posterOwner} download={download} busy={busy} sizeLabel={sizeLabel(attachment.size)} />
     : downloadButton;
 }

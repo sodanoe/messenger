@@ -10,17 +10,52 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
   const applied = useRef(null);
   const pinned = useRef(true);
   const userScrollUntil = useRef(0);
-  const noteUserScroll = useCallback(() => { userScrollUntil.current = performance.now() + 1500; }, []);
+  const userDragging = useRef(false);
+  const settleTimer = useRef(null);
+  const hasScrollIntent = useCallback(() =>
+    userDragging.current || performance.now() <= userScrollUntil.current, []);
   const pin = useCallback(() => {
     const box = wrapRef.current;
     if (!box || !pinned.current) return;
-    // Do not fight the first actual wheel/touch/keyboard scroll if
-    // measurements are being delivered in the same frame.
-    if (performance.now() <= userScrollUntil.current &&
-        box.scrollHeight - box.clientHeight - box.scrollTop > 48) return;
+    // Do not snap during a deliberate wheel, touch, key or scrollbar gesture,
+    // including small intermediate moves within the 48px tail tolerance.
+    if (hasScrollIntent() && box.scrollHeight - box.clientHeight - box.scrollTop > 0.5) return;
     box.scrollTop = box.scrollHeight;
     applied.current = box.scrollTop;
-  }, []);
+  }, [hasScrollIntent]);
+  const noteUserScroll = useCallback(() => {
+    userScrollUntil.current = performance.now() + 1500;
+    clearTimeout(settleTimer.current);
+    // If the gesture finishes close to the tail, settle after it, not during it.
+    settleTimer.current = setTimeout(pin, 1550);
+  }, [pin]);
+  const startUserDrag = useCallback(() => {
+    userDragging.current = true;
+    noteUserScroll();
+  }, [noteUserScroll]);
+  useEffect(() => {
+    const endDrag = () => {
+      if (!userDragging.current) return;
+      userDragging.current = false;
+      noteUserScroll();
+    };
+    const checkButtons = event => {
+      if (event.pointerType === 'mouse' && !event.buttons) endDrag();
+    };
+    window.addEventListener('pointerup', endDrag, true);
+    window.addEventListener('pointercancel', endDrag, true);
+    window.addEventListener('mouseup', endDrag, true);
+    window.addEventListener('pointermove', checkButtons, true);
+    window.addEventListener('blur', endDrag);
+    return () => {
+      clearTimeout(settleTimer.current);
+      window.removeEventListener('pointerup', endDrag, true);
+      window.removeEventListener('pointercancel', endDrag, true);
+      window.removeEventListener('mouseup', endDrag, true);
+      window.removeEventListener('pointermove', checkButtons, true);
+      window.removeEventListener('blur', endDrag);
+    };
+  }, [noteUserScroll]);
   const [height, setHeight] = useState(750);
   const [heights, setHeights] = useState(() => new Map());
   const [anchor, setAnchor] = useState(null);
@@ -44,6 +79,8 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
   const tail = useCallback(() => {
     pinned.current = true;
     userScrollUntil.current = 0;
+    userDragging.current = false;
+    clearTimeout(settleTimer.current);
     setAnchor(null);
     pin();
   }, [pin]);
@@ -142,17 +179,19 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
     // events even after our last programmatic offset was consumed. Only actual
     // scroll input or an explicit jump can unpin the tail. This keeps the very
     // first unread history at the bottom across React/browser scheduling.
-    if (pinned.current && !bottom && performance.now() > userScrollUntil.current) {
+    if (pinned.current && !bottom && !hasScrollIntent()) {
       pin();
       return false;
     }
     if (expected !== null && Math.abs(expected - box.scrollTop) < 1) return false;
+    // A native scrollbar/touch gesture can arrive as a series of scroll
+    // events with no new wheel event. Keep its grace period through the tail.
+    if (hasScrollIntent()) noteUserScroll();
     pinned.current = bottom;
-    if (bottom) userScrollUntil.current = 0;
     setAnchor(bottom ? null : anchorAt(layout, box.scrollTop));
     return true;
   }
 
   return { wrapRef, itemsRef, away: Boolean(anchor), before, after,
-    visibleRows: rows.slice(first, end), scroll, noteUserScroll, jump, highlight, tail };
+    visibleRows: rows.slice(first, end), scroll, noteUserScroll, startUserDrag, jump, highlight, tail };
 }

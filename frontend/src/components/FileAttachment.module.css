@@ -3,21 +3,44 @@
 .meta strong { overflow-wrap: anywhere; font-weight: 500; }
 .meta small { color: var(--text2); font-size: 11px; }
 
-.videoCard { display: flex; flex-direction: column; gap: var(--space-1); width: min(100%, 480px); max-width: 100%; }
-.videoCard .file { width: 100%; border-radius: var(--radius-control); }
-.videoPreview { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
-.videoOpen { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; min-height: 48px; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--accent); background: var(--bg2); font: inherit; font-weight: 600; cursor: pointer; }
-.videoOpen:hover { background: var(--state-selected); }
-.player { display: block; width: 100%; max-height: min(360px, calc(var(--app-height) * .5)); background: #000; border-radius: var(--radius-control); object-fit: contain; }
-.videoClose { min-height: 32px; border: 0; background: transparent; color: var(--accent); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); font: inherit; cursor: pointer; }
-.videoClose:hover { background: var(--state-hover); }
-.videoLoading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--text2); }
-.videoError { color: var(--text2); font-size: var(--font-caption); overflow-wrap: anywhere; }
-@media (max-width:767px),(pointer:coarse) {
-  .videoOpen,.videoClose { min-height: 44px; }
+.videoCard {
+  --video-footer-height: 44px;
+  position: relative; display: flex; flex-direction: column; min-width: 0;
+  width: min(100%, 480px); max-width: 100%; color: inherit;
+  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-control);
 }
-
-.videoOpen .playOverlay { display: inline-flex; align-items: center; gap: var(--space-2); }
-.videoOpen[data-has-poster="true"] { position: relative; aspect-ratio: 16/9; max-height: 270px; padding: 0; overflow: hidden; background: #080808; }
-.videoOpen[data-has-poster="true"] .poster { width: 100%; height: 100%; max-height: 270px; object-fit: contain; }
-.videoOpen[data-has-poster="true"] .playOverlay { position: absolute; inset: auto 0 0; justify-content: center; padding: var(--space-2); color: #fff; background: rgba(0,0,0,.7); }
+.videoOpen,.videoClose {
+  position: relative; display: block; min-width: 0; width: 100%; min-height: var(--video-footer-height);
+  padding: 0; border: 0; background: transparent; color: inherit; border-radius: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.videoOpen[data-has-poster="true"] { aspect-ratio: 16/9; max-height: 270px; background: #080808; overflow: hidden; }
+.videoOpen .poster { display: block; width: 100%; height: 100%; max-height: 270px; object-fit: contain; }
+.videoFooter {
+  display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--video-footer-height);
+  padding: 5px calc(var(--video-footer-height) + 3px) 5px 8px; box-sizing: border-box;
+}
+.videoOpen[data-has-poster="true"] .videoFooter {
+  position: absolute; inset: auto 0 0; color: #fff; background: rgba(0,0,0,.78);
+}
+.videoIcon { flex: 0 0 auto; color: var(--accent); font-size: 15px; }
+.videoName { display: flex; min-width: 0; flex: 1 1 auto; overflow: hidden; font-size: var(--font-caption); }
+.videoNameStart { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.videoNameEnd { flex: 0 0 auto; white-space: nowrap; }
+.videoSize { flex: 0 0 auto; white-space: nowrap; color: var(--text2); font-size: 11px; }
+.videoCard[data-poster-visible="true"] .videoSize { color: #ddd; }
+.videoCard[data-poster-visible="true"] .videoIcon { color: #fff; }
+.videoDownload {
+  position: absolute; right: 0; bottom: 0; width: var(--video-footer-height); height: var(--video-footer-height);
+  border: 0; border-left: 1px solid var(--border); border-radius: 0 0 var(--radius-control) 0;
+  background: var(--bg2); color: inherit; font: inherit; font-size: 19px; cursor: pointer;
+}
+.videoCard[data-poster-visible="true"] .videoDownload { color: #fff; background: rgba(0,0,0,.2); border-left-color: rgba(255,255,255,.25); }
+.videoOpen:hover .videoFooter,.videoClose:hover .videoFooter,.videoDownload:hover { background: var(--state-hover); }
+.videoCard[data-poster-visible="true"] .videoOpen:hover .videoFooter { background: rgba(0,0,0,.9); }
+.videoCard[data-poster-visible="true"] .videoDownload:hover { background: rgba(255,255,255,.16); }
+.videoOpen:focus-visible,.videoClose:focus-visible,.videoDownload:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.videoDownload:disabled { opacity: .7; cursor: wait; }
+.player { display: block; width: 100%; max-height: min(360px, calc(var(--app-height) * .5)); background: #000; border-radius: var(--radius-control) var(--radius-control) 0 0; object-fit: contain; }
+.videoLoading,.videoError { padding: var(--space-2); color: var(--text2); overflow-wrap: anywhere; }
+.videoError { font-size: var(--font-caption); }

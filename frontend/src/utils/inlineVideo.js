@@ -12,6 +12,17 @@ export function inlineVideoType(attachment) {
   return null;
 }
 
+// Keep the extension and a few trailing characters visible when CSS clips
+// the leading portion. Short names still render verbatim with no ellipsis.
+export function videoNameParts(name) {
+  const match = /^(.*?)(\.(?:mp4|webm))$/is.exec(name);
+  if (!match) return [name, ''];
+  const characters = Array.from(match[1]);
+  const suffixLength = Math.min(3, Math.max(0, characters.length - 1));
+  const split = characters.length - suffixLength;
+  return [characters.slice(0,split).join(''), characters.slice(split).join('') + match[2]];
+}
+
 export async function videoBlob(attachment, blob) {
   const type = inlineVideoType(attachment);
   if (!type || !(blob instanceof Blob) || blob.size !== attachment.size ||

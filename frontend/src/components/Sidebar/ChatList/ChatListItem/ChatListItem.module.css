@@ -137,3 +137,17 @@
 .item:hover { background: var(--state-hover); }
 .row[data-selected="true"], .item.active { background: var(--state-selected); }
 .row[data-selected="true"] .item.active { background: transparent; }
+
+
+/* Touch lists keep the same hit height, but give its pixels back to the chat
+   name and avatar. Channel rows remain text-only and the name still ellipsizes. */
+@media (max-width:767px),(pointer:coarse) {
+  .item { min-height: 44px; padding: 4px 8px; gap: 10px; }
+  .avatar { width: 32px; height: 32px; font-size: 13px; }
+  .name { font-size: 16px; line-height: 1.25; }
+  .onlineDot { width: 10px; height: 10px; }
+  .unreadDot { width: 9px; height: 9px; }
+  .mentionBadge { min-width: 20px; font-size: 11px; line-height: 17px; }
+  .row:has(.actionsButton:focus-visible) .item,
+  .row:has(.actionsButton[aria-expanded=true]) .item { padding-right: 44px; }
+}

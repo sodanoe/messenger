@@ -109,7 +109,7 @@ class RuntimeGuards(unittest.IsolatedAsyncioTestCase):
             patch.object(health, "get_redis") as redis,
         ):
             session.return_value.__aenter__.return_value = self.db
-            self.db.scalar.side_effect = [health.REVISION, "outgoing_webhooks", None]
+            self.db.scalar.side_effect = [health.REVISION, 1, "outgoing_webhooks", None]
             self.db.scalars.return_value = []
             redis.return_value.ping = AsyncMock(return_value=True)
             self.assertEqual(
@@ -117,7 +117,13 @@ class RuntimeGuards(unittest.IsolatedAsyncioTestCase):
             )
             self.db.scalar.side_effect = ["old"]
             self.assertEqual((await request("/health/ready"))[0], 503)
-            self.db.scalar.side_effect = [health.REVISION, "outgoing_webhooks", None]
+            # Revision alone does not prove that the correct database is initialized.
+            self.db.scalar.side_effect = [health.REVISION, None]
+            status, body = await request("/health/ready")
+            self.assertEqual(status, 503)
+            self.assertNotIn(b"owner", body)
+            self.assertEqual((await request("/health/live"))[0], 200)
+            self.db.scalar.side_effect = [health.REVISION, 1, "outgoing_webhooks", None]
             redis.return_value.ping.side_effect = RuntimeError("sensitive")
             status, body = await request("/health/ready")
             self.assertEqual(status, 503)
