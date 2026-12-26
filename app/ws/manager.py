@@ -14,6 +14,10 @@ from starlette.websockets import WebSocketState
 
 logger = logging.getLogger(__name__)
 
+# Leave capacity in the shared Redis pool for HTTP, presence and Pub/Sub.
+_SEND_SESSION_CHECK_CONCURRENCY = 32
+_SEND_SESSION_CHECK_TIMEOUT = 3.0
+
 
 class SocketWrapper:
     """Обертка над сокетом с изолированной очередью отправки."""
@@ -41,6 +45,12 @@ class SocketWrapper:
 
                 try:
                     if self.ws.client_state != WebSocketState.CONNECTED:
+                        break
+
+                    # A queued event or missed Pub/Sub control frame is not an
+                    # authorization decision. Recheck the exact session at egress.
+                    if not await self.manager.session_can_send(self.user_id, self.ws):
+                        await self.manager.disconnect(self.user_id, self.ws)
                         break
 
                     await self.ws.send_json(payload)
@@ -80,6 +90,27 @@ class ConnectionManager:
         # Теперь храним Set из SocketWrapper вместо сырых сокетов WebSocket
         self._connections: Dict[int, Set[SocketWrapper]] = {}
         self._lock = asyncio.Lock()
+        self._session_checks = asyncio.BoundedSemaphore(_SEND_SESSION_CHECK_CONCURRENCY)
+
+    async def session_can_send(self, user_id: int, ws: WebSocket) -> bool:
+        """Authorize this socket immediately before egress, never cache success."""
+        from app.core.redis_client import get_redis
+        from app.services.token_service import session_active
+
+        sid = getattr(ws.state, "sid", None)
+        if not sid:
+            return False
+        try:
+            # Bound both waiting for a slot and executing Redis authorization.
+            # Do not hold the manager lock or block the Pub/Sub listener.
+            async with asyncio.timeout(_SEND_SESSION_CHECK_TIMEOUT):
+                async with self._session_checks:
+                    return await session_active(get_redis(), user_id, sid)
+        except Exception as exc:
+            # Unavailable authorization must not disclose queued data. Do not
+            # log credentials, payloads, or Redis connection details.
+            logger.debug("WS send authorization unavailable: %s", type(exc).__name__)
+            return False
 
     # ── connect / disconnect ──────────────────────────────────────────
 
