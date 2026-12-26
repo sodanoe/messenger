@@ -3,6 +3,9 @@ import { ATTACHMENT_ACCEPT } from '../../../services/api';
 import { tr } from '../../../i18n';
 import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
 import { growComposer } from '../../../utils/composerGeometry';
+import { applyComposerEdit, isComposerComposing, isComposerFocused } from '../../../utils/composerInput';
+import { useComposerMode } from '../../../hooks/useComposerMode';
+import ComposerInput from './ComposerInput';
 import FormattingToolbar, { FormattingToggle } from '../FormattingToolbar/FormattingToolbar';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
@@ -16,19 +19,19 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
   children }) {
   const fileRef = useRef(null);
   const [emojiPosition, setEmojiPosition] = useState(null);
+  const mode=useComposerMode(inputRef);
 
   useLayoutEffect(() => {
     growComposer(inputRef.current);
   }, [inputRef, value]);
 
-  function handleChange(event) {
-    const input = event.currentTarget;
-    onChange(input.value);
-    growComposer(input);
-    mention.update(input.value, input.selectionStart);
+  function handleChange(text,caret) {
+    onChange(text);
+    growComposer(inputRef.current);
+    mention.update(text,caret);
   }
   function handleKey(event) {
-    if (event.nativeEvent.isComposing || format.handleKey(event) || mention.handleKey(event)) return;
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 || isComposerComposing(inputRef.current) || format.handleKey(event) || mention.handleKey(event)) return;
     if (event.key === 'Enter' && !isTouchLayout() && !event.shiftKey) {
       event.preventDefault();
       if (!sendDisabled && !disabled) onSend();
@@ -48,19 +51,17 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
   }
   function insertEmoji(emoji) {
     const input = inputRef.current;
-    if (!input || input.disabled) return;
+    if (!input || input.disabled || isComposerComposing(input)) return;
     const start = input.selectionStart, end = input.selectionEnd;
     const text = input.value.slice(0,start)+emoji+input.value.slice(end);
     const caret = start + emoji.length;
-    input.value = text;
+    if (!isTouchLayout()) input.focus({preventScroll:true});
+    // Commit the insertion and its caret once. A later selection belongs
+    // to the user, including when the draft text itself has not changed yet.
+    applyComposerEdit(input,text,caret);
     onChange(text);
     mention.close();
-    if (!isTouchLayout()) input.focus({preventScroll:true});
-    input.setSelectionRange(caret,caret);
     growComposer(input);
-    requestAnimationFrame(() => {
-      if (inputRef.current === input && input.value === text && document.activeElement === input) input.setSelectionRange(caret,caret);
-    });
   }
   function changeFile(event) {
     const file = event.target.files?.[0];
@@ -85,7 +86,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
   }
   function submit(event) {
     event.preventDefault();
-    if (!disabled && !sendDisabled) onSend();
+    if (!disabled && !sendDisabled && !isComposerComposing(inputRef.current)) onSend();
   }
 
   return <div className={styles.wrap} data-composer={scope} onDragOver={event => {
@@ -99,7 +100,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
         {uploading ? <div className={styles.uploadingOverlay}><div className={styles.spinner} /></div>
           : <button type="button" className={styles.removeMedia} onClick={onRemoveMedia} disabled={disabled || attachmentDisabled}>✕</button>}
       </div>}
-      <FormattingToolbar format={format} />
+      <FormattingToolbar format={format} mode={mode} />
       <div className={styles.row} data-composer-row="">
         <button type="button" className={styles.attachBtn} title={tr('Прикрепить файл')} aria-label={tr('Прикрепить файл')}
           onClick={()=>fileRef.current?.click()} disabled={disabled || attachmentDisabled}>
@@ -111,11 +112,9 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
         <input ref={fileRef} type="file" accept={ATTACHMENT_ACCEPT} hidden onChange={changeFile} disabled={disabled || attachmentDisabled} />
         <div className={styles.inputArea}>
           <MentionSuggestions composer={mention} />
-          <textarea {...mention.inputProps} ref={inputRef} className={styles.textarea} rows={1}
-            disabled={disabled} aria-label={placeholder} placeholder={placeholder}
-            {...(value === undefined ? {onInput:handleChange} : {value,onChange:handleChange})}
-            onKeyDown={handleKey} onClick={event=>mention.update(event.currentTarget.value,event.currentTarget.selectionStart)}
-            onBlur={mention.close} />
+          <ComposerInput mode={mode} inputRef={inputRef} className={styles.textarea}
+            ariaProps={mention.inputProps} disabled={disabled} placeholder={placeholder} value={value}
+            onInput={handleChange} onKeyDown={handleKey} onClick={mention.update} onBlur={mention.close} />
           <FormattingToggle format={format} />
           <button type="button" className={styles.emojiBtn} onClick={openEmoji} disabled={disabled} title={tr('Эмодзи')} aria-label={tr('Эмодзи')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -126,7 +125,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
           </button>
         </div>
         <button type="submit" className={styles.sendBtn} title={tr('Отправить')} aria-label={tr('Отправить')}
-          onPointerDown={event=>{if(document.activeElement===inputRef.current)event.preventDefault();}}
+          onPointerDown={event=>{if(isComposerFocused(inputRef.current))event.preventDefault();}}
           disabled={disabled || sendDisabled}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7" /></svg>

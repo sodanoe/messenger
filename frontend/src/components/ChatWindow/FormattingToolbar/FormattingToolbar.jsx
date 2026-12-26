@@ -1,4 +1,5 @@
 import { tr } from '../../../i18n';
+import { isComposerFocused } from '../../../utils/composerInput';
 import styles from './FormattingToolbar.module.css';
 
 const ACTIONS = [
@@ -29,16 +30,20 @@ export function FormattingToggle({ format }) {
   return <button type="button" className={styles.toggle} aria-label={tr('Форматирование текста')}
     title={tr('Форматирование текста')} aria-expanded={format.open} aria-controls={format.id}
     disabled={format.disabled} onPointerDown={event => {
-      if (document.activeElement === format.inputRef.current) event.preventDefault();
+      if (isComposerFocused(format.inputRef.current)) event.preventDefault();
     }} onClick={format.toggle}>Aa</button>;
 }
 
-export default function FormattingToolbar({ format }) {
+export default function FormattingToolbar({ format,mode }) {
   return <div id={format.id} className={styles.toolbar} role="group" aria-label={tr('Панель форматирования')} hidden={!format.open}>
+    {mode && <button type="button" className={styles.action} data-visual-toggle=""
+      aria-pressed={mode.visual} aria-busy={mode.loading} title={tr('Визуальный режим')} disabled={format.disabled || mode.loading}
+      onPointerDown={event=>{if(isComposerFocused(format.inputRef.current))event.preventDefault();}}
+      onClick={mode.toggle}>{tr('Визуальный режим')}</button>}
     {ACTIONS.map(([action,label,icon,shortcut]) => <button key={action} type="button" data-format-action={action}
       className={`${styles.action} ${styles[action] || ''}`} title={tr(label)} aria-label={tr(label)}
       aria-keyshortcuts={shortcut} disabled={format.disabled}
-      onPointerDown={event => { if (document.activeElement === format.inputRef.current) event.preventDefault(); }}
+      onPointerDown={event => { if (isComposerFocused(format.inputRef.current)) event.preventDefault(); }}
       onClick={() => format.apply(action)}><FormatIcon action={action} fallback={icon}/></button>)}
   </div>;
 }

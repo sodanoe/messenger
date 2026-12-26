@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { findMentionQuery, insertMention, mentionSuggestions } from '../services/mentions';
+import { applyComposerEdit, isComposerComposing } from '../utils/composerInput';
 
 export function useMentionComposer(chatId, contextKey, inputRef, onInsert) {
   const listId = useId();
@@ -14,7 +15,7 @@ export function useMentionComposer(chatId, contextKey, inputRef, onInsert) {
     const next = findMentionQuery(value, caret);
     setMatch(previous => {
       if (!next) return null;
-      if (previous?.contextKey === contextKey && previous?.start === next.start && previous.end === next.end && previous.query === next.query) return previous;
+      if (previous?.contextKey === contextKey && previous?.start === next.start && previous.end === next.end && previous.query === next.query && previous.braced === next.braced) return previous;
       return { ...next, contextKey };
     });
   }
@@ -34,10 +35,23 @@ export function useMentionComposer(chatId, contextKey, inputRef, onInsert) {
   function select(item) {
     if (!active || !inputRef.current) return;
     const el = inputRef.current;
-    const next = insertMention(el.value, active, item.token);
+    if(el.disabled || isComposerComposing(el))return;
+    const caret=el.selectionStart;
+    const latest=caret===el.selectionEnd ? findMentionQuery(el.value,caret) : null;
+    // The suggestion may still be shown while the user moves the caret or
+    // replaces the query. Never use a stale source range to change the draft.
+    if(!latest || latest.start!==active.start || latest.end!==active.end ||
+      latest.query!==active.query || latest.braced!==active.braced) {
+      close();
+      return;
+    }
+    const next = insertMention(el.value, latest, item.token);
+    el.focus({preventScroll:true});
+    // Both textarea and visual editor apply source and selection together.
+    // Deferring caret restoration would overwrite any newer user selection.
+    applyComposerEdit(el,next.value,next.caret);
     onInsert(next.value);
     close();
-    requestAnimationFrame(() => { if (inputRef.current === el) { el.focus(); el.setSelectionRange(next.caret, next.caret); } });
   }
   function handleKey(e) {
     if (!active || e.nativeEvent.isComposing) return false;

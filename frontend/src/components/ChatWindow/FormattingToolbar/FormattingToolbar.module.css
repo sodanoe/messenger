@@ -40,3 +40,6 @@
   .action { min-width: 44px; min-height: 44px; }
   .toggle { min-width: 36px; min-height: 44px; padding: 2px; }
 }
+
+.action[aria-pressed='true'] { color: var(--on-accent); background: var(--accent); }
+.action[data-visual-toggle] { font-size: 13px; }

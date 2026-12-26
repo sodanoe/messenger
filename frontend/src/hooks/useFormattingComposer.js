@@ -2,27 +2,22 @@ import { useId, useState } from 'react';
 import { tr } from '../i18n';
 import { formatSelection } from '../utils/composerFormatting';
 import { isTouchLayout } from '../utils/viewport';
+import { applyComposerEdit, isComposerComposing } from '../utils/composerInput';
 
 export function useFormattingComposer({ inputRef, onChange, isCurrent, disabled = false, onLimit }) {
   const id = useId();
   const [open, setOpen] = useState(() => !isTouchLayout());
   function apply(action) {
     const input = inputRef.current;
-    if (!input || input.disabled || disabled || !isCurrent()) return;
+    if (!input || input.disabled || isComposerComposing(input) || disabled || !isCurrent()) return;
     const next = formatSelection(input.value, input.selectionStart, input.selectionEnd, action, tr('Текст ссылки'));
     if ([...next.value].length > 32768) { onLimit?.(); return; }
     if (next.value === input.value && next.start === input.selectionStart && next.end === input.selectionEnd) return;
-    input.value = next.value;
-    onChange(next.value);
     input.focus({ preventScroll: true });
-    input.setSelectionRange(next.start, next.end);
-    // React-controlled thread drafts may update after the handler. Never move
-    // the caret in a new chat, a changed draft or a different textarea.
-    requestAnimationFrame(() => {
-      if (isCurrent() && inputRef.current === input && input.value === next.value && document.activeElement === input) {
-        input.setSelectionRange(next.start, next.end);
-      }
-    });
+    // The source change and selection already commit together; do not
+    // restore this action's caret after a newer selection or typing gesture.
+    applyComposerEdit(input,next.value,next.start,next.end);
+    onChange(next.value);
   }
   function handleKey(event) {
     if (disabled || event.nativeEvent.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return false;

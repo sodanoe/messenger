@@ -107,7 +107,7 @@ export default function ChatWindow({
   const mobileOverlay = narrow && (threadSelection?.chatVersion === chatVersion || showContactPanel || showGroupInfo || chatActionsOpen || pinsOpen);
 
   const openThread = useCallback(rootId => {
-    if (isTouchLayout() && document.activeElement?.matches("textarea, input")) document.activeElement.blur();
+    if (isTouchLayout() && document.activeElement?.matches("textarea, input, [contenteditable=true]")) document.activeElement.blur();
     setPinsOpen(false);
     setThreadSelection({ chatVersion, rootId });
   }, [chatVersion]);
@@ -243,7 +243,7 @@ export default function ChatWindow({
   }
 
   function openPins() {
-    if (isTouchLayout() && document.activeElement?.matches("textarea, input")) document.activeElement.blur();
+    if (isTouchLayout() && document.activeElement?.matches("textarea, input, [contenteditable=true]")) document.activeElement.blur();
     setThreadSelection(null); setShowContactPanel(false); setShowGroupInfo(false); closeSearch();
     setPinsOpen(true);
   }
@@ -266,7 +266,7 @@ export default function ChatWindow({
   }
 
   function goBack() {
-    if (document.activeElement?.matches("textarea, input")) document.activeElement.blur();
+    if (document.activeElement?.matches("textarea, input, [contenteditable=true]")) document.activeElement.blur();
     clearCurrentChat();
   }
 

@@ -1,0 +1,26 @@
+.visual {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.visual :global(.cm-editor) { font: inherit; max-height: 120px; background: transparent; }
+.visual :global(.cm-editor.cm-focused) { outline: none; }
+.visual :global(.cm-scroller) { font: inherit; overflow: auto; scrollbar-width: thin; }
+.visual :global(.cm-content) { font: inherit; padding: 0; overflow-wrap: anywhere; caret-color: var(--text); }
+.visual :global(.cm-line) { padding: 0; }
+.visual :global(.cm-placeholder) { color: var(--text2); }
+.visual :global(.cm-cursor) { border-left-color: var(--text); }
+.visual :global(.cm-selectionBackground) { background: color-mix(in srgb, var(--accent) 25%, transparent) !important; }
+.visual :global(.cm-strong) { font-weight: 700; }
+.visual :global(.cm-em) { font-style: italic; }
+.visual :global(.cm-del) { text-decoration: line-through; }
+.visual :global(.cm-link) { color: var(--accent); text-decoration: underline; }
+.visual :global(.cm-code), .visual :global(.cm-block) { font-family: monospace; background: var(--bg2); border-radius: 2px; }
+.visual :global(.cm-listMarker) { color: var(--text2); font-weight: 600; }
+@media (max-width:767px) {
+  .visual { font-size: 16px; }
+  .visual :global(.cm-editor) { max-height: min(120px, calc(var(--app-height) * .30)); }
+}

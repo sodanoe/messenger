@@ -60,7 +60,7 @@ function bareLink(raw, stack) {
   return href && { type: 'link', text, href };
 }
 
-export function inlineTokens(text) {
+export function inlineTokens(text, visualRanges) {
   const tokens = [];
   const open = [];
   const pattern = new RegExp(INLINE, 'gi');
@@ -74,6 +74,8 @@ export function inlineTokens(text) {
     let token;
     if (code != null) {
       token = { type: 'code', text: code };
+      visualRanges?.push({from:start+1,to:pattern.lastIndex-1,style:'code'},
+        {from:start,to:start+1,hide:true},{from:pattern.lastIndex-1,to:pattern.lastIndex,hide:true});
     } else if (raw.startsWith('<') || raw.startsWith('`')) {
       token = { type: 'literal', text: raw };
     } else if (label != null) {
@@ -81,6 +83,14 @@ export function inlineTokens(text) {
       const href = !raw.startsWith('!') && label.trim() && destination && safeHref(destination.url);
       token = href ? { type:'link',text:label,href,...(destination.title!==undefined?{title:destination.title}:{}) }
         : { type:'literal',text:raw };
+      if (href && visualRanges) {
+        const labelStart = start + 1, labelEnd = labelStart + label.length;
+        visualRanges.push({from:labelStart,to:labelEnd,style:'link'},
+          {from:start,to:labelStart,hide:true},{from:labelEnd,to:pattern.lastIndex,hide:true});
+        const nested=[];
+        inlineTokens(label,nested);
+        visualRanges.push(...nested.map(range=>({...range,from:range.from+labelStart,to:range.to+labelStart})));
+      }
     } else if (STYLES[raw]) {
       const after = text[pattern.lastIndex] || '';
       if (before === raw[0] || after === raw[0]) continue;
@@ -90,6 +100,8 @@ export function inlineTokens(text) {
         if (start > last) tokens.push(text.slice(last, start));
         const children = tokens.splice(previous.index + 1);
         tokens[previous.index] = { type: STYLES[raw], children };
+        visualRanges?.push({from:previous.end,to:start,style:STYLES[raw]},
+          {from:previous.start,to:previous.end,hide:true},{from:start,to:pattern.lastIndex,hide:true});
         open.pop();
         last = pattern.lastIndex;
         continue;
@@ -102,9 +114,10 @@ export function inlineTokens(text) {
       token = bareLink(raw, open);
       if (!token) continue;
       pattern.lastIndex = start + token.text.length;
+      visualRanges?.push({from:start,to:pattern.lastIndex,style:'link'});
     }
     if (start > last) tokens.push(text.slice(last, start));
-    if (typeof token === 'string') open.push({ marker: raw, index: tokens.length, end:pattern.lastIndex });
+    if (typeof token === 'string') open.push({ marker: raw, index: tokens.length, start, end:pattern.lastIndex });
     tokens.push(token);
     last = pattern.lastIndex;
   }
@@ -137,4 +150,37 @@ export function splitCodeBlocks(text) {
   }
   if (last < text.length) segments.push({ type: 'text', content: text.slice(last) });
   return segments;
+}
+
+// Presentation-only spans for the optional visual composer. The original
+// Markdown document remains the sole editable/saved value. Reuse the message
+// parser's successful token decisions rather than introducing a second dialect.
+export function visualMarkdownRanges(source) {
+  // Rendering decorations is optional for exceptionally large unsent drafts.
+  if(source.length>65536) return [];
+  const ranges=[];
+  function textRanges(text,offset) {
+    for(const line of text.split('\n')) {
+      const row=[];
+      const item=/^(?:[-+*]|(\d{1,9})[.)])[ \t]+(\S.*)$/.exec(line);
+      const prefix=item?line.length-item[2].length:0;
+      if(prefix) row.push({from:0,to:prefix,style:'listMarker'});
+      const inline=[];
+      inlineTokens(line.slice(prefix),inline);
+      row.push(...inline.map(range=>({...range,from:range.from+prefix,to:range.to+prefix})));
+      ranges.push(...row.map(range=>({...range,from:range.from+offset,to:range.to+offset})));
+      offset+=line.length+1;
+    }
+  }
+  let offset=0;
+  // Code fences stay visible (including incomplete ones), so there is always
+  // a direct, discoverable way to edit their language or remove a fence.
+  for(const match of source.matchAll(/```(?:(\w*)\r?\n)?([\s\S]*?)(?:```|$)/g)) {
+    textRanges(source.slice(offset,match.index),offset);
+    const start=match.index, end=start+match[0].length;
+    ranges.push({from:start,to:end,style:'block'});
+    offset=end;
+  }
+  textRanges(source.slice(offset),offset);
+  return ranges.filter(range=>range.to>range.from);
 }

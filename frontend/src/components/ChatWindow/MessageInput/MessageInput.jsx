@@ -9,6 +9,7 @@ import { newRequest, postMessage, postDirectMessage } from '../../../services/se
 import { draftStorage } from '../../../utils/draftStorage';
 import ComposerBox from './ComposerBox';
 import { growComposer } from '../../../utils/composerGeometry';
+import { isComposerFocused } from '../../../utils/composerInput';
 import toast from 'react-hot-toast';
 import styles from './MessageInput.module.css';
 
@@ -32,7 +33,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   const chatId = currentChat.id;
   const draft = currentChat.draft === true;
   const starting = useAppStore(s => Boolean(s.directDraftSends[chatId]));
-  const mention = useMentionComposer(draft ? null : chatId, chatVersion, inputRef, value => { inputRef.current.value = value; persist(value); autoGrow(); });
+  const mention = useMentionComposer(draft ? null : chatId, chatVersion, inputRef, value => { persist(value); autoGrow(); });
   const format = useFormattingComposer({ inputRef, disabled:starting,
     isCurrent:() => { const live = useAppStore.getState(); return live.sessionVersion === sessionVersion && live.chatVersion === chatVersion && live.currentChat?.id === chatId; },
     onChange:value => { persist(value); autoGrow(); mention.close(); },
@@ -112,7 +113,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
       persist('');
       mention.close();
       autoGrow();
-      if (!isTouchLayout() || document.activeElement === inputRef.current) inputRef.current.focus({preventScroll:true});
+      if (!isTouchLayout() || isComposerFocused(inputRef.current)) inputRef.current.focus({preventScroll:true});
     }
 
     const sentMedia = pendingMedia ? { ...pendingMedia } : null;

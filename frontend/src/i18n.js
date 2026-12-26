@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 
 const english = {
+  "Визуальный режим": "Visual mode",
+  "Не удалось открыть визуальный режим. Markdown доступен.": "Could not open visual mode. Markdown is still available.",
   "Хранилище": "Storage",
   "Хранилище и медиа": "Storage and media",
   "Файловая система медиа": "Media filesystem",

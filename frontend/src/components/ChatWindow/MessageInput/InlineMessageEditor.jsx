@@ -3,7 +3,10 @@ import { tr } from '../../../i18n';
 import useAppStore from '../../../store/useAppStore';
 import { useFormattingComposer } from '../../../hooks/useFormattingComposer';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
+import { useComposerMode } from '../../../hooks/useComposerMode';
+import ComposerInput from './ComposerInput';
 import { growComposer } from '../../../utils/composerGeometry';
+import { isComposerComposing } from '../../../utils/composerInput';
 import { isTouchLayout } from '../../../utils/viewport';
 import FormattingToolbar,{FormattingToggle} from '../FormattingToolbar/FormattingToolbar';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
@@ -15,6 +18,7 @@ export default function InlineMessageEditor({chatId,message,onSave,onCancel}) {
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const inputRef=useRef(null), inFlight=useRef(false), mounted=useRef(true);
+  const mode=useComposerMode(inputRef);
   const [scope] = useState(()=> {
     const state=useAppStore.getState();
     return {session:state.sessionVersion,chat:state.chatVersion};
@@ -38,7 +42,7 @@ export default function InlineMessageEditor({chatId,message,onSave,onCancel}) {
   useLayoutEffect(()=>growComposer(inputRef.current),[value]);
 
   async function save(){
-    if(inFlight.current || !isCurrent() || conflict) return;
+    if(inFlight.current || !isCurrent() || conflict || isComposerComposing(inputRef.current)) return;
     if(value===original){onCancel();return;}
     if(!value.trim()){setError(tr('Введите текст сообщения'));return;}
     if([...value].length>32768){setError(tr('В сообщении больше 32 768 символов'));return;}
@@ -54,7 +58,7 @@ export default function InlineMessageEditor({chatId,message,onSave,onCancel}) {
     }
   }
   function handleKey(event){
-    if(event.nativeEvent.isComposing || format.handleKey(event) || mention.handleKey(event))return;
+    if(event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 || isComposerComposing(inputRef.current) || format.handleKey(event) || mention.handleKey(event))return;
     if(event.key==='Escape'){
       event.preventDefault();event.stopPropagation();
       if(!inFlight.current)onCancel();
@@ -71,13 +75,13 @@ export default function InlineMessageEditor({chatId,message,onSave,onCancel}) {
     }}
     onDragOver={event=>{if(event.dataTransfer?.types?.includes('Files')){event.preventDefault();event.stopPropagation();}}}
     onDrop={event=>{if(event.dataTransfer?.files?.length){event.preventDefault();event.stopPropagation();}}}>
-    <FormattingToolbar format={format}/>
+    <FormattingToolbar format={format} mode={mode}/>
     <div className={styles.inputRow}>
       <MentionSuggestions composer={mention}/>
-      <textarea {...mention.inputProps} ref={inputRef} rows={1} value={value}
-        aria-label={tr('Редактировать сообщение')} disabled={busy}
-        onChange={event=>{setValue(event.target.value);setError('');mention.update(event.target.value,event.target.selectionStart);}}
-        onClick={event=>mention.update(event.target.value,event.target.selectionStart)} onBlur={mention.close} onKeyDown={handleKey}/>
+      <ComposerInput mode={mode} inputRef={inputRef} value={value} ariaProps={mention.inputProps}
+        placeholder={tr('Редактировать сообщение')} disabled={busy}
+        onInput={(text,caret)=>{setValue(text);setError('');mention.update(text,caret);}}
+        onClick={mention.update} onBlur={mention.close} onKeyDown={handleKey}/>
       <FormattingToggle format={format}/>
     </div>
     {(conflict || error) && <div role="alert" className={styles.error}>
