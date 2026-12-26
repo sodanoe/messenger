@@ -1,7 +1,7 @@
 import FileAttachment from '../../FileAttachment';
 import { tr, useLanguage } from '../../../i18n';
 import { visibleViewport } from '../../../utils/viewport';
-import { useState, useRef, memo } from 'react';
+import { Fragment, useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { senderDisplayName } from '../../../utils/chatPresentation';
@@ -44,9 +44,9 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   const peerRead = useAppStore(s => s.chats.find(c => c.id === currentChat?.id)?.peer_read_through);
   const read = isMe && currentChat?.type === 'direct' && message.id <= (peerRead || 0);
 
-  const formatContent = (text) => formatMessageContent(text, customEmojis, {
-    emoji: styles.inlineEmoji,
-    link: styles.link, query, selected, mention: styles.mention, mentions: message.mentions,
+  const formatContent = (text, preview = false) => formatMessageContent(text, customEmojis, {
+    preview, query, selected, emoji: styles.inlineEmoji, mention: styles.mention,
+    mentions: preview ? message.reply_to?.mentions : message.mentions,
   });
 
   const trimmed = message.content?.trim() || '';
@@ -209,7 +209,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                     <span className={styles.replyAuthor}>{replyAuthor}</span>
                     <span className={styles.replyContent}>
                       {replyTo.content
-                        ? formatContent(replyTo.content)
+                        ? formatContent(replyTo.content, true)
                         : replyTo.attachment?.name || (replyTo.media_url ? tr("📷 Фото") : '—')}
                     </span>
                   </div>
@@ -232,7 +232,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                     seg.type === 'code' ? (
                       <CodeBlock key={i} lang={seg.lang} code={seg.content} query={query} selected={selected} />
                     ) : (
-                      <span key={i}>{formatContent(seg.content)}</span>
+                      <Fragment key={i}>{formatContent(seg.content)}</Fragment>
                     ),
                   )}
                 </div>

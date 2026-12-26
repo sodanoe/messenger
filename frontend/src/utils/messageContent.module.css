@@ -1,0 +1,23 @@
+.link {
+  color: color-mix(in srgb, var(--accent) 42%, var(--text));
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+}
+
+.link:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+
+.inlineCode {
+  font-family: var(--mono, monospace);
+  font-size: .94em;
+  background: var(--bg3);
+  border-radius: 3px;
+  padding: 0 .2em;
+  overflow-wrap: anywhere;
+}
+
+.list {
+  padding-inline-start: 1.75em;
+  overflow-wrap: anywhere;
+}
+
+ol.list { list-style-position: inside; padding-inline-start: .5em; }

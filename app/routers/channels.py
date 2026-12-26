@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
+from app.schemas.text import NO_NUL_PATTERN
 from app.schemas.ids import PathId, CursorId
 from app.schemas.channel import (
     ChannelListResponse, ChannelResponse, CreateChannelRequest, TransferOwnershipRequest, UpdateChannelRequest,
@@ -20,7 +21,7 @@ def get_channel_service(db: AsyncSession = Depends(get_db)) -> ChannelService:
 async def list_channels(
     cursor: CursorId = None,
     limit: int = Query(50, ge=1, le=100),
-    q: str = Query(default="", max_length=128),
+    q: str = Query(default="", max_length=128, pattern=NO_NUL_PATTERN),
     user: User = Depends(get_current_user),
     service: ChannelService = Depends(get_channel_service),
 ):

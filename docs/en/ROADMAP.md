@@ -43,7 +43,7 @@ Core workflows are implemented. A limited set of improvements remains before 1.0
 | Done, 0.9.53 | Rebranding preparation: centralize visible name, PWA metadata, icons, notifications, About and OpenAPI; Messenger remains the default. Preserve storage/session identities, protocols, API, PWA id/scope, Docker/DB/Redis, webhook and domain. Actual renaming and infrastructure migration require the owner's decision. |
 | Done, 0.9.54 read-only; 0.9.55, quarantine QA | Separate unattached/expired and orphan diagnostics: preview/report, bounded scan, confirmation, race protection, reversible quarantine. Never remove live references as "orphans"; existing TTL for old attached files explicitly separate. |
 | 0.9.57, timed mode and daily schedule, QA | Do Not Disturb: timed and scheduled notification suppression without changing delivery/read/unread state. |
-| Planned | Formatting: links, code blocks and emoji already exist; safe basic Markdown without raw HTML or remote inline images. |
+| 0.9.58, safe formatting, QA | Basic Markdown in messages, quotes and threads: bold, italic, strikethrough, lists, inline and fenced code, safe links. No raw HTML or external images; source text preserved. |
 | Planned | @channel/@here: notify only eligible members, server-enforced permissions/rate limits; @here uses presence. |
 | Planned | Bounded administrative action log (who, action, when, result; no passwords, tokens or content). |
 | Done, 0.9.49 | Compact ⋯ context menu on conversation/user list rows: hide a DM without opening it, favorite, mute and other applicable actions using existing server ACL; keyboard and mobile accessibility, preserve history. |

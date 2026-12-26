@@ -1,6 +1,6 @@
 import { draftStorage } from '../../../utils/draftStorage';
 import FileAttachment from '../../FileAttachment';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../../i18n';
 import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
 import useAppStore from '../../../store/useAppStore';
@@ -43,6 +43,10 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
   const messageRef = useRef(null);
   const [reacting, setReacting] = useState(false);
   if (!message) return <div className={styles.deleted}>{tr('Исходное сообщение удалено')}</div>;
+  const formatContent = (text, preview = false) => formatMessageContent(text, customEmojis, {
+    preview, emoji: styles.emoji, mention: styles.mention,
+    mentions: preview ? message.reply_to?.mentions : message.mentions,
+  });
   const reactions = groupReactions(message.reactions || [], me?.id);
   async function handleReact(emoji) {
     setPicker(null);
@@ -83,12 +87,12 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     <header>{showSender && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}
       {showSender && <strong>{message.sender_username || tr('Неизвестный')}{message.sender_is_bot && ' · '+tr('Бот')}</strong>}
       <time>{fmtWorkspaceTime(message.created_at)}</time></header>
-    {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {message.reply_to.content || message.reply_to.attachment?.name || tr('Фото')}</div>}
+    {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {formatContent(message.reply_to.content, true) || message.reply_to.attachment?.name || tr('Фото')}</div>}
     {message.attachment ? <FileAttachment attachment={message.attachment} /> : message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
     {message.content && <div className={styles.content}>
       {splitCodeBlocks(message.content).map((part, i) => part.type === 'code'
         ? <CodeBlock key={i} lang={part.lang} code={part.content} />
-        : <span key={i}>{formatMessageContent(part.content, customEmojis, { emoji: styles.emoji, link: styles.link, mention: styles.mention, mentions: message.mentions })}</span>)}
+        : <Fragment key={i}>{formatContent(part.content)}</Fragment>)}
     </div>}
     {compact && actions.length > 0 && <button type="button" className={styles.compactActions} aria-label={tr("Действия с сообщением")}
       aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={openActions}>⋯</button>}

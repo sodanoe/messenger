@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
+from app.schemas.text import NO_NUL_PATTERN
 from app.schemas.ids import CursorId, PathId
 from app.schemas.admin_users import AccountActivationRequest, AccountRoleRequest, AccountFilter, AdminUserResponse, AdminUsersResponse
 from app.services.admin_user_service import AdminUserService
@@ -173,7 +174,7 @@ async def delete_invite(invite_id: PathId, admin: User = Depends(get_primary_adm
 
 
 @router.get("/users",response_model=AdminUsersResponse)
-async def list_users(q: str = Query("",max_length=64),status: AccountFilter = "all",cursor: CursorId = None,
+async def list_users(q: str = Query("",max_length=64, pattern=NO_NUL_PATTERN),status: AccountFilter = "all",cursor: CursorId = None,
                      limit: int = Query(50,ge=1,le=100),_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
     return await AdminUserService(db).list(q.strip(),status,cursor,limit)
 

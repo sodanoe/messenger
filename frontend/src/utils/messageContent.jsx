@@ -1,10 +1,8 @@
-// Утилиты для рендера текста сообщения: эмодзи-шорткоды, ссылки, ```код```-блоки.
+import { Fragment } from 'react';
+import { inlineTokens, messageBlocks, splitCodeBlocks } from './messageMarkup';
+import styles from './messageContent.module.css';
 
-// Ссылки вида http(s)://... или www....
-const URL_REGEX = /((?:https?:\/\/|www\.)[^\s<]+)/gi;
-
-// Хвостовая пунктуация, которую не включаем в ссылку (типа "зайди на ya.ru.")
-const TRAILING_PUNCTUATION = /[.,!?:;'"]+$/;
+export { splitCodeBlocks };
 
 export function highlightMatches(text, query, selected) {
   if (!query || !text.toLowerCase().includes(query)) return text;
@@ -14,20 +12,10 @@ export function highlightMatches(text, query, selected) {
   );
 }
 
-/**
- * Превращает текст сообщения в массив строк/React-элементов:
- * - :shortcode: заменяется на кастомный эмодзи (img), если он есть в customEmojis
- * - URL (http(s):// или www.) превращается в кликабельную ссылку
- *
- * @param {string} text
- * @param {Array<{shortcode: string, url: string}>} customEmojis
- * @param {{ emoji?: string, link?: string }} classNames - css-классы для img/a
- * @returns {Array<string|JSX.Element>}
- */
-export function formatMessageContent(text, customEmojis = [], classNames = {}) {
+export function formatMessageContent(text, customEmojis = [], options = {}) {
   if (!text) return '';
 
-  const { emoji: emojiClassName, link: linkClassName, query, selected, mentions, mention: mentionClassName } = classNames;
+  const { emoji: emojiClassName, query, selected, mentions, mention: mentionClassName, preview } = options;
   const highlight = chunk => highlightMatches(chunk, query, selected);
   const mentioned = new Set((mentions || []).map(item => item.username));
   function highlightMentions(chunk, key) {
@@ -45,106 +33,43 @@ export function formatMessageContent(text, customEmojis = [], classNames = {}) {
     return pieces;
   }
 
-  // Сначала разбиваем по кастомным эмодзи :shortcode:
-  const emojiParts = text.split(/(:[a-zA-Z0-9_]+:)/g);
-
-  const result = [];
-
-  emojiParts.forEach((part, pi) => {
-    if (part.startsWith(':') && part.endsWith(':')) {
-      const shortcode = part.slice(1, -1);
-      const emoji = customEmojis.find((e) => e.shortcode === shortcode);
-
-      if (emoji) {
-        result.push(
-          <img
-            key={`emoji-${pi}`}
-            src={emoji.url}
-            className={emojiClassName}
-            alt={part}
-            title={part}
-          />
-        );
-        return;
-      }
-    }
-
-    // В обычном тексте ищем ссылки
-    const linkParts = part.split(URL_REGEX);
-
-    linkParts.forEach((chunk, ci) => {
-      if (!chunk) return;
-
-      // При split с захватывающей группой нечётные индексы — это совпадения URL_REGEX
-      if (ci % 2 === 1) {
-        let url = chunk;
-        let trailing = '';
-
-        const match = url.match(TRAILING_PUNCTUATION);
-        if (match) {
-          trailing = match[0];
-          url = url.slice(0, -trailing.length);
-        }
-
-        const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-
-        result.push(
-          <a
-            key={`link-${pi}-${ci}`}
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={linkClassName}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {highlight(url)}
-          </a>
-        );
-
-        if (trailing) result.push(highlight(trailing));
-      } else {
-        result.push(highlightMentions(chunk, `${pi}-${ci}`));
-      }
+  function plain(chunk) {
+    return chunk.split(/(:[a-zA-Z0-9_]+:)/g).map((part, index) => {
+      const emoji = index % 2 && customEmojis.find(item => item.shortcode === part.slice(1, -1));
+      return emoji
+        ? <img key={index} src={emoji.url} className={emojiClassName} alt={part} title={part} />
+        : highlightMentions(part, index);
     });
+  }
+
+  function renderToken(token, key) {
+    if (typeof token === 'string') return plain(token);
+    if (token.type === 'literal') return highlight(token.text);
+    if (token.type === 'code') return <code key={key} className={styles.inlineCode}>{highlight(token.text)}</code>;
+    if (token.type === 'link') {
+      const matchUrl = query && token.href.toLowerCase().includes(query) && !token.text.toLowerCase().includes(query);
+      const label = highlight(token.text); // A link label is not a mention or custom emoji.
+      return <a key={key} href={token.href} title={token.href} target="_blank" rel="noopener noreferrer"
+        className={styles.link} onClick={event => event.stopPropagation()}>
+        {matchUrl ? <mark data-selected={selected}>{label}</mark> : label}
+      </a>;
+    }
+    const Tag = token.type;
+    return <Tag key={key}>{token.children.map(renderToken)}</Tag>;
+  }
+
+  const inline = line => inlineTokens(line).map(renderToken);
+  if (preview) {
+    return splitCodeBlocks(text).map(part => part.type === 'code' ? highlight(part.content) : inline(part.content));
+  }
+  const blocks = messageBlocks(text);
+  return blocks.map(({ type: List, lines, start }, key) => {
+    if (List === 'text') return lines.map((line, index) => {
+      const blankBeforeList = !line && index === lines.length - 1 && key < blocks.length - 1;
+      return <Fragment key={index}>{index !== 0 && '\n'}{blankBeforeList ? <br /> : inline(line)}</Fragment>;
+    });
+    return <List key={key} start={start} className={styles.list}>
+      {lines.map((line, index) => <li key={index}>{inline(line)}</li>)}
+    </List>;
   });
-
-  return result;
-}
-
-// ```lang\n...код...\n```  (lang опционален)
-const CODE_BLOCK_REGEX = /```(\w*)\n?([\s\S]*?)```/g;
-
-/**
- * Разбивает текст сообщения на сегменты:
- * { type: 'text', content } — обычный текст (дальше через formatMessageContent)
- * { type: 'code', lang, content } — содержимое ```fenced``` блока
- *
- * @param {string} text
- * @returns {Array<{type: 'text'|'code', content: string, lang?: string}>}
- */
-export function splitCodeBlocks(text) {
-  if (!text) return [];
-
-  const segments = [];
-  let lastIndex = 0;
-  let match;
-
-  CODE_BLOCK_REGEX.lastIndex = 0;
-  while ((match = CODE_BLOCK_REGEX.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      segments.push({ type: 'text', content: text.slice(lastIndex, match.index) });
-    }
-    segments.push({
-      type: 'code',
-      lang: (match[1] || '').toLowerCase(),
-      content: match[2].replace(/\n$/, ''),
-    });
-    lastIndex = match.index + match[0].length;
-  }
-
-  if (lastIndex < text.length) {
-    segments.push({ type: 'text', content: text.slice(lastIndex) });
-  }
-
-  return segments;
 }

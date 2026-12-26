@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from app.core.api_docs import install_docs
 from app.core.branding import BRAND_NAME
 from app.core.config import settings
-from app.core.api_errors import ERROR_RESPONSES, install_v1_error_handlers, legacy_validation_error
+from app.core.api_errors import ERROR_RESPONSES, install_dependency_error_handlers, install_v1_error_handlers, legacy_validation_error
 from app.core.redis_client import close_redis
 from app.core.public_stickers import PublicStickers
 from app.core.security_headers import SecurityHeadersMiddleware
@@ -100,6 +100,7 @@ def _include_application_routes(target: FastAPI) -> None:
 
 app = FastAPI(title=f"{BRAND_NAME} API (legacy)", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(SecurityHeadersMiddleware)
+install_dependency_error_handlers(app, legacy=True)
 app.add_exception_handler(RequestValidationError, legacy_validation_error)
 install_docs(app)
 app.include_router(health.router)

@@ -6,14 +6,15 @@ from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_val
 
 from app.schemas.common import ApiResponse, IsoDateTime
 from app.schemas.ids import EntityId
+from app.schemas.text import NO_NUL_PATTERN
 
 
 class MessageSearchRequest(BaseModel):
-    q: str = Field(default="", max_length=128)
+    q: str = Field(default="", max_length=128, pattern=NO_NUL_PATTERN)
     chat_id: EntityId | None = None
     cursor: EntityId | None = None
     limit: int = Field(default=30, ge=1, le=100)
-    sender: str | None = Field(default=None, max_length=64)
+    sender: str | None = Field(default=None, max_length=64, pattern=NO_NUL_PATTERN)
     since: AwareDatetime | None = None
     until: AwareDatetime | None = None
     attachment: Literal["any", "image", "file", "none"] | None = None

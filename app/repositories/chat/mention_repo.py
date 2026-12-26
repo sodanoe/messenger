@@ -12,7 +12,15 @@ from app.models.thread import ThreadFollow
 # Simple @username supports Unicode word characters, dots and hyphens;
 # @{Name with spaces} handles existing non-simple usernames. Avoid emails,
 # URLs and code snippets so e.g. @decorator does not ping an unsuspecting user.
-IGNORED = re.compile(r"```[\s\S]*?(?:```|\Z)|`[^`\n]*(?:`|(?=\n|\Z))|https?://[^\s]+", re.IGNORECASE)
+# Match rendered code/link contexts before checking mention tokens. In
+# particular a link label, destination, unsupported image, or literal HTML
+# tag must not produce an unexpected ping.
+IGNORED = re.compile(
+    r"```[\s\S]*?(?:```|\Z)|`[^`\n]*(?:`|(?=\n|\Z))"
+    r"|!?\[[^\[\]\r\n]*\]\([^()\r\n]*(?:\([^()\r\n]*\)[^()\r\n]*)*\)"
+    r'|<[a-z][\w-]*\s[^<>\r\n]*>|(?:https?://|www\.|mailto:)[^\s<>"`]+',
+    re.IGNORECASE,
+)
 MENTION = re.compile(r"(?<![\w.+\-/@])@(?:\{([^{}\r\n]{1,64})\}|([\w](?:[\w.-]{0,62}[\w])?))(?![\w-]|\.[\w])")
 MAX_RESOLVED_MENTIONS = 100
 

@@ -248,16 +248,6 @@
   margin: 0 2px;
 }
 
-.link {
-  color: var(--work-link);
-  word-break: break-all;
-  text-decoration: underline;
-}
-
-.link:hover {
-  text-decoration: none;
-}
-
 .pillImg {
   height: 16px;
   width: 16px;

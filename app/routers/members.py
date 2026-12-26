@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
+from app.schemas.text import NO_NUL_PATTERN
 from app.schemas.ids import PathId
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.chat.mention_repo import MentionRepo
@@ -64,7 +65,7 @@ async def remove_member(
 @router.get("/{chat_id}/mentionable", response_model=list[MentionCandidateResponse])
 async def mentionable_members(
     chat_id: PathId,
-    q: str = Query("", max_length=64),
+    q: str = Query("", max_length=64, pattern=NO_NUL_PATTERN),
     limit: int = Query(20, ge=1, le=50),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

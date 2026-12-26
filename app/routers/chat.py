@@ -5,6 +5,7 @@ from app.core.deps import get_current_user, get_db, get_message_writer
 from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
 from app.models.user import User
+from app.schemas.text import NO_NUL_PATTERN
 from app.schemas.ids import PathId, CursorId
 from app.repositories.chat.member_repo import MemberRepo
 from app.schemas.chat import (
@@ -50,7 +51,7 @@ async def conversation_files(
     chat_id: PathId,
     cursor: CursorId = None,
     limit: int = Query(50, ge=1, le=100),
-    q: str = Query("", max_length=128),
+    q: str = Query("", max_length=128, pattern=NO_NUL_PATTERN),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

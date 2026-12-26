@@ -7,6 +7,7 @@ from app.core.deps import get_admin_user
 from app.core.rate_limit import rate_limit
 from app.core.redis_client import get_redis
 from app.models.user import User
+from app.schemas.text import NO_NUL_PATTERN
 from app.schemas.admin_users import AccountActivationRequest
 from app.schemas.bots import BotCreateRequest, BotListResponse, BotResponse, BotTokenCreatedResponse, BotTokenCreateRequest, BotTokensResponse
 from app.schemas.ids import CursorId, PathId
@@ -21,7 +22,7 @@ router = APIRouter(prefix="/admin/bots", tags=["admin"])
 
 
 @router.get("", response_model=BotListResponse)
-async def list_bots(q: str = Query("", max_length=64), cursor: CursorId = None,
+async def list_bots(q: str = Query("", max_length=64, pattern=NO_NUL_PATTERN), cursor: CursorId = None,
                     limit: int = Query(50, ge=1, le=100), _=Depends(get_admin_user), db: AsyncSession = Depends(get_db)):
     return await BotService(db).list_bots(q.strip(), cursor, limit)
 
@@ -59,7 +60,7 @@ async def revoke_token(bot_id: PathId, token_id: PathId, _=Depends(get_admin_use
 
 
 @router.get("/{bot_id}/webhook-chats", response_model=IncomingWebhookChatsResponse)
-async def list_webhook_chats(bot_id: PathId, q: str = Query("",max_length=128), cursor: CursorId = None,
+async def list_webhook_chats(bot_id: PathId, q: str = Query("",max_length=128, pattern=NO_NUL_PATTERN), cursor: CursorId = None,
                              limit: int = Query(30,ge=1,le=100), _=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
     return await IncomingWebhookService(db).choices(bot_id,cursor,limit,q.strip())
 

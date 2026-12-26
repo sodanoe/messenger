@@ -50,14 +50,14 @@
   {
     "ru": "docs/API.md",
     "en": "docs/en/API.md",
-    "ru_sha256": "a73441d23e30b20c08a7111d8f3f60a50d0f0da89396fbd01f0961446f2fcb60",
-    "en_sha256": "552fd76eab50ea2f81e47642de741f194d24c7765725119bf92f965635b7be42"
+    "ru_sha256": "f1f524fc1a9c3fc5569142fd5c60b3952c3e6bd23a995e89fd4a5f8ed45878c3",
+    "en_sha256": "c0652c833c064d7ba6bcaaf6aa35f4ae17da1974736679a3c5a70aac5cb6fa85"
   },
   {
     "ru": "docs/ROADMAP.md",
     "en": "docs/en/ROADMAP.md",
-    "ru_sha256": "2bec013d4e688344a68242122a5a3af9ad94e6dec8b444c3c5fda362b82b531b",
-    "en_sha256": "349bd9e730f57cb85d3d7f1a31a9a316110699c23bbb23abadb2bab12fc4520d"
+    "ru_sha256": "eb48d315891022653f129ebd126766700e5a864d29d9ce663689a50b52945dc1",
+    "en_sha256": "62272587d0c2efcd64f60baa37f31c09649066af4c2a1d796ab52eb832cab8bf"
   },
   {
     "ru": "examples/README.md",

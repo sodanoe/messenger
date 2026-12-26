@@ -2,12 +2,19 @@
 
 from enum import StrEnum
 from http import HTTPStatus
+import logging
 
+from asyncpg.exceptions import PostgresConnectionError
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
+from redis.exceptions import ConnectionError as RedisConnectionError, TimeoutError as RedisTimeoutError
+from sqlalchemy.exc import DBAPIError, DisconnectionError, TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException
+
+
+logger = logging.getLogger(__name__)
 
 
 class ErrorCode(StrEnum):
@@ -127,7 +134,47 @@ async def internal_error(_request: Request, _exc: Exception) -> Response:
     return _response(500, "Internal Server Error")
 
 
+DEPENDENCY_ERRORS = (RedisConnectionError, RedisTimeoutError, PostgresConnectionError,
+                     PoolTimeoutError, DisconnectionError, ConnectionError, DBAPIError)
+
+
+def dependency_unavailable(exc: Exception) -> bool:
+    # SQL syntax/constraint errors are real defects, not availability errors.
+    # A connection-lost DBAPI error may wrap asyncpg or OS transport failures.
+    current = exc
+    for _ in range(6):
+        if isinstance(current, DBAPIError) and current.connection_invalidated:
+            return True
+        if isinstance(current, (RedisConnectionError, RedisTimeoutError, PostgresConnectionError,
+                                PoolTimeoutError, DisconnectionError, ConnectionError)):
+            return True
+        current = getattr(current, "orig", None) or current.__cause__
+        if current is None:
+            return False
+    return False
+
+
+async def dependency_error(_request: Request, exc: Exception) -> Response:
+    if not dependency_unavailable(exc):
+        raise exc
+    logger.warning("API dependency unavailable: %s", type(exc).__name__)
+    return _response(503, "Service temporarily unavailable")
+
+
+async def legacy_dependency_error(_request: Request, exc: Exception) -> Response:
+    if not dependency_unavailable(exc):
+        raise exc
+    logger.warning("API dependency unavailable: %s", type(exc).__name__)
+    return JSONResponse(status_code=503, content={"detail":"Service temporarily unavailable"})
+
+
+def install_dependency_error_handlers(app: FastAPI, *, legacy: bool = False) -> None:
+    for error in DEPENDENCY_ERRORS:
+        app.add_exception_handler(error, legacy_dependency_error if legacy else dependency_error)
+
+
 def install_v1_error_handlers(app: FastAPI) -> None:
+    install_dependency_error_handlers(app)
     app.add_exception_handler(HTTPException, http_error)
     app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(Exception, internal_error)

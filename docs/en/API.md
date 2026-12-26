@@ -450,6 +450,8 @@ Changes after after; through upper bound, current head if omitted.
 
 ### POST /chats/{chat_id}/messages
 
+The original content is stored unchanged. Web client 0.9.58 renders a safe Markdown subset (bold, italic, strikethrough, lists, code, HTTP(S)/mailto links); HTML and external images remain text. Mention tokens in code, URLs and Markdown links/images do not notify; formatting does not change the HTTP contract.
+
 ```json
 {
   "client_id": "550e8400-e29b-41d4-a716-446655440000",

@@ -18,6 +18,7 @@ from app.core.rate_limit import rate_limit
 from app.models import ChatMember
 from app.models.user import User
 from app.repositories.contact_repo import ContactRepository
+from app.schemas.text import NO_NUL_PATTERN
 from app.schemas.ids import PathId
 from app.schemas.identity import normalize_username
 from app.schemas.common import (
@@ -184,8 +185,8 @@ async def update_profile(
 
 @router.get("/directory", response_model=UserDirectoryResponse, response_model_exclude_unset=True)
 async def directory(
-    q: str = Query(default="", max_length=64),
-    cursor: str | None = Query(default=None, min_length=1, max_length=64),
+    q: str = Query(default="", max_length=64, pattern=NO_NUL_PATTERN),
+    cursor: str | None = Query(default=None, min_length=1, max_length=64, pattern=NO_NUL_PATTERN),
     limit: int = Query(default=50, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -195,7 +196,7 @@ async def directory(
 
 @router.get("/search", response_model=list[UserSearchResponse], response_model_exclude_unset=True)
 async def search_users(
-    q: str = Query(min_length=1, max_length=64),
+    q: str = Query(min_length=1, max_length=64, pattern=NO_NUL_PATTERN),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
