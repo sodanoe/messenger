@@ -3,7 +3,14 @@ WORKDIR /app
 
 # Копируем файлы зависимостей и устанавливаем их
 COPY package*.json ./
-RUN npm config set legacy-peer-deps true && npm ci
+# npm may omit a failed optional native dependency; validate Rolldown
+# before continuing, retrying only the same locked install.
+RUN npm config set legacy-peer-deps true && \
+    for attempt in 1 2 3; do \
+      if npm ci --include=optional --fetch-retries=4 && \
+         node --input-type=module -e 'await import("rolldown")'; then exit 0; fi; \
+      echo "Locked native dependency install failed (attempt $attempt/3)" >&2; \
+    done; exit 1
 
 # Копируем исходный код
 COPY . .
