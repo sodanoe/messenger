@@ -2,6 +2,7 @@ import { api } from './api';
 import { tr } from '../i18n';
 import { messagePermalink } from '../utils/messagePermalink';
 import toast from 'react-hot-toast';
+import useAppStore from '../store/useAppStore';
 
 // Direct chats, groups and channels use the same timeline and ACL.
 export function getTimeline(chatId, cursor = null, signal = undefined) {
@@ -37,4 +38,9 @@ export async function editMessageContent(chatId, messageId, content, expectedCon
   if ([...content].length > 32768) throw new Error(tr('В сообщении больше 32 768 символов'));
   await api(`/chats/${chatId}/messages/${messageId}`, 'PUT', {new_content:content, expected_content:expectedContent});
   return content;
+}
+
+// Event-only DOM access, not part of rendering menu descriptions.
+export function focusReplyComposer() {
+  useAppStore.getState().inputRef?.current?.focus();
 }

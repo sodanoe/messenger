@@ -38,8 +38,17 @@ class MediaAccessService:
         fs_started = perf_counter()
 
         def resolve_target():
-            root = Path(settings.MEDIA_DIR).resolve()
-            return root, (root / path).resolve()
+            root = Path(settings.MEDIA_DIR).resolve(strict=True)
+            # Python 3.13+ no longer rejects symlink loops with non-strict
+            # Path.resolve(). Logical blob references may genuinely be
+            # missing on disk, but other resolution errors must fail closed.
+            if hasattr(os.path, "ALLOW_MISSING"):
+                return root, Path(os.path.realpath(root / path, strict=os.path.ALLOW_MISSING))
+            target = (root / path).resolve()
+            # Compatibility for older Python without ALLOW_MISSING.
+            if target.is_symlink() or any(parent.is_symlink() for parent in target.parents if parent != root):
+                raise ValueError("Unresolved media symlink")
+            return root, target
 
         try:
             root, target = await asyncio.to_thread(resolve_target)

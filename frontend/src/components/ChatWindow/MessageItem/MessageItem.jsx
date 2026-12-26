@@ -6,7 +6,7 @@ import { Fragment, useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { messageMentionsViewer, senderDisplayName } from '../../../utils/chatPresentation';
-import { deleteMessage, editMessageContent, copyMessageLink } from '../../../services/messages';
+import { deleteMessage, editMessageContent, copyMessageLink, focusReplyComposer } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { fmtDateTime, fmtWorkspaceTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
@@ -67,10 +67,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
       mediaUrl: message.media_url || null,
       attachment: message.attachment,
     });
-    const { inputRef } = useAppStore.getState();
-    if (inputRef?.current) {
-      inputRef.current.focus();
-    }
+    focusReplyComposer();
   }
 
   function handleScrollToReply() {
@@ -135,7 +132,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     ...(compact && canThread ? [{key:'thread', label:tr(archived ? "Открыть тред" : "Ответить в треде"), icon:'☰', run:() => onOpenThread(message.id)}] : []),
     ...(compact && canReply ? [{key:'react', label:tr("Добавить реакцию"), icon:'☺', run:() => {
       const viewport = visibleViewport();
-      const rect = rowRef.current?.getBoundingClientRect();
+      const rect = ctxMenuState.anchor;
       if (rect) setPickerState({open:true, ...reactionPickerPosition(rect, viewport.width, viewport.height, viewport.top)});
     }}] : []),
     ...(message.content ? [{key:'copy', label:tr("Скопировать"), icon:'▢', run:handleCopy}] : []),
@@ -163,7 +160,8 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     if (left < CONTEXT_MENU_MARGIN) left = CONTEXT_MENU_MARGIN;
     if (top < viewport.top + CONTEXT_MENU_MARGIN) top = viewport.top + CONTEXT_MENU_MARGIN;
 
-    if (itemCount) setCtxMenuState(previous => ({open:true, top, left, nonce:(previous.nonce || 0) + 1}));
+    const anchor = rowRef.current?.getBoundingClientRect();
+    if (itemCount) setCtxMenuState(previous => ({open:true, top, left, anchor, nonce:(previous.nonce || 0) + 1}));
   }
 
   function handleContextMenu(event) {

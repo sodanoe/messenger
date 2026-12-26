@@ -70,8 +70,9 @@ export default function GroupInfoModal({ onClose }) {
 
   useEffect(() => {
     if (!groupId) return;
-    loadMembers();
-    return () => membersRequest.current?.abort();
+    let cancelled = false;
+    queueMicrotask(() => { if (!cancelled) loadMembers(); });
+    return () => { cancelled = true; membersRequest.current?.abort(); };
   }, [groupId, loadMembers, membershipRevision]);
 
   async function refreshChats() {

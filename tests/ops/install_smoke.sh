@@ -27,6 +27,10 @@ trap cleanup EXIT
 
 bash install.sh --prepare-images
 bash install.sh --offline
+compose=(docker compose --project-name "$MESSENGER_PROJECT" --env-file "$MESSENGER_ENV_FILE" -f deploy/selfhost/compose.yml)
+[[ "$("${compose[@]}" exec -T web id -u)" != 0 ]]
+"${compose[@]}" exec -T web nginx -t
+printf 'PASS: standalone Nginx runs without root and has valid configuration\n'
 "$python" - <<'PY'
 import json
 import os

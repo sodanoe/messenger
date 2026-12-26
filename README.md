@@ -53,7 +53,7 @@ A self-hosted messenger built with FastAPI and React: private and group chats, i
 
 | Layer | Technologies |
 |---|---|
-| Backend | Python 3.12, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic 2 |
+| Backend | Python 3.15, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic 2 |
 | Database | PostgreSQL 16 |
 | Cache and Pub/Sub | Redis 7 |
 | Real-time delivery | WebSocket + Redis Pub/Sub |
@@ -92,7 +92,7 @@ Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in as `admin` with 
 
 ### Local development
 
-Requirements: Linux or macOS, Bash, Python 3.12, Node.js 22.12+ or 24, npm, Docker, and Compose v2. Ports `5432`, `6379`, `8000`, and `5173` must be available.
+Requirements: Linux or macOS, Bash, Python 3.15, Node.js 26 LTS, npm, Docker, and Compose v2. Ports `5432`, `6379`, `8000`, and `5173` must be available.
 
 ```bash
 git clone <repo-url>

@@ -70,7 +70,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     catch { toast.error(tr("Не удалось скопировать")); }
   }
   const actions = [
-    ...(compact && !archived ? [{key:'react', label:tr("Добавить реакцию"), icon:'☺', disabled:reacting, run:() => openReaction(messageRef.current?.getBoundingClientRect())}] : []),
+    ...(compact && !archived ? [{key:'react', label:tr("Добавить реакцию"), icon:'☺', disabled:reacting, run:() => openReaction(menuPosition.anchor)}] : []),
     ...(message.content ? [{key:'copy', label:tr("Скопировать"), icon:'▢', run:copy}] : []),
     ...(chatId && message.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(chatId, message.id)}, saveAction] : []),
     ...(!archived && message.id ? [pinAction] : []),
@@ -84,6 +84,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     setMenuPosition({
       top: Math.max(viewport.top + 8, Math.min(rect.bottom, viewport.top + viewport.height - actions.length * 42 - 12)),
       left: Math.max(8, Math.min(rect.left, viewport.width - 210)),
+      anchor: messageRef.current?.getBoundingClientRect(),
     });
     setActionNonce(n => n + 1);
     setActionsOpen(true);

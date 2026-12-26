@@ -53,7 +53,7 @@
 
 | Слой | Технологии |
 |---|---|
-| Backend | Python 3.12, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic 2 |
+| Backend | Python 3.15, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic 2 |
 | База данных | PostgreSQL 16 |
 | Кэш и Pub/Sub | Redis 7 |
 | Realtime | WebSocket + Redis Pub/Sub |
@@ -92,7 +92,7 @@ bash install.sh
 
 ### Локальная разработка
 
-Требования: Linux или macOS, Bash, Python 3.12, Node.js 22.12+ или 24, npm, Docker и Compose v2. Должны быть свободны порты `5432`, `6379`, `8000` и `5173`.
+Требования: Linux или macOS, Bash, Python 3.15, Node.js 26 LTS, npm, Docker и Compose v2. Должны быть свободны порты `5432`, `6379`, `8000` и `5173`.
 
 ```bash
 git clone <repo-url>

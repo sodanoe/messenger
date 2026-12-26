@@ -55,7 +55,7 @@ The public HTTP/WS API is mounted at `/api/v1`; old root routes remain for compa
 | Component | Technologies | Responsibilities |
 |---|---|---|
 | React SPA | React 19, Vite, Zustand | UI, chat state/history, realtime client |
-| FastAPI | Python 3.12 | HTTP API, validation, authorization, WS |
+| FastAPI | Python 3.15 | HTTP API, validation, authorization, WS |
 | Services | Python | Business logic, transactions, publishing events |
 | Repositories | SQLAlchemy async | PostgreSQL, locks and queries |
 | PostgreSQL 16 | — | Users, chats, messages, reactions, delivery, read state |

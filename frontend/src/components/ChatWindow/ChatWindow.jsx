@@ -146,16 +146,16 @@ export default function ChatWindow({
   useEffect(() => {
     if (!messageJump || messageJump.chatId !== chatId) return;
     const { messageId, threadRootId, nonce } = messageJump;
-    setSearchOpen(false); setSearchQuery(''); setSelectedId(null); setFullSearch(false); setPinsOpen(false);
-    const state = useAppStore.getState();
-    if (threadRootId != null) {
-      setThreadSelection({chatVersion, rootId:threadRootId, targetId:messageId, nonce});
-      state.clearMessageJump(nonce);
-      return;
-    }
     const controller = new AbortController();
     const obsolete = () => controller.signal.aborted || useAppStore.getState().chatVersion !== chatVersion || useAppStore.getState().messageJump?.nonce !== nonce;
     async function jump() {
+      if (obsolete()) return;
+      setSearchOpen(false); setSearchQuery(''); setSelectedId(null); setFullSearch(false); setPinsOpen(false);
+      if (threadRootId != null) {
+        setThreadSelection({chatVersion, rootId:threadRootId, targetId:messageId, nonce});
+        useAppStore.getState().clearMessageJump(nonce);
+        return;
+      }
       setJumpLoading(chatVersion);
       setThreadSelection(null);
       try {
@@ -184,7 +184,7 @@ export default function ChatWindow({
         if (!obsolete()) { setJumpLoading(null); useAppStore.getState().clearMessageJump(nonce); }
       }
     }
-    jump();
+    queueMicrotask(jump);
     return () => controller.abort();
   }, [messageJump, chatId, chatVersion, mergeHistory, setSearchOpen]);
 

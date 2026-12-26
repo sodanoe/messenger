@@ -72,7 +72,7 @@ services:
     image: ${MESSENGER_PROJECT:-messenger-selfhost}-web:local
     restart: unless-stopped
     ports:
-      - "${MESSENGER_BIND:-127.0.0.1}:${MESSENGER_PORT:-8080}:80"
+      - "${MESSENGER_BIND:-127.0.0.1}:${MESSENGER_PORT:-8080}:8080"
     depends_on:
       app:
         condition: service_healthy

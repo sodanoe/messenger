@@ -17,9 +17,18 @@ check_docker() {
     docker info >/dev/null 2>&1 || fail 'Нет доступа к Docker Engine'
 }
 
+web_address() {
+    # Old installations still publish container port 80 until the update
+    # recreates web. Both versions keep the same external listening port.
+    local address
+    address=$("${compose[@]}" port web 8080 2>/dev/null) || address=""
+    if [[ -z "$address" ]]; then address=$("${compose[@]}" port web 80); fi
+    printf '%s\n' "$address"
+}
+
 check_stack_ready() {
     local address
-    address=$("${compose[@]}" port web 80)
+    address=$(web_address)
     if [[ "$address" == 0.0.0.0:* ]]; then address="127.0.0.1:${address##*:}"; fi
     READY_ATTEMPTS=40 bash deploy/check-ready.sh "http://$address"
 }

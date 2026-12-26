@@ -1,0 +1,4 @@
+# Keep the established correctness gate explicit when Ruff defaults change.
+# Additional style/typing rules are triaged separately, not silently auto-fixed.
+[lint]
+select = ["E4", "E7", "E9", "F"]

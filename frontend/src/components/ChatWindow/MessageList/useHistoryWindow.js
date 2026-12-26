@@ -9,11 +9,13 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
   const itemsRef = useRef(null);
   const applied = useRef(null);
   const pinned = useRef(true);
+  const pinnedGeometry = useRef(null);
   const pin = useCallback(() => {
     const box = wrapRef.current;
     if (!box || !pinned.current) return;
     box.scrollTop = box.scrollHeight;
     applied.current = box.scrollTop;
+    pinnedGeometry.current = { height: box.scrollHeight, client: box.clientHeight };
   }, []);
   const [height, setHeight] = useState(750);
   const [heights, setHeights] = useState(() => new Map());
@@ -130,6 +132,15 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
   function scroll(box) {
     const expected = applied.current;
     applied.current = null;
+    // A scroll event can be delivered after a virtual spacer or a late image
+    // has resized the scrolling area but before the next measurement effect.
+    // In that case the old programmatic offset isn't a user scroll away.
+    const previous = pinnedGeometry.current;
+    if (pinned.current && previous &&
+        (previous.height !== box.scrollHeight || previous.client !== box.clientHeight)) {
+      pin();
+      return false;
+    }
     if (expected !== null && Math.abs(expected - box.scrollTop) < 1) return false;
     const bottom = box.scrollHeight - box.clientHeight - box.scrollTop <= 48;
     pinned.current = bottom;

@@ -34,7 +34,7 @@ export async function ensureContact(username) {
     if (error.status !== 409) throw error;
     const contacts = await getContacts();
     if (!contacts.some(c => c.username === username && c.status === 'accepted')) {
-      throw new Error(tr("Не удалось начать диалог"));
+      throw new Error(tr("Не удалось начать диалог"), {cause:error});
     }
   }
 }

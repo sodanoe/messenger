@@ -60,7 +60,7 @@ else
 fi
 "${compose[@]}" up -d --wait --no-build --pull never app web
 # Port lookup derives the actual published address without reading secrets.
-address=$("${compose[@]}" port web 80)
+address=$(web_address)
 if [[ "$address" == 0.0.0.0:* ]]; then address="127.0.0.1:${address##*:}"; fi
 check_stack_ready
 printf 'Messenger готов: http://%s\n' "$address"

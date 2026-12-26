@@ -204,7 +204,7 @@ Private webhook scripts (`server_deploy.sh`, `webhook.py`) and their secrets rem
 
 Both temporary API workers after bootstrap and the live API after recreation must pass `bash deploy/check-ready.sh http://127.0.0.1:PORT`. After migrations and before switching the latest tag, the candidate container runs `python -m app.scripts.check_ready` with the same Compose override. A failure stops deployment; completed migrations are never automatically rolled back. On an empty database, only the key's format can be checked. With history, one of the three most recent nonempty ciphertexts must decrypt. If it fails, restore the key from a backup and check record integrity. Do not generate a new key for an existing database.
 
-Runtime packages are pinned in `requirements.lock` for Linux and Python 3.12. To update dependencies, resolve `requirements.txt` without its `-c` line in a clean environment, export versions with `python -m pip freeze`, inspect the diff, run `pip check`, build and test. Test tooling and base images are updated separately.
+Runtime packages are pinned in `requirements.lock` for Linux and Python 3.15. To update dependencies, resolve `requirements.txt` without its `-c` line in a clean environment, export versions with `python -m pip freeze`, inspect the diff, run `pip check`, build and test. Test tooling and base images are updated separately.
 
 ## 8. Updating an existing VPS
 

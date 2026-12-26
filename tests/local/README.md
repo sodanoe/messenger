@@ -9,7 +9,7 @@ are removed. Never point this suite at a real installation.
 
 ## Setup
 
-Python 3.12+, Node 20.19+/22, local Docker and (for ops) Docker Compose:
+Python 3.15 (3.12+ for compatible local tools), Node 26 LTS, local Docker and (for ops) Docker Compose:
 
 ```bash
 python3 -m venv .venv-local-qa

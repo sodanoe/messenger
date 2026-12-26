@@ -62,7 +62,7 @@ flowchart LR
 | Компонент | Технологии | Ответственность |
 |---|---|---|
 | React SPA | React 19, Vite, Zustand | Интерфейс, состояние чатов, история, realtime-клиент |
-| FastAPI | Python 3.12 | HTTP API, валидация, авторизация, WebSocket |
+| FastAPI | Python 3.15 | HTTP API, валидация, авторизация, WebSocket |
 | Services | Python | Бизнес-логика, транзакции, публикация событий |
 | Repositories | SQLAlchemy async | Доступ к PostgreSQL, блокировки, запросы |
 | PostgreSQL 16 | — | Пользователи, чаты, сообщения, реакции, доставка, прочтение |

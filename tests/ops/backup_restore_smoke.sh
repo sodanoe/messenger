@@ -36,7 +36,18 @@ cleanup() {
 }
 trap cleanup EXIT
 export MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT"
-bash install.sh
+# Opt-in previous-release runtime upgrade. Archive tracked code only; both
+# old and new releases share the same randomly named disposable project.
+if [[ -n "${QA_PREVIOUS_REF:-}" ]]; then
+    previous=$(git rev-parse --verify "${QA_PREVIOUS_REF}^{commit}")
+    mkdir "$qa/previous"
+    git archive "$previous" | tar -xf - -C "$qa/previous"
+    [[ -f "$qa/previous/install.sh" && ! -e "$qa/previous/.env" && ! -e "$qa/previous/.env.selfhost" ]]
+    bash "$qa/previous/install.sh"
+    printf 'PASS: previous tracked runtime installed (%s)\n' "${previous:0:12}"
+else
+    bash install.sh
+fi
 "$python" - <<'PY'
 import io
 import json
@@ -192,10 +203,15 @@ grep -Fxq 'OUTGOING_WEBHOOK_ALLOWED_HOSTS=hooks.example.invalid' "$qa/backup/ins
 if grep -Fq "admin:media-maintenance:ticket:" "$qa/backup/redis.json"; then echo "FAIL: transient preview ticket in backup"; exit 1; fi
 sed -i 's/^OUTGOING_WEBHOOK_ALLOWED_HOSTS=.*/OUTGOING_WEBHOOK_ALLOWED_HOSTS=/' "$qa/$origin.env"
 
-# Restore to a new project with the same already-built images. Existing source
-# stays online; restore refuses to touch it.
-docker tag "$origin-api:local" "$restored-api:local"
-docker tag "$origin-web:local" "$restored-web:local"
+# Restore to a fresh project. When testing a runtime upgrade, build the
+# destination images from the new checkout (old web listens on port 80).
+# The prepare-only env is separate: restore must see no destination env.
+if [[ -n "${QA_PREVIOUS_REF:-}" ]]; then
+    MESSENGER_PROJECT="$restored" MESSENGER_ENV_FILE="$qa/prepare-restored.env" bash install.sh --prepare-images
+else
+    docker tag "$origin-api:local" "$restored-api:local"
+    docker tag "$origin-web:local" "$restored-web:local"
+fi
 if bash install.sh restore "$qa/backup"; then echo 'FAIL: restored over existing origin' >&2; exit 1; fi
 export MESSENGER_PROJECT="$restored" MESSENGER_ENV_FILE="$qa/$restored.env" MESSENGER_PORT="$RESTORED_PORT"
 # Corruption must be detected before creating an env or any resource.
@@ -218,6 +234,13 @@ done
 echo 'PASS: backup preserves shared physical identity and independent logical media references'
 # A same-schema update must make a pre-migration backup and preserve data.
 MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT" bash install.sh update "$qa/update-backup"
+if [[ -n "${QA_PREVIOUS_REF:-}" ]]; then
+    compose_origin=(docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml)
+    [[ "$("${compose_origin[@]}" exec -T web id -u)" != 0 ]]
+    address=$("${compose_origin[@]}" port web 8080)
+    [[ "${address##*:}" == "$ORIGIN_PORT" ]]
+    printf 'PASS: new runtime uses nonroot web and preserves the published port\n'
+fi
 for project in "$origin" "$restored"; do
     expect_old=0
     [[ "$project" != "$origin" ]] || expect_old=1
