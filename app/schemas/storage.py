@@ -75,3 +75,43 @@ class MediaDiagnosticsResponse(ApiResponse):
     expired_live_logical_bytes: int = Field(ge=0)
     inactive_eligible_count: int = Field(ge=0)
     inactive_eligible_logical_bytes: int = Field(ge=0)
+
+
+MediaMaintenanceAction = Literal["quarantine", "restore", "purge"]
+
+
+class MediaMaintenancePreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: MediaMaintenanceAction
+
+
+class MediaMaintenancePreviewResponse(ApiResponse):
+    action: MediaMaintenanceAction
+    ticket: str | None
+    expires_in: int = Field(ge=0)
+    count: int = Field(ge=0)
+    bytes: int = Field(ge=0)
+    partial: bool
+
+
+class MediaMaintenanceExecuteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: MediaMaintenanceAction
+    ticket: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", min_length=43, max_length=43)
+    confirm: Literal[True]
+    password: str = Field(min_length=1, max_length=72)
+
+
+class MediaMaintenanceExecuteResponse(ApiResponse):
+    action: MediaMaintenanceAction
+    operation_id: str
+    partial: bool
+    processed: int = Field(ge=0)
+    processed_bytes: int = Field(ge=0)
+    protected: int = Field(ge=0)
+    changed: int = Field(ge=0)
+    conflicts: int = Field(ge=0)
+    unsupported: int = Field(ge=0)
+    errors: int = Field(ge=0)
+    needs_reconciliation: int = Field(ge=0)
+    unprocessed: int = Field(ge=0)

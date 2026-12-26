@@ -158,7 +158,7 @@ Only the session state is synchronized across browser tabs via storage events; t
 - History search: 40 requests/min per user, up to 250 decrypted candidates per page. Registration: 300/min per IP; WS tickets: 60/min per user; media and avatar uploads: 120/min per user; stickers: 20/min. Shared message write budget: 300/min per account by default, configurable via MESSAGE_WRITE_LIMIT_PER_MINUTE (30–5000). Counts send/edit/delete/reactions, first direct message, bot keys and incoming webhooks across devices/chats. Reading does not consume this budget; 429 with Retry-After, shared atomic Redis counters.
 - WS send queues are limited to 100 messages per socket; slow clients disconnect.
 - Image processing uses at most two threads per process.
-- Media cleanup is serialized with an advisory lock. Read-only admin diagnostics have request, time and entry bounds, never follow symlinks or reveal filenames, and do not authorize deletion.
+- Media cleanup is serialized with an advisory lock. Read-only admin diagnostics have request, time and entry bounds, never follow symlinks or reveal filenames, and do not authorize deletion. Web quarantine/restore/purge in 0.9.55 is primary-admin-only with current password, bounded session-bound single-use ticket, atomic Redis generation verification and reference recheck under the shared lock. Descriptor-relative no-follow traversal; root/parent/inode/ctime/mtime/size checks; atomic no-overwrite renameat2 with no unsafe fallback. Purge only unreferenced files quarantined ≥7 days; no automatic retry of uncertain outcomes.
 - Full disk rejects uploads; no automatic degradation.
 
 ### Trusted proxies

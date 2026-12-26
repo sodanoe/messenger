@@ -22,10 +22,13 @@ from app.schemas.password_recovery import PasswordRecoveryIssueRequest, Password
 from app.services.password_recovery_service import PasswordRecoveryService
 from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
-from app.schemas.storage import MediaDiagnosticsResponse, StorageOverviewResponse, UploadPolicyRequest, UploadPolicyResponse
+from app.schemas.storage import (MediaDiagnosticsResponse, MediaMaintenanceExecuteRequest, MediaMaintenanceExecuteResponse,
+                                 MediaMaintenancePreviewRequest, MediaMaintenancePreviewResponse,
+                                 StorageOverviewResponse, UploadPolicyRequest, UploadPolicyResponse)
 from app.services.media_policy import UPLOAD_LIMIT_KEY, effective_limit, update_upload_limit
 from app.services.storage_service import StorageService
 from app.services.media_diagnostics_service import MediaDiagnosticsService
+from app.services.media_maintenance_service import MediaMaintenanceService
 from app.schemas.common import MediaSettingsResponse
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -94,6 +97,28 @@ async def media_diagnostics(
     await rate_limit(redis, "admin:storage:diagnostic:all", 6)
     response.headers["Cache-Control"] = "private, no-store"
     return await MediaDiagnosticsService(db).report()
+
+
+@router.post("/storage/orphan-preview", response_model=MediaMaintenancePreviewResponse)
+async def media_maintenance_preview(
+    body: MediaMaintenancePreviewRequest, response: Response,
+    credentials=Depends(bearer_scheme), admin: User = Depends(get_primary_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    _, sid = decode_access_token(credentials.credentials)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await MediaMaintenanceService(db,get_redis()).preview(admin.id,sid,body.action)
+
+
+@router.post("/storage/orphan-execute", response_model=MediaMaintenanceExecuteResponse)
+async def media_maintenance_execute(
+    body: MediaMaintenanceExecuteRequest, response: Response,
+    credentials=Depends(bearer_scheme), admin: User = Depends(get_primary_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    _, sid = decode_access_token(credentials.credentials)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await MediaMaintenanceService(db,get_redis()).execute(admin.id,sid,body.action,body.ticket,body.password)
 
 
 @router.patch("/storage-policy", response_model=UploadPolicyResponse)

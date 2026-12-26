@@ -28,6 +28,12 @@ class Candidate:
     relative: Path
     size: int
     batch: int | None
+    dev: int
+    ino: int
+    mtime_ns: int
+    ctime_ns: int
+    parent_dev: int
+    parent_ino: int
 
 
 @dataclass(frozen=True)
@@ -36,6 +42,8 @@ class Discovery:
     partial: bool
     now: int
     candidates: list[Candidate]
+    root_dev: int
+    root_ino: int
 
 
 def _managed_parts(relative: Path) -> tuple[Path, int | None] | None:
@@ -78,8 +86,10 @@ def _possible_directory(relative: Path) -> bool:
 def discover(
     root: Path, *, max_entries: int = MAX_ENTRIES,
     max_candidates: int = MAX_CANDIDATES, seconds: float = SCAN_SECONDS,
-    now: int | None = None,
+    now: int | None = None, scope: str = 'all',
 ) -> Discovery:
+    if scope not in ("all", "normal", "quarantine"):
+        raise ValueError("Invalid scan scope")
     if not root.is_dir() or root.is_symlink() or root.resolve() == Path(root.resolve().anchor):
         raise ValueError("Invalid media directory")
     now = int(time.time()) if now is None else now
@@ -102,8 +112,20 @@ def discover(
         iterator.close()
         os.close(fd)
 
-    open_directory(root.resolve(), Path())
+    root_fd = os.open(root.resolve(), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    root_info = os.fstat(root_fd)
     try:
+        # Purge/restore scans start inside quarantine, not behind a potentially
+        # huge normal-media tree. Quarantine discovery ignores quarantine.
+        try:
+            if scope == "quarantine":
+                open_directory(TRASH, Path(TRASH), root_fd)
+            else:
+                open_directory(".", Path(), root_fd)
+        except FileNotFoundError:
+            if scope == "quarantine":
+                return Discovery(0, False, now, [], root_info.st_dev, root_info.st_ino)
+            raise
         # Descriptor-relative traversal never follows a directory symlink.
         # scandir streams entries rather than allocating an entire large dir.
         while stack:
@@ -120,6 +142,8 @@ def discover(
             relative = folder / entry.name
             try:
                 if entry.is_dir(follow_symlinks=False):
+                    if scope == "normal" and relative.parts[0] == TRASH:
+                        continue
                     if _possible_directory(relative):
                         open_directory(entry.name, relative, fd)
                     continue
@@ -131,14 +155,18 @@ def discover(
                     continue
                 if managed[1] is None and now - info.st_mtime < DAY:
                     continue
-                result.append(Candidate(relative, info.st_size, managed[1]))
+                parent = os.fstat(fd)
+                result.append(Candidate(relative, info.st_size, managed[1], info.st_dev,
+                                        info.st_ino, info.st_mtime_ns, info.st_ctime_ns,
+                                        parent.st_dev, parent.st_ino))
             except FileNotFoundError:
                 # A concurrent cleanup changed the snapshot; report partial.
                 partial = True
     finally:
         while stack:
             close_directory()
-    return Discovery(examined, partial, now, result)
+        os.close(root_fd)
+    return Discovery(examined, partial, now, result, root_info.st_dev, root_info.st_ino)
 
 
 def summarize(discovery: Discovery, known: set[str]) -> dict[str, int | bool]:

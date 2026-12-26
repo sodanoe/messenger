@@ -4,6 +4,7 @@ import { api } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
 import { fmtDateTime, formatBinarySize } from '../../utils/format';
 import AdminMediaDiagnostics from './AdminMediaDiagnostics';
+import AdminMediaMaintenance from './AdminMediaMaintenance';
 import toast from 'react-hot-toast';
 import styles from './AdminInvitesPanel.module.css';
 
@@ -84,6 +85,7 @@ export default function AdminStoragePanel() {
         <small>{tr('Срок хранения распространяется и на старые прикреплённые файлы. Этот экран не удаляет данные.')}</small>
       </article>
       <AdminMediaDiagnostics />
+      <AdminMediaMaintenance />
       <form className={styles.botForm} onSubmit={event=>{event.preventDefault();saveLimit(Number(limit));}}>
         <strong>{tr('Максимальный размер загрузки')}</strong>
         <label>{tr('Лимит, MiB')}

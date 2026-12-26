@@ -107,6 +107,8 @@ from app.core.database import AsyncSessionLocal, engine
 from app.crypto.service import encrypt_text
 from app.models import User, Chat, ChatMessage, MediaFile, OutgoingWebhook, OutgoingDelivery
 from pathlib import Path
+import os
+import time
 assert not settings.OUTGOING_WEBHOOK_ALLOWED_HOSTS
 async def seed():
     async with AsyncSessionLocal() as db:
@@ -116,6 +118,12 @@ async def seed():
         legacy.parent.mkdir(parents=True,exist_ok=True)
         legacy.write_bytes(b"legacy restore fixture")
         db.add(MediaFile(uploader_id=owner.id,path=legacy_url,original_name="legacy.txt",size=22))
+        orphan=Path(settings.MEDIA_DIR)/"blobs/2025/01/01/22222222222222222222222222222222.bin"
+        orphan.parent.mkdir(parents=True,exist_ok=True)
+        orphan.write_bytes(b"synthetic orphan to test Docker move")
+        old=time.time()-2*86400
+        os.utime(orphan,(old,old))
+
         bot=await db.scalar(select(User).where(User.username=="restore-bot"))
         chat=await db.scalar(select(Chat).where(Chat.name=="Restore test"))
         message=await db.scalar(select(ChatMessage).where(ChatMessage.chat_id==chat.id).order_by(ChatMessage.id).limit(1))
@@ -129,12 +137,35 @@ async def seed():
     await engine.dispose()
 asyncio.run(seed())
 PY
+# Verify the actual independently built Alpine backend's atomic move and
+# restoration on one synthetic orphan, and leave an unconsumed preview.
+"$python" - <<'PYTHON'
+import json, os
+from pathlib import Path
+import httpx
+fixture_path=Path(os.environ['QA_PATH'],'fixture.json')
+fixture=json.loads(fixture_path.read_text())
+with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v1',timeout=15,
+                  headers={'Authorization':'Bearer '+fixture['token']}) as client:
+    for action in ('quarantine','restore'):
+        preview=client.post('/admin/storage/orphan-preview',json={'action':action}).raise_for_status().json()
+        assert preview['count']==1 and preview['ticket'],preview
+        result=client.post('/admin/storage/orphan-execute',json={'action':action,'ticket':preview['ticket'],
+                           'password':os.environ['ADMIN_PASSWORD'],'confirm':True}).raise_for_status().json()
+        assert result['processed']==1 and not result['errors'] and not result['needs_reconciliation'],result
+    preview=client.post('/admin/storage/orphan-preview',json={'action':'quarantine'}).raise_for_status().json()
+    assert preview['count']==1 and preview['ticket']
+    fixture['maintenance_preview']=preview['ticket']
+    fixture_path.write_text(json.dumps(fixture))
+print('PASS: actual Alpine backend atomic quarantine and restore; held preview for backup exclusion')
+PYTHON
 # Preserve a nonempty allowlist in the backup fixture only. The existing
 # API container is started with an empty list; backup stops/starts that
 # same container (does not recreate it). No external recipient is contacted.
 sed -i 's/^OUTGOING_WEBHOOK_ALLOWED_HOSTS=.*/OUTGOING_WEBHOOK_ALLOWED_HOSTS=hooks.example.invalid/' "$qa/$origin.env"
 bash install.sh backup "$qa/backup"
 grep -Fxq 'OUTGOING_WEBHOOK_ALLOWED_HOSTS=hooks.example.invalid' "$qa/backup/installation.env"
+if grep -Fq "admin:media-maintenance:ticket:" "$qa/backup/redis.json"; then echo "FAIL: transient preview ticket in backup"; exit 1; fi
 sed -i 's/^OUTGOING_WEBHOOK_ALLOWED_HOSTS=.*/OUTGOING_WEBHOOK_ALLOWED_HOSTS=/' "$qa/$origin.env"
 
 # Restore to a new project with the same already-built images. Existing source
@@ -163,6 +194,21 @@ done
 echo 'PASS: backup preserves shared physical identity and independent logical media references'
 # A same-schema update must make a pre-migration backup and preserve data.
 MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT" bash install.sh update "$qa/update-backup"
+for project in "$origin" "$restored"; do
+    expect_old=0
+    [[ "$project" != "$origin" ]] || expect_old=1
+    docker compose --project-name "$project" --env-file "$qa/$project.env" -f deploy/selfhost/compose.yml exec -T -e QA_EXPECT_OLD="$expect_old" app python - <<'PY_FRESH'
+import os
+import time
+from pathlib import Path
+from app.core.config import settings
+path=Path(settings.MEDIA_DIR)/"blobs/2025/01/01/22222222222222222222222222222222.bin"
+assert path.read_bytes()==b"synthetic orphan to test Docker move"
+assert (time.time()-path.stat().st_mtime>=86400)==(os.environ["QA_EXPECT_OLD"]=="1")
+PY_FRESH
+done
+echo 'PASS: orphan bytes preserved; restored copy intentionally restarts orphan age grace'
+
 "$python" - <<'PY'
 import hashlib
 import json
@@ -187,7 +233,15 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
         assert client.get('/admin/media-settings').raise_for_status().json()['quality']==77
         assert client.get('/media/policy').raise_for_status().json()=={'max_upload_mb':7,'max_upload_bytes':7*1024**2}
         diagnostics=client.get('/admin/storage/orphan-report').raise_for_status().json()
-        assert diagnostics['scanned_entries']>=0 and diagnostics['orphan_files']>=0
+        assert diagnostics['scanned_entries']>=0
+        # Restore streams fresh files without applying archival metadata.
+        # The 24-hour safety age intentionally restarts in the restored copy.
+        if port=='ORIGIN_PORT':
+            assert diagnostics['orphan_files']>=1,diagnostics
+        else:
+            assert diagnostics['orphan_files']==0,diagnostics
+        assert client.post('/admin/storage/orphan-execute',json={'action':'quarantine',
+            'ticket':fixture['maintenance_preview'],'confirm':True,'password':os.environ['ADMIN_PASSWORD']}).status_code==410
         assert 'paths' not in diagnostics and 'candidates' not in diagnostics
 
         history=client.get(f'/chats/{fixture["chat"]}/messages?scope=timeline&mark_read=false').raise_for_status().json()['messages']

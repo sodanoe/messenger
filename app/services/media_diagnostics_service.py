@@ -9,7 +9,8 @@ from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
-from app.models import ChatAvatar, ChatMessage, CustomEmoji, MediaBlob, MediaFile, UserAvatar
+from app.models import ChatMessage, MediaFile
+from app.repositories.media_reference_repo import MediaReferenceRepository
 from app.services.media_orphan_scan import discover, summarize
 
 
@@ -19,19 +20,6 @@ SCAN_EXECUTOR = ThreadPoolExecutor(max_workers=1)
 class MediaDiagnosticsService:
     def __init__(self, db):
         self.db = db
-
-    async def _reference_names(self, names: set[str]) -> set[str]:
-        if not names:
-            return set()
-        found = set()
-        # Protect even legacy records with different absolute prefixes, as
-        # the CLI does. Query only the bounded candidate basename set; no
-        # private path is returned to the caller.
-        for model in (MediaFile, MediaBlob, UserAvatar, ChatAvatar, CustomEmoji):
-            column = model.file_location if model is CustomEmoji else model.path
-            basename = func.regexp_replace(column, r"^.*/", "")
-            found.update(await self.db.scalars(select(basename).where(basename.in_(names)).distinct()))
-        return found
 
     async def _retention(self, now: datetime) -> dict:
         live = select(ChatMessage.id).where(
@@ -66,7 +54,7 @@ class MediaDiagnosticsService:
             # destructive operation must independently recheck all references.
             async with asyncio.timeout(5):
                 await self.db.execute(text("SET LOCAL statement_timeout = '2500ms'"))
-                known = await self._reference_names({item.relative.name for item in scan.candidates})
+                known = await MediaReferenceRepository(self.db).known_basenames({item.relative.name for item in scan.candidates})
                 retention = await self._retention(now)
         except (OSError, RuntimeError, ValueError, TimeoutError, SQLAlchemyError):
             raise HTTPException(503, "Media diagnostic report unavailable") from None

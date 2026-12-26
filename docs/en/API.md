@@ -617,6 +617,14 @@ Any administrator. Sample cached for 30 seconds; no paths or individual user dat
 
 Any administrator, explicit check only, Cache-Control: private, no-store. Aggregate sampled_at, scanned_entries, partial; *_files/*_bytes pairs for orphan, quarantine, purge_eligible, quarantine_referenced; separate expired_live_count, expired_live_logical_bytes, inactive_eligible_count, inactive_eligible_logical_bytes. No file names, paths, owners or contents. Retention is separate, and logical bytes do not equal reclaimable physical bytes. Bounded by 10,000 filesystem entries, 1,000 candidates, 1.5 seconds of scanning and bounded database work. partial:true at scan limits; 503 on failure. 4 checks/min per admin and 6/min across the server, 429 if exceeded. Read-only; use CLI for a complete report. No report authorizes deletion.
 
+### POST /admin/storage/orphan-preview, POST /admin/storage/orphan-execute (0.9.55)
+
+Primary administrator only. Preview {"action":"quarantine"} (quarantine, restore, purge). Response action, ticket (opaque and short-lived or null), expires_in (300 seconds), count, bytes, partial. At most 100 server-selected files per batch; quarantine and restore/purge scan distinct areas. A partial zero result does not mean the whole volume is clear. No paths or filenames.
+
+Execute {"action":"quarantine","ticket":"<preview ticket>","confirm":true,"password":"<current password>"}. Same account and session; recheck current password, permissions and Redis session generation, atomically consume single-use ticket, shared advisory lock, recheck references and root/parent/inode/size/mtime/ctime. Move/restore use atomic Linux renameat2 no-overwrite; no unsafe fallback. Purge only unreferenced files quarantined for ≥7 days. Attached-message TTL unchanged.
+
+Response action, operation_id, partial, processed, processed_bytes, protected, changed, conflicts, unsupported, errors, needs_reconciliation, unprocessed. Partial result if entries were skipped or preview was bounded. 400 wrong password; 403 rights; 409 storage busy (preview not consumed); 410 expired/used/different session; 429 rate limit; 503 unavailable or uncertain outcome. Never retry an uncertain outcome automatically; run a new report. Preview 4/min per admin and shared diagnostics 6/min; execute 5/5 min. Private, no-store responses. Logs contain only operation ID, admin ID, action and aggregate counters.
+
 ### PATCH /admin/storage-policy
 
 Primary administrator only, body `{"max_upload_mb": 10}` or `{"max_upload_mb": null}` to restore the installation default. Integer 1 through `MEDIA_MAX_UPLOAD_MB`, cannot raise the ceiling; 200 response with `max_upload_mb` and `max_upload_bytes`. Shared across workers for new attachments and avatars and retained in normal backups. 10 requests per minute per administrator.
