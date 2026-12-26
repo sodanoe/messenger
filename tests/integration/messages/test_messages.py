@@ -322,3 +322,31 @@ def test_reply_to_message_with_media_includes_media_url(client, make_user):
     assert reply["reply_to"] is not None
     assert reply["reply_to"]["id"] == original["id"]
     assert reply["reply_to"]["media_url"] == media["url"]
+
+
+def test_seeded_unicode_messages_and_membership(client, make_user, qa_rng):
+    """Randomized payloads and senders, always check outsiders and exact round trip."""
+    owner, peer, outsider = make_user(), make_user(), make_user()
+    a, b, x = map(auth, (owner, peer, outsider))
+    chat = client.post("/chats/group", headers=a, json={
+        "name": "Seeded chat", "member_ids": [peer["id"]],
+    }).raise_for_status().json()["id"]
+    path = f"/chats/{chat}/messages"
+    expected = {}
+    try:
+        # Keep each run cheap; the seed varies content, length and ordering.
+        for size in (1, 2, 31, 255, 1024, qa_rng.randint(3, 500)):
+            content = "x" + "".join(qa_rng.choices("abcЯ漢字é é🦊\n", k=size)) + "x"
+            user = qa_rng.choice((owner, peer))
+            response = client.post(path, headers=auth(user), json={"content": content})
+            assert response.status_code == 201
+            message = response.json()
+            assert message["content"] == content and message["sender_id"] == user["id"]
+            expected[message["id"]] = (content, user["id"])
+        for headers in (a, b):
+            history = client.get(path, headers=headers).raise_for_status().json()["messages"]
+            assert {m["id"]: (m["content"], m["sender_id"]) for m in history} == expected
+        assert client.get(path, headers=x).status_code == 403
+        assert client.post(path, headers=x, json={"content": "not a member"}).status_code == 403
+    finally:
+        client.delete(f"/chats/{chat}", headers=a).raise_for_status()

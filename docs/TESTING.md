@@ -60,6 +60,18 @@ unset ADMIN_PASSWORD
 
 `tests/integration/conftest.py` предоставляет `client`, `admin_token`, `make_user`, `redis_client`. Общие `auth`, `get_chat`, `create_channel`, `send_message` находятся в `tests/support/api.py`; изображения и WS — в `support/media.py` и `support/realtime.py`. Очистка лимита входа затрагивает только уникальные аккаунты самого теста.
 
+## Воспроизводимая случайность и повторы
+
+При каждом Python QA выбирается случайный seed, который печатается в заголовке и итогах. Проверенные независимые unit-наборы и отдельные интеграционные файлы перемешиваются; проверки лимитов, гонок, производительности и остальные сценарии сохраняют порядок. Фикстура `qa_rng` создаёт стабильный поток для каждого node ID, независимо от порядка/повторов. Генерируем Unicode, имена вложений, размеры, настройки лимитов, ID, даты и варианты сообщений; фиксированные regression cases остаются.
+
+```bash
+python -m pytest -q tests --qa-seed=312
+MESSENGER_QA_SEED=312 python -m pytest -q tests/unit
+python -m pytest -q tests --qa-seed=312 --qa-no-shuffle --qa-no-retry
+```
+
+Только на явном одноразовом loopback API/Redis с нестандартными портами разрешены до двух дополнительных попыток для выбранных тестов со свежими аккаунтами. Повторяется весь тест с function-scoped фикстурами, а не HTTP POST. Условие: настоящий `httpx.ConnectTimeout` или `httpx.ReadTimeout` при setup/call и успешный teardown. Ошибки assertions, HTTP-ответы, безопасность, ошибки очистки и исчерпанные попытки остаются провалом QA; каждый повтор отражается как RERUN. Не используйте интеграцию на production. Список карантинных по транспорту сценариев и перемешиваемых модулей находится в `tests/support/qa.py`.
+
 ## Клиентские тесты
 
 Node.js 24, без сети и браузера:

@@ -62,6 +62,18 @@ Cases requiring a second process report missing SECOND_BASE_URL. Full QA needs b
 
 tests/integration/conftest.py provides client, admin_token, make_user and redis_client. Shared auth, get_chat, create_channel, send_message live in tests/support/api.py; image and WS helpers in support/media.py and support/realtime.py. Login-budget cleanup touches only test-specific accounts.
 
+## Reproducible randomization and retries
+
+Each Python QA run selects a random seed that is printed in the header and summary. Audited independent unit modules and selected integration files are shuffled; rate limit, race, performance and other cases keep their order. The `qa_rng` fixture derives a stable stream per node ID, independent of order and retries. Generated Unicode, attachment names, sizes, limit settings, IDs, dates and message variants supplement fixed regressions.
+
+```bash
+python -m pytest -q tests --qa-seed=312
+MESSENGER_QA_SEED=312 python -m pytest -q tests/unit
+python -m pytest -q tests --qa-seed=312 --qa-no-shuffle --qa-no-retry
+```
+
+Only explicit disposable loopback API/Redis endpoints on non-default ports enable up to two extra attempts for selected tests with fresh accounts. The entire test and function-scoped fixtures run again, not an individual HTTP POST. Only genuine `httpx.ConnectTimeout` or `httpx.ReadTimeout` during setup/call with successful teardown qualifies. Assertions, HTTP responses, security checks, cleanup failures and exhausted attempts still fail QA; every retry is reported as RERUN. Never run integration checks against production. The transport retry allowlist and shuffled modules live in `tests/support/qa.py`.
+
 ## Client tests
 
 Node.js 24, without network/browser:
