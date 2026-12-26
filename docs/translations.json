@@ -56,8 +56,8 @@
   {
     "ru": "docs/ROADMAP.md",
     "en": "docs/en/ROADMAP.md",
-    "ru_sha256": "663329fc435a5128bab1929129cfc6a4503a1c945f398b8f003c9ca589bd9f04",
-    "en_sha256": "6521f347b51a19a726f45b35284d33609a6de0c25dd12db59dcfbac204b1b562"
+    "ru_sha256": "59e74db7eef34f0913eb186d63658093d864a8760e13176ceca8ac98c21adce5",
+    "en_sha256": "4fbc30cba7dc64a07c147024d267ad4b0480ef02645819e0bd5d0ce5101b7dac"
   },
   {
     "ru": "examples/README.md",

@@ -16,6 +16,8 @@ import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { useMessageSaved } from '../../../hooks/useMessageSaved';
 import { useMessagePinned } from '../../../hooks/useMessagePinned';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
+import { useFormattingComposer } from '../../../hooks/useFormattingComposer';
+import FormattingToolbar, { FormattingToggle } from '../FormattingToolbar/FormattingToolbar';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
 import { fmtWorkspaceTime } from '../../../utils/format';
@@ -148,6 +150,11 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
   const preview = usePrivateImage(draft.media?.url);
   const saveDraft = patch => useAppStore.getState().saveThreadDraft(draftKey, patch, sessionVersion);
   const mention = useMentionComposer(chatId, draftKey, composerRef, value => saveDraft({content:value}));
+  const format = useFormattingComposer({ inputRef:composerRef, disabled:busy || uploading || rootId == null,
+    isCurrent:() => { const live = useAppStore.getState(); return live.sessionVersion === sessionVersion && live.chatVersion === chatVersion; },
+    onChange:value => { saveDraft({content:value}); mention.close(); },
+    onLimit:() => toast.error(tr('В сообщении больше 32 768 символов')),
+  });
   const liveData = data?.key === key ? data : null;
 
   const load = useCallback(async (more = false) => {
@@ -366,12 +373,14 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     {!writeDisabled && rootId != null && (!error || liveData) && <form className={styles.composer} onSubmit={send}>
       {draft.media && <div className={styles.pending}>{preview && <img src={preview} alt={tr('Фото')} />}<span>{draft.media.original_name || tr('Фото')}</span><button type="button" onClick={() => saveDraft({media:null,retry:null})}>✕</button></div>}
       <MentionSuggestions composer={mention} />
-      <textarea ref={composerRef} aria-label={tr('Ответ в треде')} placeholder={tr('Ответ в треде')} value={draft.content || ''}
+      <FormattingToolbar format={format} />
+      <textarea key={draftKey} ref={composerRef} aria-label={tr('Ответ в треде')} placeholder={tr('Ответ в треде')} value={draft.content || ''}
         onChange={e => { saveDraft({content:e.target.value}); mention.update(e.target.value,e.target.selectionStart); }}
         onClick={e => mention.update(e.currentTarget.value,e.currentTarget.selectionStart)} onBlur={mention.close}
-        onKeyDown={e => { if (mention.handleKey(e)) return; if (e.key === 'Enter' && !isTouchLayout() && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} rows={2} />
+        onKeyDown={e => { if (format.handleKey(e) || mention.handleKey(e)) return; if (e.key === 'Enter' && !isTouchLayout() && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} rows={2} />
       <div className={styles.composerActions}>
         <label className={styles.attach}>{tr('Прикрепить файл')}<input type="file" accept={ATTACHMENT_ACCEPT} onChange={attach} disabled={uploading || busy} hidden /></label>
+        <FormattingToggle format={format} />
         <button type="submit" disabled={busy || uploading || (!draft.content?.trim() && !draft.media)}>{tr('Отправить')}</button>
       </div>
     </form>}

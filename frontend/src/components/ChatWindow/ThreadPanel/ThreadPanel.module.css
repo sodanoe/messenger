@@ -26,7 +26,7 @@
 .composer textarea { box-sizing: border-box; width: 100%; color: var(--text); background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: inherit; resize: vertical; }
 .composerActions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .attach { cursor: pointer; color: var(--accent); font-size: 12px; }
-.composerActions button { background: var(--accent); color: white; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; font: inherit; }
+.composerActions button[type="submit"] { background: var(--accent); color: white; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; font: inherit; }
 .composer button:disabled,.more:disabled { opacity: .5; cursor: default; }
 .pending { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; }
 .pending img { width: 48px; height: 48px; object-fit: contain; border-radius: 6px; }

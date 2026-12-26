@@ -44,6 +44,7 @@ Core workflows are implemented. A limited set of improvements remains before 1.0
 | Done, 0.9.54 read-only; 0.9.55, quarantine QA | Separate unattached/expired and orphan diagnostics: preview/report, bounded scan, confirmation, race protection, reversible quarantine. Never remove live references as "orphans"; existing TTL for old attached files explicitly separate. |
 | 0.9.57, timed mode and daily schedule, QA | Do Not Disturb: timed and scheduled notification suppression without changing delivery/read/unread state. |
 | 0.9.58, safe formatting, QA | Basic Markdown in messages, quotes and threads: bold, italic, strikethrough, lists, inline and fenced code, safe links. No raw HTML or external images; source text preserved. |
+| 0.9.61, QA candidate | Shared formatting toolbar for timeline and thread composer: selection, keyboard shortcuts, mobile Aa; same Markdown and drafts, no new HTML insertion. |
 | 0.9.59, QA candidate | @channel/@here: eligible peers only, chat admins, at most 100 others, 1/chat and 3/actor per minute; @here uses presence. |
 | 0.9.60, QA candidate | Bounded administrative audit: primary administrator only, append-only, no secrets, quarantine intent and result. |
 | Done, 0.9.49 | Compact ⋯ context menu on conversation/user list rows: hide a DM without opening it, favorite, mute and other applicable actions using existing server ACL; keyboard and mobile accessibility, preserve history. |

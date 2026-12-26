@@ -1,5 +1,7 @@
 import { ATTACHMENT_ACCEPT } from '../../../services/api';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
+import { useFormattingComposer } from '../../../hooks/useFormattingComposer';
+import FormattingToolbar, { FormattingToggle } from '../FormattingToolbar/FormattingToolbar';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { tr } from '../../../i18n';
 import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
@@ -33,6 +35,11 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   const draft = currentChat.draft === true;
   const starting = useAppStore(s => Boolean(s.directDraftSends[chatId]));
   const mention = useMentionComposer(draft ? null : chatId, chatVersion, inputRef, value => { inputRef.current.value = value; persist(value); autoGrow(); });
+  const format = useFormattingComposer({ inputRef, disabled:starting,
+    isCurrent:() => { const live = useAppStore.getState(); return live.sessionVersion === sessionVersion && live.chatVersion === chatVersion && live.currentChat?.id === chatId; },
+    onChange:value => { persist(value); autoGrow(); mention.close(); },
+    onLimit:() => toast.error(tr('В сообщении больше 32 768 символов')),
+  });
   const failed = failedSends[chatId]?.[0];
   const [emojiBarOpen, setEmojiBarOpen] = useState(false);
   const [emojiBarPos, setEmojiBarPos] = useState({ top: 0, left: 0 });
@@ -236,7 +243,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
 
   function handleKey(e) {
     const isMobile = isTouchLayout();
-    if (e.nativeEvent.isComposing || mention.handleKey(e)) return;
+    if (e.nativeEvent.isComposing || format.handleKey(e) || mention.handleKey(e)) return;
     if (e.key === 'Enter') {
       if (!isMobile && !e.shiftKey) {
         e.preventDefault();
@@ -324,6 +331,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
         </div>
       )}
 
+      <FormattingToolbar format={format} />
       <div className={styles.row}>
         <label className={styles.attachBtn} title={tr("Прикрепить файл")}>
           <svg
@@ -364,6 +372,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
             onClick={e => mention.update(e.currentTarget.value, e.currentTarget.selectionStart)}
             onBlur={mention.close}
           />
+          <FormattingToggle format={format} />
           <button
             className={styles.emojiBtn}
             onClick={handleEmojiBtn}
