@@ -7,6 +7,7 @@ import { api, IMAGE_ACCEPT, logoutSession, uploadAvatar } from '../../services/a
 import useAppStore from '../../store/useAppStore';
 import BuildVersion from '../BuildVersion';
 import RecoveryNotice from './RecoveryNotice';
+import PersonalRecoveryPanel from './PersonalRecoveryPanel';
 import DeferredBoundary from '../DeferredBoundary';
 import { requestApplicationReload } from '../../services/appReload';
 import { Avatar } from '../PrivateImage';
@@ -432,6 +433,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
               </div>
               <p className={styles.fieldHint}>{tr("После смены пароля нужно войти заново на всех устройствах.")}</p>
               <button className={styles.saveBtn} onClick={savePassword}>{tr("Сохранить")}</button>
+              {!me?.can_manage_roles && <PersonalRecoveryPanel key={me?.id} />}
               <DeferredPanel><BlockedUsersPanel /></DeferredPanel>
             </div>
           </div>

@@ -19,6 +19,7 @@ from app.models.mention import MessageMention
 from app.models.thread import MessageThread, ThreadFollow
 from app.models.saved_message import SavedMessage
 from app.models.pinned_message import PinnedMessage
+from app.models.recovery_code import RecoveryCode
 from app.models.user import User
 from app.models.user_block import UserBlock
 
@@ -35,6 +36,7 @@ __all__ = [
     "PinnedMessage",
     "MessageMention",
     "User",
+    "RecoveryCode",
     "UserBlock",
     "Contact",
     "InviteCode",

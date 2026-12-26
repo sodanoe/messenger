@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react';
+import { tr } from '../../i18n';
+import { api } from '../../services/api';
+import { fmtDateTime } from '../../utils/format';
+import IntegrationSecret from './IntegrationSecret';
+import styles from './Sidebar.module.css';
+
+const errors = {
+  'Incorrect current password': 'Неверный текущий пароль',
+  'Personal recovery is not available for this account': 'Для этого аккаунта восстановление недоступно',
+  'Password recovery is temporarily unavailable': 'Восстановление пароля временно недоступно',
+  'Too many requests': 'Слишком много попыток. Повторите позже.',
+};
+
+export default function PersonalRecoveryPanel() {
+  const [status, setStatus] = useState(null);
+  const [password, setPassword] = useState('');
+  const [codes, setCodes] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api('/auth/recovery-codes', 'GET', null, true, controller.signal).then(result => {
+      if (!controller.signal.aborted) { setStatus(result); setError(''); }
+    }).catch(err => {
+      if (!controller.signal.aborted) setError(tr(errors[err.message] || err.message));
+    });
+    return () => controller.abort();
+  }, [reload]);
+
+  useEffect(() => {
+    // Refresh metadata, but never disclose a previously shown secret again.
+    const refresh = () => setReload(value => value + 1);
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, []);
+
+  async function manage(generate) {
+    if (busy || !password) return;
+    if (status?.count && !window.confirm(tr(generate ? "Заменить все старые резервные коды?" : "Отозвать все резервные коды?"))) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api('/auth/recovery-codes', generate ? 'POST' : 'DELETE', {password});
+      setStatus({count:result.count, expires_at:result.expires_at});
+      setCodes(result.codes || []);
+    } catch (err) {
+      setError(tr(errors[err.message] || err.message));
+    } finally { setPassword(''); setBusy(false); }
+  }
+
+  return <section className={styles.personalRecovery} aria-label={tr("Резервные коды восстановления")}>
+    <strong>{tr("Резервные коды восстановления")}</strong>
+    <p className={styles.fieldHint}>{tr("Сохраните коды вне мессенджера, чтобы восстановить пароль без администратора. После использования любого кода весь набор отзывается.")}</p>
+    {status && <small>{status.count ? tr("Действительных кодов: {}", status.count) : tr("Нет действительных резервных кодов")}</small>}
+    {status?.expires_at && <small>{tr("Действуют до: {}", fmtDateTime(status.expires_at))}</small>}
+    {error && <p role="alert" className={styles.fieldHint}>{error}</p>}
+    {!status ? <button className={styles.permissionBtn} type="button" onClick={()=>setReload(value=>value+1)}>{tr("Обновить")}</button> :
+      codes.length ? <IntegrationSecret secret={codes.join('\n')} title="Сохраните резервные коды сейчас"
+        hint="Коды показываются только один раз. Не пересылайте их в чат; храните в надёжном месте вне приложения."
+        onClear={()=>setCodes([])} /> :
+      <form className={styles.personalRecovery} onSubmit={event=>{event.preventDefault();manage(true);}}>
+        <label className={styles.fieldLabel}>{tr("Текущий пароль для резервных кодов")}
+          <input className={styles.fieldInput} type="password" autoComplete="current-password" value={password}
+            onChange={event=>setPassword(event.target.value)} maxLength={128} required disabled={busy}/>
+        </label>
+        <button className={styles.saveBtn} type="submit" disabled={!password || busy}>{tr(status.count ? "Заменить резервные коды" : "Создать резервные коды")}</button>
+        {!!status.count && <button className={styles.permissionBtn} type="button" disabled={!password || busy}
+          onClick={()=>manage(false)}>{tr("Отозвать резервные коды")}</button>}
+      </form>}
+  </section>;
+}

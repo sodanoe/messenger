@@ -16,6 +16,7 @@ from app.models.user import User
 from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.contact_repo import ContactRepository
+from app.repositories.recovery_code_repo import RecoveryCodeRepository
 from app.services.token_service import revoke_all
 from app.services.password_recovery_store import PasswordRecoveryStore
 from app.ws.pubsub import publish, publish_to_many
@@ -66,6 +67,7 @@ class AdminUserService:
             if await MemberRepo(self.db).last_admin_group(user_id) is not None:
                 raise HTTPException(409,"Appoint another active group administrator before deactivating the account")
         if not user.is_bot:
+            await RecoveryCodeRepository(self.db).clear(user_id)
             await PasswordRecoveryStore(get_redis()).invalidate(user_id)
         user.is_active = active
         user.deactivated_at = None if active else datetime.now(timezone.utc)
@@ -113,6 +115,7 @@ class AdminUserService:
         if desired and not user.is_active:
             raise HTTPException(409,"Cannot promote an inactive account")
         if user.is_admin != desired:
+            await RecoveryCodeRepository(self.db).clear(user_id)
             await PasswordRecoveryStore(get_redis()).invalidate(user_id)
             user.is_admin = desired
             await self.db.commit()

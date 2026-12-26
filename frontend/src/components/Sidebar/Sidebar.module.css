@@ -879,3 +879,8 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
 }
 .recoveryNotice small { color:var(--work-secondary); line-height:1.4; }
 .recoveryNotice button { align-self:flex-start; }
+
+.personalRecovery { display:flex; flex-direction:column; gap:9px; min-width:0; }
+.personalRecovery > .personalRecovery { padding:0; }
+.personalRecovery small { color:var(--work-secondary); }
+.personalRecovery label { display:flex; flex-direction:column; gap:6px; }

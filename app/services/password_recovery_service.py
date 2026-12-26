@@ -3,7 +3,8 @@ import asyncio
 import hashlib
 import hmac
 import logging
-from datetime import datetime, timezone
+import secrets
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from redis.exceptions import RedisError
@@ -13,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.rate_limit import rate_limit
 from app.core.server_roles import is_primary_admin, is_server_admin
 from app.models.user import User
+from app.repositories.recovery_code_repo import RecoveryCodeRepository
 from app.services.auth_service import _hash_password, _verify_password
 from app.services.password_recovery_store import PasswordRecoveryStore, RECOVERY_TTL, recovery_digest, password_fingerprint
 from app.services.token_service import revoke_all, session_active
@@ -21,6 +23,9 @@ from app.ws.pubsub import publish
 logger = logging.getLogger(__name__)
 INVALID_CODE = "Invalid or expired recovery code"
 UNAVAILABLE = "Password recovery is temporarily unavailable"
+PERSONAL_PREFIX = "msng_saved_"
+PERSONAL_COUNT = 5
+PERSONAL_LIFETIME = timedelta(days=365)
 
 
 def eligible_target(user: User | None) -> bool:
@@ -29,6 +34,11 @@ def eligible_target(user: User | None) -> bool:
 
 def eligible_issuer(user: User | None) -> bool:
     return bool(user and user.is_active and not user.is_bot and is_primary_admin(user))
+
+
+def eligible_personal(user: User | None) -> bool:
+    # Main owner remains recoverable only through the local operator tool.
+    return bool(user and user.is_active and not user.is_bot and not is_primary_admin(user))
 
 
 class PasswordRecoveryService:
@@ -45,6 +55,56 @@ class PasswordRecoveryService:
             .with_for_update().execution_options(populate_existing=True)
         )
         return {user.id: user for user in rows}
+
+    async def personal_status(self, user: User) -> dict:
+        if not eligible_personal(user):
+            raise HTTPException(403, "Personal recovery is not available for this account")
+        return await RecoveryCodeRepository(self.db).status(user.id, datetime.now(timezone.utc))
+
+    async def manage_personal(self, user_id: int, sid: str, password: str, *, generate: bool) -> dict:
+        try:
+            await rate_limit(self.redis, f"password-reset:personal:manage:{user_id}", 5, seconds=RECOVERY_TTL)
+            user = (await self.lock_users(user_id)).get(user_id)
+            if not eligible_personal(user):
+                raise HTTPException(403, "Personal recovery is not available for this account")
+            if not await asyncio.to_thread(_verify_password, password, user.password_hash):
+                raise HTTPException(400, "Incorrect current password")
+            if not await session_active(self.redis, user_id, sid):
+                raise HTTPException(401, "Invalid token")
+            repo = RecoveryCodeRepository(self.db)
+            if generate:
+                codes = [PERSONAL_PREFIX + secrets.token_urlsafe(32) for _ in range(PERSONAL_COUNT)]
+                expiry = datetime.now(timezone.utc) + PERSONAL_LIFETIME
+                await repo.replace(user_id, [recovery_digest(code) for code in codes], expiry)
+                result = {"codes": codes, "count": PERSONAL_COUNT, "expires_at": expiry}
+            else:
+                await repo.clear(user_id)
+                result = {"count": 0, "expires_at": None}
+            await self.db.commit()
+            return result
+        except RedisError:
+            raise HTTPException(503, UNAVAILABLE) from None
+
+    async def reset_personal(self, target_id: int, username: str, code: str, new_password: str) -> None:
+        target = (await self.lock_users(target_id)).get(target_id)
+        repo = RecoveryCodeRepository(self.db)
+        if (not eligible_personal(target) or target.username != username
+                or not await repo.contains(target_id, recovery_digest(code), datetime.now(timezone.utc))):
+            raise HTTPException(400, INVALID_CODE)
+        hashed = await asyncio.to_thread(_hash_password, new_password)
+        # Recheck the deadline after bcrypt. The user lock serializes reset,
+        # regeneration, ordinary password changes and privilege changes.
+        if not await repo.contains(target_id, recovery_digest(code), datetime.now(timezone.utc)):
+            raise HTTPException(400, INVALID_CODE)
+        target.password_hash = hashed
+        target.recovery_used_at = datetime.now(timezone.utc)
+        await repo.clear(target_id)
+        await self.store.invalidate(target_id)
+        await self.db.flush()
+        await publish(target_id, {"type": "password_recovery_used", "user_id": target_id})
+        await revoke_all(self.redis, target_id)
+        await self.db.commit()
+        logger.info("Personal password recovery redeemed target_id=%d", target_id)
 
     async def issue(self, issuer_id: int, issuer_sid: str, target_id: int, admin_password: str) -> dict:
         if issuer_id == target_id:
@@ -81,6 +141,9 @@ class PasswordRecoveryService:
             target_id = await self.db.scalar(select(User.id).where(User.username == username))
             if target_id is None:
                 raise HTTPException(400, INVALID_CODE)
+            if code.startswith(PERSONAL_PREFIX):
+                await self.reset_personal(target_id, username, code, new_password)
+                return
             record = await self.store.get(target_id)
             if not record or not hmac.compare_digest(record.digest, recovery_digest(code)):
                 raise HTTPException(400, INVALID_CODE)
@@ -99,6 +162,7 @@ class PasswordRecoveryService:
             # bcrypt took longer than expected. No code can succeed twice.
             if not await self.store.consume(target_id, record):
                 raise HTTPException(400, INVALID_CODE)
+            await RecoveryCodeRepository(self.db).clear(target_id)
             target.password_hash = hashed
             target.recovery_used_at = datetime.now(timezone.utc)
             await self.db.flush()

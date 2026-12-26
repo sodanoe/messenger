@@ -57,6 +57,8 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     peer_token = client.post('/auth/register',json={'username':peer_name,'password':peer_password,'invite_code':invite}).raise_for_status().json()['access_token']
     peer_headers = {'Authorization':'Bearer '+peer_token}
     peer_id = client.get('/users/me',headers=peer_headers).raise_for_status().json()['id']
+    recovery_codes = client.post('/auth/recovery-codes',headers=peer_headers,json={'password':peer_password}).raise_for_status().json()['codes']
+    recovery_code, expired_code = recovery_codes[:2]
     bot = client.post('/admin/bots',json={'username':'restore-bot'}).raise_for_status().json()
     bot_id = bot['id']
     chat = client.post('/chats/group',json={'name':'Restore test','member_ids':[peer_id,bot_id]}).raise_for_status().json()['id']
@@ -72,7 +74,23 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     thread=client.post(f'/chats/{chat}/messages',json={'content':f'Follow up @{peer_name}','media_id':attachment['id'],'thread_root_id':message['id']}).raise_for_status().json()
     image.seek(0)
     sticker=client.post('/emojis/',headers=peer_headers,data={'shortcode':'restore_sticker'},files={'file':('sticker.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
-    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'sha':hashlib.sha256(actual).hexdigest(),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id'],'bot_id':bot_id,'bot_token':bot_token,'hook_token':hook_token}))
+    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'sha':hashlib.sha256(actual).hexdigest(),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id'],'bot_id':bot_id,'bot_token':bot_token,'hook_token':hook_token,'recovery_code':recovery_code,'expired_code':expired_code}))
+PY
+# Verify actual digest-only storage and real expiry in the disposable origin.
+digest=$("$python" -c 'import hashlib,json,os; print(hashlib.sha256(json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")))["recovery_code"].encode("ascii")).hexdigest())')
+expired_digest=$("$python" -c 'import hashlib,json,os; print(hashlib.sha256(json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")))["expired_code"].encode("ascii")).hexdigest())')
+[[ "$digest" =~ ^[0-9a-f]{64}$ && "$expired_digest" =~ ^[0-9a-f]{64}$ ]]
+[[ "$(docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc "SELECT count(*) FROM recovery_codes WHERE digest='$digest'")" == 1 ]]
+docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml exec -T db psql -v ON_ERROR_STOP=1 -U messenger -d messenger -c "UPDATE recovery_codes SET expires_at=now()-interval '1 second' WHERE digest='$expired_digest'"
+"$python" - <<'PY'
+import json, os
+from pathlib import Path
+import httpx
+fixture=json.loads(Path(os.environ['QA_PATH'],'fixture.json').read_text())
+with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v1',timeout=10) as client:
+    assert client.post('/auth/reset-password',json={'username':fixture['peer_name'],'code':fixture['expired_code'],'new_password':'expired-code-must-fail!'}).status_code==400
+    assert client.get('/auth/recovery-codes',headers={'Authorization':'Bearer '+fixture['peer_token']}).raise_for_status().json()['count']==4
+print('PASS: actual recovery code digest stored, expired code rejected')
 PY
 # Create an outgoing configuration and abandoned queued event in the
 # isolated database while the running API has outgoing egress disabled.
@@ -158,6 +176,9 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
         assert next(item for item in client.get('/emojis/',headers=peer_headers).raise_for_status().json()['emojis'] if item['id']==fixture['sticker'])['can_delete'] is True
         bot_path=f'/admin/bots/{fixture["bot_id"]}'
         restored_copy=port=='RESTORED_PORT'
+        assert client.get('/auth/recovery-codes',headers=peer_headers).raise_for_status().json()['count']==(0 if restored_copy else 4)
+        if restored_copy:
+            assert client.post('/auth/reset-password',json={'username':fixture['peer_name'],'code':fixture['recovery_code'],'new_password':'not-recovered-from-copy!'}).status_code==400
         bot_headers={'Authorization':'Bearer '+fixture['bot_token']}
         incoming_headers={'Authorization':'Bearer '+fixture['hook_token']}
         assert client.get('/bot/chats',headers=bot_headers).status_code==(401 if restored_copy else 200)
@@ -173,5 +194,5 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
             assert client.get('/bot/chats',headers={'Authorization':'Bearer '+new_key}).status_code==200
             new_hook=client.post(bot_path+'/webhooks',json={'name':'new hook','chat_id':fixture['chat']}).raise_for_status().json()['token']
             assert client.post('/hooks/incoming',headers={'Authorization':'Bearer '+new_hook},json={'event_id':'new','text':'New integration event'}).status_code==201
-print('PASS: consistent backup; restored encrypted history, media, file, thread, mention, search, sticker, profile and settings; old human and machine credentials rejected, outgoing queue cancelled and disabled, fresh keys usable; original remained intact after update')
+print('PASS: consistent backup; restored encrypted history, media, file, thread, mention, search, sticker, profile and settings; old human, backup recovery and machine credentials rejected, outgoing queue cancelled and disabled, fresh keys usable; original remained intact after update')
 PY

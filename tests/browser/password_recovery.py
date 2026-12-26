@@ -73,11 +73,38 @@ def main():
                 expect(reset.get_by_title("Профиль",exact=True)).to_be_visible()
                 reset.get_by_title("Профиль",exact=True).click()
                 expect(reset.get_by_role("region",name="Безопасность аккаунта")).to_contain_text("Восстановление пароля:")
-                new = call("/auth/login", json={"username":alice,"password":NEW_PASSWORD})["access_token"]
+                reset.get_by_role("button",name="Конфиденциальность",exact=False).click()
+                panel = reset.get_by_role("region",name="Резервные коды восстановления")
+                expect(panel).to_be_visible()
+                panel.get_by_label("Текущий пароль для резервных кодов").fill(NEW_PASSWORD)
+                panel.get_by_role("button",name="Создать резервные коды").click()
+                secret = panel.get_by_role("status").filter(has_text="Сохраните резервные коды сейчас")
+                expect(secret).to_be_visible()
+                personal = secret.locator("code").inner_text().splitlines()
+                assert len(personal) == 5 and all(c.startswith("msng_saved_") for c in personal)
+                assert personal[0] not in reset.evaluate("JSON.stringify(localStorage)")
+                secret.get_by_role("button",name="Готово",exact=True).click()
+                expect(secret).to_have_count(0)
+                assert personal[0] not in reset.locator("body").inner_text()
+
+                second = browser.new_page(viewport={"width":390,"height":844})
+                second.set_default_timeout(12000)
+                second.on("pageerror",lambda e: errors.append(str(e)))
+                second.goto(WEB)
+                second.get_by_role("button",name="Забыли пароль?",exact=True).click()
+                second.get_by_label("Логин",exact=True).fill(alice)
+                second.get_by_label("Код восстановления",exact=True).fill(personal[0])
+                final_password = "browser-personal-recovery!"
+                second.get_by_label("Новый пароль",exact=True).fill(final_password)
+                second.get_by_label("Повторите пароль",exact=True).fill(final_password)
+                second.get_by_role("button",name="Сменить пароль",exact=True).click()
+                expect(second.get_by_text("Пароль изменён. Войдите с новым паролем.",exact=True)).to_be_visible()
+                expect(reset.get_by_role("button",name="Войти",exact=True)).to_be_visible()
+                new = call("/auth/login", json={"username":alice,"password":final_password})["access_token"]
                 users.remove(a)
                 users.append(new)
                 assert not errors, errors
-                print("PASS: mobile admin reauthentication, one-time code not stored, explicit login with new password and previous socket logout")
+                print("PASS: mobile admin reauthentication, one-time code not stored, explicit login with new password, personal code recovery and previous socket logout")
             finally:
                 browser.close()
     finally:

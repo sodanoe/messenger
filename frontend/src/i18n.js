@@ -1,6 +1,21 @@
 import { create } from 'zustand';
 
 const english = {
+  "Резервные коды восстановления": "Backup recovery codes",
+  "Сохраните коды вне мессенджера, чтобы восстановить пароль без администратора. После использования любого кода весь набор отзывается.": "Save the codes outside Messenger to recover your password without an administrator. Using any code revokes the whole set.",
+  "Действительных кодов: {}": "Valid codes: {}",
+  "Нет действительных резервных кодов": "No valid backup codes",
+  "Действуют до: {}": "Valid until: {}",
+  "Сохраните резервные коды сейчас": "Save your backup codes now",
+  "Коды показываются только один раз. Не пересылайте их в чат; храните в надёжном месте вне приложения.": "The codes are displayed once. Do not send them in chat; store them safely outside the app.",
+  "Текущий пароль для резервных кодов": "Current password for backup codes",
+  "Создать резервные коды": "Generate backup codes",
+  "Заменить резервные коды": "Replace backup codes",
+  "Отозвать резервные коды": "Revoke backup codes",
+  "Заменить все старые резервные коды?": "Replace all old backup codes?",
+  "Отозвать все резервные коды?": "Revoke all backup codes?",
+  "Введите личный резервный код или запросите одноразовый код у основного администратора. После смены пароля старые сеансы завершатся.": "Enter a personal backup code or request a one-time code from the primary administrator. Old sessions end after resetting your password.",
+
   "Владелец сервера выдал код восстановления вашего пароля. Проверьте профиль.": "The server owner issued a recovery code for your password. Check your profile.",
   "Код восстановления вашего пароля использован. Прежние сеансы завершаются.": "Your password recovery code was used. Previous sessions are ending.",
   "Безопасность аккаунта": "Account security",

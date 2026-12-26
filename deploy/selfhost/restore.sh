@@ -59,6 +59,9 @@ unset MESSENGER_BIND MESSENGER_PORT
 BEGIN;
 DO $$
 BEGIN
+    IF to_regclass('public.recovery_codes') IS NOT NULL THEN
+        DELETE FROM public.recovery_codes;
+    END IF;
     IF to_regclass('public.bot_tokens') IS NOT NULL THEN
         UPDATE public.bot_tokens SET revoked_at=now() WHERE revoked_at IS NULL;
     END IF;

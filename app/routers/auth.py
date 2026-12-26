@@ -17,7 +17,9 @@ from app.schemas.identity import normalize_username
 from app.schemas.sessions import SessionListResponse
 from app.services.session_store import SessionStore
 from app.services.auth_service import AuthService
-from app.schemas.password_recovery import PasswordRecoveryRequest
+from app.schemas.password_recovery import (
+    PasswordRecoveryRequest, PersonalRecoveryPassword, PersonalRecoveryStatus, PersonalRecoveryIssue,
+)
 from app.services.password_recovery_service import PasswordRecoveryService
 from app.services.token_service import TokenService
 
@@ -157,6 +159,41 @@ async def reset_password(
 ):
     ip = request.client.host if request.client else "unknown"
     await PasswordRecoveryService(db, get_redis()).reset(body.username, body.code, body.new_password, ip)
+
+
+@router.get("/recovery-codes", response_model=PersonalRecoveryStatus)
+async def personal_recovery_status(
+    response: Response, current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await PasswordRecoveryService(db, get_redis()).personal_status(current_user)
+
+
+@router.post("/recovery-codes", response_model=PersonalRecoveryIssue, status_code=201)
+async def generate_personal_recovery(
+    body: PersonalRecoveryPassword, response: Response,
+    current_user: User = Depends(get_current_user), credentials=Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    _, sid = decode_access_token(credentials.credentials)
+    return await PasswordRecoveryService(db, get_redis()).manage_personal(
+        current_user.id, sid, body.password, generate=True,
+    )
+
+
+@router.delete("/recovery-codes", response_model=PersonalRecoveryStatus)
+async def revoke_personal_recovery(
+    body: PersonalRecoveryPassword, response: Response,
+    current_user: User = Depends(get_current_user), credentials=Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    _, sid = decode_access_token(credentials.credentials)
+    return await PasswordRecoveryService(db, get_redis()).manage_personal(
+        current_user.id, sid, body.password, generate=False,
+    )
 
 
 @router.delete("/password-reset", status_code=204)

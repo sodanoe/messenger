@@ -37,7 +37,7 @@ export default function ForgotPasswordForm({onCancel,onRecovered}) {
 
   return <form className={styles.form} onSubmit={submit}>
     <h2 className={styles.recoveryTitle}>{tr("Восстановление пароля")}</h2>
-    <p className={styles.recoveryHint}>{tr("Попросите администратора выдать одноразовый код восстановления. Код действует 15 минут; после смены пароля старые сеансы завершатся.")}</p>
+    <p className={styles.recoveryHint}>{tr("Введите личный резервный код или запросите одноразовый код у основного администратора. После смены пароля старые сеансы завершатся.")}</p>
     <div className={styles.field}>
       <label htmlFor="reset-username">{tr("Логин")}</label>
       <input id="reset-username" value={username} maxLength={64} autoComplete="username"

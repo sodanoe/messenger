@@ -22,3 +22,27 @@ class PasswordRecoveryUnavailableTests(IsolatedAsyncioTestCase):
         db.scalar.assert_not_awaited()
         db.scalars.assert_not_awaited()
         db.commit.assert_not_awaited()
+
+    async def test_personal_generation_stores_only_digests(self):
+        import hashlib
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        user = SimpleNamespace(id=42, username="member", is_active=True, is_bot=False, password_hash="hash")
+        db = Mock(commit=AsyncMock())
+        service = PasswordRecoveryService(db, Mock())
+        with (
+            patch.object(service, "lock_users", AsyncMock(return_value={42: user})),
+            patch("app.services.password_recovery_service.rate_limit", new_callable=AsyncMock),
+            patch("app.services.password_recovery_service._verify_password", return_value=True),
+            patch("app.services.password_recovery_service.session_active", new_callable=AsyncMock, return_value=True),
+            patch("app.services.password_recovery_service.RecoveryCodeRepository") as repo,
+        ):
+            repo.return_value.replace = AsyncMock()
+            result = await service.manage_personal(42, "sid", "test-password", generate=True)
+            codes = result["codes"]
+            assert len(set(codes)) == 5
+            repo.return_value.replace.assert_awaited_once_with(
+                42, [hashlib.sha256(code.encode("ascii")).hexdigest() for code in codes], result["expires_at"]
+            )
+            db.commit.assert_awaited_once()
