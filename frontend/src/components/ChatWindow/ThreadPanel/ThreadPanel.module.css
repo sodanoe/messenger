@@ -56,3 +56,5 @@
 .messageActions button:hover, .threadRow:hover { background: var(--state-hover); }
 .messageActions .reacted { background: var(--state-selected); }
 .threadRow { border: 0; }
+
+:global(:root) .message[data-editing="true"] { padding-right: var(--space-1); }

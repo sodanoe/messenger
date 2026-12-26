@@ -50,6 +50,7 @@ Core workflows are implemented. A limited set of improvements remains before 1.0
 | 0.9.64, QA candidate | Workspace visual tokens, readable hints and message width, calmer thread timeline. No API/schema change. |
 | 0.9.65, QA candidate | Shared timeline/thread composer UI while preserving independent drafts, attachments and send routing, paste/emoji/formatting. No API/schema change. |
 | 0.9.66, QA candidate | Explicit inline MP4/WebM up to 20 MiB through existing media ACL, original download separately; no transcode/API/schema change. |
+| 0.9.67, QA candidate | Fixed nested formatting and links; shared inline editing of own messages, save/cancel. No API/schema change. |
 | 0.9.59, QA candidate | @channel/@here: eligible peers only, chat admins, at most 100 others, 1/chat and 3/actor per minute; @here uses presence. |
 | 0.9.60, QA candidate | Bounded administrative audit: primary administrator only, append-only, no secrets, quarantine intent and result. |
 | Done, 0.9.49 | Compact ⋯ context menu on conversation/user list rows: hide a DM without opening it, favorite, mute and other applicable actions using existing server ACL; keyboard and mobile accessibility, preserve history. |

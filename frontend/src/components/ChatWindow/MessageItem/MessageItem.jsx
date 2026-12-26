@@ -6,7 +6,7 @@ import { Fragment, useState, useRef, memo } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { senderDisplayName } from '../../../utils/chatPresentation';
-import { deleteMessage, promptEditMessage, copyMessageLink } from '../../../services/messages';
+import { deleteMessage, editMessageContent, copyMessageLink } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { fmtTime, fmtWorkspaceTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
@@ -16,6 +16,7 @@ import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageCon
 import ReactionPicker from './ReactionPicker/ReactionPicker';
 import ActionMenu from '../../ActionMenu/ActionMenu';
 import CodeBlock from './CodeBlock/CodeBlock';
+import InlineMessageEditor from '../MessageInput/InlineMessageEditor';
 import toast from 'react-hot-toast';
 import styles from './MessageItem.module.css';
 
@@ -37,6 +38,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   const [pickerState, setPickerState] = useState({ open: false, top: 0, left: 0 });
   const [ctxMenuState, setCtxMenuState] = useState({ open: false, top: 0, left: 0 });
   const [lightboxUrl, setLightboxUrl] = useState(null);
+  const [editing,setEditing] = useState(false);
   const saveAction = useMessageSaved(currentChat?.id, message.id, ctxMenuState.open ? ctxMenuState.nonce : null);
   const pinAction = useMessagePinned(currentChat?.id, message.id, ctxMenuState.open && !archived ? ctxMenuState.nonce : null);
   const rowRef = useRef(null);
@@ -86,17 +88,21 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     }
   }
 
-  async function handleEdit() {
+  function handleEdit() {
     setCtxMenuState(prev => ({...prev,open:false}));
-    try {
-      const content = await promptEditMessage(currentChat.id,message);
-      const state=useAppStore.getState();
-      if (content == null || state.currentChat?.id !== currentChat.id) return;
-      const latest=state.messages.find(item=>item.id===message.id);
-      if (latest?.change_version === message.change_version && latest?.content === message.content) {
-        state.editMessage(message.id,content);
-      }
-    } catch (error) { toast.error(error.message); }
+    setEditing(true);
+  }
+
+  async function saveEdit(content, original) {
+    const before=useAppStore.getState();
+    if(before.currentChat?.id!==currentChat.id) return;
+    const latest=before.messages.find(item=>item.id===message.id);
+    if(!latest || (latest.content || '')!==original) throw new Error(tr('Сообщение уже изменилось. Отмените и откройте его заново.'));
+    await editMessageContent(currentChat.id,message.id,content);
+    const state=useAppStore.getState();
+    if(state.sessionVersion!==before.sessionVersion || state.chatVersion!==before.chatVersion || state.currentChat?.id!==currentChat.id) return;
+    const live=state.messages.find(item=>item.id===message.id);
+    if(live?.change_version===latest.change_version && live?.content===latest.content) state.editMessage(message.id,content);
   }
 
   async function handleCopy() {
@@ -160,6 +166,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   }
 
   function handleContextMenu(event) {
+    if(editing) return;
     if (!actionItems.length) return;
     event.preventDefault();
     event.stopPropagation();
@@ -185,6 +192,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
         className={`${styles.row} ${highlighted ? styles.highlight : ''}`}
         data-msg-id={message.id}
         data-sender-group-start={String(showSender)}
+        data-editing={String(editing && canEdit)}
         onContextMenu={handleContextMenu}
       >
         <span className={styles.workspaceGutter}>
@@ -199,7 +207,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
             <time>{fmtWorkspaceTime(message.created_at)}</time>
           </div>}
           <div className={styles.bubbleRow}>
-            {!compact && canReply && (
+            {!editing && !compact && canReply && (
               <button className={styles.replyBtn} title={tr("Ответить")} onClick={handleReply}>↩</button>
             )}
 
@@ -227,7 +235,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                 </div>
               )}
 
-              {message.content && (
+              {editing && canEdit ? <InlineMessageEditor key={message.id} chatId={currentChat.id} message={message} onSave={saveEdit} onCancel={()=>setEditing(false)} /> : message.content && (
                 <div className={styles.text}>
                   {splitCodeBlocks(message.content).map((seg, i) =>
                     seg.type === 'code' ? (
@@ -240,7 +248,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
               )}
 
               <div className={styles.meta}>
-                {!compact && actionItems.length > 0 && <button type="button" className={styles.moreActions} aria-label={tr("Действия с сообщением")} aria-haspopup="dialog" aria-expanded={ctxMenuState.open}
+                {!editing && !compact && actionItems.length > 0 && <button type="button" className={styles.moreActions} aria-label={tr("Действия с сообщением")} aria-haspopup="dialog" aria-expanded={ctxMenuState.open}
                   onClick={event => {event.stopPropagation();const rect=event.currentTarget.getBoundingClientRect();openContextMenu(rect.left,rect.bottom);}}>⋯</button>}
                 {isMe && currentChat?.type === 'direct' && (
                   <span data-read={read} title={read ? tr("Прочитано") : tr("Отправлено")} className={`${styles.status} ${read ? styles.read : ''}`}>
@@ -250,7 +258,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
               </div>
             </div>
 
-            {!compact && canReply && (
+            {!editing && !compact && canReply && (
               <button type="button" className={styles.reactBtn} title={tr("Добавить реакцию")} onClick={handleOpenPicker}>+</button>
             )}
           </div>
@@ -278,7 +286,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
             </div>
           )}
         </div>
-        {compact && actionItems.length > 0 && <button type="button" className={styles.compactActions} aria-label={tr("Действия с сообщением")}
+        {!editing && compact && actionItems.length > 0 && <button type="button" className={styles.compactActions} aria-label={tr("Действия с сообщением")}
           aria-haspopup="dialog" aria-expanded={ctxMenuState.open}
           onClick={event => {event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); openContextMenu(rect.left, rect.bottom);}}>⋯</button>}
       </div>

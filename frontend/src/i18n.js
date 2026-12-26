@@ -597,6 +597,8 @@ const english = {
   "Добавить реакцию {}": "Add {} reaction",
   "Отправить": "Send",
   "Редактировать сообщение": "Edit message",
+  "Не удалось сохранить сообщение": "Could not save message",
+  "Сообщение уже изменилось. Отмените и откройте его заново.": "This message has changed. Cancel and reopen it.",
   "Добавить реакцию": "Add reaction",
   "Ответ в треде": "Reply in thread",
   "Ещё треды": "More threads",

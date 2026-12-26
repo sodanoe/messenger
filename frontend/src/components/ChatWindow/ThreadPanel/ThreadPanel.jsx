@@ -10,7 +10,7 @@ import { startsSenderGroup } from '../../../utils/chatPresentation';
 import { checkUploadPolicy, uploadMedia } from '../../../services/api';
 import { getThread, listThreads, setThreadFollow, markThreadRead } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
-import { deleteMessage, promptEditMessage, copyMessageLink } from '../../../services/messages';
+import { deleteMessage, editMessageContent, copyMessageLink } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { useMessageSaved } from '../../../hooks/useMessageSaved';
@@ -18,6 +18,7 @@ import { useMessagePinned } from '../../../hooks/useMessagePinned';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import { useFormattingComposer } from '../../../hooks/useFormattingComposer';
 import ComposerBox from '../MessageInput/ComposerBox';
+import InlineMessageEditor from '../MessageInput/InlineMessageEditor';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
 import { fmtWorkspaceTime } from '../../../utils/format';
 import CodeBlock from '../MessageItem/CodeBlock/CodeBlock';
@@ -44,6 +45,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
   const pinAction = useMessagePinned(chatId,message?.id,actionsOpen && !archived ? actionNonce : null);
   const messageRef = useRef(null);
   const [reacting, setReacting] = useState(false);
+  const [editing,setEditing] = useState(false);
   if (!message) return <div className={styles.deleted}>{tr('Исходное сообщение удалено')}</div>;
   const formatContent = (text, preview = false) => formatMessageContent(text, customEmojis, {
     preview, emoji: styles.emoji, mention: styles.mention,
@@ -72,7 +74,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     ...(chatId && message.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(chatId, message.id)}, saveAction] : []),
     ...(!archived && message.id ? [pinAction] : []),
     ...(compact && canEdit ? [
-      {key:'edit', label:tr("Редактировать"), icon:'✎', run:() => onEdit(message)},
+      {key:'edit', label:tr("Редактировать"), icon:'✎', run:() => setEditing(true)},
       {key:'delete', label:tr("Удалить"), icon:'⌫', danger:true, run:() => onDelete(message.id)},
     ] : []),
   ];
@@ -85,18 +87,19 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
     setActionNonce(n => n + 1);
     setActionsOpen(true);
   }
-  return <article ref={messageRef} className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id} data-sender-group-start={String(showSender)}>
+  return <article ref={messageRef} className={`${styles.message} ${root ? styles.root : ''}`} data-thread-message-id={message.id} data-sender-group-start={String(showSender)} data-editing={String(editing && canEdit)}>
     <header>{showSender && <MessageSenderAvatar message={message} avatars={senderAvatars} className={styles.workspaceAvatar} />}
       {showSender && <strong>{message.sender_username || tr('Неизвестный')}{message.sender_is_bot && ' · '+tr('Бот')}</strong>}
       <time>{fmtWorkspaceTime(message.created_at)}</time></header>
     {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {formatContent(message.reply_to.content, true) || message.reply_to.attachment?.name || tr('Фото')}</div>}
     {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo /> : message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
-    {message.content && <div className={styles.content}>
+    {editing && canEdit ? <InlineMessageEditor key={message.id} chatId={chatId} message={message}
+      onSave={(content,original)=>onEdit(message,content,original)} onCancel={()=>setEditing(false)} /> : message.content && <div className={styles.content}>
       {splitCodeBlocks(message.content).map((part, i) => part.type === 'code'
         ? <CodeBlock key={i} lang={part.lang} code={part.content} />
         : <Fragment key={i}>{formatContent(part.content)}</Fragment>)}
     </div>}
-    {compact && actions.length > 0 && <button type="button" className={styles.compactActions} aria-label={tr("Действия с сообщением")}
+    {!editing && compact && actions.length > 0 && <button type="button" className={styles.compactActions} aria-label={tr("Действия с сообщением")}
       aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={openActions}>⋯</button>}
     {(reactions.length > 0 || !compact) && <footer className={styles.messageActions}>
       {reactions.map(({emoji, count, mine, customUrl}) => {
@@ -108,8 +111,8 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
       {!compact && !archived && <button type="button" title={tr('Добавить реакцию')} aria-label={tr('Добавить реакцию')} disabled={reacting}
         onClick={event => openReaction(event.currentTarget.getBoundingClientRect())}>+</button>}
       {!compact && actions.length > 0 && <button type="button" aria-label={tr("Действия с сообщением")} aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={openActions}>⋯</button>}
-      {!compact && canEdit && <>
-        <button onClick={() => onEdit(message)}>{tr('Редактировать')}</button>
+      {!editing && !compact && canEdit && <>
+        <button onClick={() => setEditing(true)}>{tr('Редактировать')}</button>
         <button onClick={() => onDelete(message.id)}>{tr('Удалить')}</button>
       </>}
     </footer>}
@@ -257,7 +260,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', markRead); window.removeEventListener('focus', markRead); };
   }, [markRead]);
   useEffect(() => {
-    const close = e => { if (e.key === 'Escape') onClose(); };
+    const close = e => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
   }, [onClose]);
@@ -332,8 +335,12 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       if (result !== null && useAppStore.getState().chatVersion === chatVersion) useAppStore.getState().refreshThreads(rootId);
     } catch (e) { if (mounted.current) toast.error(e.message); }
   }
-  function edit(msg) {
-    mutate(()=>promptEditMessage(chatId,msg));
+  async function edit(msg,content,original) {
+    const live=snapshot.current?.key===key && snapshot.current.items.find(item=>item.id===msg.id);
+    if(!live || (live.content || '')!==original) throw new Error(tr('Сообщение уже изменилось. Отмените и откройте его заново.'));
+    await editMessageContent(chatId,msg.id,content);
+    const state=useAppStore.getState();
+    if(state.sessionVersion===sessionVersion && state.chatVersion===chatVersion) state.refreshThreads(rootId);
   }
   function remove(id) {
     if (confirm(tr('Удалить сообщение?'))) mutate(async()=>{ await deleteMessage(chatId,id); return true; });

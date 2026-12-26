@@ -9,9 +9,31 @@ function safeHref(value) {
   }
 }
 
+const MARKDOWN_LINK = /!?\[([^[\]\r\n]*)\]\(([^()\r\n]*(?:\([^()\r\n]*\)[^()\r\n]*)*)\)/;
+
+// Optional quoted title is tooltip text, never part of the navigation URL.
+export function linkDestination(target) {
+  const match = /^(\S+)(?:[ \t]+(?:"([^"\r\n]*)"|'([^'\r\n]*)'))?$/u.exec(target);
+  return match ? { url:match[1], title:match[2] ?? match[3] } : null;
+}
+
+export function linkRanges(text) {
+  const links = [];
+  for (const match of text.matchAll(new RegExp(MARKDOWN_LINK.source,'g'))) {
+    if (match[0].startsWith('!')) continue;
+    const destination = linkDestination(match[2]);
+    if (!destination) continue;
+    const labelStart=match.index+1, labelEnd=labelStart+match[1].length;
+    const urlStart=labelEnd+2;
+    links.push({start:match.index,end:match.index+match[0].length,labelStart,labelEnd,
+      urlStart,urlEnd:urlStart+destination.url.length});
+  }
+  return links;
+}
+
 const INLINE = [
   /`([^`\r\n]+)`|`[^`\r\n]*(?=\r?\n|$)/,
-  /!?\[([^[\]\r\n]*)\]\(([^()\r\n]*(?:\([^()\r\n]*\)[^()\r\n]*)*)\)/,
+  MARKDOWN_LINK,
   /<[a-z][\w-]*\s[^<>\r\n]*>/,
   /(?:https?:\/\/|www\.|mailto:)[^\s<>"`]+/,
   /@\{[^{}\r\n]{1,64}\}|:[a-z0-9_]+:/,
@@ -20,10 +42,18 @@ const INLINE = [
 const STYLES = { '**': 'strong', '__': 'strong', '*': 'em', '_': 'em', '~~': 'del' };
 const WORD = /[\p{L}\p{N}_]/u;
 
-function bareLink(raw, marker) {
+function bareLink(raw, stack) {
   let length = raw.length;
   while (/[.,!?:;'”]/.test(raw[length - 1])) length--;
-  if (marker && raw.endsWith(marker, length)) length -= marker.length;
+  // A bare URL can be followed by several closing style delimiters. Strip
+  // only the longest matching sequence of currently open styles.
+  let suffix = '';
+  let matchedLength = 0;
+  for (const item of [...stack].reverse()) {
+    suffix += item.marker;
+    if (raw.endsWith(suffix,length)) matchedLength=suffix.length;
+  }
+  length -= matchedLength;
   if (raw[length - 1] === ')' && !raw.includes('(')) length--;
   const text = raw.slice(0, length);
   const href = safeHref(/^www\./i.test(text) ? `https://${text}` : text);
@@ -47,12 +77,16 @@ export function inlineTokens(text) {
     } else if (raw.startsWith('<') || raw.startsWith('`')) {
       token = { type: 'literal', text: raw };
     } else if (label != null) {
-      const href = !raw.startsWith('!') && label.trim() && safeHref(target);
-      token = href ? { type: 'link', text: label, href } : { type: 'literal', text: raw };
+      const destination = linkDestination(target);
+      const href = !raw.startsWith('!') && label.trim() && destination && safeHref(destination.url);
+      token = href ? { type:'link',text:label,href,...(destination.title!==undefined?{title:destination.title}:{}) }
+        : { type:'literal',text:raw };
     } else if (STYLES[raw]) {
       const after = text[pattern.lastIndex] || '';
       if (before === raw[0] || after === raw[0]) continue;
-      if (previous?.marker === raw && /\S/.test(before) && !WORD.test(after)) {
+      const parent = open.at(-2);
+      const adjacentClose = parent && text.startsWith(parent.marker,pattern.lastIndex);
+      if (previous?.marker === raw && /\S/.test(before) && (!WORD.test(after) || adjacentClose)) {
         if (start > last) tokens.push(text.slice(last, start));
         const children = tokens.splice(previous.index + 1);
         tokens[previous.index] = { type: STYLES[raw], children };
@@ -60,16 +94,17 @@ export function inlineTokens(text) {
         last = pattern.lastIndex;
         continue;
       }
-      if (before === '@' || WORD.test(before) || !/\S/.test(after) || open.some(item => item.marker === raw)) continue;
+      const adjacentOpen = previous?.end === start;
+      if (before === '@' || (WORD.test(before) && !adjacentOpen) || !/\S/.test(after) || open.some(item=>item.marker===raw)) continue;
       token = raw;
     } else {
       if (raw.startsWith('@') || raw.startsWith(':') || /[\p{L}\p{N}@/]/u.test(before)) continue;
-      token = bareLink(raw, previous?.marker);
+      token = bareLink(raw, open);
       if (!token) continue;
       pattern.lastIndex = start + token.text.length;
     }
     if (start > last) tokens.push(text.slice(last, start));
-    if (typeof token === 'string') open.push({ marker: raw, index: tokens.length });
+    if (typeof token === 'string') open.push({ marker: raw, index: tokens.length, end:pattern.lastIndex });
     tokens.push(token);
     last = pattern.lastIndex;
   }

@@ -66,3 +66,23 @@ test('Maximum-length malformed markup remains bounded and literal', () => {
     assert.ok(inlineTokens(text).length <= text.length);
   }
 });
+
+test('adjacent markers and links render in all six orders with title separate from safe href',()=>{
+  const orders=[['**','_','~~'],['**','~~','_'],['_','**','~~'],['_','~~','**'],['~~','_','**'],['~~','**','_']];
+  const tags={'**':'strong','_':'em','~~':'del'};
+  for(const order of orders){
+    for(const body of ['текст','https://example.test/a','[ссылка](https://ya.ru/ "https://ya.ru/")']){
+      const text=order.join('')+body+[...order].reverse().join('');
+      let token=inlineTokens(text)[0];
+      for(const marker of order){assert.equal(token.type,tags[marker],text);token=token.children[0];}
+      if(body==='текст') assert.equal(token,body);
+      else if(body.startsWith('http')) assert.equal(token.href,body);
+      else assert.deepEqual(token,{type:'link',text:'ссылка',href:'https://ya.ru/',title:'https://ya.ru/'});
+    }
+  }
+  assert.deepEqual(inlineTokens('_~~а просто курсив~~_'),[{type:'em',children:[{type:'del',children:['а просто курсив']}]}]);
+  for(const target of ['javascript:evil "title"','https://user@example.test "title"','https://example.test "bad" extra']){
+    const source='[link]('+target+')';
+    assert.deepEqual(inlineTokens(source),[{type:'literal',text:source}]);
+  }
+});

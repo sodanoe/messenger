@@ -434,3 +434,5 @@
 .workspaceSender time { font-size: var(--font-caption); }
 .replyContent { color: var(--text2); opacity: 1; }
 :global(:root) .row:hover { background: var(--state-hover); }
+
+:global(:root) .row[data-editing="true"] .bubble { padding-right: 0; }

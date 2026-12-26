@@ -42,14 +42,23 @@ export function formatMessageContent(text, customEmojis = [], options = {}) {
     });
   }
 
+  // A label can contain style markers, but never a nested anchor, mention or
+  // custom emoji. All label text is rendered through React, not HTML.
+  function renderLabel(token,key) {
+    if(typeof token==='string') return highlight(token);
+    if(token.type==='literal' || token.type==='link') return highlight(token.text);
+    if(token.type==='code') return <code key={key} className={styles.inlineCode}>{highlight(token.text)}</code>;
+    const Tag=token.type;
+    return <Tag key={key}>{token.children.map(renderLabel)}</Tag>;
+  }
   function renderToken(token, key) {
     if (typeof token === 'string') return plain(token);
     if (token.type === 'literal') return highlight(token.text);
     if (token.type === 'code') return <code key={key} className={styles.inlineCode}>{highlight(token.text)}</code>;
     if (token.type === 'link') {
       const matchUrl = query && token.href.toLowerCase().includes(query) && !token.text.toLowerCase().includes(query);
-      const label = highlight(token.text); // A link label is not a mention or custom emoji.
-      return <a key={key} href={token.href} title={token.href} target="_blank" rel="noopener noreferrer"
+      const label = inlineTokens(token.text).map(renderLabel);
+      return <a key={key} href={token.href} title={token.title || token.href} target="_blank" rel="noopener noreferrer"
         className={styles.link} onClick={event => event.stopPropagation()}>
         {matchUrl ? <mark data-selected={selected}>{label}</mark> : label}
       </a>;

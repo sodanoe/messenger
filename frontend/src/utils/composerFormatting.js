@@ -1,5 +1,7 @@
 // The editor stores plain Markdown, not HTML. Selection offsets are the
 // textarea's UTF-16 offsets; the API still validates message length and content.
+import { linkRanges } from './messageMarkup.js';
+
 const INLINE = { bold: '**', italic: '_', strike: '~~', code: '`' };
 
 function replace(value, start, end, text, from = 0, to = text.length) {
@@ -21,6 +23,19 @@ function inline(value, start, end, marker) {
   }
   if (start >= marker.length && value.slice(start - marker.length, start) === marker && value.slice(end, end + marker.length) === marker) {
     return replace(value, start - marker.length, end + marker.length, body);
+  }
+  // Selection may be inside several nested styles. Toggle the requested
+  // enclosing marker without disturbing the other styles or the selection.
+  const markers=['**','__','~~','*','_','`'];
+  if (body) {
+    let left=start,right=end;
+    for(let depth=0;depth<markers.length;depth++){
+      const enclosing=markers.find(m=>left>=m.length && value.slice(left-m.length,left)===m && value.slice(right,right+m.length)===m);
+      if(!enclosing) break;
+      if(enclosing===marker) return {value:value.slice(0,left-marker.length)+value.slice(left,right)+value.slice(right+marker.length),
+        start:start-marker.length,end:end-marker.length};
+      left-=enclosing.length;right+=enclosing.length;
+    }
   }
   // Inline style markers cannot span separate rendered blocks. Wrap every
   // selected nonblank line, keeping whitespace and CRLF exactly as entered.
@@ -70,9 +85,17 @@ export function formatSelection(value, start, end, action, linkLabel = 'link tex
   start = Math.max(0, Math.min(value.length, start));
   end = Math.max(start, Math.min(value.length, end));
   if (action === 'block' || (action === 'code' && /[\r\n`]/.test(value.slice(start, end)))) return fence(value, start, end);
-  if (Object.hasOwn(INLINE, action)) return inline(value, start, end, INLINE[action]);
+  if (Object.hasOwn(INLINE, action)) {
+    if (action !== 'code') {
+      const destination=linkRanges(value).find(link=>start>=link.urlStart && end<=link.urlEnd);
+      if(destination) return inline(value,destination.start,destination.end,INLINE[action]);
+    }
+    return inline(value,start,end,INLINE[action]);
+  }
   if (action === 'ul' || action === 'ol') return list(value, start, end, action === 'ol');
   if (action === 'link') {
+    const existing = linkRanges(value).find(link=>start>=link.start && end<=link.end);
+    if(existing) return {value,start:existing.urlStart,end:existing.urlEnd};
     const selected = value.slice(start, end);
     // The safe renderer intentionally rejects nested labels and raw newlines.
     if (/[[\]\r\n]/u.test(selected)) return { value, start, end };
