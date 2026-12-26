@@ -60,10 +60,12 @@
     "POST /media/upload",
     "POST /media/files",
     "POST /media/reuse",
+    "POST /media/poster/{path}",
     "DELETE /emojis/{emoji_id}"
   ],
   "media_acl": [
-    "GET /media/{path}"
+    "GET /media/{path}",
+    "GET /media/poster/{path}"
   ],
   "server_admin": [
     "POST /auth/invite",

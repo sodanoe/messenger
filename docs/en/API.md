@@ -558,6 +558,10 @@ multipart/form-data, file field. 200:
 
 413 exceeds the active upload limit, 415 not image, 400 corrupt file.
 
+### GET /media/poster/{path} and POST /media/poster/{path}
+
+Optional poster for MP4/WebM up to 20 MiB. `path` is the private logical URL without `/media/`. GET returns `image/jpeg` with `private, no-store` under the exact video ACL, or 404. POST accepts multipart `file` (JPEG up to 64 KiB and 320×320 px) from the uploader of an accessible logical reference only, idempotent 204. The server validates and re-encodes one raster, never decodes video. One poster per physical blob, counted in quotas and cascaded on last-reference deletion; original bytes unchanged. Historical records without a physical blob keep playback and download but do not get a poster.
+
 ### POST /media/files
 
 General attachment upload, same file field, response, limits and quotas. PDF, UTF-8 txt/md/csv/json/log, ZIP/Office/OpenDocument, 7z/gz, MP3/MP4/M4A/WebM/OGG/WAV supported. Extension/basic signature check is not antivirus. HTML/SVG/executables blocked. Stored under opaque .bin filename without original name in URL. Download as application/octet-stream with Content-Disposition: attachment, not unpacked or rendered as active content.

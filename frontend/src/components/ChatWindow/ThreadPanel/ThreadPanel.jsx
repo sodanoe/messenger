@@ -97,7 +97,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
       {showSender && <strong>{message.sender_username || tr('Неизвестный')}{message.sender_is_bot && ' · '+tr('Бот')}</strong>}
       <time title={fmtDateTime(message.created_at)}>{fmtWorkspaceTime(message.created_at)}</time></header>
     {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {formatContent(message.reply_to.content, true) || message.reply_to.attachment?.name || tr('Фото')}</div>}
-    {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo /> : message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
+    {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={message.sender_id===me?.id} /> : message.media_url && (image ? <img className={styles.image} src={image} alt={tr('Фото')} /> : <div className={styles.placeholder}>📷</div>)}
     {editing && canEdit ? <InlineMessageEditor key={message.id} chatId={chatId} message={message}
       onSave={(content,original)=>onEdit(message,content,original)} onCancel={()=>setEditing(false)} /> : message.content && <div className={styles.content}>
       {splitCodeBlocks(message.content).map((part, i) => part.type === 'code'

@@ -14,6 +14,7 @@ from app.services.media_policy import max_upload_mb
 from app.core.media_types import IMAGE_MIMES
 from app.services.media_access_service import MediaAccessService
 from app.services.media_service import MediaService
+from app.services.video_poster_service import VideoPosterService
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -56,6 +57,28 @@ async def upload_policy(response: Response, _=Depends(get_current_user)):
     limit = await max_upload_mb(get_redis())
     response.headers["Cache-Control"] = "private, no-store"
     return {"max_upload_mb": limit, "max_upload_bytes": limit * 1024**2}
+
+
+@router.get(
+    "/poster/{path:path}",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}}},
+)
+async def video_poster(path: str, current_user: User = Depends(get_current_user),
+                       db: AsyncSession = Depends(get_db)):
+    data = await VideoPosterService(db).get(path, current_user.id)
+    return Response(data, media_type="image/jpeg", headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+    })
+
+
+@router.post("/poster/{path:path}", status_code=204, response_class=Response)
+async def upload_video_poster(path: str, file: UploadFile = File(...),
+                              current_user: User = Depends(get_current_user),
+                              db: AsyncSession = Depends(get_db)):
+    await rate_limit(get_redis(), f"media:poster-attempts:{current_user.id}", 120)
+    await VideoPosterService(db).put(path, current_user.id, file)
+    return Response(status_code=204)
 
 
 @router.get(

@@ -61,7 +61,7 @@ def main():
                   URL.revokeObjectURL=url=>{window.__videoRevoked.push(url);revoke(url);};
                 }""")
                 gets=[]
-                page.on("request",lambda req: gets.append(req.url) if req.method=="GET" and req.url.endswith(".bin") else None)
+                page.on("request",lambda req: gets.append(req.url) if req.method=="GET" and req.url.endswith(".bin") and "/media/poster/" not in req.url else None)
                 page.locator("aside").get_by_text("Private video QA",exact=True).click()
                 row=page.locator(f'[data-msg-id="{root}"]')
                 broken_row=page.locator(f'[data-msg-id="{broken}"]')

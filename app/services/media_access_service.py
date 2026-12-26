@@ -25,6 +25,8 @@ class AuthorizedFile:
     filename: str | None
     acl_ms: float
     fs_ms: float
+    blob_id: int | None = None
+    uploader_id: int | None = None
 
 
 class MediaAccessService:
@@ -84,4 +86,4 @@ class MediaAccessService:
         if not stat.S_ISREG(file_stat.st_mode):
             raise HTTPException(404)
         fs_ms += (perf_counter() - fs_started) * 1000
-        return AuthorizedFile(target, file_stat, attachment_name(allowed[1]) if generic else None, acl_ms, fs_ms)
+        return AuthorizedFile(target, file_stat, attachment_name(allowed[1]) if generic else None, acl_ms, fs_ms, allowed[2], allowed[3])

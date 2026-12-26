@@ -17,6 +17,7 @@ from app.models.incoming_webhook import IncomingWebhook
 from app.models.outgoing_webhook import OutgoingWebhook, OutgoingDelivery
 from app.models.media_blob import MediaBlob
 from app.models.media_file import MediaFile
+from app.models.video_poster import VideoPoster
 from app.models.mention import MessageMention
 from app.models.thread import MessageThread, ThreadFollow
 from app.models.saved_message import SavedMessage
@@ -45,6 +46,7 @@ __all__ = [
     "InviteCode",
     "MediaFile",
     "MediaBlob",
+    "VideoPoster",
     "Chat",
     "Channel",
     "ChatMember",

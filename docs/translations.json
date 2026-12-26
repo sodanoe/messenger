@@ -26,20 +26,20 @@
   {
     "ru": "docs/OPERATIONS.md",
     "en": "docs/en/OPERATIONS.md",
-    "ru_sha256": "b329b2c45c0331ff7734f2c76ed7e362ec965a2db062ea256926ba784c0d46dd",
-    "en_sha256": "8e5d65ffe9183534086afdb7b6dc4fdcf9b42d14b471fb229937a45bbea3fabd"
+    "ru_sha256": "9bc48557451d8339ca8c66fbd576b135227ec310269aee9fee935fbe0d2e06dc",
+    "en_sha256": "b38553d4a66122784c0b2e5ac948ad5df8ec691451e359c13777b5a18e3a21b0"
   },
   {
     "ru": "docs/DATA_MODEL.md",
     "en": "docs/en/DATA_MODEL.md",
-    "ru_sha256": "2ed9641e309568502a51a035005ea5f781b2ca16dc0a0a0f13c148149fe66353",
-    "en_sha256": "854893f22e36084195c570e79cbd9a25a400133f30874742832f037c6e4904f6"
+    "ru_sha256": "d727d988679f27a9d9603ee19521af6f2481c15642616710fc1e28424a12a4e2",
+    "en_sha256": "97b63bb281ad5d32b434a7bbdd2f08411ee6d0a6644963a46f3049f4c9d998fc"
   },
   {
     "ru": "docs/DEVELOPMENT.md",
     "en": "docs/en/DEVELOPMENT.md",
-    "ru_sha256": "d27d359f38cf4c4d903d32a34a8ecb1ca3a458ce7608275578f51442b419ef79",
-    "en_sha256": "cde7d9f89d13d6301162e5edf0805a56996643fcb0a0602a192cbf009ff0cc52"
+    "ru_sha256": "8a3386ec16c289760b92e9c542c54eff1e8d3a04198ee12cb1cf4e346e8dd6db",
+    "en_sha256": "6dd41184b19e7979bae8f15a8cf05cb230e1f55755601acc1f1f506b536ab22f"
   },
   {
     "ru": "docs/TESTING.md",
@@ -50,14 +50,14 @@
   {
     "ru": "docs/API.md",
     "en": "docs/en/API.md",
-    "ru_sha256": "51962057a5877ce6d8e5eef33690daeafa85e032b59d2f202a2b8e0ac8fa1c97",
-    "en_sha256": "b2a2a53ee30fef76b05e0e171e856f96c3b25a2394cf47abda15bcb38e8b6b60"
+    "ru_sha256": "06c6c714cbd48e49dc636dfcbd898ee882adb8f4ce37c71afc0b7fece3eb8041",
+    "en_sha256": "3ad4b5c98e93be275df2a1c4ec937a2db098f37fd43e00bf5176d331a76fd83a"
   },
   {
     "ru": "docs/ROADMAP.md",
     "en": "docs/en/ROADMAP.md",
-    "ru_sha256": "1c5682ed9f1d6ce1175f8a6ebfcab454dcd0313e40f043e8772f594e28de4941",
-    "en_sha256": "fdd44a5907c9558e3ad9eac9aacc73bdcc9635ab7daac6ee600faab9e07b0e81"
+    "ru_sha256": "bfa4a770fb46065a7d9e3af7a41a4b93f1da0270143ebfd425c988a58dc1bbc6",
+    "en_sha256": "2f9d752a03ef6eb17227a1ba332d08da59a4bec252833961f8dd0b0745f717d1"
   },
   {
     "ru": "examples/README.md",

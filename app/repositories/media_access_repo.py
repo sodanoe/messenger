@@ -26,13 +26,13 @@ class MediaAccessRepository:
                 .limit(1)
                 .scalar_subquery()
             )
-            access = select(UserAvatar.path, literal(None)).where(
+            access = select(UserAvatar.path, literal(None), literal(None), literal(None)).where(
                 UserAvatar.path == url,
                 (UserAvatar.user_id == user_id) | (latest == url),
             )
         elif path.startswith("avatars/chats/"):
             access = (
-                select(ChatAvatar.path, literal(None))
+                select(ChatAvatar.path, literal(None), literal(None), literal(None))
                 .join(ChatMember, ChatMember.chat_id == ChatAvatar.chat_id)
                 .where(ChatAvatar.path == url, ChatMember.user_id == user_id)
             )
@@ -53,7 +53,7 @@ class MediaAccessRepository:
             # Keep the public logical URL as the ACL key; only after authorization
             # select the managed physical target. Unknown blob references fail closed.
             physical = case((MediaFile.blob_id.is_(None), MediaFile.path), else_=MediaBlob.path)
-            access = select(physical, MediaFile.original_name if generic else literal(None)).outerjoin(
+            access = select(physical, MediaFile.original_name if generic else literal(None), MediaFile.blob_id, MediaFile.uploader_id).outerjoin(
                 MediaBlob, MediaBlob.id == MediaFile.blob_id,
             ).where(
                 MediaFile.path == url,

@@ -13,7 +13,7 @@ function sizeLabel(size) {
   return size + ' B';
 }
 
-export default function FileAttachment({ attachment, inlineVideo = false }) {
+export default function FileAttachment({ attachment, inlineVideo = false, posterOwner = false }) {
   const [busy, setBusy] = useState(false);
   async function download() {
     if (busy) return;
@@ -40,6 +40,6 @@ export default function FileAttachment({ attachment, inlineVideo = false }) {
     <span aria-hidden="true">↓</span>
   </button>;
   return inlineVideo && inlineVideoType(attachment)
-    ? <div className={styles.videoCard}><InlineVideo key={attachment.url} attachment={attachment} />{downloadButton}</div>
+    ? <div className={styles.videoCard}><InlineVideo key={attachment.url} attachment={attachment} posterOwner={posterOwner} />{downloadButton}</div>
     : downloadButton;
 }

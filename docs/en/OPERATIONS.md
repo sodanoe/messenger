@@ -37,6 +37,8 @@ The global quota counts physical `media_blobs`, legacy `media_files` without blo
 
 The global limit `MEDIA_STORAGE_LIMIT_MB` defaults to 2048 MiB (HTTP 507); the per-user `MEDIA_USER_LIMIT_MB` defaults to 0 (disabled; HTTP 413 if exceeded). New attachments, avatars and emojis also check `MEDIA_MIN_FREE_MB` (128 MiB). Other processes may consume disk space concurrently; monitor it independently. Limits come from the application environment, passed through by Compose templates.
 
+Video posters (0.9.69) are bounded JPEG BYTEA rows in PostgreSQL, one per blob: their actual bytes count toward global and per-user quotas and database size rather than separate media file size. The browser extracts the frame; no server video processing runs. Deleting the last physical blob cascades to its poster.
+
 Metadata is flushed before files are written. If a database commit outcome is uncertain, files are preserved to protect confirmed records. After such warnings and regularly (for example daily), inspect the report `python -m app.scripts.orphan_media` with no flags. It ignores files newer than one day. Quarantine and removal are separate actions after review.
 
 For manual cleanup (check retention policy and backup first):

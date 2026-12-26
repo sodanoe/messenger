@@ -2,7 +2,7 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/DATA_MODEL.md) ([local](../DATA_MODEL.md))
 
-Current at 0.9.60, schema `43_admin_audit`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
+Current at 0.9.69, schema `44_video_posters`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
 
 ## 1. ER diagram (main relationships)
 
@@ -263,7 +263,7 @@ Redis is not authoritative for history or personal recovery codes. Normal restar
 
 ## 4. Migrations
 
-Linear Alembic chain, current head 43_admin_audit.
+Linear Alembic chain, current head 44_video_posters.
 
 | Revision | Change | Note |
 |---|---|---|
@@ -310,6 +310,7 @@ Linear Alembic chain, current head 43_admin_audit.
 | 41_scheduled_dnd | Daily quiet hours | Three nullable fields, all-or-none CHECK, downgrade blocks loss of configured schedules |
 | 42_group_mentions | Group mention snapshots | Nullable kind, private membership-bound recipients, downgrade protects recorded broadcasts |
 | 43_admin_audit | Append-only administrative audit | Typed events; downgrade refuses loss of existing audit |
+| 44_video_posters | Video posters | One bounded JPEG per blob, refuses destructive downgrade |
 
 ### Clean installation
 
@@ -371,3 +372,7 @@ incoming_webhooks fixes (chat_id,bot_id) with FK on unique membership. Removing 
 outgoing_webhooks: fixed membership FK CASCADE, URL, trigger, AES-GCM encrypted signing key, expiry/revocation, diagnostics and dropped_count. outgoing_deliveries: webhook/message FKs CASCADE, unique pair, created_at/next_attempt_at, attempts 0–3, state pending/sending/delivered/failed/cancelled. No copies of message text or recipient responses. Matching events created in same message transaction; worker claims FOR UPDATE SKIP LOCKED with lease, rechecks ACL and state. Terminal records retained seven days.
 
 Group mentions store the kind (channel/here) in chat_messages and a private snapshot in group_mention_recipients (message_id, member_id). Cascading membership deletion removes the group entry; clients never receive the audience list.
+
+### Video posters
+
+`video_posters` (migration 44) is one JPEG BYTEA of 1..65536 bytes per `media_blobs.id`, FK ON DELETE CASCADE. Included in global physical and owner quota; restores through PostgreSQL backup. Access through the original video's logical ACL, never by blob ID. Downgrade with nonempty table is refused.

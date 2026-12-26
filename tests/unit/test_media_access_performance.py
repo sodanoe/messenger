@@ -31,7 +31,7 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
 
         (self.root / "test.jpg").write_bytes(b"test-only")
         self.db.execute.return_value = Mock()
-        self.db.execute.return_value.first.return_value = ("/media/test.jpg", None)
+        self.db.execute.return_value.first.return_value = ("/media/test.jpg", None, None, 1)
         self.request.state.auth_session_ms = 12.5
         self.request.state.auth_user_ms = 14.5
         response = await download_media("test.jpg", self.request, self.user, self.db)
@@ -77,14 +77,16 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
         physical.parent.mkdir()
         physical.write_bytes(b"sample")
         self.db.execute.return_value = Mock()
-        self.db.execute.return_value.first.return_value = ("/media/blobs/test.bin", "first.txt")
+        self.db.execute.return_value.first.return_value = ("/media/blobs/test.bin", "first.txt", 42, 1)
         service = MediaAccessService(self.db)
         authorized = await service.authorize("logical.bin", self.user.id)
         self.assertEqual(authorized.target, physical)
         self.assertEqual(authorized.filename, "first.txt")
-        self.db.execute.return_value.first.return_value = ("/media/blobs/test.bin", "second.txt")
+        self.assertEqual((authorized.blob_id, authorized.uploader_id), (42, 1))
+        self.db.execute.return_value.first.return_value = ("/media/blobs/test.bin", "second.txt", 42, 1)
         authorized = await service.authorize("other.bin", self.user.id)
         self.assertEqual(authorized.filename, "second.txt")
+        self.assertEqual((authorized.blob_id, authorized.uploader_id), (42, 1))
         self.db.execute.reset_mock()
         with self.assertRaises(HTTPException) as error:
             await service.authorize("blobs/test.bin", self.user.id)

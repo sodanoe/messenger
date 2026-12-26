@@ -2,6 +2,7 @@ import { tr } from '../i18n';
 import { API_BASE } from '../config';
 import useAppStore, { sameSession } from '../store/useAppStore';
 import { mediaFingerprint } from './mediaFingerprint';
+import { captureLocalVideo, posterPath } from '../utils/videoPoster';
 
 const refreshes = new Map();
 let pendingLogout = null;
@@ -152,6 +153,24 @@ export function uploadMedia(file, knownPolicy = null, isCurrent = () => true) {
   const upload = async () => {
     guard();
     const image = isImageUpload(file);
+    const posterTask = image ? Promise.resolve(null) : captureLocalVideo(file).catch(()=>null);
+    const finish = async media => {
+      // Failure to obtain/store a poster never invalidates the video upload.
+      const path=posterPath({url:media?.url,name:file.name,size:media?.size});
+      if(path){
+        try {
+          const poster=await posterTask;
+          guard();
+          if(poster){
+            const body=new FormData();
+            body.append('file',poster,'poster.jpg');
+            await api(path,'POST',body,true,AbortSignal.timeout(6000));
+          }
+        } catch { /* Optional, older servers and unsupported codecs safely fall back. */ }
+      }
+      guard();
+      return media;
+    };
     const hint = await mediaFingerprint(file, image);
     guard();
     if (hint !== null) {
@@ -166,11 +185,11 @@ export function uploadMedia(file, knownPolicy = null, isCurrent = () => true) {
         result = {media:null};
       }
       guard();
-      if (result?.media) return result.media;
+      if (result?.media) return finish(result.media);
       if (result?.media !== null) throw new Error(tr("Некорректный ответ сервера"));
     }
     guard();
-    return uploadFile(image ? '/media/upload' : '/media/files', file);
+    return finish(await uploadFile(image ? '/media/upload' : '/media/files', file));
   };
   if (knownPolicy !== null) {
     validateUploadPolicy(file, knownPolicy);

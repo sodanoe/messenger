@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime
 from app.models.media_file import MediaFile
 from app.models.media_blob import MediaBlob
+from app.models.video_poster import VideoPoster
 from app.repositories.media_blob_repo import MediaBlobRepository
 from app.models.chat import ChatMember, ChatMessage
 from app.models.user import User
@@ -130,7 +131,12 @@ class MediaRepository:
         if user_id is not None:
             attachments = attachments.where(MediaFile.uploader_id == user_id)
             user_avatars = user_avatars.where(UserAvatar.user_id == user_id)
-        total = attachments.scalar_subquery() + user_avatars.scalar_subquery()
+        # Posters are stored once per physical blob, including for logical
+        # aliases. Charge their exact bytes to the physical and owner budgets.
+        posters = select(func.coalesce(func.sum(func.octet_length(VideoPoster.image)), 0))
+        if user_id is not None:
+            posters = posters.join(MediaBlob, VideoPoster.blob_id == MediaBlob.id).where(MediaBlob.owner_id == user_id)
+        total = attachments.scalar_subquery() + user_avatars.scalar_subquery() + posters.scalar_subquery()
         if user_id is None:
             total += select(func.coalesce(func.sum(ChatAvatar.size), 0)).scalar_subquery()
             total += select(func.coalesce(func.sum(MediaBlob.size), 0)).scalar_subquery()

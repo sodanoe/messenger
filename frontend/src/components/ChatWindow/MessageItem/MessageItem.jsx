@@ -232,7 +232,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                 </div>
               )}
 
-              {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo /> : message.media_url && (
+              {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={isMe} /> : message.media_url && (
                 <div className={`${styles.media} ${mediaOnly ? styles.mediaOnly : ''}`}>
                   {mediaUrl ? <>
                     <div className={styles.mediaBlur} style={{ backgroundImage: `url(${mediaUrl})` }} />

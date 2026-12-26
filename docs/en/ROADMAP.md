@@ -52,6 +52,7 @@ Core workflows are implemented. A limited set of improvements remains before 1.0
 | 0.9.66, QA candidate | Explicit inline MP4/WebM up to 20 MiB through existing media ACL, original download separately; no transcode/API/schema change. |
 | 0.9.67, QA candidate | Fixed nested formatting and links; shared inline editing of own messages, save/cancel. No API/schema change. |
 | 0.9.68, QA candidate | Contiguous sender bands, continuation timestamps on hover/focus/tap, personal mention highlight, nearby message actions. No API/schema change. |
+| 0.9.69, QA candidate | Browser-generated video posters, bounded 64 KiB JPEG, explicit playback, ACL, quotas and cascading lifetime, migration 44. |
 | 0.9.59, QA candidate | @channel/@here: eligible peers only, chat admins, at most 100 others, 1/chat and 3/actor per minute; @here uses presence. |
 | 0.9.60, QA candidate | Bounded administrative audit: primary administrator only, append-only, no secrets, quarantine intent and result. |
 | Done, 0.9.49 | Compact ⋯ context menu on conversation/user list rows: hide a DM without opening it, favorite, mute and other applicable actions using existing server ACL; keyboard and mobile accessibility, preserve history. |
