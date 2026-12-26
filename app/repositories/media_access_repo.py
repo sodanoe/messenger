@@ -1,8 +1,8 @@
 """Single indexed ACL query for each kind of private media."""
-from sqlalchemy import select
+from sqlalchemy import case, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ChatAvatar, ChatMember, ChatMessage, MediaFile, UserAvatar
+from app.models import ChatAvatar, ChatMember, ChatMessage, MediaBlob, MediaFile, UserAvatar
 
 
 class MediaAccessRepository:
@@ -26,13 +26,13 @@ class MediaAccessRepository:
                 .limit(1)
                 .scalar_subquery()
             )
-            access = select(UserAvatar.id).where(
+            access = select(UserAvatar.path, literal(None)).where(
                 UserAvatar.path == url,
                 (UserAvatar.user_id == user_id) | (latest == url),
             )
         elif path.startswith("avatars/chats/"):
             access = (
-                select(ChatAvatar.id)
+                select(ChatAvatar.path, literal(None))
                 .join(ChatMember, ChatMember.chat_id == ChatAvatar.chat_id)
                 .where(ChatAvatar.path == url, ChatMember.user_id == user_id)
             )
@@ -50,8 +50,13 @@ class MediaAccessRepository:
             unattached = (
                 ~select(ChatMessage.id).where(ChatMessage.media_id == MediaFile.id).exists()
             )
-            access = select(MediaFile.original_name if generic else MediaFile.id).where(
+            # Keep the public logical URL as the ACL key; only after authorization
+            # select the managed physical target. Unknown blob references fail closed.
+            physical = case((MediaFile.blob_id.is_(None), MediaFile.path), else_=MediaBlob.path)
+            access = select(physical, MediaFile.original_name if generic else literal(None)).outerjoin(
+                MediaBlob, MediaBlob.id == MediaFile.blob_id,
+            ).where(
                 MediaFile.path == url,
                 visible | ((MediaFile.uploader_id == user_id) & unattached),
             )
-        return await self.db.scalar(access.limit(1))
+        return (await self.db.execute(access.limit(1))).first()

@@ -6,13 +6,14 @@
 
 | Path | Purpose |
 |---|---|
-| `MEDIA_DIR/YYYY/MM/DD/<uuid>.<ext>` | Message attachments |
+| `MEDIA_DIR/YYYY/MM/DD/<uuid>.<ext>` | Legacy message attachments |
+| `MEDIA_DIR/blobs/YYYY/MM/DD/<uuid>.<ext>` | Physical deduplicated attachments (0.9.51) |
 | `MEDIA_DIR/avatars/users/<uuid>.<ext>` | User avatars |
 | `MEDIA_DIR/avatars/chats/<uuid>.<ext>` | Group avatars |
 | `MEDIA_DIR/emojis/<shortcode>_<hex>.<ext>` | Custom stickers |
 | `MEDIA_DIR/.orphaned/<timestamp>/...` | Orphan-file quarantine |
 
-Database paths use the prefix `/media/...`; paths on disk are relative to `MEDIA_DIR`.
+Database paths use the prefix `/media/...`; paths on disk are relative to `MEDIA_DIR`. New logical API URLs resolve to physical blobs only after ACL and are not filenames on disk. Migration 39 leaves legacy paths intact. Once blobs exist, downgrade is refused; roll forward or restore a verified earlier backup, accounting for writes since that backup.
 
 ## 2. Media cleanup
 
@@ -29,7 +30,7 @@ The background task in `app/main.py`:
 - Retains non-expired attachments even if the quota is exceeded.
 - Commits the transaction before removing files from disk.
 
-Uploads of attachments and avatars check the combined size of `media_files`, `user_avatars` and `chat_avatars`, using the processed image size or original file size. The per-user quota includes that user's attachments and personal avatars; group avatars count towards the global limit. Public stickers have separate count and size limits. The default upload limit is 20 MiB (`MEDIA_MAX_UPLOAD_MB`). The primary administrator can lower the active limit in Storage without restart, never above the installation ceiling; it applies to attachments and avatars. The browser checks the live policy before uploading, and the server independently checks bytes. Raising the ceiling requires server configuration, Nginx `client_max_body_size` with multipart overhead, and memory controls. The storage overview is available to administrators, timestamped and cached for 30 seconds, and does not perform cleanup. It excludes stickers and orphan files from quota accounting; do not sum database size with filesystem usage.
+The global quota counts physical `media_blobs`, legacy `media_files` without blob_id, and personal and group avatars. Per-user quota counts every logical attachment and personal avatar, including repeats. Identical originals from one account with the same server-computed SHA-256 and transform profile use no additional physical storage; logical URL, name and lifetime remain independent. No cross-account deduplication. No recompression of legacy files; physical files are removed after the last reference and commit. Clients still transmit original bytes. Public stickers have separate count and size limits. The default upload limit is 20 MiB (`MEDIA_MAX_UPLOAD_MB`). The primary administrator can lower the active limit in Storage without restart, never above the installation ceiling; it applies to attachments and avatars. The browser checks the live policy before uploading, and the server independently checks bytes. Raising the ceiling requires server configuration, Nginx `client_max_body_size` with multipart overhead, and memory controls. The storage overview is available to administrators, timestamped and cached for 30 seconds, and does not perform cleanup. It excludes stickers and orphan files from quota accounting; do not sum database size with filesystem usage.
 
 The global limit `MEDIA_STORAGE_LIMIT_MB` defaults to 2048 MiB (HTTP 507); the per-user `MEDIA_USER_LIMIT_MB` defaults to 0 (disabled; HTTP 413 if exceeded). New attachments, avatars and emojis also check `MEDIA_MIN_FREE_MB` (128 MiB). Other processes may consume disk space concurrently; monitor it independently. Limits come from the application environment, passed through by Compose templates.
 
@@ -45,7 +46,7 @@ Cleanup does not touch avatars or stickers (separate tables), files without a co
 
 ## 3. Orphan files
 
-`python -m app.scripts.orphan_media` compares physical files against `media_files`, `user_avatars`, `chat_avatars` and `custom_emojis`.
+`python -m app.scripts.orphan_media` compares physical files against `media_files`, `media_blobs`, `user_avatars`, `chat_avatars` and `custom_emojis`.
 
 | Mode | Command | Purpose |
 |---|---|---|

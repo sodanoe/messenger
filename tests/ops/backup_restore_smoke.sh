@@ -69,13 +69,15 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     image = io.BytesIO()
     Image.new('RGB',(16,16),(50,100,150)).save(image,format='JPEG')
     media = client.post('/media/upload', files={'file':('test.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
+    duplicate = client.post('/media/upload', files={'file':('duplicate.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
+    assert media['id'] != duplicate['id'] and media['url'] != duplicate['url']
     message = client.post(f'/chats/{chat}/messages',json={'content':'Encrypted restore fixture','media_id':media['id']}).raise_for_status().json()
     actual = client.get(media['url']).raise_for_status().content
     attachment=client.post('/media/files',files={'file':('restore.txt',b'private restore attachment','text/plain')}).raise_for_status().json()
     thread=client.post(f'/chats/{chat}/messages',json={'content':f'Follow up @{peer_name}','media_id':attachment['id'],'thread_root_id':message['id']}).raise_for_status().json()
     image.seek(0)
     sticker=client.post('/emojis/',headers=peer_headers,data={'shortcode':'restore_sticker'},files={'file':('sticker.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
-    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'sha':hashlib.sha256(actual).hexdigest(),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id'],'bot_id':bot_id,'bot_token':bot_token,'hook_token':hook_token,'recovery_code':recovery_code,'expired_code':expired_code}))
+    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'media_id':media['id'],'duplicate':duplicate['url'],'duplicate_id':duplicate['id'],'legacy':'/media/2025/01/01/11111111111111111111111111111111.bin','sha':hashlib.sha256(actual).hexdigest(),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id'],'bot_id':bot_id,'bot_token':bot_token,'hook_token':hook_token,'recovery_code':recovery_code,'expired_code':expired_code}))
 PY
 # Verify actual digest-only storage and real expiry in the disposable origin.
 digest=$("$python" -c 'import hashlib,json,os; print(hashlib.sha256(json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")))["recovery_code"].encode("ascii")).hexdigest())')
@@ -103,10 +105,17 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
 from app.crypto.service import encrypt_text
-from app.models import User, Chat, ChatMessage, OutgoingWebhook, OutgoingDelivery
+from app.models import User, Chat, ChatMessage, MediaFile, OutgoingWebhook, OutgoingDelivery
+from pathlib import Path
 assert not settings.OUTGOING_WEBHOOK_ALLOWED_HOSTS
 async def seed():
     async with AsyncSessionLocal() as db:
+        owner=await db.scalar(select(User).where(User.username=="admin"))
+        legacy_url="/media/2025/01/01/11111111111111111111111111111111.bin"
+        legacy=Path(settings.MEDIA_DIR) / legacy_url.removeprefix("/media/")
+        legacy.parent.mkdir(parents=True,exist_ok=True)
+        legacy.write_bytes(b"legacy restore fixture")
+        db.add(MediaFile(uploader_id=owner.id,path=legacy_url,original_name="legacy.txt",size=22))
         bot=await db.scalar(select(User).where(User.username=="restore-bot"))
         chat=await db.scalar(select(Chat).where(Chat.name=="Restore test"))
         message=await db.scalar(select(ChatMessage).where(ChatMessage.chat_id==chat.id).order_by(ChatMessage.id).limit(1))
@@ -144,6 +153,14 @@ grep -Fxq 'OUTGOING_WEBHOOK_ALLOWED_HOSTS=' "$qa/$restored.env"
 [[ "$(docker compose --project-name "$restored" --env-file "$qa/$restored.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc 'SELECT state FROM outgoing_deliveries')" == cancelled ]]
 # The original queue and credential metadata remain intact.
 [[ "$(docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc 'SELECT state FROM outgoing_deliveries')" == sending ]]
+# Both database copies retain exactly one physical blob for the two image URLs.
+ids=$("$python" -c 'import json,os;f=json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")));print(str(f["media_id"])+","+str(f["duplicate_id"]))')
+[[ "$ids" =~ ^[0-9]+,[0-9]+$ ]]
+for project in "$origin" "$restored"; do
+    [[ "$(docker compose --project-name "$project" --env-file "$qa/$project.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc "SELECT count(DISTINCT blob_id) FROM media_files WHERE id IN ($ids) AND blob_id IS NOT NULL")" == 1 ]]
+    [[ "$(docker compose --project-name "$project" --env-file "$qa/$project.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc "SELECT count(*) FROM media_files WHERE id IN ($ids) AND blob_id IS NOT NULL")" == 2 ]]
+done
+echo 'PASS: backup preserves shared physical identity and independent logical media references'
 # A same-schema update must make a pre-migration backup and preserve data.
 MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT" bash install.sh update "$qa/update-backup"
 "$python" - <<'PY'
@@ -166,10 +183,14 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
         history=client.get(f'/chats/{fixture["chat"]}/messages?scope=timeline&mark_read=false').raise_for_status().json()['messages']
         assert history[0]['content']=='Encrypted restore fixture' and history[0]['id']==fixture['id']
         assert hashlib.sha256(client.get(fixture['url']).raise_for_status().content).hexdigest()==fixture['sha']
+        assert hashlib.sha256(client.get(fixture['duplicate']).raise_for_status().content).hexdigest()==fixture['sha']
+        assert client.get(fixture['legacy']).raise_for_status().content==b'legacy restore fixture'
         peer_previous={'Authorization':'Bearer '+fixture['peer_token']}
         assert client.get('/users/me',headers=peer_previous).status_code==(200 if port=='ORIGIN_PORT' else 401)
         peer=client.post('/auth/login',json={'username':fixture['peer_name'],'password':fixture['peer_password']}).raise_for_status().json()['access_token']
         peer_headers={'Authorization':'Bearer '+peer}
+        assert client.get(fixture['duplicate'],headers=peer_headers).status_code==404
+        assert client.get(fixture['legacy'],headers=peer_headers).status_code==404
         thread=client.get(f'/chats/{fixture["chat"]}/threads/{fixture["id"]}/messages',headers=peer_headers).raise_for_status().json()['messages'][0]
         assert thread['id']==fixture['thread'] and thread['attachment']['name']=='restore.txt'
         assert client.get(fixture['file'],headers=peer_headers).raise_for_status().content==b'private restore attachment'

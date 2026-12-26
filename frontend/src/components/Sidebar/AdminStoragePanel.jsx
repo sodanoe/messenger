@@ -73,7 +73,9 @@ export default function AdminStoragePanel() {
       <article className={styles.card}>
         <strong>{tr('Учтённые данные')}</strong>
         <span>{tr('База данных')}: {formatBytes(overview.database_bytes,language)}</span>
-        <span>{tr('Вложения')}: {formatBytes(overview.attachment_bytes,language)} ({overview.attachment_count})</span>
+        <span>{tr('Вложения на диске')}: {formatBytes(overview.attachment_bytes,language)} ({overview.attachment_count})</span>
+        <span>{tr('Логический объём вложений')}: {formatBytes(overview.logical_attachment_bytes,language)}</span>
+        <span>{tr('Сэкономлено дедупликацией')}: {formatBytes(overview.deduplicated_bytes,language)}</span>
         <span>{tr('Аватары')}: {formatBytes(overview.avatar_bytes,language)}</span>
         <small>{tr('Вложения и аватары учитываются в квоте; стикеры и потерянные файлы в этот подсчёт не входят.')}</small>
         <small>{tr('Измерено: {}',fmtDateTime(overview.sampled_at))}</small>

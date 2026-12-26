@@ -16,6 +16,9 @@ class MediaFile(Base):
     uploader_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
+    blob_id: Mapped[int | None] = mapped_column(
+        ForeignKey("media_blobs.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
     message_id: Mapped[int | None] = mapped_column(
         ForeignKey("chat_messages.id", ondelete="SET NULL"),
         nullable=True,

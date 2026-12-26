@@ -2,6 +2,8 @@ from sqlalchemy import select, delete, func, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime
 from app.models.media_file import MediaFile
+from app.models.media_blob import MediaBlob
+from app.repositories.media_blob_repo import MediaBlobRepository
 from app.models.chat import ChatMember, ChatMessage
 from app.models.user import User
 from app.models.avatar import ChatAvatar, UserAvatar
@@ -11,12 +13,14 @@ from app.core.media_types import FILE_EXTENSION
 class MediaRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+        self.blobs = MediaBlobRepository(db)
 
     async def create(
-        self, uploader_id: int, path: str, original_name: str, size: int
+        self, uploader_id: int, path: str, original_name: str, size: int, blob_id: int | None = None
     ) -> MediaFile:
         media = MediaFile(
             uploader_id=uploader_id,
+            blob_id=blob_id,
             path=path,
             original_name=original_name,
             size=size,
@@ -59,11 +63,11 @@ class MediaRepository:
     async def remove_unreferenced(self, locked_ids: list[int]) -> list[str]:
         if not locked_ids:
             return []
-        rows = await self.db.scalars(
+        rows = await self.db.execute(
             delete(MediaFile).where(MediaFile.id.in_(locked_ids), ~self._live_reference())
-            .returning(MediaFile.path)
+            .returning(MediaFile.path, MediaFile.blob_id)
         )
-        return list(rows)
+        return await self._physical_paths(rows.all())
 
     async def prune_expired(self, cutoff: datetime, abandoned_cutoff: datetime) -> list[str]:
         # Old uploads with no messages and historical soft-deleted messages
@@ -81,10 +85,15 @@ class MediaRepository:
             return []
         # Re-evaluate in a new statement after locks. A send concurrent with
         # the initial snapshot may have committed a live reference.
-        paths = await self.db.scalars(
-            delete(MediaFile).where(MediaFile.id.in_(ids), eligible).returning(MediaFile.path)
+        rows = await self.db.execute(
+            delete(MediaFile).where(MediaFile.id.in_(ids), eligible).returning(MediaFile.path, MediaFile.blob_id)
         )
-        return list(paths)
+        return await self._physical_paths(rows.all())
+
+    async def _physical_paths(self, rows) -> list[str]:
+        legacy = [path for path, blob_id in rows if blob_id is None]
+        blobs = [blob_id for _, blob_id in rows if blob_id is not None]
+        return legacy + await self.blobs.collect_unused(blobs)
 
     async def gallery(self, chat_id: int, cursor: int | None, limit: int):
         query = select(ChatMessage.id, MediaFile.path).join(
@@ -116,10 +125,13 @@ class MediaRepository:
     async def get_total_size(self, user_id: int | None = None) -> int:
         attachments = select(func.coalesce(func.sum(MediaFile.size), 0))
         user_avatars = select(func.coalesce(func.sum(UserAvatar.size), 0))
+        if user_id is None:
+            attachments = attachments.where(MediaFile.blob_id.is_(None))
         if user_id is not None:
             attachments = attachments.where(MediaFile.uploader_id == user_id)
             user_avatars = user_avatars.where(UserAvatar.user_id == user_id)
         total = attachments.scalar_subquery() + user_avatars.scalar_subquery()
         if user_id is None:
             total += select(func.coalesce(func.sum(ChatAvatar.size), 0)).scalar_subquery()
+            total += select(func.coalesce(func.sum(MediaBlob.size), 0)).scalar_subquery()
         return await self.db.scalar(select(total)) or 0

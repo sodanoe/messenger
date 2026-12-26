@@ -2,7 +2,7 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/DATA_MODEL.md) ([local](../DATA_MODEL.md))
 
-Current at 0.9.48, schema `38_personal_recovery`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
+Current at 0.9.51, schema `39_media_blobs`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
 
 ## 1. ER diagram (main relationships)
 
@@ -24,6 +24,7 @@ erDiagram
     chat_messages ||--o{ chat_message_reactions : "message_id"
     chat_messages ||--o{ chat_messages : "reply_to_id"
     media_files ||--o{ chat_messages : "media_id"
+    media_blobs o|--o{ media_files : "blob_id"
     users ||--o{ media_files : "uploader_id"
     users ||--o{ user_avatars : "user_id"
     chats ||--o{ chat_avatars : "chat_id"
@@ -172,6 +173,7 @@ UNIQUE(message_id,user_id,emoji) makes repeated reactions idempotent.
 |---|---|---|---|
 | id | integer | PK | |
 | uploader_id | integer | FK users.id CASCADE, NOT NULL | Uploader |
+| blob_id | integer | FK media_blobs.id RESTRICT, nullable, INDEX | Physical blob; NULL for legacy files |
 | message_id | integer | FK chat_messages.id SET NULL, nullable | Legacy binding |
 | path | varchar(512) | NOT NULL, INDEX | Protected API path /media/YYYY/MM/DD/... |
 | original_name | varchar(256) | NOT NULL | Filename |
@@ -179,6 +181,20 @@ UNIQUE(message_id,user_id,emoji) makes repeated reactions idempotent.
 | created_at | timestamptz | NOT NULL, default now() | |
 
 message_id is not used for access decisions: ACL checks membership and ChatMessage.media_id. Legacy column retained for compatibility.
+
+### media_blobs (0.9.51)
+
+| Field | Type and constraints | Purpose |
+|---|---|---|
+| id | integer PK | Identifier |
+| owner_id | FK users.id SET NULL, nullable | Deduplication scope, not ACL |
+| raw_sha256, profile | varchar(64) | Server SHA-256 of original bytes and transform-profile hash |
+| raw_size, size | integer, >= 0 | Original and physical sizes |
+| output_sha256 | varchar(64) | SHA-256 of stored bytes |
+| path | varchar(512), UNIQUE | Private physical path /media/blobs/YYYY/MM/DD/... |
+| created_at | timestamptz | Creation time |
+
+UNIQUE(owner_id, raw_sha256, profile) prevents duplicate storage. Logical records have independent ACL and user quota. Physical paths are not API URLs. The blob is removed only without remaining references; row locks and FK RESTRICT protect races. Legacy records retain NULL blob_id and their original path.
 
 ### user_avatars
 
@@ -235,7 +251,7 @@ UNIQUE(chat_id,sender_id,client_id) protects repeat send; (chat_id,version) inde
 | admin:media:max_size | string | none | Max dimension override |
 | admin:media:colors | string | none | Legacy compatibility setting |
 | admin:media:max_upload_mb | string | none | Active upload limit, no higher than installation ceiling; backed up |
-| admin:storage:overview:v1 | JSON | 30 s | Aggregate DB/attachment/avatar/filesystem sample; excluded from backup |
+| admin:storage:overview:v2 | JSON | 30 s | Aggregate DB/attachment/avatar/filesystem sample; excluded from backup |
 | login:attempts:ip:{ip}, login:attempts:account:{digest}, login:attempts:pair:{ip}:{digest} | string | 60 seconds | Atomic login counters and username digest |
 | register:attempts:{ip}, ws:ticket-requests:{user_id} | string | 60 seconds | Registration/WS ticket limits |
 | media:upload-attempts:{user_id}, emoji:upload-attempts:{user_id}, search:attempts:{user_id} | string | 60 seconds | Per-account resource limits |
@@ -244,7 +260,7 @@ Redis is not authoritative for history or personal recovery codes. Normal restar
 
 ## 4. Migrations
 
-Linear Alembic chain, current head 38_personal_recovery.
+Linear Alembic chain, current head 39_media_blobs.
 
 | Revision | Change | Note |
 |---|---|---|
@@ -286,10 +302,11 @@ Linear Alembic chain, current head 38_personal_recovery.
 | 36_outgoing_webhooks | Signed outgoing events | Membership config, encrypted signing key, ID-only outbox and bounded attempts |
 | 37_recovery_notices | Private recovery notices | Last issuance/success time; downgrade protected when notices exist |
 | 38_personal_recovery | Personal backup codes | SHA-256 digests, user FK CASCADE, composite PK, expiry; downgrade protected when codes exist |
+| 39_media_blobs | Physical deduplication | Nullable blob_id, legacy paths unchanged; downgrade refused when blobs exist |
 
 ### Clean installation
 
-python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 38_personal_recovery within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
+python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 39_media_blobs within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
 
 ### Existing database
 

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import HTTPException, Request
 
@@ -30,7 +30,8 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
         from app.routers.media import download_media
 
         (self.root / "test.jpg").write_bytes(b"test-only")
-        self.db.scalar.return_value = 1
+        self.db.execute.return_value = Mock()
+        self.db.execute.return_value.first.return_value = ("/media/test.jpg", None)
         self.request.state.auth_session_ms = 12.5
         self.request.state.auth_user_ms = 14.5
         response = await download_media("test.jpg", self.request, self.user, self.db)
@@ -45,7 +46,8 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
         from app.routers.media import download_media
 
         (self.root / "test.jpg").write_bytes(b"test-only")
-        self.db.scalar.return_value = None
+        self.db.execute.return_value = Mock()
+        self.db.execute.return_value.first.return_value = None
         with self.assertRaises(HTTPException) as error:
             await download_media("test.jpg", self.request, self.user, self.db)
         self.assertEqual(error.exception.status_code, 404)
@@ -57,7 +59,7 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as error:
             await download_media("../private.jpg", self.request, self.user, self.db)
         self.assertEqual(error.exception.status_code, 404)
-        self.db.scalar.assert_not_awaited()
+        self.db.execute.assert_not_awaited()
 
     async def test_symlink_loop_rejected_without_db_query(self):
         from app.routers.media import download_media
@@ -66,7 +68,28 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as error:
             await download_media("loop.jpg", self.request, self.user, self.db)
         self.assertEqual(error.exception.status_code, 404)
-        self.db.scalar.assert_not_awaited()
+        self.db.execute.assert_not_awaited()
+
+    async def test_blob_is_resolved_only_after_logical_acl(self):
+        from app.services.media_access_service import MediaAccessService
+
+        physical = self.root / "blobs" / "test.bin"
+        physical.parent.mkdir()
+        physical.write_bytes(b"sample")
+        self.db.execute.return_value = Mock()
+        self.db.execute.return_value.first.return_value = ("/media/blobs/test.bin", "first.txt")
+        service = MediaAccessService(self.db)
+        authorized = await service.authorize("logical.bin", self.user.id)
+        self.assertEqual(authorized.target, physical)
+        self.assertEqual(authorized.filename, "first.txt")
+        self.db.execute.return_value.first.return_value = ("/media/blobs/test.bin", "second.txt")
+        authorized = await service.authorize("other.bin", self.user.id)
+        self.assertEqual(authorized.filename, "second.txt")
+        self.db.execute.reset_mock()
+        with self.assertRaises(HTTPException) as error:
+            await service.authorize("blobs/test.bin", self.user.id)
+        self.assertEqual(error.exception.status_code, 404)
+        self.db.execute.assert_not_awaited()
 
     async def test_auth_records_measurements_without_exposing_credentials(self):
         from app.core.deps import get_current_user

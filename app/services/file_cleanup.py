@@ -50,16 +50,25 @@ async def remove_files(paths: Iterable[str | Path]) -> None:
 
 
 # Shared with the TTL job and orphan_media. Held until commit/rollback.
-async def reserve_upload(db, directory: Path, size: int) -> None:
+async def lock_media_storage(db) -> None:
     await db.execute(select(func.pg_advisory_xact_lock(0x4D534743)))
+
+
+async def check_disk_space(directory: Path, size: int) -> None:
     usage = await asyncio.to_thread(shutil.disk_usage, directory)
     if usage.free < size + settings.MEDIA_MIN_FREE_MB * 1024**2:
         raise HTTPException(507, "Insufficient free space")
 
 
-async def enforce_media_quota(repo: MediaRepository, size: int, user_id: int | None = None) -> None:
-    """Check all ordinary managed media under the shared upload lock."""
-    if await repo.get_total_size() + size > settings.MEDIA_STORAGE_LIMIT_MB * 1024**2:
+async def reserve_upload(db, directory: Path, size: int) -> None:
+    await lock_media_storage(db)
+    await check_disk_space(directory, size)
+
+
+async def enforce_media_quota(repo: MediaRepository, size: int, user_id: int | None = None, *, physical_size: int | None = None) -> None:
+    """Physical global quota, logical per-account quota; caller holds upload lock."""
+    physical_size = size if physical_size is None else physical_size
+    if physical_size and await repo.get_total_size() + physical_size > settings.MEDIA_STORAGE_LIMIT_MB * 1024**2:
         raise HTTPException(507, "Attachment storage full")
     if user_id is not None and settings.MEDIA_USER_LIMIT_MB and (
         await repo.get_total_size(user_id) + size > settings.MEDIA_USER_LIMIT_MB * 1024**2

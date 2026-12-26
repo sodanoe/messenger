@@ -129,6 +129,10 @@ class RuntimeGuards(unittest.IsolatedAsyncioTestCase):
 
         service = MediaService(self.db)
         service.repo = AsyncMock()
+        service.blobs = AsyncMock()
+        service.blobs.find.return_value = None
+        service.blobs.lock_active_owner.return_value = True
+        service.blobs.create.side_effect = lambda **fields: SimpleNamespace(id=1, **fields)
         self.enterContext(patch("app.services.media_service.read_image", AsyncMock(return_value=(b"abc", "image/png"))))
         self.enterContext(patch("app.services.media_service.max_upload_mb", AsyncMock(return_value=20)))
         service._get_settings_bulk = AsyncMock(
@@ -153,6 +157,49 @@ class RuntimeGuards(unittest.IsolatedAsyncioTestCase):
         await service.upload(1, upload)
         self.assertEqual(next(self.root.rglob("*.png")).read_bytes(), b"abc")
         self.db.commit.assert_awaited_once()
+
+    async def test_known_image_reuse_checks_logical_quota_without_reencoding(self):
+        from app.services.media_service import MediaService
+
+        service = MediaService(self.db)
+        service.repo = AsyncMock()
+        service.blobs = AsyncMock()
+        original = self.root / "blobs" / "test.jpg"
+        original.parent.mkdir()
+        original.write_bytes(b"compressed")
+        blob = SimpleNamespace(id=3, path="/media/blobs/test.jpg", size=10, raw_size=3)
+        service.blobs.find.return_value = blob
+        service.blobs.lock_active_owner.return_value = True
+        service.repo.get_total_size.return_value = 0
+        service.repo.create.side_effect = lambda **fields: SimpleNamespace(id=17, **fields)
+        service._get_settings_bulk = AsyncMock(return_value=dict(max_size=80, quality=70))
+        with (
+            patch("app.services.media_service.read_image", AsyncMock(return_value=(b"abc", "image/jpeg"))),
+            patch("app.services.media_service.max_upload_mb", AsyncMock(return_value=20)),
+            patch("app.services.media_service.process_image_sync") as process,
+            patch("app.services.media_service.check_disk_space") as disk,
+        ):
+            result = await service.upload(1, SimpleNamespace(filename="new.jpg"))
+            self.assertEqual(result["id"], 17)
+            self.assertNotIn("/blobs/", result["url"])
+            self.assertEqual(result["original_name"], "new.jpg")
+            self.assertEqual(result["size"], 10)
+            service.repo.get_total_size.assert_awaited_once_with(1)
+            service.blobs.create.assert_not_awaited()
+            process.assert_not_called()
+            disk.assert_not_called()
+            self.assertEqual(original.read_bytes(), b"compressed")
+            self.db.commit.assert_awaited_once()
+            service.repo.get_total_size.return_value = 2**20
+            with self.assertRaises(HTTPException) as error:
+                await service.upload(1, SimpleNamespace(filename="quota.jpg"))
+            self.assertEqual(error.exception.status_code, 413)
+            original.unlink()
+            with self.assertRaises(HTTPException) as error:
+                await service.upload(1, SimpleNamespace(filename="missing.jpg"))
+            self.assertEqual(error.exception.status_code, 503)
+            process.assert_not_called()
+            self.assertEqual(service.repo.create.await_count, 1)
 
     async def test_cleanup_only_expires_old_files(self):
         from app.services.media_service import MediaService

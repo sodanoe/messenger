@@ -265,15 +265,15 @@ Presence is device leases in ZSET ws:online:{user_id} with 45-second expiration;
 
 1. POST /media/upload checks size (MEDIA_MAX_UPLOAD_MB) and MIME signature.
 2. Pillow in a separate two-thread pool decodes images, applies EXIF orientation, compresses/re-encodes: static to JPEG (MEDIA_MAX_SIZE, MEDIA_QUALITY); GIF to animated GIF under 500 frame/50 MP limits; HEIC/HEIF to JPEG via pillow-heif; avatars 512 px quality 85.
-3. File saved to MEDIA_DIR/YYYY/MM/DD/<uuid>.<ext>; DB stores /media/... relative path.
+3. Server SHA-256 of original bytes plus transform profile identify a reusable blob within one owner; known images skip re-encoding. New physical files are saved in MEDIA_DIR/blobs/YYYY/MM/DD/<uuid>.<ext>. Each logical row receives its own URL, name and lifetime; legacy physical paths remain unchanged.
 4. /media/{path} validates extension and permissions (see [Security](SECURITY.md)); Cache-Control: private, no-store. Ordinary file attachments including video pass permitted-type checks and are stored without transcoding.
-5. Reject quota excess. TTL may expire an old live attachment; remove physical file only after commit. Hash deduplication, preflight and video transcoding are planned, not implemented.
+5. Reject quota excess. TTL may expire an old live attachment; remove physical file only after commit. The global quota is physical and per-user quota logical. A physical blob is deleted only after its last reference under row lock. Client preflight and video transcoding are planned separately.
 
 ### 5.8 Contacts and groups
 
 The web client presents user directory rather than an address book. Viewing a profile creates nothing; Write opens a local draft. First send atomically creates dialogue, relation and message. Contacts are two directional rows; adding creates accepted both ways without separate approval. Pair changes use pg_advisory_xact_lock with consistent key order to avoid A→B/B→A deadlocks. Blocking is independent user_blocks direction plus legacy marker compatibility. Does not create contact/chat; send/search/presence check both directions, only initiator unblocks.
 
-Ordinary group's creator becomes admin; admin can grant/removes others, last admin cannot be demoted/deleted. With another admin, members can leave without removing history; membership/roles use a chat lock. Channels additionally protect their owner. Deleting the last group administrator account is forbidden: affected chat locks ordered by ID precede the user lock. Group deletion admin-only; direct chat deletion available to either participant.
+Ordinary group's creator becomes admin; admin can grant/removes others, last admin cannot be demoted/deleted. With another admin, members can leave without removing history; membership/roles use a chat lock. Channels additionally protect their owner. Deleting the last group administrator account is forbidden: affected chat locks ordered by ID precede the user lock. Group deletion admin-only; either direct-chat participant can hide the conversation only for themselves without deleting shared history.
 
 ### 5.9 Channels, personal collections, search and integrations
 
@@ -327,7 +327,7 @@ Standard logging covers WS start/stop, Pub/Sub reconnect, publication errors, me
 - Search is restricted to accessible history; bounded decryption without full-text index.
 - No push notifications when tab closed, no service-worker offline caching.
 - No general database message TTL; history grows. Attachment TTL and quota apply.
-- Filesystem deduplication, client SHA preflight, video transcoding, 2FA/TOTP/WebAuthn and email recovery are not implemented. See [Roadmap (Russian)](../ROADMAP.md).
+- Cross-account filesystem deduplication, client SHA preflight, video transcoding, 2FA/TOTP/WebAuthn and email recovery are not implemented. See [Roadmap (Russian)](../ROADMAP.md).
 - No CORS; frontend/API require same origin (or appropriate separate proxy configuration).
 - Login rate limit counts all attempts including successful ones, depends on trusted X-Forwarded-For settings.
 - Migrations are not applied automatically on deploy.

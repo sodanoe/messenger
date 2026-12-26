@@ -11,10 +11,11 @@ from sqlalchemy import func, select
 from app.core.config import settings
 from app.models.avatar import ChatAvatar, UserAvatar
 from app.models.media_file import MediaFile
+from app.models.media_blob import MediaBlob
 from app.schemas.storage import StorageSample
 from app.services.media_policy import max_upload_mb
 
-CACHE_KEY = "admin:storage:overview:v1"
+CACHE_KEY = "admin:storage:overview:v2"
 CACHE_TTL = 30
 
 
@@ -28,14 +29,18 @@ class StorageService:
             func.coalesce(func.sum(MediaFile.size), 0).label("attachment_bytes"),
             func.count(MediaFile.id).label("attachment_count"),
         ).subquery()
+        physical_attachments = (
+            select(func.coalesce(func.sum(MediaFile.size), 0)).where(MediaFile.blob_id.is_(None)).scalar_subquery()
+            + select(func.coalesce(func.sum(MediaBlob.size), 0)).scalar_subquery()
+        )
         avatar_sizes = [
             select(func.coalesce(func.sum(model.size), 0)).scalar_subquery()
             for model in (UserAvatar, ChatAvatar)
         ]
-        database_bytes, attachment_bytes, attachments, avatar_bytes = (
+        database_bytes, logical_bytes, attachment_bytes, attachments, avatar_bytes = (
             await self.db.execute(
                 select(func.pg_database_size(func.current_database()),
-                       media.c.attachment_bytes, media.c.attachment_count,
+                       media.c.attachment_bytes, physical_attachments, media.c.attachment_count,
                        avatar_sizes[0] + avatar_sizes[1]).select_from(media)
             )
         ).one()
@@ -47,6 +52,8 @@ class StorageService:
             "sampled_at": datetime.now(timezone.utc).isoformat(),
             "database_bytes": int(database_bytes),
             "attachment_bytes": int(attachment_bytes),
+            "logical_attachment_bytes": int(logical_bytes),
+            "deduplicated_bytes": max(0, int(logical_bytes - attachment_bytes)),
             "attachment_count": int(attachments),
             "avatar_bytes": int(avatar_bytes),
             "disk_total_bytes": disk.total if disk else None,

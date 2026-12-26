@@ -1,6 +1,11 @@
 import asyncio
 import logging
+import hashlib
+import json
+import stat
 import uuid
+from dataclasses import dataclass
+from importlib.metadata import version
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -12,18 +17,42 @@ from app.core.config import settings
 from app.core.redis_client import get_redis
 from app.services.media_policy import max_upload_mb
 from app.repositories.media_repo import MediaRepository
+from app.repositories.media_blob_repo import MediaBlobRepository
+from app.models.media_blob import MediaBlob
 from app.core.media_types import FILE_EXTENSION
 from app.services.attachment import attachment_name, check_file_content
 from app.services.image_processing import IMAGE_EXECUTOR, process_image_sync, read_image
-from app.services.file_cleanup import commit_upload, enforce_media_quota, remove_files, reserve_upload
+from app.services.file_cleanup import check_disk_space, commit_upload, enforce_media_quota, lock_media_storage, remove_files
 
 logger = logging.getLogger(__name__)
+
+# Bump this when the encoder, decoder validation or transform contract changes.
+IMAGE_PROFILE_VERSION = 1
+IMAGE_ENGINE = (version("pillow"), version("pillow_heif"))
+FILE_PROFILE_VERSION = 1
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def profile_digest(*fields) -> str:
+    return digest(json.dumps(fields, separators=(",", ":"), ensure_ascii=True).encode())
+
+
+@dataclass(frozen=True)
+class Fingerprint:
+    raw_sha256: str
+    raw_size: int
+    profile: str
+
 
 
 class MediaService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self.repo = MediaRepository(db)
+        self.blobs = MediaBlobRepository(db)
         self.media_dir = Path(settings.MEDIA_DIR)
 
     async def _get_settings_bulk(
@@ -53,6 +82,23 @@ class MediaService:
         max_size = _s["max_size"]
         quality = _s["quality"]
 
+        fingerprint = Fingerprint(
+            await asyncio.to_thread(digest, content), len(content),
+            profile_digest("image", IMAGE_PROFILE_VERSION, IMAGE_ENGINE, mime_type, max_size, quality),
+        )
+        original_name = (file.filename or "unknown")[:256]
+
+        # A known upload may avoid the expensive raster transform. Release the
+        # preliminary read transaction before taking the shared storage lock;
+        # repeat the lookup under lock rather than trusting a stale object.
+        known = await self.blobs.find(user_id, fingerprint.raw_sha256, fingerprint.profile)
+        await self.db.rollback()
+        if known is not None:
+            reused = await self._reuse(user_id, fingerprint, original_name)
+            if reused is not None:
+                return reused
+            await self.db.rollback()
+
         try:
             loop = asyncio.get_running_loop()
             processed_content, ext = await loop.run_in_executor(
@@ -67,7 +113,7 @@ class MediaService:
             logger.warning("Image processing rejected (%s)", type(e).__name__)
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid image") from None
 
-        return await self._store(user_id, processed_content, ext, (file.filename or "unknown")[:256])
+        return await self._store(user_id, fingerprint, processed_content, ext, original_name)
 
     async def upload_file(self, user_id: int, file: UploadFile) -> dict:
         name = attachment_name(file.filename or "")
@@ -76,40 +122,88 @@ class MediaService:
         content = await file.read(limit + 1)
         if len(content) > limit:
             raise HTTPException(413, f"File too large. Max {max_mb}MB")
-        if not await asyncio.to_thread(check_file_content, content, Path(name).suffix.lower()):
+        suffix = Path(name).suffix.lower()
+        if not await asyncio.to_thread(check_file_content, content, suffix):
             raise HTTPException(415, "Attachment contents do not match a supported format")
-        return await self._store(user_id, content, FILE_EXTENSION, name)
-
-    async def _store(self, user_id: int, processed_content: bytes, ext: str, original_name: str) -> dict:
-        # Storage quotas, locking, disk-space check and cleanup are shared.
-        date_path = datetime.now().strftime("%Y/%m/%d")
-        target_dir = self.media_dir / date_path
-        target_dir.mkdir(parents=True, exist_ok=True)
-
-        filename = f"{uuid.uuid4().hex}{ext}"
-        file_path = target_dir / filename
-
-        # В БД и API — с /media
-        relative_path = f"/media/{date_path}/{filename}"
-
-        await reserve_upload(self.db, target_dir, len(processed_content))
-        await enforce_media_quota(self.repo, len(processed_content), user_id)
-
-        media = await self.repo.create(
-            uploader_id=user_id,
-            path=relative_path,
-            original_name=original_name,
-            size=len(processed_content),
+        fingerprint = Fingerprint(
+            await asyncio.to_thread(digest, content), len(content),
+            profile_digest("file", FILE_PROFILE_VERSION, suffix),
         )
+        return await self._store(user_id, fingerprint, content, FILE_EXTENSION, name)
 
+    @staticmethod
+    def _logical_url(ext: str) -> str:
+        return f"/media/{datetime.now():%Y/%m/%d}/{uuid.uuid4().hex}{ext}"
+
+    async def _lock_blob(self, user_id: int, fingerprint: Fingerprint) -> MediaBlob | None:
+        await lock_media_storage(self.db)
+        if not await self.blobs.lock_active_owner(user_id):
+            raise HTTPException(401, "User not found")
+        return await self.blobs.find(user_id, fingerprint.raw_sha256, fingerprint.profile, lock=True)
+
+    def _verify_blob_file(self, blob: MediaBlob) -> None:
+        root = self.media_dir.resolve()
+        if not blob.path.startswith("/media/blobs/"):
+            raise HTTPException(503, "Stored attachment unavailable")
+        target = root / blob.path.removeprefix("/media/")
+        try:
+            resolved = target.resolve(strict=True)
+            info = resolved.stat()
+            if (resolved != target or not resolved.is_relative_to(root)
+                    or not stat.S_ISREG(info.st_mode) or info.st_size != blob.size):
+                raise ValueError("Invalid blob path or size")
+        except (OSError, RuntimeError, ValueError):
+            raise HTTPException(503, "Stored attachment unavailable") from None
+
+    async def _new_logical(self, user_id: int, blob: MediaBlob, original_name: str) -> dict:
+        relative_path = self._logical_url(Path(blob.path).suffix)
+        media = await self.repo.create(
+            uploader_id=user_id, path=relative_path, original_name=original_name,
+            size=blob.size, blob_id=blob.id,
+        )
+        return {"id": media.id, "url": relative_path,
+                "original_name": media.original_name, "size": media.size}
+
+    async def _reuse_locked(self, user_id: int, blob: MediaBlob, fingerprint: Fingerprint, original_name: str) -> dict:
+        if blob.raw_size != fingerprint.raw_size:
+            raise HTTPException(503, "Stored attachment unavailable")
+        await asyncio.to_thread(self._verify_blob_file, blob)
+        # A new logical reference is charged to the uploader even if no bytes
+        # are allocated. Do not reject reuse just because physical disk is full.
+        await enforce_media_quota(self.repo, blob.size, user_id, physical_size=0)
+        result = await self._new_logical(user_id, blob, original_name)
+        await self.db.commit()
+        return result
+
+    async def _reuse(self, user_id: int, fingerprint: Fingerprint, original_name: str) -> dict | None:
+        blob = await self._lock_blob(user_id, fingerprint)
+        if blob is None:
+            return None
+        return await self._reuse_locked(user_id, blob, fingerprint, original_name)
+
+    async def _store(
+        self, user_id: int, fingerprint: Fingerprint,
+        processed_content: bytes, ext: str, original_name: str,
+    ) -> dict:
+        # Hash before the storage lock, then serialize first writers and
+        # recheck: two first uploads may transform, but store only one blob.
+        output_sha256 = await asyncio.to_thread(digest, processed_content)
+        blob = await self._lock_blob(user_id, fingerprint)
+        if blob is not None:
+            return await self._reuse_locked(user_id, blob, fingerprint, original_name)
+
+        path = f"/media/blobs/{datetime.now():%Y/%m/%d}/{uuid.uuid4().hex}{ext}"
+        file_path = self.media_dir / path.removeprefix("/media/")
+        await asyncio.to_thread(file_path.parent.mkdir, parents=True, exist_ok=True)
+        await check_disk_space(file_path.parent, len(processed_content))
+        await enforce_media_quota(self.repo, len(processed_content), user_id)
+        blob = await self.blobs.create(
+            owner_id=user_id, raw_sha256=fingerprint.raw_sha256, profile=fingerprint.profile,
+            raw_size=fingerprint.raw_size, output_sha256=output_sha256, size=len(processed_content), path=path,
+        )
+        result = await self._new_logical(user_id, blob, original_name)
         await commit_upload(self.db, file_path, processed_content)
-
-        return {
-            "id": media.id,
-            "url": relative_path,
-            "original_name": media.original_name,
-            "size": media.size,
-        }
+        return result
 
     async def cleanup_old_files(self) -> int:
         # Each worker starts a scheduler. Only one may run cleanup at a time.

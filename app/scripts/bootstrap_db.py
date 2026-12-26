@@ -15,7 +15,7 @@ from app.core.database import engine
 from app.models import Base, User
 from app.services.auth_service import _hash_password
 
-REVISION = "38_personal_recovery"
+REVISION = "39_media_blobs"
 
 
 def initialize(conn):

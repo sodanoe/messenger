@@ -26,6 +26,7 @@ def test_audit_quarantine_recovery_and_purge(tmp_path, cleaner):
         return file
 
     keep = create("2026/01/01/" + "0" * 32 + ".jpg")
+    blob = create("blobs/2026/01/01/" + "9" * 32 + ".bin")
     recent = create("2026/01/01/" + "1" * 32 + ".jpg", 60)
     old = create("2026/01/01/" + "2" * 32 + ".jpg")
     avatar = create("avatars/users/" + "3" * 32 + ".gif")
@@ -35,7 +36,7 @@ def test_audit_quarantine_recovery_and_purge(tmp_path, cleaner):
     external.write_bytes(b"safety")
     symlink = media / ("avatars/users/" + "7" * 32 + ".jpg")
     symlink.symlink_to(external)
-    known = {keep.name, avatar.name, emoji.name}
+    known = {keep.name, avatar.name, emoji.name, blob.name}
 
     def audit(action="report", age=0):
         return cleaner.audit(media, known, action, now + age)
@@ -54,7 +55,7 @@ def test_audit_quarantine_recovery_and_purge(tmp_path, cleaner):
     assert len(audit("purge", 8 * day)) == 1
     assert not audit("purge", 9 * day)
     assert all(
-        f.exists() for f in [keep, avatar, emoji, unknown, recent, symlink, external]
+        f.exists() for f in [keep, avatar, emoji, unknown, recent, symlink, external, blob]
     )
 
 

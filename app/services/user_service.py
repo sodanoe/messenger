@@ -7,6 +7,7 @@ from app.models.channel import Channel
 from app.models.media_file import MediaFile
 from app.models.user import User
 from app.repositories.avatar_repo import UserAvatarRepo
+from app.repositories.media_blob_repo import MediaBlobRepository
 from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.user_repo import UserRepository
@@ -48,7 +49,10 @@ class UserService:
             select(MediaFile).where(MediaFile.uploader_id == user_id)
         )
         user_files = result.scalars().all()
-        media_paths = [mf.path for mf in user_files]
+        media_paths = [mf.path for mf in user_files if mf.blob_id is None]
+        blobs = MediaBlobRepository(self.db)
+        blob_ids = set(await blobs.owner_ids(user_id))
+        blob_ids.update(mf.blob_id for mf in user_files if mf.blob_id is not None)
 
         # Собираем пути аватарок
         avatars = await self.avatars.get_history(user_id)
@@ -64,6 +68,8 @@ class UserService:
             await delivery.account_removed(user_id)
             await self.db.delete(user)
             try:
+                await self.db.flush()
+                media_paths.extend(await blobs.collect_unused(list(blob_ids)))
                 await self.db.commit()
             except IntegrityError:
                 await self.db.rollback()

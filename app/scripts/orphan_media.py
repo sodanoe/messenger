@@ -12,12 +12,12 @@ from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.models import ChatAvatar, CustomEmoji, MediaFile, UserAvatar
+from app.models import ChatAvatar, CustomEmoji, MediaBlob, MediaFile, UserAvatar
 
 DAY = 86400
 TRASH = ".orphaned"
 MANAGED = re.compile(
-    r"(?:(?:[0-9]{4}/[0-9]{2}/[0-9]{2}|avatars/(?:users|chats))/[a-f0-9]{32}\.(?:jpg|jpeg|webp|gif|png|heic|heif|bin)"
+    r"(?:(?:(?:blobs/)?[0-9]{4}/[0-9]{2}/[0-9]{2}|avatars/(?:users|chats))/[a-f0-9]{32}\.(?:jpg|jpeg|webp|gif|png|heic|heif|bin)"
     r"|emojis/\w{1,30}_[0-9a-f]{8}\.(?:jpg|webp|gif|png))"
 )
 
@@ -25,7 +25,7 @@ MANAGED = re.compile(
 async def references(db):
     result = set()
     # Protect historical avatars and unattached uploads as well as messages.
-    for model in (MediaFile, UserAvatar, ChatAvatar, CustomEmoji):
+    for model in (MediaFile, MediaBlob, UserAvatar, ChatAvatar, CustomEmoji):
         column = model.file_location if model is CustomEmoji else model.path
         async for path in await db.stream_scalars(select(column)):
             # An old deployment can have different absolute media paths.

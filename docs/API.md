@@ -635,7 +635,7 @@
 
 ### `GET /admin/storage`
 
-Любой администратор. Кэшируемая на 30 секунд сводка без путей и данных отдельных пользователей: `sampled_at`, `database_bytes`, `attachment_bytes`, `attachment_count`, `avatar_bytes`, `disk_total_bytes`, `disk_used_bytes`, `disk_free_bytes`. Если файловая система недоступна, три дисковых поля равны null. Учтённые вложения и аватары соответствуют квоте, не включают стикеры и потерянные файлы. Размер БД нельзя складывать с использованием файловой системы. Актуальные настройки: `max_upload_mb`, `hard_max_upload_mb`, `storage_limit_mb`, `user_limit_mb`, `min_free_mb`, `ttl_days`, `unattached_ttl_hours`. 12 запросов в минуту на администратора.
+Любой администратор. Кэшируемая на 30 секунд сводка без путей и данных отдельных пользователей: `sampled_at`, `database_bytes`, `attachment_bytes` (физические байты), `logical_attachment_bytes` (логические байты), `deduplicated_bytes` (экономия), `attachment_count` (логические записи), `avatar_bytes`, `disk_total_bytes`, `disk_used_bytes`, `disk_free_bytes`. Если файловая система недоступна, три дисковых поля равны null. Учтённые вложения и аватары соответствуют квоте, не включают стикеры и потерянные файлы. Размер БД нельзя складывать с использованием файловой системы. Актуальные настройки: `max_upload_mb`, `hard_max_upload_mb`, `storage_limit_mb`, `user_limit_mb`, `min_free_mb`, `ttl_days`, `unattached_ttl_hours`. 12 запросов в минуту на администратора.
 
 ### `PATCH /admin/storage-policy`
 

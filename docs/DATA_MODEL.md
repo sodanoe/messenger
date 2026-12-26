@@ -2,7 +2,7 @@
 
 [English](https://github.com/sodanoe/messenger/blob/master/docs/en/DATA_MODEL.md) ([локально](en/DATA_MODEL.md)) · **Русский**
 
-Актуально для ревизии 0.9.48, схема `38_personal_recovery`. Источник истины — PostgreSQL 16. Redis хранит временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox, настройки медиа, групповые позиции чтения и статусы профилей. Постоянные личные резервные коды с 0.9.48 хранятся в PostgreSQL в виде дайджестов.
+Актуально для ревизии 0.9.51, схема `39_media_blobs`. Источник истины — PostgreSQL 16. Redis хранит временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox, настройки медиа, групповые позиции чтения и статусы профилей. Постоянные личные резервные коды с 0.9.48 хранятся в PostgreSQL в виде дайджестов.
 
 ## 1. ER-диаграмма (основные связи)
 
@@ -24,6 +24,7 @@ erDiagram
     chat_messages ||--o{ chat_message_reactions : "message_id"
     chat_messages ||--o{ chat_messages : "reply_to_id"
     media_files ||--o{ chat_messages : "media_id"
+    media_blobs o|--o{ media_files : "blob_id"
     users ||--o{ media_files : "uploader_id"
     users ||--o{ user_avatars : "user_id"
     chats ||--o{ chat_avatars : "chat_id"
@@ -177,6 +178,7 @@ erDiagram
 |---|---|---|---|
 | `id` | integer | PK | |
 | `uploader_id` | integer | FK `users.id` CASCADE, NOT NULL | Кто загрузил |
+| `blob_id` | integer | FK `media_blobs.id` RESTRICT, nullable, INDEX | Физический файл; NULL у прежних вложений |
 | `message_id` | integer | FK `chat_messages.id` SET NULL, nullable | Привязка к сообщению |
 | `path` | varchar(512) | NOT NULL, INDEX | Закрытый API-путь `/media/YYYY/MM/DD/...` |
 | `original_name` | varchar(256) | NOT NULL | Имя файла |
@@ -184,6 +186,20 @@ erDiagram
 | `created_at` | timestamptz | NOT NULL, default `now()` | |
 
 `message_id` фактически не используется при проверке прав: доступ считается через членство в чате и `ChatMessage.media_id`. Поле оставлено для совместимости.
+
+### `media_blobs` (0.9.51)
+
+| Поле | Тип и ограничения | Назначение |
+|---|---|---|
+| id | integer PK | Идентификатор |
+| owner_id | FK users.id SET NULL, nullable | Область дедупликации, не ACL |
+| raw_sha256, profile | varchar(64) | Серверный SHA-256 исходника и хеш профиля обработки |
+| raw_size, size | integer, >= 0 | Исходный и физический размер |
+| output_sha256 | varchar(64) | SHA-256 сохранённых байтов |
+| path | varchar(512), UNIQUE | Закрытый физический путь /media/blobs/YYYY/MM/DD/... |
+| created_at | timestamptz | Время создания |
+
+UNIQUE(owner_id, raw_sha256, profile) защищает от дублирования. Логические записи независимо авторизуются и учитываются в квоте владельца. Физический путь не является API URL. Удаление освобождает blob только без оставшихся ссылок; блокировка записи и FK RESTRICT защищают от гонки. Прежние записи остаются с NULL blob_id и исходным путём.
 
 ### `user_avatars`
 
@@ -242,7 +258,7 @@ erDiagram
 | `admin:media:max_size` | string | нет | Переопределение максимальной стороны |
 | `admin:media:colors` | string | нет | Legacy-настройка, сохраняется для совместимости |
 | `admin:media:max_upload_mb` | string | нет | Действующий предел загрузки не выше потолка установки; включается в бэкап |
-| `admin:storage:overview:v1` | JSON | 30 с | Агрегированная статистика БД/вложений/аватаров/ФС; не бэкапируется |
+| `admin:storage:overview:v2` | JSON | 30 с | Агрегированная статистика БД/вложений/аватаров/ФС; не бэкапируется |
 | `login:attempts:ip:{ip}`, `login:attempts:account:{digest}`, `login:attempts:pair:{ip}:{digest}` | string | 60 секунд | Атомарные счётчики входа; digest имени |
 | `register:attempts:{ip}`, `ws:ticket-requests:{user_id}` | string | 60 секунд | Лимиты регистрации/WS-тикетов |
 | `media:upload-attempts:{user_id}`, `emoji:upload-attempts:{user_id}`, `search:attempts:{user_id}` | string | 60 секунд | Лимиты ресурсов на пользователя |
@@ -257,7 +273,7 @@ Redis не является источником истины для истор�
 
 ## 4. Миграции
 
-Цепочка Alembic линейная, текущая head — `38_personal_recovery`.
+Цепочка Alembic линейная, текущая head — `39_media_blobs`.
 
 | Ревизия | Что делает | Примечание |
 |---|---|---|
@@ -299,13 +315,14 @@ Redis не является источником истины для истор�
 | `36_outgoing_webhooks` | Подписанные исходящие события | Конфигурация на членство, шифрованный ключ подписи, ID-only outbox и ограниченные попытки |
 | `37_recovery_notices` | Приватные уведомления восстановления | Время последней выдачи и успешного сброса пароля; downgrade запрещён при наличии отметок |
 | `38_personal_recovery` | Личные резервные коды | Таблица SHA-256 дайджестов, FK владельца CASCADE, составной PK и срок; downgrade защищён при наличии кодов |
+| `39_media_blobs` | Физическая дедупликация | Nullable blob_id, исходные пути сохранены; downgrade запрещён при наличии blob |
 
 ### Чистая установка
 
 `python -m app.scripts.bootstrap_db`:
 
 1. Проверяет, что `CRYPTO_KEY` — 64 hex-символа.
-2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `38_personal_recovery` в одной транзакции.
+2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `39_media_blobs` в одной транзакции.
 3. Если БД непустая:
    - при предыдущей ревизии требуется штатный `alembic upgrade head`, а не bootstrap;
    - при неизвестной ревизии или отсутствии ожидаемых таблиц прекращает работу.

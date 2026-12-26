@@ -601,7 +601,7 @@ multipart/form-data shortcode,file. 201 {id,shortcode,url,can_delete}. 512 KiB, 
 
 ### GET /admin/storage
 
-Any administrator. Sample cached for 30 seconds; no paths or individual user data: `sampled_at`, `database_bytes`, `attachment_bytes`, `attachment_count`, `avatar_bytes`, `disk_total_bytes`, `disk_used_bytes`, `disk_free_bytes`. Filesystem fields are null if unavailable. Accounted attachments and avatars match the quota, excluding stickers and orphans. Do not add database size to filesystem usage. Live settings: `max_upload_mb`, `hard_max_upload_mb`, `storage_limit_mb`, `user_limit_mb`, `min_free_mb`, `ttl_days`, `unattached_ttl_hours`. 12 requests per minute per administrator.
+Any administrator. Sample cached for 30 seconds; no paths or individual user data: `sampled_at`, `database_bytes`, `attachment_bytes` (physical bytes), `logical_attachment_bytes` (logical bytes), `deduplicated_bytes` (savings), `attachment_count` (logical rows), `avatar_bytes`, `disk_total_bytes`, `disk_used_bytes`, `disk_free_bytes`. Filesystem fields are null if unavailable. Accounted attachments and avatars match the quota, excluding stickers and orphans. Do not add database size to filesystem usage. Live settings: `max_upload_mb`, `hard_max_upload_mb`, `storage_limit_mb`, `user_limit_mb`, `min_free_mb`, `ttl_days`, `unattached_ttl_hours`. 12 requests per minute per administrator.
 
 ### PATCH /admin/storage-policy
 

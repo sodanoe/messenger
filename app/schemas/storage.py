@@ -19,6 +19,8 @@ class StorageSample(ApiResponse):
     sampled_at: IsoDateTime
     database_bytes: int = Field(ge=0)
     attachment_bytes: int = Field(ge=0)
+    logical_attachment_bytes: int = Field(ge=0)
+    deduplicated_bytes: int = Field(ge=0)
     attachment_count: int = Field(ge=0)
     avatar_bytes: int = Field(ge=0)
     disk_total_bytes: int | None = Field(ge=0)
