@@ -22,6 +22,9 @@ RUN NODE_OPTIONS="--max-old-space-size=400" npm run build
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 RUN apk upgrade --no-cache
 COPY --from=builder /app/dist /build
-USER 65534:65534
+# This is a one-shot VPS artifact publisher, not the serving container.
+# The established publisher moves /build into a root-owned host mount.
+# Keep that compatibility; API and standalone Nginx run non-root.
+USER root
 HEALTHCHECK --interval=30s --timeout=3s CMD test -s /build/index.html
 CMD ["tail", "-f", "/dev/null"]

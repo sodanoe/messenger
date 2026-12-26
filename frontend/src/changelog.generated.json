@@ -1,5 +1,5 @@
 {
-  "source_sha256": "76249fec8ecb0563169a7b0d471c0fbbc797620a52315a55260264f14e26df98",
+  "source_sha256": "582d929f1cbebdd589093e094edab8eb0611902ac8d7a57e8b460a4d5250cf65",
   "releases": [
     {
       "version": "0.9.71",
@@ -9,7 +9,7 @@
           "heading": "Changed",
           "items": [
             "Совместимый актуальный стек: Python 3.15.3, Node 26.15.1 LTS, React 19.3.1, Vite 8.4.6, обновлённые runtime зависимости, ESLint/Ruff и закреплённые GitHub Actions с Node24. Стабильные версии, проверяемые lockfiles; PostgreSQL и Redis сервера пока не меняются.",
-            "Закреплённые multi-platform Docker bases, актуальные Alpine пакеты и pip, непривилегированные контейнеры артефакта и self-host nginx 1.30.9, healthcheck. Внешний порт standalone сохранён, прежний внутренний порт поддержан при проверках обновления."
+            "Закреплённые multi-platform Docker bases, актуальные Alpine пакеты и pip, непривилегированный self-host nginx 1.30.9 и обновлённый одноразовый издатель артефакта, healthcheck. Внешний порт standalone сохранён, прежний внутренний порт поддержан при проверках обновления."
           ]
         },
         {
