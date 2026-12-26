@@ -56,8 +56,8 @@
   {
     "ru": "docs/ROADMAP.md",
     "en": "docs/en/ROADMAP.md",
-    "ru_sha256": "e153eb707882b08f57f56881d9beb654333e8cc1dc1cb5413ac0a06518c61b2f",
-    "en_sha256": "13ec5e0d3501b16c79ed4fe6ee0e1fc5b46b2401cc75d613539cba1e4e773d3e"
+    "ru_sha256": "9fb17b5d1f5eab3d505ff78994d45c9877a15d271c46403bac409bb3d6501f09",
+    "en_sha256": "ee9f581deb6b73a80580b5a8c3e60e263a1dbe5d01941a0a4caddf4e50f11352"
   },
   {
     "ru": "examples/README.md",
@@ -76,5 +76,11 @@
     "en": "docs/en/POSTGRES_DIAGNOSTICS.md",
     "ru_sha256": "842b7bb20b530684ca74b900ad4dd6d3ecaa9b0073b89f3824019c27895ca068",
     "en_sha256": "6ec97f12662a0b69494bbcc5a34b638f19ebd6a0dfc3d11d6eb6482918f82d16"
+  },
+  {
+    "ru": "docs/STACK_VIEWTRANSITION_1.1.md",
+    "en": "docs/en/STACK_VIEWTRANSITION_1.1.md",
+    "ru_sha256": "034a0d6176b60ff1c09dda81173e1e2364530c8ab859de24848a72ce65a9b532",
+    "en_sha256": "88b85fee104f239b1886ed4698e83c7a076297af6c93dd1648dd403fefc0026e"
   }
 ]
