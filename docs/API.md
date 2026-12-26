@@ -647,6 +647,10 @@
 
 Любой администратор. Кэшируемая на 30 секунд сводка без путей и данных отдельных пользователей: `sampled_at`, `database_bytes`, `attachment_bytes` (физические байты), `logical_attachment_bytes` (логические байты), `deduplicated_bytes` (экономия), `attachment_count` (логические записи), `avatar_bytes`, `disk_total_bytes`, `disk_used_bytes`, `disk_free_bytes`. Если файловая система недоступна, три дисковых поля равны null. Учтённые вложения и аватары соответствуют квоте, не включают стикеры и потерянные файлы. Размер БД нельзя складывать с использованием файловой системы. Актуальные настройки: `max_upload_mb`, `hard_max_upload_mb`, `storage_limit_mb`, `user_limit_mb`, `min_free_mb`, `ttl_days`, `unattached_ttl_hours`. 12 запросов в минуту на администратора.
 
+### `GET /admin/storage/orphan-report` (0.9.54)
+
+Любой администратор, только явная проверка, `Cache-Control: private, no-store`. Агрегаты: `sampled_at`, `scanned_entries`, `partial`; пары `*_files` и `*_bytes` для `orphan`, `quarantine`, `purge_eligible`, `quarantine_referenced`; отдельно `expired_live_count`, `expired_live_logical_bytes`, `inactive_eligible_count`, `inactive_eligible_logical_bytes`. Файлы, имена, пути, владельцы и содержимое не выдаются. Политика TTL учитывается отдельно, логический объём не равен освобождённым физическим байтам. Ограничения: до 10 000 записей обхода, 1000 кандидатов, 1,5 с обхода и ограниченное время запросов БД; при достижении границы `partial:true`, при ошибке `503`. 4 проверки/мин на администратора и 6/мин на весь сервер, 429 при превышении. Отчёт не изменяет данные, для полного отчёта доступен CLI. Никакой отчёт не является разрешением на удаление.
+
 ### `PATCH /admin/storage-policy`
 
 Только основной администратор, тело `{"max_upload_mb": 10}` либо `{"max_upload_mb": null}` для сброса к значению установки. Целое число от 1 до `MEDIA_MAX_UPLOAD_MB`, без расширения потолка; ответ 200 с `max_upload_mb` и `max_upload_bytes`. Политика применяется всеми воркерами к новым прикреплениям и аватарам, сохраняется при штатном бэкапе. 10 запросов в минуту на администратора.

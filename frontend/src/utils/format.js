@@ -38,3 +38,11 @@ export function fmtDay(iso, language = useLanguage.getState()) {
   if (d.toDateString() === y.toDateString()) return tr("Вчера");
   return d.toLocaleDateString(language, { day: 'numeric', month: 'long' });
 }
+
+export function formatBinarySize(bytes, language = useLanguage.getState()) {
+  if (bytes == null) return tr('Недоступно');
+  const units = ['B','KiB','MiB','GiB','TiB'];
+  const index = Math.min(units.length-1, bytes > 0 ? Math.max(0, Math.floor(Math.log(bytes)/Math.log(1024))) : 0);
+  const amount = new Intl.NumberFormat(language, {maximumFractionDigits:2}).format(bytes / 1024**index);
+  return amount + ' ' + units[index];
+}

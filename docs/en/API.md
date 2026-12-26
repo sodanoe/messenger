@@ -613,6 +613,10 @@ multipart/form-data shortcode,file. 201 {id,shortcode,url,can_delete}. 512 KiB, 
 
 Any administrator. Sample cached for 30 seconds; no paths or individual user data: `sampled_at`, `database_bytes`, `attachment_bytes` (physical bytes), `logical_attachment_bytes` (logical bytes), `deduplicated_bytes` (savings), `attachment_count` (logical rows), `avatar_bytes`, `disk_total_bytes`, `disk_used_bytes`, `disk_free_bytes`. Filesystem fields are null if unavailable. Accounted attachments and avatars match the quota, excluding stickers and orphans. Do not add database size to filesystem usage. Live settings: `max_upload_mb`, `hard_max_upload_mb`, `storage_limit_mb`, `user_limit_mb`, `min_free_mb`, `ttl_days`, `unattached_ttl_hours`. 12 requests per minute per administrator.
 
+### GET /admin/storage/orphan-report (0.9.54)
+
+Any administrator, explicit check only, Cache-Control: private, no-store. Aggregate sampled_at, scanned_entries, partial; *_files/*_bytes pairs for orphan, quarantine, purge_eligible, quarantine_referenced; separate expired_live_count, expired_live_logical_bytes, inactive_eligible_count, inactive_eligible_logical_bytes. No file names, paths, owners or contents. Retention is separate, and logical bytes do not equal reclaimable physical bytes. Bounded by 10,000 filesystem entries, 1,000 candidates, 1.5 seconds of scanning and bounded database work. partial:true at scan limits; 503 on failure. 4 checks/min per admin and 6/min across the server, 429 if exceeded. Read-only; use CLI for a complete report. No report authorizes deletion.
+
 ### PATCH /admin/storage-policy
 
 Primary administrator only, body `{"max_upload_mb": 10}` or `{"max_upload_mb": null}` to restore the installation default. Integer 1 through `MEDIA_MAX_UPLOAD_MB`, cannot raise the ceiling; 200 response with `max_upload_mb` and `max_upload_bytes`. Shared across workers for new attachments and avatars and retained in normal backups. 10 requests per minute per administrator.

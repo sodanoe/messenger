@@ -17,6 +17,9 @@ Database paths use the prefix `/media/...`; paths on disk are relative to `MEDIA
 
 ## 2. Media cleanup
 
+From 0.9.54 the Storage and media panel offers explicit **read-only diagnostics**: unmanaged-reference candidates older than one day, quarantine and separate retention records (including old live attachments). No names/paths; bounded scan up to 10,000 entries/1,000 candidates and database timeout, with partial results clearly indicated. Directory traversal does not follow symlinks. The report neither holds the global upload lock nor deletes files. Existing CLI remains available for a complete report. Web quarantine, restoration and purge will be a separate release with independent reference checks and confirmation. A report never authorizes deletion.
+
+
 **Important:** `MEDIA_TTL_DAYS` is the retention policy for old attachments, including ones still attached to messages. It is not orphan detection. Do not reduce the TTL to clean up orphan files.
 
 The background task in `app/main.py`:

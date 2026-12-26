@@ -2,16 +2,10 @@ import { useEffect, useState } from 'react';
 import { tr, useLanguage } from '../../i18n';
 import { api } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
-import { fmtDateTime } from '../../utils/format';
+import { fmtDateTime, formatBinarySize } from '../../utils/format';
+import AdminMediaDiagnostics from './AdminMediaDiagnostics';
 import toast from 'react-hot-toast';
 import styles from './AdminInvitesPanel.module.css';
-
-function formatBytes(bytes, language) {
-  if (bytes == null) return tr('Недоступно');
-  const scale = bytes >= 1024 ** 3 ? 1024 ** 3 : 1024 ** 2;
-  const amount = new Intl.NumberFormat(language, {maximumFractionDigits:2}).format(bytes / scale);
-  return amount + ' ' + (scale === 1024 ** 3 ? 'GiB' : 'MiB');
-}
 
 export default function AdminStoragePanel() {
   const language = useLanguage();
@@ -63,20 +57,20 @@ export default function AdminStoragePanel() {
     {!overview || !image ? <p role="status" className={styles.hint}>{tr('Загрузка…')}</p> : <>
       <article className={styles.card}>
         <strong>{tr('Файловая система медиа')}</strong>
-        <span>{tr('Занято')}: {formatBytes(overview.disk_used_bytes,language)}</span>
-        <span>{tr('Свободно')}: {formatBytes(overview.disk_free_bytes,language)}</span>
-        <span>{tr('Всего')}: {formatBytes(overview.disk_total_bytes,language)}</span>
+        <span>{tr('Занято')}: {formatBinarySize(overview.disk_used_bytes,language)}</span>
+        <span>{tr('Свободно')}: {formatBinarySize(overview.disk_free_bytes,language)}</span>
+        <span>{tr('Всего')}: {formatBinarySize(overview.disk_total_bytes,language)}</span>
         {overview.disk_total_bytes > 0 && overview.disk_used_bytes != null &&
           <progress aria-label={tr('Занято на диске')} value={overview.disk_used_bytes} max={overview.disk_total_bytes}/>}
         <small>{tr('Файловая система может содержать другие данные; нельзя складывать эти показатели с объёмом БД.')}</small>
       </article>
       <article className={styles.card}>
         <strong>{tr('Учтённые данные')}</strong>
-        <span>{tr('База данных')}: {formatBytes(overview.database_bytes,language)}</span>
-        <span>{tr('Вложения на диске')}: {formatBytes(overview.attachment_bytes,language)} ({overview.attachment_count})</span>
-        <span>{tr('Логический объём вложений')}: {formatBytes(overview.logical_attachment_bytes,language)}</span>
-        <span>{tr('Сэкономлено дедупликацией')}: {formatBytes(overview.deduplicated_bytes,language)}</span>
-        <span>{tr('Аватары')}: {formatBytes(overview.avatar_bytes,language)}</span>
+        <span>{tr('База данных')}: {formatBinarySize(overview.database_bytes,language)}</span>
+        <span>{tr('Вложения на диске')}: {formatBinarySize(overview.attachment_bytes,language)} ({overview.attachment_count})</span>
+        <span>{tr('Логический объём вложений')}: {formatBinarySize(overview.logical_attachment_bytes,language)}</span>
+        <span>{tr('Сэкономлено дедупликацией')}: {formatBinarySize(overview.deduplicated_bytes,language)}</span>
+        <span>{tr('Аватары')}: {formatBinarySize(overview.avatar_bytes,language)}</span>
         <small>{tr('Вложения и аватары учитываются в квоте; стикеры и потерянные файлы в этот подсчёт не входят.')}</small>
         <small>{tr('Измерено: {}',fmtDateTime(overview.sampled_at))}</small>
       </article>
@@ -89,6 +83,7 @@ export default function AdminStoragePanel() {
         <span>{tr('Срок хранения брошенных загрузок, часов')}: {overview.unattached_ttl_hours}</span>
         <small>{tr('Срок хранения распространяется и на старые прикреплённые файлы. Этот экран не удаляет данные.')}</small>
       </article>
+      <AdminMediaDiagnostics />
       <form className={styles.botForm} onSubmit={event=>{event.preventDefault();saveLimit(Number(limit));}}>
         <strong>{tr('Максимальный размер загрузки')}</strong>
         <label>{tr('Лимит, MiB')}

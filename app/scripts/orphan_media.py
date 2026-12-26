@@ -14,12 +14,7 @@ from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.models import ChatAvatar, CustomEmoji, MediaBlob, MediaFile, UserAvatar
 
-DAY = 86400
-TRASH = ".orphaned"
-MANAGED = re.compile(
-    r"(?:(?:(?:blobs/)?[0-9]{4}/[0-9]{2}/[0-9]{2}|avatars/(?:users|chats))/[a-f0-9]{32}\.(?:jpg|jpeg|webp|gif|png|heic|heif|bin)"
-    r"|emojis/\w{1,30}_[0-9a-f]{8}\.(?:jpg|webp|gif|png))"
-)
+from app.services.media_orphan_scan import DAY, TRASH, MANAGED
 
 
 async def references(db):

@@ -22,9 +22,10 @@ from app.schemas.password_recovery import PasswordRecoveryIssueRequest, Password
 from app.services.password_recovery_service import PasswordRecoveryService
 from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
-from app.schemas.storage import StorageOverviewResponse, UploadPolicyRequest, UploadPolicyResponse
+from app.schemas.storage import MediaDiagnosticsResponse, StorageOverviewResponse, UploadPolicyRequest, UploadPolicyResponse
 from app.services.media_policy import UPLOAD_LIMIT_KEY, effective_limit, update_upload_limit
 from app.services.storage_service import StorageService
+from app.services.media_diagnostics_service import MediaDiagnosticsService
 from app.schemas.common import MediaSettingsResponse
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -80,6 +81,19 @@ async def storage_overview(
     await rate_limit(redis, f"admin:storage:read:{admin.id}", 12)
     response.headers["Cache-Control"] = "private, no-store"
     return await StorageService(db, redis).overview()
+
+
+@router.get("/storage/orphan-report", response_model=MediaDiagnosticsResponse)
+async def media_diagnostics(
+    response: Response, admin: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Bounded read-only diagnostics; never remove or expose private files."""
+    redis = get_redis()
+    await rate_limit(redis, f"admin:storage:diagnostic:{admin.id}", 4)
+    await rate_limit(redis, "admin:storage:diagnostic:all", 6)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await MediaDiagnosticsService(db).report()
 
 
 @router.patch("/storage-policy", response_model=UploadPolicyResponse)

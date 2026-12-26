@@ -186,6 +186,10 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
         assert client.get('/users/me').raise_for_status().json()['status']=='Restored status'
         assert client.get('/admin/media-settings').raise_for_status().json()['quality']==77
         assert client.get('/media/policy').raise_for_status().json()=={'max_upload_mb':7,'max_upload_bytes':7*1024**2}
+        diagnostics=client.get('/admin/storage/orphan-report').raise_for_status().json()
+        assert diagnostics['scanned_entries']>=0 and diagnostics['orphan_files']>=0
+        assert 'paths' not in diagnostics and 'candidates' not in diagnostics
+
         history=client.get(f'/chats/{fixture["chat"]}/messages?scope=timeline&mark_read=false').raise_for_status().json()['messages']
         assert history[0]['content']=='Encrypted restore fixture' and history[0]['id']==fixture['id']
         assert hashlib.sha256(client.get(fixture['url']).raise_for_status().content).hexdigest()==fixture['sha']
