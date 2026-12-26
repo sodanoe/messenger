@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../i18n';
 import useAppStore from '../../store/useAppStore';
 import { setTemporaryDnd } from '../../services/notificationPreferences';
-import { dndActive } from '../../utils/notificationPreferences';
+import { temporaryDndActive } from '../../utils/notificationPreferences';
 import { fmtDateTime } from '../../utils/format';
 import styles from './Sidebar.module.css';
 
@@ -26,7 +26,7 @@ export default function TemporaryDndSettings() {
     };
   },[]);
   if (!me?.id || !Object.hasOwn(me,'dnd_until')) return null;
-  const active = dndActive(me,now);
+  const active = temporaryDndActive(me,now);
 
   async function change(minutes) {
     if (busyRef.current) return;
@@ -58,7 +58,7 @@ export default function TemporaryDndSettings() {
     {active ? <div className={styles.settingRow}>
       <span className={styles.fieldHint} role="status">{tr("Не беспокоить до {}",fmtDateTime(me.dnd_until))}</span>
       <button type="button" className={styles.permissionBtn} disabled={busy} onClick={()=>change(0)}>{tr("Выключить")}</button>
-    </div> : <div className={styles.fieldHint}>{tr("Не беспокоить выключен")}</div>}
+    </div> : <div className={styles.fieldHint}>{tr("Временный режим выключен")}</div>}
     <div className={styles.fieldHint}>{tr("Без звука и всплывающих уведомлений на всех устройствах до выбранного времени; сообщения и непрочитанные сохраняются.")}</div>
     {error && <div role="alert" className={styles.fieldHint}>{error}</div>}
   </>;

@@ -46,15 +46,17 @@ export function createSync() {
   }
 
   async function reloadDnd() {
-    const {me,sessionVersion,dndRevision} = useAppStore.getState();
+    const {me,sessionVersion,dndRevision,dndScheduleRevision} = useAppStore.getState();
     // Old API profiles don't advertise DND. Do not query their missing route.
     if (!me?.id || !Object.hasOwn(me,'dnd_until')) return;
     const run = ++dndId;
     try {
       const data = await fetchPage('/users/me/dnd');
       const live = useAppStore.getState();
-      if (!cancelled && run === dndId && live.sessionVersion === sessionVersion &&
-          live.me?.id === me.id && live.dndRevision === dndRevision) live.setDndPreference(data);
+      if (cancelled || run !== dndId || live.sessionVersion !== sessionVersion || live.me?.id !== me.id) return;
+      if (live.dndRevision === dndRevision) live.setDndPreference(data);
+      if (Object.hasOwn(data,'dnd_schedule') && live.dndScheduleRevision === dndScheduleRevision)
+        live.setScheduledDndPreference(data);
     } catch { /* periodic sync or realtime hint will retry */ }
   }
 

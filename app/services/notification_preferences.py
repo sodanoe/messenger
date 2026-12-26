@@ -4,15 +4,25 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from redis.exceptions import RedisError
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.chat import ChatMember
 from app.models.user import User
-from app.schemas.common import NotificationLevel
+from app.schemas.common import DndSchedule, NotificationLevel
 from app.ws.pubsub import publish
 
 logger = logging.getLogger(__name__)
+
+
+def schedule_value(start: int | None, end: int | None, tz: str | None) -> dict | None:
+    if start is None or end is None or tz is None:
+        return None
+    return {"start_minute": start, "end_minute": end, "timezone": tz}
+
+
+def user_schedule(user: User) -> dict | None:
+    return schedule_value(user.dnd_schedule_start, user.dnd_schedule_end, user.dnd_schedule_timezone)
 
 
 class NotificationPreferences:
@@ -54,6 +64,24 @@ class NotificationPreferences:
         if row is None:
             raise HTTPException(404, "User not found")
         return {"dnd_until": row[0], "dnd_server_time": datetime.now(timezone.utc)}
+
+    async def set_schedule(self, user_id: int, schedule: DndSchedule | None) -> dict:
+        start = schedule.start_minute if schedule else None
+        end = schedule.end_minute if schedule else None
+        tz = schedule.timezone if schedule else None
+        columns = User.dnd_schedule_start, User.dnd_schedule_end, User.dnd_schedule_timezone
+        stmt = update(User).where(User.id == user_id, or_(
+            columns[0].is_distinct_from(start), columns[1].is_distinct_from(end), columns[2].is_distinct_from(tz),
+        )).values(dnd_schedule_start=start, dnd_schedule_end=end, dnd_schedule_timezone=tz).returning(*columns)
+        row = (await self.db.execute(stmt)).first()
+        if row is not None:
+            await self.db.commit()
+            await self._refresh(user_id, {"type": "notification_preferences_updated", "user_id": user_id})
+        else:
+            row = (await self.db.execute(select(*columns).where(User.id == user_id))).first()
+            if row is None:
+                raise HTTPException(404, "User not found")
+        return {"dnd_schedule": schedule_value(*row), "dnd_server_time": datetime.now(timezone.utc)}
 
     async def set_chat(self, chat_id: int, user_id: int, muted: bool, if_unset: bool = False) -> dict:
         membership = (ChatMember.chat_id == chat_id, ChatMember.user_id == user_id)

@@ -27,7 +27,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/usr/local/bin:$PATH"
 
-RUN apk add --no-cache libjpeg libstdc++
+RUN apk add --no-cache libjpeg libstdc++ tzdata
 
 WORKDIR /app
 

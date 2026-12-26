@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, String, false, func, true
+from sqlalchemy import Boolean, CheckConstraint, DateTime, SmallInteger, String, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -31,6 +31,10 @@ class User(Base):
     notification_level: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # Absolute UTC expiry; does not affect message delivery/read state.
     dnd_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Daily wall-clock quiet hours in an explicit IANA time zone; all or none.
+    dnd_schedule_start: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    dnd_schedule_end: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    dnd_schedule_timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Durable actor-only security notices; never contain the recovery code.
     recovery_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     recovery_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -40,6 +44,13 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     is_bot: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     __table_args__ = (
+        CheckConstraint(
+            "(dnd_schedule_start IS NULL AND dnd_schedule_end IS NULL AND dnd_schedule_timezone IS NULL) OR "
+            "(dnd_schedule_start IS NOT NULL AND dnd_schedule_end IS NOT NULL AND dnd_schedule_timezone IS NOT NULL "
+            "AND dnd_schedule_start BETWEEN 0 AND 1439 AND dnd_schedule_end BETWEEN 0 AND 1439 "
+            "AND dnd_schedule_start <> dnd_schedule_end AND length(dnd_schedule_timezone) > 0)",
+            name="ck_user_dnd_schedule",
+        ),
         CheckConstraint("NOT is_bot OR NOT is_admin", name="ck_bot_not_admin"),
         CheckConstraint("notification_level IN ('all', 'mentions', 'off')", name="ck_user_notification_level"),
         CheckConstraint("(is_active AND deactivated_at IS NULL) OR (NOT is_active AND deactivated_at IS NOT NULL)", name="ck_user_activation_state"),

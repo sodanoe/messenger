@@ -59,6 +59,8 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     peer_headers = {'Authorization':'Bearer '+peer_token}
     peer_id = client.get('/users/me',headers=peer_headers).raise_for_status().json()['id']
     dnd_until=client.patch('/users/me/dnd',headers=peer_headers,json={'minutes':480}).raise_for_status().json()['dnd_until']
+    dnd_schedule={'start_minute':1320,'end_minute':480,'timezone':'Europe/Amsterdam'}
+    assert client.patch('/users/me/dnd/schedule',headers=peer_headers,json={'schedule':dnd_schedule}).raise_for_status().json()['dnd_schedule']==dnd_schedule
     recovery_codes = client.post('/auth/recovery-codes',headers=peer_headers,json={'password':peer_password}).raise_for_status().json()['codes']
     recovery_code, expired_code = recovery_codes[:2]
     bot = client.post('/admin/bots',json={'username':'restore-bot'}).raise_for_status().json()
@@ -78,7 +80,7 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     thread=client.post(f'/chats/{chat}/messages',json={'content':f'Follow up @{peer_name}','media_id':attachment['id'],'thread_root_id':message['id']}).raise_for_status().json()
     image.seek(0)
     sticker=client.post('/emojis/',headers=peer_headers,data={'shortcode':'restore_sticker'},files={'file':('sticker.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
-    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'media_id':media['id'],'duplicate':duplicate['url'],'duplicate_id':duplicate['id'],'legacy':'/media/2025/01/01/11111111111111111111111111111111.bin','sha':hashlib.sha256(actual).hexdigest(),'raw_sha':hashlib.sha256(image.getvalue()).hexdigest(),'raw_size':len(image.getvalue()),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'dnd_until':dnd_until,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id'],'bot_id':bot_id,'bot_token':bot_token,'hook_token':hook_token,'recovery_code':recovery_code,'expired_code':expired_code}))
+    Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'url':media['url'],'media_id':media['id'],'duplicate':duplicate['url'],'duplicate_id':duplicate['id'],'legacy':'/media/2025/01/01/11111111111111111111111111111111.bin','sha':hashlib.sha256(actual).hexdigest(),'raw_sha':hashlib.sha256(image.getvalue()).hexdigest(),'raw_size':len(image.getvalue()),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'dnd_until':dnd_until,'dnd_schedule':dnd_schedule,'thread':thread['id'],'file':attachment['url'],'sticker':sticker['id'],'bot_id':bot_id,'bot_token':bot_token,'hook_token':hook_token,'recovery_code':recovery_code,'expired_code':expired_code}))
 PY
 # Verify actual digest-only storage and real expiry in the disposable origin.
 digest=$("$python" -c 'import hashlib,json,os; print(hashlib.sha256(json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")))["recovery_code"].encode("ascii")).hexdigest())')
@@ -259,7 +261,8 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
         assert client.get('/users/me',headers=peer_previous).status_code==(200 if port=='ORIGIN_PORT' else 401)
         peer=client.post('/auth/login',json={'username':fixture['peer_name'],'password':fixture['peer_password']}).raise_for_status().json()['access_token']
         peer_headers={'Authorization':'Bearer '+peer}
-        assert client.get('/users/me/dnd',headers=peer_headers).raise_for_status().json()['dnd_until']==fixture['dnd_until']
+        dnd=client.get('/users/me/dnd',headers=peer_headers).raise_for_status().json()
+        assert dnd['dnd_until']==fixture['dnd_until'] and dnd['dnd_schedule']==fixture['dnd_schedule']
         assert client.get(fixture['duplicate'],headers=peer_headers).status_code==404
         assert client.get(fixture['legacy'],headers=peer_headers).status_code==404
         assert client.post('/media/reuse',headers=peer_headers,json=hint).raise_for_status().json()=={'media':None}

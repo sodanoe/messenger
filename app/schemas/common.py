@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, WithJsonSchema
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, WithJsonSchema, model_validator
 
 # Match FastAPI's existing jsonable_encoder datetime representation, including
 # the timezone offset (+00:00 rather than changing existing strings to Z).
@@ -35,6 +35,18 @@ class WsTicketResponse(ApiResponse):
 NotificationLevel = Literal["all", "mentions", "off"]
 
 
+class DndSchedule(ApiResponse):
+    start_minute: int = Field(strict=True, ge=0, le=1439)
+    end_minute: int = Field(strict=True, ge=0, le=1439)
+    timezone: str = Field(strict=True, min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def different_endpoints(self):
+        if self.start_minute == self.end_minute:
+            raise ValueError("Quiet hours must not have identical start and end")
+        return self
+
+
 class UserProfileResponse(ApiResponse):
     id: int
     username: str
@@ -43,6 +55,7 @@ class UserProfileResponse(ApiResponse):
     notification_level: NotificationLevel | None = None
     dnd_until: IsoDateTime | None = None
     dnd_server_time: IsoDateTime | None = None
+    dnd_schedule: DndSchedule | None = None
     recovery_requested_at: IsoDateTime | None = None
     recovery_used_at: IsoDateTime | None = None
     recovery_pending: bool = False

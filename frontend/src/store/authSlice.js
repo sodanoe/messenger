@@ -1,6 +1,6 @@
 import { emptyChat } from './emptyChat';
 import { draftStorage } from '../utils/draftStorage';
-import { dndClockOffset } from '../utils/notificationPreferences';
+import { dndClockOffset, sameDndSchedule } from '../utils/notificationPreferences';
 
 // Проверяем только совпадение сессии между вкладками.
 // Подлинность токена и права доступа проверяет сервер.
@@ -38,6 +38,7 @@ export const authSlice = (set, get) => ({
   membershipRevision: 0,
   notificationRevision: 0,
   dndRevision: 0,
+  dndScheduleRevision: 0,
   refreshMembers: () => set(state => ({membershipRevision: state.membershipRevision + 1})),
   refreshContacts: () => set(state => ({contactRevision: state.contactRevision + 1})),
   refreshMentions: () => set(state => ({mentionRevision: state.mentionRevision + 1})),
@@ -68,6 +69,8 @@ export const authSlice = (set, get) => ({
       ...(me?.id === state.me?.id && me?.notification_level !== state.me?.notification_level ?
         {notificationRevision:state.notificationRevision+1} : {}),
       ...(sameAccountId && me?.dnd_until !== state.me?.dnd_until ? {dndRevision:state.dndRevision+1} : {}),
+      ...(sameAccountId && !sameDndSchedule(me?.dnd_schedule,state.me?.dnd_schedule) ?
+        {dndScheduleRevision:state.dndScheduleRevision+1} : {}),
     };
     if (!me?.id || me.id === state.me?.id) return profile;
     const stored = draftStorage.open(me.id);
@@ -98,6 +101,12 @@ export const authSlice = (set, get) => ({
     dndRevision:state.dndRevision + (state.me.dnd_until === data.dnd_until ? 0 : 1),
   } : state),
 
+  setScheduledDndPreference: data => set(state => state.me ? {
+    me:{...state.me,dnd_schedule:data.dnd_schedule,dnd_server_time:data.dnd_server_time,
+      dnd_clock_offset_ms:dndClockOffset(data.dnd_server_time)},
+    dndScheduleRevision:state.dndScheduleRevision + (sameDndSchedule(state.me.dnd_schedule,data.dnd_schedule) ? 0 : 1),
+  } : state),
+
   syncSession: () => {
     const { token, logout } = get();
     if (!token) return;
@@ -121,7 +130,7 @@ export const authSlice = (set, get) => ({
       drafts: {}, failedSends: {}, retries: {}, directDraftSends: {}, composerOperations: 0, readThrough: {}, threadDrafts: {},
       sessionVersion: state.sessionVersion + 1,
       chatVersion: state.chatVersion + 1,
-      token: null, me: null, isAdmin: false, adminWorkspaceOpen: false, filesVersion: 0, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0, notificationRevision:0, dndRevision:0,
+      token: null, me: null, isAdmin: false, adminWorkspaceOpen: false, filesVersion: 0, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0, notificationRevision:0, dndRevision:0, dndScheduleRevision:0,
       currentChat: null, onlineIds: null, chats: [], chatsLoaded:false,
       customEmojis: [], inputRef: null,
     }));

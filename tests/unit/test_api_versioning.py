@@ -198,8 +198,9 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
             ("/auth/ws/ticket", "post", "200"): "WsTicketResponse",
             ("/users/me", "get", "200"): "UserProfileResponse",
             ("/users/me", "patch", "200"): "UserProfileResponse",
-            ("/users/me/dnd", "get", "200"): "TemporaryDndResponse",
+            ("/users/me/dnd", "get", "200"): "DndPreferencesResponse",
             ("/users/me/dnd", "patch", "200"): "TemporaryDndResponse",
+            ("/users/me/dnd/schedule", "patch", "200"): "ScheduledDndResponse",
             ("/users/search", "get", "200"): "UserSearchResponse",
             ("/users/directory", "get", "200"): "UserDirectoryResponse",
             ("/users/me/avatar", "post", "201"): "AvatarUploadResponse",
@@ -238,13 +239,13 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         from app.models.contact import ContactStatus
         from fastapi.encoders import jsonable_encoder
 
-        user = SimpleNamespace(id=6, username="alice", last_seen=datetime(2026, 12, 25, tzinfo=UTC), show_last_seen=True, notification_level=None, dnd_until=None, is_admin=False, recovery_requested_at=datetime(2026, 12, 26, tzinfo=UTC), recovery_used_at=None)
+        user = SimpleNamespace(id=6, username="alice", last_seen=datetime(2026, 12, 25, tzinfo=UTC), show_last_seen=True, notification_level=None, dnd_until=None, dnd_schedule_start=None, dnd_schedule_end=None, dnd_schedule_timezone=None, is_admin=False, recovery_requested_at=datetime(2026, 12, 26, tzinfo=UTC), recovery_used_at=None)
         avatar = SimpleNamespace(id=7, path="/media/avatars/users/test.jpg")
         for target in (self.app, self.api_v1):
             target.dependency_overrides[get_current_user] = lambda: user
             self.addCleanup(target.dependency_overrides.pop, get_current_user, None)
         profile = {"id": user.id, "username": user.username, "last_seen": user.last_seen,
-                   "avatar_url": avatar.path, "avatar_id": avatar.id, "is_admin": False, "can_manage_roles": False, "status": "test", "show_last_seen": True, "notification_level": None, "dnd_until": None,
+                   "avatar_url": avatar.path, "avatar_id": avatar.id, "is_admin": False, "can_manage_roles": False, "status": "test", "show_last_seen": True, "notification_level": None, "dnd_until": None, "dnd_schedule": None,
                    "recovery_requested_at": user.recovery_requested_at, "recovery_used_at": None, "recovery_pending": True}
         search = [{"id": 8, "username": "bob", "avatar_url": None}]
         contacts = [{"id": 9, "contact_user_id": 8, "avatar_url": None, "username": "bob",

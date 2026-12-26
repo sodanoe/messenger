@@ -23,8 +23,11 @@ from app.schemas.identity import normalize_username
 from app.schemas.common import (
     AvatarResponse, AvatarUploadResponse, BlockedUserResponse, UserDirectoryResponse, UserProfileResponse, UserSearchResponse,
 )
-from app.schemas.notifications import NotificationPreferenceRequest, NotificationPreferenceResponse, TemporaryDndRequest, TemporaryDndResponse
-from app.services.notification_preferences import NotificationPreferences
+from app.schemas.notifications import (
+    DndPreferencesResponse, NotificationPreferenceRequest, NotificationPreferenceResponse,
+    ScheduledDndRequest, ScheduledDndResponse, TemporaryDndRequest, TemporaryDndResponse,
+)
+from app.services.notification_preferences import NotificationPreferences, user_schedule
 from app.services.avatar_service import AvatarService
 from app.services.contact_service import ContactService
 from app.services.user_service import UserService
@@ -68,6 +71,7 @@ async def get_me(
         "show_last_seen": current_user.show_last_seen,
         "notification_level": current_user.notification_level,
         "dnd_until": current_user.dnd_until,
+        "dnd_schedule": user_schedule(current_user),
         "dnd_server_time": datetime.now(timezone.utc),
         "recovery_requested_at": current_user.recovery_requested_at,
         "recovery_used_at": current_user.recovery_used_at,
@@ -119,10 +123,11 @@ async def update_notification_preference(
     return await NotificationPreferences(db).set_account(current_user.id, body.level, body.if_unset)
 
 
-@router.get("/me/dnd", response_model=TemporaryDndResponse)
+@router.get("/me/dnd", response_model=DndPreferencesResponse)
 async def get_temporary_dnd(response: Response, current_user: User = Depends(get_current_user)):
     response.headers["Cache-Control"] = "private, no-store"
-    return {"dnd_until": current_user.dnd_until, "dnd_server_time": datetime.now(timezone.utc)}
+    return {"dnd_until": current_user.dnd_until, "dnd_schedule": user_schedule(current_user),
+            "dnd_server_time": datetime.now(timezone.utc)}
 
 
 @router.patch("/me/dnd", response_model=TemporaryDndResponse)
@@ -133,6 +138,16 @@ async def update_temporary_dnd(
     await rate_limit(get_redis(), f"dnd:write:{current_user.id}", 20)
     response.headers["Cache-Control"] = "private, no-store"
     return await NotificationPreferences(db).set_temporary_dnd(current_user.id, body.minutes)
+
+
+@router.patch("/me/dnd/schedule", response_model=ScheduledDndResponse)
+async def update_dnd_schedule(
+    body: ScheduledDndRequest, response: Response,
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    await rate_limit(get_redis(), f"dnd:schedule:write:{current_user.id}", 20)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await NotificationPreferences(db).set_schedule(current_user.id, body.schedule)
 
 
 class ProfileUpdate(BaseModel):

@@ -1,5 +1,6 @@
 import { tr, useLanguage, setLanguage } from '../../i18n';
 import TemporaryDndSettings from './TemporaryDndSettings';
+import ScheduledDndSettings from './ScheduledDndSettings';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { notificationLevel } from '../../utils/notificationPreferences';
 import { setAccountNotifications } from '../../services/notificationPreferences';
@@ -362,6 +363,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, heade
                 </div>
                 <div className={styles.fieldHint}>{tr("На всех устройствах. Беззвучные чаты исключены из уведомлений, счётчики непрочитанных сохраняются.")}</div>
                 <TemporaryDndSettings />
+                <ScheduledDndSettings />
                 <div className={styles.settingRow}>
                   <span className={styles.settingLabel}>{tr("Браузерные уведомления")}</span>
                   {permission === 'default' ? <button className={styles.permissionBtn} type="button" onClick={requestPermission}>{tr("Разрешить")}</button>

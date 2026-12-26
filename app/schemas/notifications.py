@@ -1,7 +1,9 @@
 """Private account and membership notification settings."""
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from app.schemas.common import ApiResponse, IsoDateTime, NotificationLevel
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+
+from app.schemas.common import ApiResponse, DndSchedule, IsoDateTime, NotificationLevel
 
 
 class NotificationPreferenceRequest(BaseModel):
@@ -31,4 +33,31 @@ class TemporaryDndRequest(BaseModel):
 
 class TemporaryDndResponse(ApiResponse):
     dnd_until: IsoDateTime | None
+    dnd_server_time: IsoDateTime
+
+class DndPreferencesResponse(TemporaryDndResponse):
+    dnd_schedule: DndSchedule | None
+
+
+class ScheduledDndRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    schedule: DndSchedule | None
+
+    @field_validator("schedule")
+    @classmethod
+    def validate_timezone(cls, schedule):
+        if schedule is None:
+            return None
+        name = schedule.timezone
+        if (name != "UTC" and "/" not in name) or name.startswith(("posix/", "right/")):
+            raise ValueError("Choose an IANA time zone")
+        try:
+            ZoneInfo(name)
+        except (ValueError, ZoneInfoNotFoundError):
+            raise ValueError("Unknown IANA time zone") from None
+        return schedule
+
+
+class ScheduledDndResponse(ApiResponse):
+    dnd_schedule: DndSchedule | None
     dnd_server_time: IsoDateTime
