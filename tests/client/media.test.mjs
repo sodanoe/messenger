@@ -163,3 +163,63 @@ test('Emoji list is session-scoped, deduplicated and invalidated by a mutation',
   assert.equal((await refreshCustomEmojis()).length,0);
   assert.equal(env.get().customEmojis.length,0);
 });
+
+test('SHA hint hit sends JSON only, never multipart', async () => {
+  const {createHash} = await import('node:crypto');
+  const bytes = 'unchanged bytes';
+  const env = await setup((url, opts) => {
+    if (url === '/media/policy') return Response.json({max_upload_mb:20,max_upload_bytes:20*1024**2});
+    assert.equal(url, '/media/reuse');
+    const data = JSON.parse(opts.body);
+    assert.deepEqual(data, {kind:'file',raw_sha256:createHash('sha256').update(bytes).digest('hex'),
+      raw_size:bytes.length,original_name:'file.txt'});
+    return Response.json({media:{id:17,url:'/media/other.bin',size:bytes.length,original_name:'file.txt'}});
+  });
+  const {uploadMedia} = await env.load('services/api.js');
+  const result = await uploadMedia(new File([bytes],'file.txt',{type:'text/plain'}));
+  assert.equal(result.id,17);
+  assert.deepEqual(env.calls.map(c=>c.url),['/media/policy','/media/reuse']);
+});
+
+test('SHA hint miss and older API fall back to verified multipart; quota errors do not', async () => {
+  for (const [status, response, allow] of [[200,{media:null},true],[405,{},true],[413,{},false],[429,{},false]]) {
+    const env = await setup((url,opts)=>{
+      if (url === '/media/policy') return Response.json({max_upload_mb:20,max_upload_bytes:20*1024**2});
+      if (url === '/media/reuse') return Response.json(response,{status});
+      assert.equal(url,'/media/files');
+      assert.equal(opts.body.get('file').name,'file.txt');
+      return Response.json({id:9});
+    });
+    const {uploadMedia} = await env.load('services/api.js');
+    const task = uploadMedia(new File(['same'],'file.txt',{type:'text/plain'}));
+    if (allow) assert.equal((await task).id,9);
+    else await assert.rejects(task);
+    assert.equal(env.calls.length,allow?3:2);
+  }
+});
+
+test('SHA hint cancels when chat changes during slow local read', async () => {
+  const env = await setup(()=>{throw new Error('No network');});
+  const {uploadMedia} = await env.load('services/api.js');
+  const wait = Promise.withResolvers();
+  let current = true;
+  const task = uploadMedia({name:'file.txt',type:'text/plain',size:4,arrayBuffer:()=>wait.promise},
+    {max_upload_mb:20,max_upload_bytes:20*1024**2},()=>current);
+  current = false;
+  wait.resolve(new TextEncoder().encode('test').buffer);
+  await assert.rejects(task);
+  assert.equal(env.calls.length,0);
+});
+
+test('Plain HTTP without SubtleCrypto uploads directly rather than blocking attachments', async () => {
+  const env = await setup((url,opts)=>{
+    assert.equal(url,'/media/files');
+    assert.equal(opts.body.get('file').name,'file.txt');
+    return Response.json({id:9});
+  },{cryptoApi:{randomUUID:()=>crypto.randomUUID()}});
+  const {uploadMedia} = await env.load('services/api.js');
+  const media=await uploadMedia(new File(['same'],'file.txt',{type:'text/plain'}),
+    {max_upload_mb:20,max_upload_bytes:20*1024**2});
+  assert.equal(media.id,9);
+  assert.deepEqual(env.calls.map(c=>c.url),['/media/files']);
+});

@@ -9,7 +9,7 @@ from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
 from app.models.user import User
 from app.schemas.common import MediaResponse
-from app.schemas.storage import UploadPolicyResponse
+from app.schemas.storage import MediaReuseRequest, MediaReuseResponse, UploadPolicyResponse
 from app.services.media_policy import max_upload_mb
 from app.core.media_types import IMAGE_MIMES
 from app.services.media_access_service import MediaAccessService
@@ -37,6 +37,18 @@ async def upload_file(
 ):
     await rate_limit(get_redis(), f"media:upload-attempts:{current_user.id}", 120)
     return await MediaService(db).upload_file(current_user.id, file)
+
+
+@router.post("/reuse", response_model=MediaReuseResponse)
+async def reuse_media(
+    data: MediaReuseRequest, response: Response,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Reuse only an accessible upload owned by the authenticated user."""
+    await rate_limit(get_redis(), f"media:reuse-attempts:{current_user.id}", 120)
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"media": await MediaService(db).preflight_reuse(current_user.id, data)}
 
 
 @router.get("/policy", response_model=UploadPolicyResponse)

@@ -267,7 +267,7 @@ Presence is device leases in ZSET ws:online:{user_id} with 45-second expiration;
 2. Pillow in a separate two-thread pool decodes images, applies EXIF orientation, compresses/re-encodes: static to JPEG (MEDIA_MAX_SIZE, MEDIA_QUALITY); GIF to animated GIF under 500 frame/50 MP limits; HEIC/HEIF to JPEG via pillow-heif; avatars 512 px quality 85.
 3. Server SHA-256 of original bytes plus transform profile identify a reusable blob within one owner; known images skip re-encoding. New physical files are saved in MEDIA_DIR/blobs/YYYY/MM/DD/<uuid>.<ext>. Each logical row receives its own URL, name and lifetime; legacy physical paths remain unchanged.
 4. /media/{path} validates extension and permissions (see [Security](SECURITY.md)); Cache-Control: private, no-store. Ordinary file attachments including video pass permitted-type checks and are stored without transcoding.
-5. Reject quota excess. TTL may expire an old live attachment; remove physical file only after commit. The global quota is physical and per-user quota logical. A physical blob is deleted only after its last reference under row lock. Client preflight and video transcoding are planned separately.
+5. Reject quota excess. TTL may expire an old live attachment; remove physical file only after commit. The global quota is physical and per-user quota logical. A physical blob is deleted only after its last reference under row lock. Client preflight (0.9.52) hashes original bytes using WebCrypto on HTTPS/localhost and checks only accessible uploads owned by the account. A hit creates a new logical attachment. A miss or missing WebCrypto uses ordinary server-validated upload. Video transcoding is planned separately.
 
 ### 5.8 Contacts and groups
 
@@ -327,7 +327,7 @@ Standard logging covers WS start/stop, Pub/Sub reconnect, publication errors, me
 - Search is restricted to accessible history; bounded decryption without full-text index.
 - No push notifications when tab closed, no service-worker offline caching.
 - No general database message TTL; history grows. Attachment TTL and quota apply.
-- Cross-account filesystem deduplication, client SHA preflight, video transcoding, 2FA/TOTP/WebAuthn and email recovery are not implemented. See [Roadmap (Russian)](../ROADMAP.md).
+- Cross-account filesystem deduplication, video transcoding, 2FA/TOTP/WebAuthn and email recovery are not implemented. See [Roadmap (Russian)](../ROADMAP.md).
 - No CORS; frontend/API require same origin (or appropriate separate proxy configuration).
 - Login rate limit counts all attempts including successful ones, depends on trusted X-Forwarded-For settings.
 - Migrations are not applied automatically on deploy.

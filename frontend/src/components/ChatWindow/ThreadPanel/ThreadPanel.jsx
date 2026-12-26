@@ -300,7 +300,10 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       const policy = await checkUploadPolicy(file);
       const state = useAppStore.getState();
       if (!mounted.current || state.sessionVersion !== sessionVersion || state.chatVersion !== chatVersion) return;
-      const media = await uploadMedia(file, policy);
+      const media = await uploadMedia(file, policy, () => {
+        const live = useAppStore.getState();
+        return mounted.current && live.sessionVersion === sessionVersion && live.chatVersion === chatVersion;
+      });
       saveDraft({ media, retry: null });
     } catch (e) { if (mounted.current) toast.error(e.message); }
     finally { useAppStore.getState().endComposerOperation(sessionVersion); if (mounted.current) setUploading(false); }

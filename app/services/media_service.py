@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.redis_client import get_redis
+from app.core.rate_limit import rate_limit
+from app.schemas.storage import MediaReuseRequest
 from app.services.media_policy import max_upload_mb
 from app.repositories.media_repo import MediaRepository
 from app.repositories.media_blob_repo import MediaBlobRepository
@@ -70,21 +72,22 @@ class MediaService:
             logger.warning("Redis unavailable for bulk settings (%s)", type(e).__name__)
             return dict(keys_defaults)
 
+    async def _image_settings(self) -> tuple[int, int]:
+        values = await self._get_settings_bulk(
+            {"max_size": settings.MEDIA_MAX_SIZE, "quality": settings.MEDIA_QUALITY}
+        )
+        return values["max_size"], values["quality"]
+
+    @staticmethod
+    def _image_profile(mime_type: str, max_size: int, quality: int) -> str:
+        return profile_digest("image", IMAGE_PROFILE_VERSION, IMAGE_ENGINE, mime_type, max_size, quality)
+
     async def upload(self, user_id: int, file: UploadFile) -> dict:
         content, mime_type = await read_image(file, await max_upload_mb(get_redis()))
-        # One MGET for the actual active image settings.
-        _s = await self._get_settings_bulk(
-            {
-                "max_size": settings.MEDIA_MAX_SIZE,
-                "quality": settings.MEDIA_QUALITY,
-            }
-        )
-        max_size = _s["max_size"]
-        quality = _s["quality"]
-
+        max_size, quality = await self._image_settings()
         fingerprint = Fingerprint(
             await asyncio.to_thread(digest, content), len(content),
-            profile_digest("image", IMAGE_PROFILE_VERSION, IMAGE_ENGINE, mime_type, max_size, quality),
+            self._image_profile(mime_type, max_size, quality),
         )
         original_name = (file.filename or "unknown")[:256]
 
@@ -131,14 +134,56 @@ class MediaService:
         )
         return await self._store(user_id, fingerprint, content, FILE_EXTENSION, name)
 
+    async def preflight_reuse(self, user_id: int, data: MediaReuseRequest) -> dict | None:
+        max_mb = await max_upload_mb(get_redis())
+        if data.raw_size > max_mb * 1024**2:
+            raise HTTPException(413, f"File too large. Max {max_mb}MB")
+        if data.kind == "image":
+            max_size, quality = await self._image_settings()
+            profile = self._image_profile(data.image_mime, max_size, quality)
+            original_name = (data.original_name or "unknown")[:256]
+        else:
+            original_name = attachment_name(data.original_name)
+            profile = profile_digest("file", FILE_PROFILE_VERSION, Path(original_name).suffix.lower())
+        fingerprint = Fingerprint(data.raw_sha256, data.raw_size, profile)
+
+        # Unknown hashes are the common first-upload case. Do not serialize
+        # misses behind the storage lock held by another account's upload.
+        preliminary = await self.blobs.find(user_id, fingerprint.raw_sha256, fingerprint.profile)
+        possible = preliminary is not None and preliminary.raw_size == data.raw_size
+        await self.db.rollback()
+        if not possible:
+            return None
+
+        await self._lock_owner(user_id)
+        blob = await self.blobs.find(user_id, fingerprint.raw_sha256, fingerprint.profile)
+        # A miss, a wrong size, an inaccessible own upload, and another
+        # account's hash are indistinguishable. Client SHA is only a hint to
+        # reuse already-validated bytes; never creates a new physical file.
+        if (blob is None or blob.raw_size != data.raw_size
+                or not await self.blobs.lock_accessible_source(blob.id, user_id)):
+            await self.db.rollback()
+            return None
+        locked = await self.blobs.find(user_id, fingerprint.raw_sha256, fingerprint.profile, lock=True)
+        if locked is None or locked.id != blob.id:
+            await self.db.rollback()
+            return None
+        # A hit uses the same upload budget as new multipart uploads; misses
+        # are bounded by a separate preflight budget.
+        await rate_limit(get_redis(), f"media:upload-attempts:{user_id}", 120)
+        return await self._reuse_locked(user_id, locked, fingerprint, original_name)
+
     @staticmethod
     def _logical_url(ext: str) -> str:
         return f"/media/{datetime.now():%Y/%m/%d}/{uuid.uuid4().hex}{ext}"
 
-    async def _lock_blob(self, user_id: int, fingerprint: Fingerprint) -> MediaBlob | None:
+    async def _lock_owner(self, user_id: int) -> None:
         await lock_media_storage(self.db)
         if not await self.blobs.lock_active_owner(user_id):
             raise HTTPException(401, "User not found")
+
+    async def _lock_blob(self, user_id: int, fingerprint: Fingerprint) -> MediaBlob | None:
+        await self._lock_owner(user_id)
         return await self.blobs.find(user_id, fingerprint.raw_sha256, fingerprint.profile, lock=True)
 
     def _verify_blob_file(self, blob: MediaBlob) -> None:

@@ -1,7 +1,9 @@
 """Administrative storage aggregates and bounded upload policy."""
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
 
-from app.schemas.common import ApiResponse, IsoDateTime
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.common import ApiResponse, IsoDateTime, MediaResponse
 
 
 class UploadPolicyResponse(ApiResponse):
@@ -13,6 +15,25 @@ class UploadPolicyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # Required nullable field: null explicitly resets the operator override.
     max_upload_mb: int | None = Field(strict=True, ge=1)
+
+
+class MediaReuseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["image", "file"]
+    raw_sha256: str = Field(pattern=r"^[a-f0-9]{64}$", min_length=64, max_length=64)
+    raw_size: int = Field(strict=True, ge=1)
+    original_name: str = Field(max_length=1024)
+    image_mime: Literal["image/jpeg", "image/png", "image/gif", "image/webp", "image/heic"] | None = None
+
+    @model_validator(mode="after")
+    def mime_matches_kind(self):
+        if (self.kind == "image") != (self.image_mime is not None):
+            raise ValueError("An image MIME hint is required only for images")
+        return self
+
+
+class MediaReuseResponse(ApiResponse):
+    media: MediaResponse | None
 
 
 class StorageSample(ApiResponse):

@@ -127,7 +127,7 @@ Only the session state is synchronized across browser tabs via storage events; t
 ### Limitations
 
 - No antivirus scanning. The distributed Nginx templates include SPA CSP; external installations must configure it explicitly.
-- Attachment deduplication stays within one account: server SHA-256, independent logical ACL, no direct physical blob routes, deletion after the last reference. Hashes are not exposed by the API.
+- Attachment deduplication stays within one account: server SHA-256, independent logical ACL, no direct physical blob routes, deletion after the last reference. Server hashes are not exposed by the API. SHA preflight accepts a client hint and returns the same miss for another account’s, inaccessible or nonexistent upload. A hit consumes the shared upload rate budget and per-user logical quota; ACL is rechecked under row locks.
 - Media is not encrypted at rest by the application; protect it via filesystem permissions and disk encryption.
 - Public `/media/emojis/*` is intentionally anonymous.
 - Protected client images use Blob URLs, cached only in memory for the current session, not HTTP cache, Cache Storage or localStorage. Unused URLs are retained at most 60 seconds under count/size limits and revoked at logout. Files already viewed cannot be retroactively revoked.

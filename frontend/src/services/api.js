@@ -1,6 +1,7 @@
 import { tr } from '../i18n';
 import { API_BASE } from '../config';
 import useAppStore, { sameSession } from '../store/useAppStore';
+import { mediaFingerprint } from './mediaFingerprint';
 
 const refreshes = new Map();
 let pendingLogout = null;
@@ -142,15 +143,36 @@ export async function checkUploadPolicy(file) {
   return validateUploadPolicy(file, await api('/media/policy'));
 }
 
-export function uploadMedia(file, knownPolicy = null) {
+export function uploadMedia(file, knownPolicy = null, isCurrent = () => true) {
   const {sessionVersion} = useAppStore.getState();
-  const upload = () => {
+  const guard = () => {
     checkSession(sessionVersion);
-    return uploadFile(isImageUpload(file) ? '/media/upload' : '/media/files', file);
+    if (!isCurrent()) throw new Error(tr("Загрузка отменена"));
+  };
+  const upload = async () => {
+    guard();
+    const image = isImageUpload(file);
+    const hint = await mediaFingerprint(file, image);
+    guard();
+    if (hint !== null) {
+      let result;
+      try {
+        result = await api('/media/reuse', 'POST', hint);
+      } catch (error) {
+        // Old API deployments can explicitly lack the endpoint. Do not retry
+        // network/authorization/quota errors as multipart: the POST outcome
+        // may be uncertain, or the same quota would be violated.
+        if (![404,405,501].includes(error.status)) throw error;
+        result = {media:null};
+      }
+      guard();
+      if (result?.media) return result.media;
+      if (result?.media !== null) throw new Error(tr("Некорректный ответ сервера"));
+    }
+    guard();
+    return uploadFile(image ? '/media/upload' : '/media/files', file);
   };
   if (knownPolicy !== null) {
-    // The composer has already checked its chat/session after preflight.
-    // Avoid yielding again before api captures that session.
     validateUploadPolicy(file, knownPolicy);
     return upload();
   }

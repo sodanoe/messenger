@@ -272,6 +272,8 @@ const english = {
   "Автор сообщения": "Message author",
   "С даты": "From date",
   "По дату": "Through date",
+  "Некорректный ответ сервера": "Invalid server response",
+  "Загрузка отменена": "Upload cancelled",
   "Вложения на диске": "Attachments on disk",
   "Логический объём вложений": "Logical attachment size",
   "Сэкономлено дедупликацией": "Saved by deduplication",

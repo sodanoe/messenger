@@ -41,14 +41,16 @@ def main():
                 member=sign_in(browser,alice,errors)
                 member.locator("aside").get_by_text("Storage QA",exact=True).click()
                 uploads=[]
-                member.on("request",lambda req: uploads.append(req.url) if req.method=="POST" and req.url.endswith("/media/files") else None)
+                member.on("request",lambda req: uploads.append(req.url.rsplit("/", 1)[-1]) if req.method=="POST" and req.url.endswith(("/media/files", "/media/reuse")) else None)
                 file=member.locator(".chat-area input[type=file]")
                 file.set_input_files({"name":"too-large.txt","mimeType":"text/plain","buffer":b"x"*(1024**2+1)})
                 expect(member.get_by_text("Файл слишком большой (макс 1 MiB)",exact=False)).to_be_visible()
                 assert not uploads,uploads
-                file.set_input_files({"name":"within-limit.txt","mimeType":"text/plain","buffer":b"safe synthetic text"})
+                with member.expect_response(lambda res: res.request.method=="POST" and res.url.endswith("/media/files")) as transferred:
+                    file.set_input_files({"name":"within-limit.txt","mimeType":"text/plain","buffer":b"safe synthetic text"})
+                assert transferred.value.status==200
                 expect(member.get_by_text("within-limit.txt",exact=False)).to_be_visible()
-                assert len(uploads)==1,uploads
+                assert uploads==["reuse","files"],uploads
                 assert not errors,errors
                 print("PASS: mobile storage metrics and primary policy editor, oversized file does not reach upload, valid file succeeds")
             finally:

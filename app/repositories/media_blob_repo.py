@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.media_blob import MediaBlob
 from app.models.media_file import MediaFile
+from app.models.chat import ChatMember, ChatMessage
 from app.models.user import User
 
 
@@ -26,6 +27,24 @@ class MediaBlobRepository:
             select(User.id).where(User.id == owner_id, User.is_active.is_(True), User.is_bot.is_(False))
             .with_for_update(read=True)
         ) is not None
+
+    async def lock_accessible_source(self, blob_id: int, owner_id: int) -> bool:
+        # Match the ordinary media ACL, but restrict use to uploads originally
+        # belonging to this account. Lock the logical source before the blob
+        # row, in the same order as cleanup, then recheck in a fresh statement.
+        visible = (
+            select(ChatMessage.id).join(ChatMember, ChatMember.chat_id == ChatMessage.chat_id)
+            .where(ChatMessage.media_id == MediaFile.id, ChatMessage.is_deleted.is_(False),
+                   ChatMember.user_id == owner_id).exists()
+        )
+        unattached = ~select(ChatMessage.id).where(ChatMessage.media_id == MediaFile.id).exists()
+        predicate = (MediaFile.blob_id == blob_id, MediaFile.uploader_id == owner_id, visible | unattached)
+        source = await self.db.scalar(
+            select(MediaFile.id).where(*predicate).order_by(MediaFile.id).limit(1).with_for_update(read=True)
+        )
+        if source is None:
+            return False
+        return await self.db.scalar(select(MediaFile.id).where(MediaFile.id == source, *predicate)) is not None
 
     async def create(self, **fields) -> MediaBlob:
         blob = MediaBlob(**fields)

@@ -24,7 +24,7 @@ export function mockToken(sub, sid, exp = 1) {
   return 'mock.' + Buffer.from(JSON.stringify({ sub, sid, exp })).toString('base64url') + '.test';
 }
 
-export async function setup(respond) {
+export async function setup(respond, {cryptoApi = crypto} = {}) {
   const root = resolve('frontend/src');
   const storage = new Map();
   const calls = [];
@@ -49,7 +49,7 @@ export async function setup(respond) {
     }
   }
   const context = vm.createContext({
-    crypto, atob, AbortSignal, FileReader: MockReader,
+    crypto: cryptoApi, atob, AbortSignal, FileReader: MockReader,
     console, Blob, FormData, File, Response, Headers, AbortController, URLSearchParams,
     setTimeout, clearTimeout, setInterval, clearInterval,
     WebSocket: MockSocket,

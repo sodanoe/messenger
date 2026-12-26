@@ -27,7 +27,7 @@ async function handleFile(file) {
     if (!isCurrent()) return;
     staged = true;
     setPendingMedia({ id: null, url: null, previewUrl, original_name: file.name, size: file.size });
-    const data = await uploadMedia(file, policy);
+    const data = await uploadMedia(file, policy, isCurrent);
     if (isCurrent()) setPendingMedia({ ...data, previewUrl });
   } catch (e) {
     if (!isCurrent()) return;

@@ -18,6 +18,8 @@ def exercise(browser, alice, bob, a, bid):
         second.locator('aside').get_by_text('File UI',exact=True).click()
         file = {'name':'test-note.txt','mimeType':'text/plain','buffer':b'private attachment proof'}
         downloads = []
+        uploads = []
+        first.on("request", lambda r: uploads.append(r.url.rsplit("/", 1)[-1]) if r.method == "POST" and r.url.endswith(("/media/reuse", "/media/files")) else None)
         second.on('request',lambda r: downloads.append(r.url) if r.url.endswith('.bin') else None)
         first.locator('.chat-area input[type=file]').set_input_files(file)
         expect(first.get_by_text('test-note.txt',exact=False)).to_be_visible()
@@ -35,14 +37,19 @@ def exercise(browser, alice, bob, a, bid):
         root = next(m for m in call(path+'/messages?mark_read=false',a,'GET')['messages'] if m['content']=='File message')
         first.locator(f'[data-msg-id="{root["id"]}"]').get_by_title('Ответить в треде').click()
         panel = first.locator('section[aria-label="Треды"]')
-        panel.locator('input[type=file]').set_input_files({'name':'thread-note.txt','mimeType':'text/plain','buffer':b'thread file'})
+        panel.locator('input[type=file]').set_input_files({'name':'thread-note.txt','mimeType':'text/plain','buffer':file['buffer']})
         expect(panel.get_by_text('thread-note.txt',exact=True)).to_be_visible()
         panel.get_by_role('button',name='Отправить',exact=True).click()
         expect(panel.get_by_role('button',name='Скачать thread-note.txt')).to_be_visible()
+        assert uploads == ["reuse","files","reuse"], uploads
+        with first.expect_download() as second_download:
+            panel.get_by_role('button',name='Скачать thread-note.txt').click()
+        assert second_download.value.suggested_filename == "thread-note.txt"
+        assert second_download.value.path().read_bytes() == file["buffer"]
         assert not errors, errors
         first.close()
         second.close()
-        print('PASS: timeline and thread upload, private download, no automatic file fetch')
+        print('PASS: timeline and thread upload, repeat sends SHA hint only, separate file names, private download, no automatic file fetch')
     finally:
         call(path,a,'DELETE')
 

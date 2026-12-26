@@ -560,6 +560,16 @@ General attachment upload, same file field, response, limits and quotas. PDF, UT
 
 History, reply, threads, REST send/change and WS events for ordinary files include attachment:{"url":"/media/…bin","name":"report.pdf","size":12345}; legacy media_url retained. Gallery images only; image processing and cache remain unchanged.
 
+### POST /media/reuse (0.9.52)
+
+Authenticated SHA-256 preflight for original bytes; no file body. JSON:
+
+```json
+{"kind":"file","raw_sha256":"<64 lowercase hex characters>","raw_size":12345,"original_name":"report.pdf"}
+```
+
+For kind image, also provide image_mime: image/jpeg, image/png, image/gif, image/webp or image/heic (canonical MIME from signature). File kind omits MIME; filename extension is validated. raw_size is a positive integer under the active upload cap. 200 {"media":null} for a miss, mismatched profile/size, another user's or inaccessible upload; a hit returns {"media":{...}} with the multipart response contract and a new logical attachment record. Cache-Control: private, no-store. Only previously uploaded and currently accessible content owned by the account is eligible; client SHA is a hint and never creates new bytes. Browsers without WebCrypto (plain HTTP LAN), misses or older servers lacking the route use multipart; the server computes SHA itself. 120 lookups/min per account; a hit also counts against the shared upload rate budget and logical quota. 413 limit/quota, 415 unsupported type, 422 invalid payload, 429 throttled, 503 stored attachment unavailable. Uncertain network errors do not automatically retry with multipart.
+
 ### GET /media/{path}
 
 Serves file. Bearer required except public static /media/emojis/*. ACL:
@@ -571,7 +581,7 @@ Serves file. Bearer required except public static /media/emojis/*. ACL:
 | /media/avatars/chats/... | Chat member |
 | /media/emojis/... | Public |
 
-After last live message reference removed, attachment reclaimed in DB/disk. Reused attachments retained while referenced, subject to general TTL. Unattached expiration MEDIA_UNATTACHED_TTL_HOURS (24h); general MEDIA_TTL_DAYS (365d) applies to older attached files too, separate from orphan detection. Protected response Cache-Control: private, no-store and X-Content-Type-Options: nosniff.
+After the last live message reference is removed, its logical attachment is reclaimed. Physical blob deletion is deferred until the last logical reference; independent attachments remain, subject to general TTL. Physical /media/blobs/* paths are not public API URLs. Unattached expiration MEDIA_UNATTACHED_TTL_HOURS (24h); general MEDIA_TTL_DAYS (365d) applies to older attached files too, separate from orphan detection. Protected response Cache-Control: private, no-store and X-Content-Type-Options: nosniff.
 
 ## 10. Custom stickers
 
