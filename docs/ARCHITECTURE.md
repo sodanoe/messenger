@@ -40,8 +40,8 @@ flowchart LR
         BG[Фоновые задачи<br/>Pub/Sub listener, cleanup]
     end
 
-    PG[(PostgreSQL 16)]
-    RD[(Redis 7)]
+    PG[(PostgreSQL 19.0)]
+    RD[(Redis 8.12.2)]
     FS[(Каталог медиа)]
 
     SPA -->|HTTPS / WSS| NG
@@ -65,8 +65,8 @@ flowchart LR
 | FastAPI | Python 3.15 | HTTP API, валидация, авторизация, WebSocket |
 | Services | Python | Бизнес-логика, транзакции, публикация событий |
 | Repositories | SQLAlchemy async | Доступ к PostgreSQL, блокировки, запросы |
-| PostgreSQL 16 | — | Пользователи, чаты, сообщения, реакции, доставка, прочтение |
-| Redis 7 | — | Pub/Sub, presence, сессии, offline-inbox, настройки медиа |
+| PostgreSQL 19.0 | — | Пользователи, чаты, сообщения, реакции, доставка, прочтение |
+| Redis 8.12.2 | — | Pub/Sub, presence, сессии, offline-inbox, настройки медиа |
 | Каталог медиа | Файловая система | Обработанные изображения, обычные файловые вложения, аватары, стикеры |
 | Nginx | — | TLS, статика SPA, прокси HTTP/WS, ограничение тела запроса |
 

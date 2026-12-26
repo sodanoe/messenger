@@ -2,6 +2,10 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/DEPLOYMENT.md) ([local](../DEPLOYMENT.md))
 
+> **PostgreSQL 16 → 19.0 and Redis 7 → 8.12.2.** The new Compose definitions use distinct `pg19_data` and `redis8_data` volumes (the VPS config uses `pg19_data_v2` and `redis8_data_v2` to retain the first staged copy); PostgreSQL 19 mounts the parent `/var/lib/postgresql`. Do not launch the new Compose in an existing VPS project until an approved maintenance window, stopped writes, verified logical DB/Redis and media backup, restore in new volumes, and readiness checks. For standalone installations, back up using the previous release and restore with the new release into a **new** project. Retain the old volumes/images/configuration; do not delete them. Restoration requires re-login and reissuance of recovery codes, tokens and webhooks; outgoing deliveries are cancelled. Rollback to the old stack is possible before new writes. Redis 8 offers AGPLv3, RSALv2 or SSPLv1 alternatives: [licensing](https://redis.io/legal/licenses/).
+
+Engine images are built locally with `bash deploy/engines/build.sh` from immutable official digests with patched Alpine packages. PostgreSQL uses vetted `su-exec 0.3+` for privilege dropping rather than the outdated Go gosu binary. Standalone installation prepares them automatically; on a VPS run the command in the source checkout before starting the new Compose. These local tags are never pulled from an external registry. Export the built images for offline installation. Existing engine layers are refreshed separately with a backup and controlled db/redis restart.
+
 ## Self-hosted: a complete standalone stack
 
 New installations do not require a separate VPS script, Nginx, Node.js or Python on the host. You need Docker Engine, Compose v2 with `up --wait`, Bash, curl, and openssl.
@@ -64,7 +68,7 @@ On a connected machine with the same processor architecture, in the intended com
 
 ```bash
 bash install.sh --prepare-images
-docker save postgres:16-alpine redis:7-alpine messenger-selfhost-api:local messenger-selfhost-web:local | gzip > messenger-images.tar.gz
+docker save messenger-postgres:19.0-r1 messenger-redis:8.12.2-r1 messenger-selfhost-api:local messenger-selfhost-web:local | gzip > messenger-images.tar.gz
 sha256sum messenger-images.tar.gz > messenger-images.tar.gz.sha256
 ```
 
@@ -91,8 +95,8 @@ Nginx (TLS, статика SPA, прокси)
    ▼
 Docker Compose
    ├── app    (FastAPI + Uvicorn, образ messenger-backend)
-   ├── db     (PostgreSQL 16, без публикации порта)
-   └── redis  (Redis 7, только 127.0.0.1)
+   ├── db     (PostgreSQL 19.0, без публикации порта)
+   └── redis  (Redis 8.12.2, только 127.0.0.1)
 ```
 
 Media is a host bind mount. PostgreSQL does not publish a port; Redis and API publish only to loopback (`127.0.0.1:6379` and `127.0.0.1:8000`). Only Nginx should be reachable externally.

@@ -1,6 +1,7 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: messenger-postgres:19.0-r1
+    pull_policy: never
     command: >
       postgres
       -c listen_addresses='*'
@@ -12,7 +13,7 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      - pg19_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -20,12 +21,14 @@ services:
       retries: 5
 
   redis:
-    image: redis:7-alpine
+    image: messenger-redis:8.12.2-r1
+    pull_policy: never
+    command: ["redis-server", "--appendonly", "yes"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
-      - redis_data:/data
+      - redis8_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -33,5 +36,5 @@ services:
       retries: 5
 
 volumes:
-  pg_data:
-  redis_data:
+  pg19_data:
+  redis8_data:

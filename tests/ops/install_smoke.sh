@@ -13,7 +13,9 @@ export MESSENGER_PORT
 MESSENGER_PORT=$("$python" -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 export ADMIN_PASSWORD
 ADMIN_PASSWORD=$(openssl rand -hex 16)
+legacy_volume="${MESSENGER_PROJECT}_db_data"
 cleanup() {
+    docker volume rm "$legacy_volume" >/dev/null 2>&1 || true
     if [[ -f "$MESSENGER_ENV_FILE" ]]; then
         if ! docker compose --project-name "$MESSENGER_PROJECT" --env-file "$MESSENGER_ENV_FILE" -f deploy/selfhost/compose.yml down -v --remove-orphans; then
             printf 'Cleanup failed; isolated project: %s, env: %s\n' "$MESSENGER_PROJECT" "$MESSENGER_ENV_FILE" >&2
@@ -25,12 +27,27 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# A legacy volume must cause a pre-start failure, not an empty new database.
+docker volume create "$legacy_volume" >/dev/null
+if bash install.sh --offline; then
+    echo 'FAIL: old-major install guard allowed an unsafe install' >&2; exit 1
+fi
+[[ ! -e "$MESSENGER_ENV_FILE" ]]
+for volume in pg19_data redis8_data; do
+    if docker volume inspect "${MESSENGER_PROJECT}_$volume" >/dev/null 2>&1; then
+        echo 'FAIL: old-major install created empty new volume' >&2; exit 1
+    fi
+done
+docker volume rm "$legacy_volume" >/dev/null
+echo 'PASS: old-major install refused before creating any new resources'
 bash install.sh --prepare-images
 bash install.sh --offline
 compose=(docker compose --project-name "$MESSENGER_PROJECT" --env-file "$MESSENGER_ENV_FILE" -f deploy/selfhost/compose.yml)
 [[ "$("${compose[@]}" exec -T web id -u)" != 0 ]]
 "${compose[@]}" exec -T web nginx -t
 printf 'PASS: standalone Nginx runs without root and has valid configuration\n'
+"${compose[@]}" exec -T app sh -c 'test -s /app/LICENSE && test -s /app/THIRD_PARTY_NOTICES.md'
+
 "$python" - <<'PY'
 import json
 import os
@@ -88,6 +105,12 @@ except urllib.error.HTTPError as error:
 else:
     raise AssertionError('Missing hashed asset must not return the SPA')
 print('PASS: SPA CSP and privacy headers, immutable JS assets, version no-store, missing asset 404')
+assert b'Sergey Nogin (sodanoe)' in fetch('/LICENSE.txt')
+notices = fetch('/THIRD_PARTY_NOTICES.txt')
+assert b'react@' in notices and b'format@0.2.2' in notices and b'highlightjs-vue@1.0.0' in notices
+assert b'vite@' in notices and b'rolldown@' in notices
+print('PASS: distributed project license and third-party frontend notices')
+
 assert json.loads(fetch('/health/ready'))['status'] == 'ready'
 for route in ('/saved/', '/threads/following', '/api/v1/saved/', '/api/v1/threads/following'):
     try:

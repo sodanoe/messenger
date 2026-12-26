@@ -2,7 +2,7 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/DATA_MODEL.md) ([local](../DATA_MODEL.md))
 
-Current at 0.9.69, schema `44_video_posters`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
+Current at 0.9.69, schema `44_video_posters`. PostgreSQL 19.0 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
 
 ## 1. ER diagram (main relationships)
 

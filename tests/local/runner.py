@@ -23,9 +23,10 @@ from tests.local.guard import require_local_qa
 
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON = sys.executable
-POSTGRES_IMAGE = "postgres:16-alpine"
-REDIS_IMAGE = "redis:7-alpine"
+POSTGRES_IMAGE = "messenger-postgres:19.0-r1"
+REDIS_IMAGE = "messenger-redis:8.12.2-r1"
 PROFILES = ("smoke", "fast", "browser", "extended", "coverage", "schema", "ops", "faults", "load", "browser-matrix", "upgrade", "security", "mutation")
+COPY_ROOT_FILES = {"LICENSE", "THIRD_PARTY_NOTICES.md"}
 COPY_DIRS = {"app", "alembic", "frontend", "tests", "docs", "examples", "deploy", ".github"}
 OPENER = build_opener(ProxyHandler({}))
 
@@ -38,7 +39,7 @@ def snapshot(repo: Path, destination: Path) -> None:
     ).decode().split("\0")) - {""}
     for name in sorted(tracked | new):
         path = Path(name)
-        if path.is_absolute() or ".." in path.parts or (name in new and path.parts[0] not in COPY_DIRS):
+        if path.is_absolute() or ".." in path.parts or (name in new and name not in COPY_ROOT_FILES and path.parts[0] not in COPY_DIRS):
             continue
         if any(part in {".env", ".venv", "node_modules", ".git", ".codex", ".aws"} for part in path.parts):
             continue
@@ -143,6 +144,7 @@ def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int,
     containers, processes, logs, sockets = [], [], [], []
     denv = docker_environment()
     docker(denv, "info", "--format", "{{.Name}}")
+    run(["bash", "deploy/engines/build.sh", "--if-missing"], source, denv, results / "engine-build.log")
     prefix = "messenger-local-qa-" + secrets.token_hex(8)
     password = secrets.token_hex(24)
     nonce = secrets.token_hex(32)
@@ -171,7 +173,7 @@ def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int,
                                         "-e", f"POSTGRES_PASSWORD={password}"]),
             ("redis", REDIS_IMAGE, 6379, []),
         ):
-            cid = docker(denv, "run", "--rm", "-d", "--name", f"{prefix}-{name}", "--label",
+            cid = docker(denv, "run", "--rm", "-d", "--pull", "never", "--name", f"{prefix}-{name}", "--label",
                          f"org.messenger.local-qa={prefix}", "-p", f"127.0.0.1::{port}", *args, image)
             containers.append(cid)
         db_port = published_port(denv, containers[0], 5432)

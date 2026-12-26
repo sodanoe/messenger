@@ -457,6 +457,8 @@ const english = {
   "О приложении": "About",
   "Версия и история изменений": "Version and release history",
   "История версий": "Release history",
+  "и соавторы": "and contributors",
+  "Лицензии сторонних компонентов": "Third-party licenses",
   "Ещё версии": "More releases",
   "Добавлено": "Added",
   "Изменено": "Changed",

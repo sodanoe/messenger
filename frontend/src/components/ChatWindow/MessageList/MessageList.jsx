@@ -19,7 +19,7 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
   const loading = useRef(null);
   useEffect(() => () => { loading.current?.abort(); loading.current=null; }, []);
   const tailRequest = useAppStore(s => s.tailRequest);
-  const { wrapRef, itemsRef, away, before, after, visibleRows, scroll, tail, jump, highlight } =
+  const { wrapRef, itemsRef, away, before, after, visibleRows, scroll, noteUserScroll, tail, jump, highlight } =
     useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNonce);
   const latest = messages.at(-1);
   const id = latest?.id;
@@ -111,6 +111,13 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
   return (
     <div className={styles.viewport}>
       <div ref={wrapRef} className={styles.wrap} onScroll={onScroll}
+        onWheel={event => { if (event.deltaY) noteUserScroll(); }}
+        onTouchMove={noteUserScroll}
+        onPointerDown={event => { if (event.target === event.currentTarget) noteUserScroll(); }}
+        onKeyDown={event => {
+          if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key) &&
+              !event.target.closest?.('button,a,input,textarea,select,video,[contenteditable]')) noteUserScroll();
+        }}
         data-message-scroll="" data-loaded={messages.length}>
         {hasMore && (
           <button type="button" className={styles.loadingMore} onClick={loadMore}>

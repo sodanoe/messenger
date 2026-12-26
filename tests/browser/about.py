@@ -23,6 +23,13 @@ def main():
                 menu.click()
                 panel = page.get_by_role("region", name="О приложении", exact=True)
                 expect(panel).to_be_visible()
+                expect(panel.get_by_role("link", name="MIT", exact=True)).to_have_attribute("href", "/LICENSE.txt")
+                expect(panel.get_by_role("link", name="Лицензии сторонних компонентов")).to_have_attribute("href", "/THIRD_PARTY_NOTICES.txt")
+                license_text = httpx.get(WEB + "/LICENSE.txt", timeout=10).raise_for_status().text
+                notice_text = httpx.get(WEB + "/THIRD_PARTY_NOTICES.txt", timeout=10).raise_for_status().text
+                assert "MIT License" in license_text and "Sergey Nogin (sodanoe)" in license_text
+                assert "react@" in notice_text and "format@0.2.2" in notice_text and "highlightjs-vue@1.0.0" in notice_text
+                assert "vite@" in notice_text and "rolldown@" in notice_text
                 expect(panel.locator("[data-release-version]")).to_have_attribute("data-release-version", release["version"])
                 expect(panel.locator("[data-build-version]")).to_have_attribute("data-build-version", release["commit"])
                 entries = panel.locator("details")

@@ -54,8 +54,8 @@ A self-hosted messenger built with FastAPI and React: private and group chats, i
 | Layer | Technologies |
 |---|---|
 | Backend | Python 3.15, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic 2 |
-| Database | PostgreSQL 16 |
-| Cache and Pub/Sub | Redis 7 |
+| Database | PostgreSQL 19.0 |
+| Cache and Pub/Sub | Redis 8.12.2 |
 | Real-time delivery | WebSocket + Redis Pub/Sub |
 | Authentication | JWT (HS256), refresh cookie, bcrypt |
 | Encryption | AES-256-GCM (server-side) |
@@ -113,7 +113,9 @@ npm run dev -- --host 127.0.0.1
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and sign in as the administrator (default: `admin`). Interactive API v1 documentation is available at [http://127.0.0.1:8000/api/v1/docs](http://127.0.0.1:8000/api/v1/docs). Create an invite in the admin panel to register a second user.
 
-If PostgreSQL 16 and Redis 7 are already running locally, configure `.env` using `.env.example`, then run:
+**Existing installations:** do not run the new Compose definitions over a PostgreSQL 16 / Redis 7 project. Create a verified logical backup with the previous release, then restore into a fresh isolated project. Old volumes must be retained for rollback.
+
+If PostgreSQL 19.0 and Redis 8.12.2 are already running locally, configure `.env` using `.env.example`, then run:
 
 ```bash
 bash setup_local.sh --existing-services
@@ -234,4 +236,4 @@ See [Security](docs/en/SECURITY.md) for known limitations and recommendations be
 
 ## License
 
-The project's licensing terms have not yet been confirmed by the owner; there is no separate LICENSE file. See the [Roadmap](docs/en/ROADMAP.md).
+Project code is available under the [MIT License](LICENSE), copyright Sergey Nogin (sodanoe) and contributors. Third-party components retain their own licenses; see [Third-party notices](THIRD_PARTY_NOTICES.md).

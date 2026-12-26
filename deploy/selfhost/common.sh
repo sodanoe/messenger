@@ -17,6 +17,20 @@ check_docker() {
     docker info >/dev/null 2>&1 || fail 'Нет доступа к Docker Engine'
 }
 
+
+guard_legacy_engines() {
+    # Old volumes must never silently open as empty new-major databases.
+    # Preserve them and use the old release's backup into a NEW project.
+    local volume found
+    for volume in db_data pg_data redis_data; do
+        if docker volume inspect "${MESSENGER_PROJECT}_$volume" >/dev/null 2>&1; then
+            fail "Обнаружен старый том ${MESSENGER_PROJECT}_$volume. Не удаляйте его: сделайте бэкап старой версией и восстановите в новом проекте PostgreSQL 19/Redis 8."
+        fi
+        found=$(docker volume ls -q --filter "label=com.docker.compose.project=$MESSENGER_PROJECT" --filter "label=com.docker.compose.volume=$volume") || fail 'Не удалось проверить существующие тома'
+        [[ -z "$found" ]] || fail "Обнаружен старый том проекта $MESSENGER_PROJECT. Используйте бэкап старой версией и восстановление в новом проекте."
+    done
+}
+
 web_address() {
     # Old installations still publish container port 80 until the update
     # recreates web. Both versions keep the same external listening port.

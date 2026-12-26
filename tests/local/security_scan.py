@@ -47,12 +47,16 @@ def scan(source: Path, repo: Path, results: Path, env: dict, docker_env: dict, *
     typing=results/'pyright.json'
     checks["pyright"]=report_run([sys.executable,'-m','pyright','--outputjson','app'],source,env,typing,stdout_json=True)
     if images:
-        for name,context in (("backend",source),("frontend",source/'frontend')):
+        for name,context,build_options in (
+            ("backend",source,[]),("frontend",source/'frontend',[]),
+            ("postgres",source/'deploy/engines',['--no-cache','-f','Postgres.Dockerfile']),
+            ("redis",source/'deploy/engines',['--no-cache','-f','Redis.Dockerfile']),
+        ):
             tag='messenger-local-qa-scan-'+name+':'+secrets.token_hex(8)
             log=results/f'build-{name}.log'
             try:
                 with log.open('w') as stream:
-                    subprocess.run(['docker','build','--label','org.messenger.local-qa=scan','-t',tag,'.'],
+                    subprocess.run(['docker','build','--label','org.messenger.local-qa=scan',*build_options,'-t',tag,'.'],
                                     cwd=context,env=docker_env,stdout=stream,stderr=subprocess.STDOUT,
                                     timeout=1200,check=True)
                 output=results/f'trivy-image-{name}.json'

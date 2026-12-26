@@ -9,13 +9,17 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
   const itemsRef = useRef(null);
   const applied = useRef(null);
   const pinned = useRef(true);
-  const pinnedGeometry = useRef(null);
+  const userScrollUntil = useRef(0);
+  const noteUserScroll = useCallback(() => { userScrollUntil.current = performance.now() + 1500; }, []);
   const pin = useCallback(() => {
     const box = wrapRef.current;
     if (!box || !pinned.current) return;
+    // Do not fight the first actual wheel/touch/keyboard scroll if
+    // measurements are being delivered in the same frame.
+    if (performance.now() <= userScrollUntil.current &&
+        box.scrollHeight - box.clientHeight - box.scrollTop > 48) return;
     box.scrollTop = box.scrollHeight;
     applied.current = box.scrollTop;
-    pinnedGeometry.current = { height: box.scrollHeight, client: box.clientHeight };
   }, []);
   const [height, setHeight] = useState(750);
   const [heights, setHeights] = useState(() => new Map());
@@ -39,6 +43,7 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
 
   const tail = useCallback(() => {
     pinned.current = true;
+    userScrollUntil.current = 0;
     setAnchor(null);
     pin();
   }, [pin]);
@@ -132,22 +137,22 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
   function scroll(box) {
     const expected = applied.current;
     applied.current = null;
-    // A scroll event can be delivered after a virtual spacer or a late image
-    // has resized the scrolling area but before the next measurement effect.
-    // In that case the old programmatic offset isn't a user scroll away.
-    const previous = pinnedGeometry.current;
-    if (pinned.current && previous &&
-        (previous.height !== box.scrollHeight || previous.client !== box.clientHeight)) {
+    const bottom = box.scrollHeight - box.clientHeight - box.scrollTop <= 48;
+    // Browser layout/image loading can emit several delayed, trusted scroll
+    // events even after our last programmatic offset was consumed. Only actual
+    // scroll input or an explicit jump can unpin the tail. This keeps the very
+    // first unread history at the bottom across React/browser scheduling.
+    if (pinned.current && !bottom && performance.now() > userScrollUntil.current) {
       pin();
       return false;
     }
     if (expected !== null && Math.abs(expected - box.scrollTop) < 1) return false;
-    const bottom = box.scrollHeight - box.clientHeight - box.scrollTop <= 48;
     pinned.current = bottom;
+    if (bottom) userScrollUntil.current = 0;
     setAnchor(bottom ? null : anchorAt(layout, box.scrollTop));
     return true;
   }
 
   return { wrapRef, itemsRef, away: Boolean(anchor), before, after,
-    visibleRows: rows.slice(first, end), scroll, jump, highlight, tail };
+    visibleRows: rows.slice(first, end), scroll, noteUserScroll, jump, highlight, tail };
 }

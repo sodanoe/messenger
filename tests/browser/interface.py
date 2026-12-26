@@ -58,7 +58,7 @@ def exercise(browser, alice, bob):
     bottom(first)
     box = first.locator("[data-message-scroll]")
     for button in (title, group):
-        box.evaluate("el=>el.scrollTop=el.scrollTop-900")
+        box.evaluate("el=>{el.dispatchEvent(new WheelEvent('wheel',{deltaY:-900,bubbles:true}));el.scrollTop=el.scrollTop-900}")
         first.get_by_role("button", name="Вниз ↓").wait_for()
         button.click()
         bottom(first)

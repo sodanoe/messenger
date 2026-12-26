@@ -8,6 +8,13 @@ qa=$(mktemp -d "${TMPDIR:-/tmp}/messenger-backup-qa.XXXXXXXX")
 export QA_PATH="$qa"
 origin="messenger-backup-qa-$(openssl rand -hex 8)"
 restored="${origin}-restored"
+origin_compose="$PWD/deploy/selfhost/compose.yml"
+restored_compose="$PWD/deploy/selfhost/compose.yml"
+origin_install="$PWD/install.sh"
+legacy_major=0
+compose_file() {
+    if [[ "$1" == "$origin" ]]; then printf '%s\n' "$origin_compose"; else printf '%s\n' "$restored_compose"; fi
+}
 port() { "$python" -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])'; }
 export ORIGIN_PORT=$(port)
 export RESTORED_PORT=$(port)
@@ -19,7 +26,7 @@ cleanup() {
     local failed=0
     for project in "$origin" "$restored"; do
         if [[ -f "$qa/$project.env" ]]; then
-            MESSENGER_PROJECT="$project" docker compose --project-name "$project" --env-file "$qa/$project.env" -f deploy/selfhost/compose.yml down -v --remove-orphans || failed=1
+            MESSENGER_PROJECT="$project" docker compose --project-name "$project" --env-file "$qa/$project.env" -f "$(compose_file "$project")" down -v --remove-orphans || failed=1
         fi
         docker image rm "$project-api:local" "$project-web:local" >/dev/null 2>&1 || true
         for role in api web; do
@@ -43,7 +50,10 @@ if [[ -n "${QA_PREVIOUS_REF:-}" ]]; then
     mkdir "$qa/previous"
     git archive "$previous" | tar -xf - -C "$qa/previous"
     [[ -f "$qa/previous/install.sh" && ! -e "$qa/previous/.env" && ! -e "$qa/previous/.env.selfhost" ]]
-    bash "$qa/previous/install.sh"
+    origin_compose="$qa/previous/deploy/selfhost/compose.yml"
+    origin_install="$qa/previous/install.sh"
+    if grep -Fq ':/var/lib/postgresql/data' "$origin_compose"; then legacy_major=1; fi
+    bash "$origin_install"
     printf 'PASS: previous tracked runtime installed (%s)\n' "${previous:0:12}"
 else
     bash install.sh
@@ -105,8 +115,8 @@ PY
 digest=$("$python" -c 'import hashlib,json,os; print(hashlib.sha256(json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")))["recovery_code"].encode("ascii")).hexdigest())')
 expired_digest=$("$python" -c 'import hashlib,json,os; print(hashlib.sha256(json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")))["expired_code"].encode("ascii")).hexdigest())')
 [[ "$digest" =~ ^[0-9a-f]{64}$ && "$expired_digest" =~ ^[0-9a-f]{64}$ ]]
-[[ "$(docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc "SELECT count(*) FROM recovery_codes WHERE digest='$digest'")" == 1 ]]
-docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml exec -T db psql -v ON_ERROR_STOP=1 -U messenger -d messenger -c "UPDATE recovery_codes SET expires_at=now()-interval '1 second' WHERE digest='$expired_digest'"
+[[ "$(docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f "$origin_compose" exec -T db psql -U messenger -d messenger -Atc "SELECT count(*) FROM recovery_codes WHERE digest='$digest'")" == 1 ]]
+docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f "$origin_compose" exec -T db psql -v ON_ERROR_STOP=1 -U messenger -d messenger -c "UPDATE recovery_codes SET expires_at=now()-interval '1 second' WHERE digest='$expired_digest'"
 "$python" - <<'PY'
 import json, os
 from pathlib import Path
@@ -120,7 +130,7 @@ PY
 # Create an outgoing configuration and abandoned queued event in the
 # isolated database while the running API has outgoing egress disabled.
 # Avoid selecting a real external destination or executing a network send.
-docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml run --rm --no-deps --pull never -T app python - <<'PY'
+docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f "$origin_compose" run --rm --no-deps --pull never -T app python - <<'PY'
 import asyncio
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
@@ -188,7 +198,7 @@ print('PASS: actual Alpine backend atomic quarantine and restore; held preview f
 PYTHON
 # Verify DB-enforced append-only semantics, not just absence of edit routes.
 for statement in 'UPDATE admin_audit SET actor_id=actor_id' 'DELETE FROM admin_audit' 'TRUNCATE admin_audit'; do
-    if docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -v ON_ERROR_STOP=1 -c "$statement" >/dev/null 2>&1; then
+    if docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f "$origin_compose" exec -T db psql -U messenger -d messenger -v ON_ERROR_STOP=1 -c "$statement" >/dev/null 2>&1; then
         echo "FAIL: append-only audit accepted mutation" >&2; exit 1
     fi
 done
@@ -198,7 +208,7 @@ echo 'PASS: DB append-only audit trigger rejects UPDATE, DELETE and TRUNCATE'
 # API container is started with an empty list; backup stops/starts that
 # same container (does not recreate it). No external recipient is contacted.
 sed -i 's/^OUTGOING_WEBHOOK_ALLOWED_HOSTS=.*/OUTGOING_WEBHOOK_ALLOWED_HOSTS=hooks.example.invalid/' "$qa/$origin.env"
-bash install.sh backup "$qa/backup"
+bash "$origin_install" backup "$qa/backup"
 grep -Fxq 'OUTGOING_WEBHOOK_ALLOWED_HOSTS=hooks.example.invalid' "$qa/backup/installation.env"
 if grep -Fq "admin:media-maintenance:ticket:" "$qa/backup/redis.json"; then echo "FAIL: transient preview ticket in backup"; exit 1; fi
 sed -i 's/^OUTGOING_WEBHOOK_ALLOWED_HOSTS=.*/OUTGOING_WEBHOOK_ALLOWED_HOSTS=/' "$qa/$origin.env"
@@ -220,31 +230,51 @@ if bash install.sh restore "$qa/backup"; then echo 'FAIL: accepted corrupted bac
 [[ ! -e "$MESSENGER_ENV_FILE" ]]
 truncate -s -1 "$qa/backup/redis.json"
 bash install.sh restore "$qa/backup"
+compose_restored=(docker compose --project-name "$restored" --env-file "$qa/$restored.env" -f "$restored_compose")
+[[ "$("${compose_restored[@]}" exec -T db psql -U messenger -d messenger -Atc 'SHOW server_version_num')" == 190000 ]]
+[[ "$("${compose_restored[@]}" exec -T redis redis-cli INFO server | tr -d '\r' | sed -n 's/^redis_version://p')" == 8.12.2 ]]
+docker inspect --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}' "$("${compose_restored[@]}" ps -q db)" | grep -Fxq "${restored}_pg19_data /var/lib/postgresql"
+echo 'PASS: restored PostgreSQL 19.0 / Redis 8.12.2 on separate new-major volumes'
 grep -Fxq 'OUTGOING_WEBHOOK_ALLOWED_HOSTS=' "$qa/$restored.env"
-[[ "$(docker compose --project-name "$restored" --env-file "$qa/$restored.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc 'SELECT state FROM outgoing_deliveries')" == cancelled ]]
+[[ "$(docker compose --project-name "$restored" --env-file "$qa/$restored.env" -f "$restored_compose" exec -T db psql -U messenger -d messenger -Atc 'SELECT state FROM outgoing_deliveries')" == cancelled ]]
 # The original queue and credential metadata remain intact.
-[[ "$(docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc 'SELECT state FROM outgoing_deliveries')" == sending ]]
+[[ "$(docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f "$origin_compose" exec -T db psql -U messenger -d messenger -Atc 'SELECT state FROM outgoing_deliveries')" == sending ]]
 # Both database copies retain exactly one physical blob for the two image URLs.
 ids=$("$python" -c 'import json,os;f=json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")));print(str(f["media_id"])+","+str(f["duplicate_id"]))')
 [[ "$ids" =~ ^[0-9]+,[0-9]+$ ]]
 for project in "$origin" "$restored"; do
-    [[ "$(docker compose --project-name "$project" --env-file "$qa/$project.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc "SELECT count(DISTINCT blob_id) FROM media_files WHERE id IN ($ids) AND blob_id IS NOT NULL")" == 1 ]]
-    [[ "$(docker compose --project-name "$project" --env-file "$qa/$project.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -Atc "SELECT count(*) FROM media_files WHERE id IN ($ids) AND blob_id IS NOT NULL")" == 2 ]]
+    [[ "$(docker compose --project-name "$project" --env-file "$qa/$project.env" -f "$(compose_file "$project")" exec -T db psql -U messenger -d messenger -Atc "SELECT count(DISTINCT blob_id) FROM media_files WHERE id IN ($ids) AND blob_id IS NOT NULL")" == 1 ]]
+    [[ "$(docker compose --project-name "$project" --env-file "$qa/$project.env" -f "$(compose_file "$project")" exec -T db psql -U messenger -d messenger -Atc "SELECT count(*) FROM media_files WHERE id IN ($ids) AND blob_id IS NOT NULL")" == 2 ]]
 done
 echo 'PASS: backup preserves shared physical identity and independent logical media references'
-# A same-schema update must make a pre-migration backup and preserve data.
-MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT" bash install.sh update "$qa/update-backup"
-if [[ -n "${QA_PREVIOUS_REF:-}" ]]; then
-    compose_origin=(docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml)
-    [[ "$("${compose_origin[@]}" exec -T web id -u)" != 0 ]]
-    address=$("${compose_origin[@]}" port web 8080)
-    [[ "${address##*:}" == "$ORIGIN_PORT" ]]
-    printf 'PASS: new runtime uses nonroot web and preserves the published port\n'
+# Major changes require logical backup/restore into a fresh project.
+# Same-major updates retain existing rollback/backup tests.
+if (( legacy_major )); then
+    if MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT" bash install.sh update "$qa/update-backup"; then
+        echo 'FAIL: in-place old-major upgrade was allowed' >&2; exit 1
+    fi
+    [[ ! -e "$qa/update-backup" ]]
+    for volume in pg19_data redis8_data; do
+        if docker volume inspect "${origin}_$volume" >/dev/null 2>&1; then
+            echo 'FAIL: old-major guard created new empty volume' >&2; exit 1
+        fi
+    done
+    [[ "$(docker compose --project-name "$restored" --env-file "$qa/$restored.env" -f "$restored_compose" exec -T web id -u)" != 0 ]]
+    printf 'PASS: major migration preserved original, in-place update blocked, restored web nonroot\n'
+else
+    MESSENGER_PROJECT="$origin" MESSENGER_ENV_FILE="$qa/$origin.env" MESSENGER_PORT="$ORIGIN_PORT" bash install.sh update "$qa/update-backup"
+    if [[ -n "${QA_PREVIOUS_REF:-}" ]]; then
+        compose_origin=(docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f "$restored_compose")
+        [[ "$("${compose_origin[@]}" exec -T web id -u)" != 0 ]]
+        address=$("${compose_origin[@]}" port web 8080)
+        [[ "${address##*:}" == "$ORIGIN_PORT" ]]
+        printf 'PASS: new runtime uses nonroot web and preserves the published port\n'
+    fi
 fi
 for project in "$origin" "$restored"; do
     expect_old=0
     [[ "$project" != "$origin" ]] || expect_old=1
-    docker compose --project-name "$project" --env-file "$qa/$project.env" -f deploy/selfhost/compose.yml exec -T -e QA_EXPECT_OLD="$expect_old" app python - <<'PY_FRESH'
+    docker compose --project-name "$project" --env-file "$qa/$project.env" -f "$(compose_file "$project")" exec -T -e QA_EXPECT_OLD="$expect_old" app python - <<'PY_FRESH'
 import os
 import time
 from pathlib import Path
@@ -341,5 +371,5 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
             assert client.get('/bot/chats',headers={'Authorization':'Bearer '+new_key}).status_code==200
             new_hook=client.post(bot_path+'/webhooks',json={'name':'new hook','chat_id':fixture['chat']}).raise_for_status().json()['token']
             assert client.post('/hooks/incoming',headers={'Authorization':'Bearer '+new_hook},json={'event_id':'new','text':'New integration event'}).status_code==201
-print('PASS: consistent backup; restored encrypted history, media, file, thread, mention, search, sticker, profile and settings; old human, backup recovery and machine credentials rejected, outgoing queue cancelled and disabled, fresh keys usable; original remained intact after update')
+print('PASS: consistent backup; restored encrypted history, media, file, thread, mention, search, sticker, profile and settings; old human, backup recovery and machine credentials rejected, outgoing queue cancelled and disabled, fresh keys usable; original remained intact after permitted update or major restore')
 PY

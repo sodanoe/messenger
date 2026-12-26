@@ -9,6 +9,7 @@ outside_checkout "$backup_dir"
 [[ ! -e "$backup_dir" && ! -L "$backup_dir" ]] || fail 'Бэкап с таким именем уже существует'
 [[ -f "$env_file" && ! -L "$env_file" ]] || fail 'Не найден файл установки'
 check_docker
+guard_legacy_engines
 "${compose[@]}" config -q
 check_stack_ready
 # Build under a separate image tag while the old service continues running.

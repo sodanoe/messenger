@@ -36,6 +36,7 @@ WORKDIR /app
 COPY --from=builder /install /usr/local
 RUN python -m pip install --no-cache-dir --upgrade pip==26.3.1 setuptools==84.2.1 && python -m pip check
 # Копируем код приложения (этот слой меняется часто)
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY alembic.ini ./
 COPY alembic/ alembic/
 COPY app/ app/

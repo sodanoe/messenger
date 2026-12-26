@@ -9,6 +9,7 @@ case "$mode" in
     *) fail "Использование: bash install.sh [--prepare-images|--offline]" ;;
 esac
 check_docker
+guard_legacy_engines
 command -v openssl >/dev/null || fail 'Установите openssl'
 
 # Use a dedicated env file, with secrets preserved on every subsequent run.
@@ -39,9 +40,9 @@ VITE_BUILD_SHA=$(git rev-parse --short=12 HEAD 2>/dev/null || printf unknown)
 "${compose[@]}" config -q
 if [[ "$mode" != --offline ]]; then
     "${compose[@]}" build app web
-    "${compose[@]}" pull --policy missing db redis
+    bash deploy/engines/build.sh --if-missing
 fi
-images=(postgres:16-alpine redis:7-alpine "$MESSENGER_PROJECT-api:local" "$MESSENGER_PROJECT-web:local")
+images=(messenger-postgres:19.0-r1 messenger-redis:8.12.2-r1 "$MESSENGER_PROJECT-api:local" "$MESSENGER_PROJECT-web:local")
 for image in "${images[@]}"; do
     docker image inspect "$image" >/dev/null 2>&1 || fail "Нет образа $image; подготовьте его на машине с интернетом"
 done

@@ -51,7 +51,7 @@ python -m pytest -q tests/unit
 
 Unit tests use safe default local values instead of reading the working .env; no server needed. For the full suite, isolated test stack supplies its own environment.
 
-For integration, start **separate** PostgreSQL 16, Redis 7 on unused ports, API and temporary MEDIA_DIR. Set test-specific DATABASE_URL, REDIS_URL, MEDIA_DIR, JWT_SECRET, CRYPTO_KEY and test-admin password. Initialize the empty DB with python -m app.scripts.bootstrap_db, then start Uvicorn. For cross-worker tests use a second API backed by that same disposable DB and Redis.
+For integration, start **separate** PostgreSQL 19.0, Redis 8.12.2 on unused ports, API and temporary MEDIA_DIR. Set test-specific DATABASE_URL, REDIS_URL, MEDIA_DIR, JWT_SECRET, CRYPTO_KEY and test-admin password. Initialize the empty DB with python -m app.scripts.bootstrap_db, then start Uvicorn. For cross-worker tests use a second API backed by that same disposable DB and Redis.
 
 The following commands illustrate ports of a temporary stack; the read prompt asks for the test administrator password. Do not copy these settings to a live installation.
 

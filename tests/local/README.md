@@ -2,7 +2,7 @@
 
 These checks intentionally do not run in the VPS webhook's default `pytest tests/`.
 The runner creates a new temporary source snapshot (without the installation's
-environment file), PostgreSQL 16, Redis 7, two Uvicorn processes, random credentials
+environment file), PostgreSQL 19.0, Redis 8.12.2, two Uvicorn processes, random credentials
 and media storage. Every published port is loopback-only. A nonce and non-default
 ports guard optional tests. Only the containers and processes created by the run
 are removed. Never point this suite at a real installation.

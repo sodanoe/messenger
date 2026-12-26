@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { buildThirdPartyNotices } from "./scripts/third_party_notices.mjs";
 
 // Build-time identity: pass the checkout commit into Docker explicitly. A
 // local Git checkout can provide it itself; never invent a version in Docker.
@@ -61,9 +62,44 @@ const brandPlugin = {
   },
 };
 
+function licenseAssets(bundledModules = []) {
+  const license = readFileSync(new URL('./LICENSE', import.meta.url), 'utf8');
+  const canonical = new URL('../LICENSE', import.meta.url);
+  if (existsSync(canonical) && readFileSync(canonical, 'utf8').replace(/\r\n/g, '\n') !== license.replace(/\r\n/g, '\n')) {
+    throw new Error('Frontend project license differs from the canonical LICENSE');
+  }
+  return new Map([
+    ['LICENSE.txt', license],
+    ['THIRD_PARTY_NOTICES.txt', buildThirdPartyNotices(fileURLToPath(new URL('.', import.meta.url)), bundledModules)],
+  ]);
+}
+
+const licensePlugin = {
+  name: 'messenger-license-notices',
+  generateBundle(_options, bundle) {
+    const bundledModules = Object.values(bundle).flatMap(item =>
+      item.type === 'chunk' ? Object.keys(item.modules) : []);
+    for (const [fileName, source] of licenseAssets(bundledModules)) this.emitFile({ type:'asset', fileName, source });
+  },
+  configureServer(server) {
+    // Serve the same notices in local Vite development instead of returning
+    // the SPA fallback. Only two fixed paths are exposed; no request-driven files.
+    const assets = licenseAssets();
+    server.middlewares.use((request, response, next) => {
+      const name = request.url?.split('?')[0].slice(1);
+      const source = assets.get(name);
+      if (source === undefined || !['GET', 'HEAD'].includes(request.method)) return next();
+      response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      response.setHeader('Cache-Control', 'no-cache');
+      response.end(request.method === 'HEAD' ? undefined : source);
+    });
+  },
+};
+
 export default defineConfig({
   define: { 'import.meta.env.VITE_BUILD_SHA': JSON.stringify(buildCommit) },
-  plugins: [react(), brandPlugin, {
+  plugins: [react(), brandPlugin, licensePlugin, {
     name: 'messenger-build-version',
     apply: 'build',
     generateBundle() {

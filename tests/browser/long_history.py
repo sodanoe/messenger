@@ -40,7 +40,7 @@ def exercise(page, name, peer_token, group):
     loaded(50)
     peak = 0
     for target in range(100, 1001, 50):
-        box.evaluate("el=>el.scrollTop=25")
+        box.evaluate("el=>{el.dispatchEvent(new WheelEvent('wheel',{deltaY:-1000,bubbles:true}));el.scrollTop=25}")
         loaded(target)
         page.wait_for_timeout(170)
         peak = max(peak, assert_bounded_history_window(box))

@@ -1,13 +1,15 @@
+# Existing installations: do not run this before a verified controlled major migration.
 services:
   db:
-    image: postgres:16-alpine
+    image: messenger-postgres:19.0-r1
+    pull_policy: never
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      - pg19_data_v2:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 5s
@@ -15,12 +17,14 @@ services:
       retries: 5
 
   redis:
-    image: redis:7-alpine
+    image: messenger-redis:8.12.2-r1
+    pull_policy: never
+    command: ["redis-server", "--appendonly", "yes"]
     restart: always
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
-      - redis_data:/data
+      - redis8_data_v2:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -64,5 +68,5 @@ services:
         condition: service_healthy
 
 volumes:
-  pg_data:
-  redis_data:
+  pg19_data_v2:
+  redis8_data_v2:

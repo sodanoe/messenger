@@ -27,6 +27,8 @@ export default function AboutPanel() {
       <img src={brand.favicon} alt="" width="50" height="50" />
       <h2>{brand.name}</h2>
       <BuildVersion />
+      <p className={styles.license}>© 2026 Sergey Nogin (sodanoe) {tr("и соавторы")} · <a href="/LICENSE.txt" target="_blank" rel="noopener noreferrer">MIT</a></p>
+      <a className={styles.license} href="/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener noreferrer">{tr("Лицензии сторонних компонентов")}</a>
     </div>
     <section className={styles.history} aria-label={tr("История версий")}>
       <h3>{tr("История версий")}</h3>

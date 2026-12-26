@@ -29,7 +29,7 @@ The script:
 2. If .env is absent, copies .env.example with random values for REPLACE_DB_PASSWORD, REPLACE_JWT_SECRET, REPLACE_CRYPTO_KEY.
 3. Creates .venv, installs requirements-test.txt (which includes requirements.txt), and downloads pinned local Swagger UI and ReDoc assets with SHA-512 verification. For a manual start, run `python -m app.scripts.fetch_api_docs` once.
 4. Checks that DATABASE_URL and REDIS_URL point to localhost and COOKIE_SECURE=false.
-5. Starts PostgreSQL 16 and Redis 7 using docker-compose.yml.
+5. Starts PostgreSQL 19.0 and Redis 8.12.2 using docker-compose.yml.
 6. Runs `python -m app.scripts.bootstrap_db`.
 7. Starts Uvicorn with --reload on 127.0.0.1:8000.
 

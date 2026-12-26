@@ -11,6 +11,7 @@ outside_checkout "$target"
 [[ ! -e "$target" && ! -L "$target" ]] || fail 'Бэкап с таким именем уже существует'
 [[ -f "$env_file" && ! -L "$env_file" ]] || fail 'Не найден файл установки'
 check_docker
+guard_legacy_engines
 "${compose[@]}" config -q
 # A running, healthy installation is mandatory; don't start a stopped stack.
 running=$("${compose[@]}" ps --status running --services)

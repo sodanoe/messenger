@@ -54,8 +54,8 @@
 | Слой | Технологии |
 |---|---|
 | Backend | Python 3.15, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic 2 |
-| База данных | PostgreSQL 16 |
-| Кэш и Pub/Sub | Redis 7 |
+| База данных | PostgreSQL 19.0 |
+| Кэш и Pub/Sub | Redis 8.12.2 |
 | Realtime | WebSocket + Redis Pub/Sub |
 | Аутентификация | JWT (HS256), refresh cookie, bcrypt |
 | Шифрование | AES-256-GCM (серверное) |
@@ -113,7 +113,9 @@ npm run dev -- --host 127.0.0.1
 
 Откройте [http://127.0.0.1:5173](http://127.0.0.1:5173) и войдите как администратор (по умолчанию `admin`). Интерактивная документация API v1 доступна на [http://127.0.0.1:8000/api/v1/docs](http://127.0.0.1:8000/api/v1/docs). Для регистрации второго пользователя создайте инвайт в админ-панели.
 
-Если PostgreSQL 16 и Redis 7 уже запущены локально, подготовьте `.env` по `.env.example` и запустите:
+**Существующие установки:** не запускайте новые Compose-конфигурации поверх проекта PostgreSQL 16 / Redis 7. Сделайте проверенный логический бэкап предыдущей версией, восстановите в новом изолированном проекте. Сохраните старые тома для отката.
+
+Если PostgreSQL 19.0 и Redis 8.12.2 уже запущены локально, подготовьте `.env` по `.env.example` и запустите:
 
 ```bash
 bash setup_local.sh --existing-services
@@ -234,4 +236,4 @@ node --experimental-vm-modules --test tests/client/*.test.mjs
 
 ## Лицензия
 
-Условия лицензирования пока не утверждены владельцем проекта; отдельного файла LICENSE нет. Следите за [Roadmap](docs/ROADMAP.md).
+Код проекта распространяется по [лицензии MIT](LICENSE), copyright Sergey Nogin (sodanoe) и соавторы. Сторонние компоненты сохраняют свои лицензии; см. [уведомления о сторонних компонентах](THIRD_PARTY_NOTICES.md).

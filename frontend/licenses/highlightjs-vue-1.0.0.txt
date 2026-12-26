@@ -1,0 +1,5 @@
+highlightjs-vue 1.0.0
+Author: Sara Lissette (LissetteIbnz)
+License: CC0-1.0 (as declared in package.json and README.md).
+https://creativecommons.org/publicdomain/zero/1.0/
+https://github.com/highlightjs/highlightjs-vue

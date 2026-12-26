@@ -1,5 +1,7 @@
 # Backend build allowlist. Never send media, credentials or local backups.
 **
+!LICENSE
+!THIRD_PARTY_NOTICES.md
 !requirements.txt
 !requirements.lock
 !alembic.ini

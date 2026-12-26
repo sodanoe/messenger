@@ -98,7 +98,7 @@ def check_page(page):
         < 3
     )
     for target in [100, 120]:
-        box.evaluate("box=>box.scrollTop=115")
+        box.evaluate("box=>{box.dispatchEvent(new WheelEvent('wheel',{deltaY:-1000,bubbles:true}));box.scrollTop=115}")
         page.wait_for_timeout(450)
         ident, y = rows.first.evaluate("""el=>{
           const box=el.closest('[data-message-scroll]');

@@ -21,7 +21,7 @@ for kind in container volume network; do
     [[ -z "$existing" ]] || fail "Проект $MESSENGER_PROJECT уже существует; восстановление отменено"
 done
 # Reject exact resource names too, even if a manually-created resource lacks Compose labels.
-for volume in db_data redis_data media_data; do
+for volume in db_data pg_data redis_data pg19_data redis8_data media_data; do
     if docker volume inspect "${MESSENGER_PROJECT}_$volume" >/dev/null 2>&1; then
         fail "Том ${MESSENGER_PROJECT}_$volume уже существует"
     fi
@@ -35,7 +35,7 @@ for service in db redis app web; do
     fi
 done
 # Require local images, just as offline install does. No pull or build on restore.
-for image in postgres:16-alpine redis:7-alpine "$MESSENGER_PROJECT-api:local" "$MESSENGER_PROJECT-web:local"; do
+for image in messenger-postgres:19.0-r1 messenger-redis:8.12.2-r1 "$MESSENGER_PROJECT-api:local" "$MESSENGER_PROJECT-web:local"; do
     docker image inspect "$image" >/dev/null 2>&1 || fail "Нет образа $image; загрузите совместимые образы"
 done
 # Preserve the database and encryption key, but default to local HTTP and

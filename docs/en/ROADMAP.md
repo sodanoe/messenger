@@ -2,7 +2,7 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/ROADMAP.md) ([local](../ROADMAP.md))
 
-Goal: a lightweight self-hosted team messenger with an open API, without artificial caps on users or message history. Availability free of charge and public usage terms depend on the owner's separate licensing decision. One installation serves one organization. Focus on small teams, data control, local networks, simple operations and reliable tests. Keep the modular monolith (FastAPI, React/Vite, PostgreSQL, Redis, WebSocket, Docker Compose). Do not promise features before implementation and verification.
+Goal: a lightweight self-hosted team messenger with an open API, without artificial caps on users or message history. Project code is available under MIT, with attribution retained. One installation serves one organization. Focus on small teams, data control, local networks, simple operations and reliable tests. Keep the modular monolith (FastAPI, React/Vite, PostgreSQL, Redis, WebSocket, Docker Compose). Do not promise features before implementation and verification.
 
 | Stage | Result and readiness criteria |
 |---|---|
@@ -37,7 +37,7 @@ Core workflows are implemented. A limited set of improvements remains before 1.0
 | Done; repeated server gate passed | 0.9.48: personal single-use backup codes including for delegated admins; primary administrator remains local-only. Local 296 Python + 100 subtests, 91 Node, 46 browser, isolated backup/restore/update code 0; server 296 + 100 subtests. SMTP and email verification remain optional separate work. |
 | Before 1.0 | Final documentation and Git structure review: English/Russian versions with language links, updated operational instructions and validated references. |
 | Final gate before 1.0 | Independent deep review by the strongest available Astra with maximum available reasoning (if unavailable, best available alternative explicitly identified). Security, clean architecture, duplication/dead code, performance, UX, test coverage, documentation and Git; then small justified refactors, migration/restore testing, full local and server regression. No 1.0 tag without owner's decision. |
-| Owner decision | Existing deployment Nginx corrected and verified; rotate the previously supplied deploy secret; confirm license; real team pilot (suggested 2–4 weeks), test upgrading an existing deployment with live data and restore of its copy on an isolated stack. |
+| Owner decision | Existing deployment Nginx corrected and verified; rotate the previously supplied deploy secret; real team pilot (suggested 2–4 weeks), test upgrading an existing deployment with live data and restore of its copy on an isolated stack. |
 | Done, 0.9.50 | Storage/media panel: DB and accounted attachments/avatar sizes, free volume capacity; actual image compression settings, quotas, maximum upload under safe deployment ceiling. Respect API hard cap, multipart overhead, and Nginx; raising ceiling requires memory/concurrent upload controls. |
 | Done, 0.9.51–0.9.52 | Per-account media deduplication: separate physical blob and logical attachment with independent ACL, expiry/name; server SHA-256 of original bytes plus transform profile, physical removal only after last reference. Client SHA-256 preflight can reuse own accessible verified upload without transferring bytes; miss uploads original independently hashed by server; client hash not trusted. Do not reveal other users' files, count each logical attachment towards quota. WebCrypto only on HTTPS/localhost; otherwise normal upload. Global cross-account reuse postponed. No mass recompression during migration. |
 | Done, 0.9.53 | Rebranding preparation: centralize visible name, PWA metadata, icons, notifications, About and OpenAPI; Messenger remains the default. Preserve storage/session identities, protocols, API, PWA id/scope, Docker/DB/Redis, webhook and domain. Actual renaming and infrastructure migration require the owner's decision. |
@@ -60,6 +60,9 @@ Core workflows are implemented. A limited set of improvements remains before 1.0
 | After 1.0 | Optional offline TOTP (RFC 6238) for humans. Separate second-factor recovery codes (not password reset), encrypted TOTP secret, reauthenticated setup/disable, short one-time login ticket without issuing access/refresh before second step, throttling and replay protection, session revocation, private notices and audit. Legacy/v1 equally protected, bots continue separate tokens. Admin enforcement requires separate safe-recovery policy, no covert disable by delegated admins. |
 | After 1.0 / on demand | Server Web Push for a closed tab, currently no notifications when closed. Media quota and basic operational diagnostics already exist. |
 | After 1.0 | WYSIWYG rich-text composer for messages and threads: inline formatting, safe serialization to the existing Markdown contract, roundtrip, mobile IME/selection/undo, paste, mentions, emoji and drafts. Keep the current Markdown toolbar until separately implemented. |
+| After 1.0, research | Redis Streams 8.6+ idempotent publishing: prototype reliable notifications, outgoing webhooks and future background jobs across reconnects and restarts. PostgreSQL remains the source of truth; evaluate ACL, bounded retention/memory, cleanup/replay, outbox consistency, deduplication and load/fault tests. Do not replace current delivery without measured benefit. |
+| After 1.0, measurement-driven | PostgreSQL 19: investigate operational REPACK CONCURRENTLY after bulk deletions and query tuning (EXPLAIN ANALYZE, statistics, autovacuum). Check disk headroom, WAL, locks and load; do not schedule automatic REPACK on a small database without need. |
+| After 1.0, UX | React 19.3 ViewTransition: subtle transitions between chats, threads and panels, especially mobile; respect reduced motion, animation-free fallbacks, preserve position, focus, drafts and unread state, measure responsiveness. |
 
 ## 1.0.0 readiness criteria
 
@@ -82,7 +85,7 @@ Reference workflows: [channel types](https://docs.mattermost.com/end-user-guide/
 - Do not break stable contracts without migration and compatibility period.
 - Preserve history and keys during ordinary updates; test clean installation and recovery, not just lint.
 - No internet required for installed-system operation. Offline image import and local Swagger/assets.
-- Before a public release, confirm licensing (owner has not confirmed terms; LICENSE absent), dependencies and rights to included assets.
+- Before a public release, retain the agreed MIT license for project code, third-party notices and rights to included assets.
 - Never commit private webhook scripts, secrets, user data or backups.
 
 Calls, native apps, federation, SaaS, multi-organization instances and embedded AI are out of scope for 1.0.

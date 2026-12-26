@@ -33,8 +33,8 @@ flowchart LR
         BG[Фоновые задачи<br/>Pub/Sub listener, cleanup]
     end
 
-    PG[(PostgreSQL 16)]
-    RD[(Redis 7)]
+    PG[(PostgreSQL 19.0)]
+    RD[(Redis 8.12.2)]
     FS[(Каталог медиа)]
 
     SPA -->|HTTPS / WSS| NG
@@ -58,8 +58,8 @@ The public HTTP/WS API is mounted at `/api/v1`; old root routes remain for compa
 | FastAPI | Python 3.15 | HTTP API, validation, authorization, WS |
 | Services | Python | Business logic, transactions, publishing events |
 | Repositories | SQLAlchemy async | PostgreSQL, locks and queries |
-| PostgreSQL 16 | — | Users, chats, messages, reactions, delivery, read state |
-| Redis 7 | — | Pub/Sub, presence, sessions, offline inbox, media settings |
+| PostgreSQL 19.0 | — | Users, chats, messages, reactions, delivery, read state |
+| Redis 8.12.2 | — | Pub/Sub, presence, sessions, offline inbox, media settings |
 | Media directory | Filesystem | Processed images, file attachments, avatars, stickers |
 | Nginx | — | TLS, static SPA, HTTP/WS proxy, request body limit |
 

@@ -1,5 +1,10 @@
 # Do not send local node_modules, dist, Git metadata or local secrets.
 **
+!LICENSE
+!licenses/
+!licenses/**
+!scripts/
+!scripts/third_party_notices.mjs
 !package.json
 !package-lock.json
 !index.html
