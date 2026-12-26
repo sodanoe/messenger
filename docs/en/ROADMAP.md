@@ -1,4 +1,4 @@
-# Roadmap to 1.0
+# Project roadmap after 1.0
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/ROADMAP.md) ([local](../ROADMAP.md))
 
@@ -13,7 +13,7 @@ Goal: a lightweight self-hosted team messenger with an open API, without artific
 | 0.9.x — Daily workflows | Small verified releases covering blocking, DM hiding, people directory, role/channel settings, archiving, unread/pins, threads, links, files/filters, drafts and notifications. |
 | 0.9.x — Workspace | Mattermost-inspired dense timeline with aligned avatars and no bubbles. Owner removed previous bubbles/style toggle in 0.9.16; independent color themes, desktop/mobile checks. |
 | 0.9.x — Integrations | Admin panel, server roles, separate bots/scoped API keys, incoming/outgoing webhooks implemented/tested; simple incoming webhooks and client examples added in 0.9.47. |
-| 1.0 — Stable release | Complete checklist, trial use, owner's decision. |
+| 1.0 — Stable release | Technical gates completed, owner approved the release; extended pilot continues. |
 | Planned; approve mockups before implementation | Staged interface review: real mobile-device checks, compact desktop/mobile sidebar mockups, owner approval before coding, confirmed mobile layout fixes, compact navigation and collapsible sections, accessible context actions, accent palettes and visual consistency. Test and release each stage separately; leave API and data model unchanged. Custom categories, drag-and-drop and resizing are deferred. |
 | After 1.0 | LDAP/SSO, SDK, expanded permissions and PWA; only if actual demand warrants. |
 
@@ -21,9 +21,9 @@ Goal: a lightweight self-hosted team messenger with an open API, without artific
 
 [0.9 review (Russian)](../AUDIT_0.9.md) and [pre-release review (Russian)](../AUDIT_1.0.md).
 
-Core workflows and owner-prioritized improvements are implemented in verified 0.9.x releases. Final candidate 0.9.73 closes the UX polish and readiness guard. New architectural features are frozen until 1.0. The remaining gates are the final candidate server regression and the owner’s decision on announcing 1.0, considering pilot status and audit caveats.
+Core workflows and owner-prioritized improvements were implemented in verified 0.9.x releases. Release 1.0.0 preserves the functionality of 0.9.73 after local/server QA, CI, independent review and the owner’s decision. Extended team pilot, physical Android/iOS checks and new ideas remain separate tasks.
 
-## Remaining work before 1.0 (2026-12-26)
+## Completed before 1.0 and follow-up work (2026-12-26)
 
 | Status | Criterion |
 |---|---|
@@ -36,8 +36,8 @@ Core workflows and owner-prioritized improvements are implemented in verified 0.
 | Done | 0.9.47: code issuance primary-only, private notices and cancellation, simple JSON incoming webhook, client examples. |
 | Done; repeated server gate passed | 0.9.48: personal single-use backup codes including for delegated admins; primary administrator remains local-only. Local 296 Python + 100 subtests, 91 Node, 46 browser, isolated backup/restore/update code 0; server 296 + 100 subtests. SMTP and email verification remain optional separate work. |
 | Done, 0.9.73 QA | Final documentation and Git structure review: English/Russian versions with language links, updated operational instructions and validated references. |
-| Final gate: local QA passed | Repeated independent Astra 6.2 review (6.3 unavailable on this account), confirmed risk fixes, migration/restore and full local regression, and classification of security scan findings. 0.9.73 server gate and the owner’s decision on tagging 1.0 remain. |
-| Owner decision | Nginx corrected; the live-data PostgreSQL/Redis migration on the working test VPS was completed and verified, both backups retained, isolated synthetic-data restores passed. Rotation of the previously supplied deploy secret, extended real-team pilot (suggested 2–4 weeks), physical Android/iOS checks and timing of 1.0 remain. |
+| Done, technical gate passed | Repeated independent Astra 6.2 review (6.3 unavailable on this account), confirmed risk fixes, migration/restore and full local regression, and classification of security scan findings. 0.9.73 server gate and CI passed; the owner approved the 1.0 tag. |
+| Operational follow-ups after 1.0 | Nginx corrected; the live-data PostgreSQL/Redis migration on the working test VPS was completed and verified, both backups retained, isolated synthetic-data restores passed. Extended real-team pilot (suggested 2–4 weeks), physical Android/iOS checks and planned operational secret rotation remain separate tasks. |
 | Done, 0.9.50 | Storage/media panel: DB and accounted attachments/avatar sizes, free volume capacity; actual image compression settings, quotas, maximum upload under safe deployment ceiling. Respect API hard cap, multipart overhead, and Nginx; raising ceiling requires memory/concurrent upload controls. |
 | Done, 0.9.51–0.9.52 | Per-account media deduplication: separate physical blob and logical attachment with independent ACL, expiry/name; server SHA-256 of original bytes plus transform profile, physical removal only after last reference. Client SHA-256 preflight can reuse own accessible verified upload without transferring bytes; miss uploads original independently hashed by server; client hash not trusted. Do not reveal other users' files, count each logical attachment towards quota. WebCrypto only on HTTPS/localhost; otherwise normal upload. Global cross-account reuse postponed. No mass recompression during migration. |
 | Done, 0.9.53 | Rebranding preparation: centralize visible name, PWA metadata, icons, notifications, About and OpenAPI; Messenger remains the default. Preserve storage/session identities, protocols, API, PWA id/scope, Docker/DB/Redis, webhook and domain. Actual renaming and infrastructure migration require the owner's decision. |
@@ -57,7 +57,7 @@ Core workflows and owner-prioritized improvements are implemented in verified 0.
 | Done, 0.9.60 | Bounded administrative audit: primary administrator only, append-only, no secrets, quarantine intent and result. |
 | Done, 0.9.49 | Compact ⋯ context menu on conversation/user list rows: hide a DM without opening it, favorite, mute and other applicable actions using existing server ACL; keyboard and mobile accessibility, preserve history. |
 | Done, 0.9.70–0.9.72 | Audit fixes, updated stack, MIT and third-party notices. Working test VPS on PostgreSQL 19.0/Redis 8.12.2, data transfer, 1213 media files, backups and normal deploy verified. |
-| 0.9.73, local gate passed | Final UX polish from owner feedback: a single video card with filename/size/download, readable mobile sidebar, native near-tail scrolling; readiness fails closed without the configured owner. Do not add new architectural features. |
+| Done, 0.9.73 | Final UX polish from owner feedback: a single video card with filename/size/download, readable mobile sidebar, native near-tail scrolling; readiness fails closed without the configured owner. Do not add new architectural features. |
 | After 1.0 if needed | Optional video compression (currently stored without transcoding). Separate tightly controlled background FFmpeg/ffprobe worker, no network/secrets/root, allowed containers/protocols, limited CPU/RAM/time/disk/duration/resolution and original fallback on failure. With current 20 MiB limit, low priority. No placeholder settings implying nonfunctional feature. |
 | After 1.0 | Optional offline TOTP (RFC 6238) for humans. Separate second-factor recovery codes (not password reset), encrypted TOTP secret, reauthenticated setup/disable, short one-time login ticket without issuing access/refresh before second step, throttling and replay protection, session revocation, private notices and audit. Legacy/v1 equally protected, bots continue separate tokens. Admin enforcement requires separate safe-recovery policy, no covert disable by delegated admins. |
 | After 1.0 / on demand | Server Web Push for a closed tab, currently no notifications when closed. Media quota and basic operational diagnostics already exist. |
@@ -77,7 +77,7 @@ Aim for basic work scenarios of Mattermost, not parity with every edition. One o
 - API v1, scoped tokens and webhooks with ACL checks; reliable multi-device operation, clean installation, verified update and backup/restore, docs and agreed license.
 - Full QA, security/performance review and trial use by an actual team. Version number alone is not readiness.
 
-Actual releases listed in [CHANGELOG](../../CHANGELOG.md); product version is frontend/src/release.json, displayed in client and /version.json along with SHA. OpenAPI contract v1 and npm build-package version are independent. 0.9.x consists of small verified releases; 1.0.0 only after final review and owner's explicit decision.
+Actual releases listed in [CHANGELOG](../../CHANGELOG.md); product version is frontend/src/release.json, displayed in client and /version.json along with SHA. OpenAPI contract v1 and npm build-package version are independent. 0.9.x consisted of small verified releases; 1.0.0 was approved after the final review. New features remain independently verified releases.
 
 Reference workflows: [channel types](https://docs.mattermost.com/end-user-guide/collaborate/channel-types), [thread notifications](https://docs.mattermost.com/end-user-guide/preferences/manage-your-thread-reply-notifications), [saved and pinned messages](https://docs.mattermost.com/end-user-guide/collaborate/save-pin-messages), [user management](https://docs.mattermost.com/administration-guide/configure/user-management-configuration-settings).
 

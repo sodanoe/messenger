@@ -6,7 +6,7 @@
 
 A self-hosted messenger built with FastAPI and React: private and group chats, images and file sharing, reactions, replies, read receipts, and real-time message delivery.
 
-> Messenger is intended for personal or team use and is currently in the 0.9.x pre-release series. Version 1.0 has not been announced. Message text is encrypted on the server (AES-256-GCM), but this is **not** end-to-end encryption (E2EE): the server holds the key alongside the data.
+> Messenger 1.0 is the first stable self-hosted web release for personal or team use. The technical release gates passed; extended team pilot and physical-device validation continue. Message text is encrypted on the server (AES-256-GCM), but this is **not** end-to-end encryption (E2EE): the server holds the key alongside the data.
 
 ## Features
 
@@ -213,8 +213,8 @@ English guides are linked where available; the Russian originals remain accessib
 - [Data model](docs/en/DATA_MODEL.md): tables, constraints, Redis keys, and migrations.
 - [HTTP API and WebSocket](docs/en/API.md): v1, endpoints, events, and errors.
 - [External client examples](examples/README.en.md): human user, bot, and incoming webhook using Python's standard library.
-- [Roadmap](docs/en/ROADMAP.md): development direction and milestones toward 1.0.
-- [Pre-release audit (RU)](docs/AUDIT_1.0.md): verified fixes and remaining 1.0 conditions.
+- [Roadmap](docs/en/ROADMAP.md): development direction and milestones after 1.0.
+- [1.0 technical audit (RU)](docs/AUDIT_1.0.md): verified fixes, evidence and operational follow-ups.
 - [Security](docs/en/SECURITY.md): authentication, authorization, encryption, and limitations.
 - [Development](docs/en/DEVELOPMENT.md): local setup, configuration, and conventions.
 - [Testing](docs/en/TESTING.md): suites and disposable test stack.
