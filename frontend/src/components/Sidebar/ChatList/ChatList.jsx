@@ -7,16 +7,24 @@ import { closeDirectConversation, markUnreadAndClose, setChatFavorite } from '..
 import { setChatNotifications } from '../../../services/notificationPreferences';
 import useAppStore from '../../../store/useAppStore';
 import { partitionConversations } from '../../../utils/chatListFilters';
+import { readCollapsedSections, toggleCollapsedSection, writeCollapsedSections, sectionUnreadCount } from '../../../utils/sidebarPreferences';
+import { badgeText } from '../../../utils/sidebarBadges';
 import { chatMuted } from '../../../utils/notificationPreferences';
 import ChatListItem from './ChatListItem/ChatListItem';
 import styles from './ChatList.module.css';
 
-export default function ChatList({ chats, filter = "all" }) {
+export default function ChatList({ chats, filter = "all", mentions, onCatalog }) {
   const [menu,setMenu] = useState(null);
   const [pending,setPending] = useState(null);
   const currentChat = useAppStore(s => s.currentChat);
   const me = useAppStore(s => s.me);
   const { setCurrentChat } = useAppStore.getState();
+  const [collapsed,setCollapsed]=useState(()=>readCollapsedSections(me?.id));
+  function toggleSection(key) {
+    const next=toggleCollapsedSection(collapsed,key);
+    setCollapsed(next);writeCollapsedSections(me?.id,next);
+  }
+
 
   const { favorites, active, archived } = partitionConversations(chats, filter);
 
@@ -30,11 +38,12 @@ export default function ChatList({ chats, filter = "all" }) {
 
   function openActions(event, chat) {
     const opener = event.currentTarget;
+    opener.focus({preventScroll:true});
     if (menu?.id === chat.id && menuChat) {setMenu(null);return;}
     const rect = opener.getBoundingClientRect();
     const viewport = window.visualViewport;
     const bottom = (viewport?.offsetTop || 0) + (viewport?.height || window.innerHeight);
-    setMenu({id:chat.id, opener, compact:isTouchLayout(),
+    setMenu({id:chat.id, opener, compact:isTouchLayout(), fromLongPress: Boolean(event.fromLongPress),
       position:{left:Math.max(8,Math.min(rect.right-220,window.innerWidth-228)),
         top:Math.max(8,Math.min(rect.bottom,bottom-184))}});
   }
@@ -68,16 +77,6 @@ export default function ChatList({ chats, filter = "all" }) {
     return entries.map(item=>({...item, disabled:pending != null, run:()=>runAction(chat,item.key)}));
   }
 
-  if (!favorites.length && !active.length && !archived.length) {
-    return (
-      <div className={styles.list}>
-        <div className={styles.empty}>
-          {filter === "all" ? <>{tr("Чатов пока нет.")}<br />{tr("Найди кого-нибудь через поиск.")}</> : tr("Нет чатов по выбранному фильтру")}
-        </div>
-      </div>
-    );
-  }
-
   function renderChat(chat) {
     return (
       <ChatListItem
@@ -90,6 +89,7 @@ export default function ChatList({ chats, filter = "all" }) {
           isOnline={chat.is_online}
           hasUnread={chat.has_unread}
           muted={chatMuted(me,chat)}
+          mentionBadge={mentions?.byChat?.[chat.id] ? badgeText(mentions.byChat[chat.id],mentions.partial) : ''}
           inactive={chat.peer_active === false}
           isActive={current_chat_is_active(currentChat, chat)}
           avatarUrl={chat.avatar_url}
@@ -101,27 +101,34 @@ export default function ChatList({ chats, filter = "all" }) {
   }
 
   const sections = [
-    { label: tr("Каналы"), chats: active.filter(chat => chat.channel) },
-    { label: tr("Группы"), chats: active.filter(chat => chat.type === 'group' && !chat.channel) },
-    { label: tr("Личные диалоги"), chats: active.filter(chat => chat.type === 'direct') },
+    { key:'favorites',label:tr('Избранное'),chats:favorites },
+    { key:'channels',label:tr('Каналы'),chats:active.filter(chat=>chat.channel),catalog:true },
+    { key:'groups',label:tr('Группы'),chats:active.filter(chat=>chat.type==='group'&&!chat.channel) },
+    { key:'direct',label:tr('Личные диалоги'),chats:active.filter(chat=>chat.type==='direct') },
+    { key:'archive',label:tr('Архив'),chats:archived },
   ];
-  return <div className={styles.list} onScroll={()=>setMenu(null)}>
-    {favorites.length > 0 && <section className={styles.section} aria-label={tr("Избранное")}>
-      <h3>{tr("Избранное")}</h3>
-      {favorites.map(renderChat)}
-    </section>}
-    {sections.filter(section => section.chats.length).map(section =>
-      <section key={section.label} className={styles.section} aria-label={section.label}>
-        <h3>{section.label}</h3>
-        {section.chats.map(renderChat)}
-      </section>
-    )}
-    {archived.length > 0 && <section className={styles.section} aria-label={tr("Архив")}>
-      <h3>{tr("Архив")}</h3>
-      {archived.map(renderChat)}
-    </section>}
-    {menuChat && <ActionMenu key={menuChat.id} title={tr("Действия чата: {}",menuChat.name || tr("Пользователь"))} actions={actionsFor(menuChat)}
-      compact={menu.compact} position={menu.position} onClose={()=>setMenu(null)} restoreFocusOnAction />}
+  const empty=!favorites.length&&!active.length&&!archived.length;
+  return <div className={styles.list} onScroll={()=>setMenu(null)} data-sidebar-list="">
+    {sections.filter(section=>section.chats.length || (section.catalog && ['all','channel'].includes(filter))).map(section=>{
+      const closed=Boolean(collapsed[section.key]);
+      const unread=closed?sectionUnreadCount(section.chats):0;
+      const visible=closed?section.chats.filter(chat=>current_chat_is_active(currentChat,chat)):section.chats;
+      return <section key={section.key} className={styles.section} aria-label={section.label} data-sidebar-section={section.key}>
+        <div className={styles.sectionHeader}>
+          <h3><button type="button" className={styles.disclosure} aria-expanded={!closed}
+            aria-controls={`sidebar-section-${section.key}`} onClick={()=>toggleSection(section.key)}>
+            <svg aria-hidden="true" className={styles.chevron} width="13" height="13" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none"><path d="m6 9 6 6 6-6"/></svg>
+            <span className={styles.sectionName}>{section.label}</span>
+            {unread>0 && <span className={styles.sectionBadge} aria-label={tr('Непрочитанные: {}',unread)} data-section-unread={unread}>{badgeText(unread)}</span>}
+          </button></h3>
+          {section.catalog && <button type="button" className={styles.catalog} aria-label={tr('Каталог каналов')} title={tr('Каталог каналов')} onClick={onCatalog}>＋</button>}
+        </div>
+        <div id={`sidebar-section-${section.key}`} className={styles.rows}>{visible.map(renderChat)}</div>
+      </section>;
+    })}
+    {empty && <div className={styles.empty}>{filter==='all'?<>{tr('Чатов пока нет.')}<br/>{tr('Найди кого-нибудь через поиск.')}</>:tr('Нет чатов по выбранному фильтру')}</div>}
+    {menuChat && <ActionMenu key={menuChat.id} title={tr('Действия чата: {}',menuChat.name || tr('Пользователь'))} actions={actionsFor(menuChat)}
+      compact={menu.compact} position={menu.position} onClose={()=>setMenu(null)} restoreFocusOnAction ignoreInitialBackdropClick={menu.fromLongPress}/>}
   </div>;
 }
 

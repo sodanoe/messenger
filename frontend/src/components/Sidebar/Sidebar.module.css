@@ -885,3 +885,13 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
 .personalRecovery > .personalRecovery { padding:0; }
 .personalRecovery small { color:var(--work-secondary); }
 .personalRecovery label { display:flex; flex-direction:column; gap:6px; }
+
+/* Compact workspace header. Other screens retain their existing layout. */
+.compactHeader{height:52px;padding:0 10px;gap:4px;border-bottom:1px solid var(--border)}
+.compactHeader .title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.25px;font-size:16px}
+.compactHeader .searchBtn{width:32px;height:32px;border-radius:6px;flex-shrink:0}
+.compactHeader .searchBtn:hover,.compactHeader .searchBtn:focus-visible{background:var(--bg2);outline:none}
+.compactHeader .searchBtn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.compactHeader .activeFilter{color:var(--accent);background:var(--accent-muted);box-shadow:inset 0 0 0 1px var(--accent)}
+.compactHeader .myAvatarBtn{width:32px;height:32px;flex-shrink:0}
+@media (max-width:767px),(pointer:coarse){.compactHeader{height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);padding-inline:8px;gap:3px}.compactHeader .searchBtn,.compactHeader .myAvatarBtn{width:44px;height:44px;min-width:44px;min-height:44px}}

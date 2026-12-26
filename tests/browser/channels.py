@@ -10,7 +10,7 @@ from tests.browser.support import account, api, call
 
 
 def create_channel(page, name, slug, private=False):
-    page.get_by_role("button", name="Каналы", exact=True).click()
+    page.get_by_role("button", name="Каталог каналов", exact=True).click()
     page.get_by_role("button", name="Создать канал", exact=True).click()
     page.get_by_label("Название канала", exact=True).fill(name)
     page.get_by_label("Адрес канала (#slug)", exact=True).fill(slug)
@@ -31,7 +31,7 @@ def exercise(browser, owner, peer, owner_token, peer_token, channels):
     create_channel(first, public_name, slug)
     public = next(c for c in call("/channels/", owner_token, "GET")["channels"] if c["slug"] == slug)
     channels.append((public["id"], owner_token))
-    second.get_by_role("button", name="Каналы", exact=True).click()
+    second.get_by_role("button", name="Каталог каналов", exact=True).click()
     second.get_by_role("button", name=f"Вступить в #{slug}").click()
     expect(second.get_by_title("К последнему сообщению")).to_have_text(public_name)
     second.locator(".chat-area textarea").fill("Public channel message")
@@ -42,7 +42,7 @@ def exercise(browser, owner, peer, owner_token, peer_token, channels):
     create_channel(first, private_name, private_slug, private=True)
     private = next(c for c in call("/channels/", owner_token, "GET")["channels"] if c["slug"] == private_slug)
     channels.append((private["id"], owner_token))
-    second.get_by_role("button", name="Каналы", exact=True).click()
+    second.get_by_role("button", name="Каталог каналов", exact=True).click()
     expect(second.get_by_text(public_name, exact=True)).to_be_visible()
     expect(second.get_by_text(private_name, exact=True)).to_have_count(0)
     second.get_by_label("Назад к чатам").click()
@@ -61,10 +61,10 @@ def exercise(browser, owner, peer, owner_token, peer_token, channels):
     channels[-1] = (private["id"], peer_token)
     first.once("dialog", lambda dialog: dialog.accept())
     first.get_by_role("button", name="Покинуть канал", exact=True).click()
-    first.get_by_role("button", name="Каналы", exact=True).click()
+    first.get_by_role("button", name="Каталог каналов", exact=True).click()
     expect(first.get_by_text(public_name, exact=True)).to_be_visible()
     expect(first.get_by_text(private_name, exact=True)).to_have_count(0)
-    second.get_by_role("button", name="Каналы", exact=True).click()
+    second.get_by_role("button", name="Каталог каналов", exact=True).click()
     second.get_by_role("button", name=f"Открыть #{private_slug}").click()
     expect(second.get_by_title("К последнему сообщению")).to_have_text(private_name)
     assert call(f"/channels/{private['id']}", peer_token, "GET")["role"] == "admin"

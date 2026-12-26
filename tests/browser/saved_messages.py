@@ -26,7 +26,7 @@ def main():
             try:
                 first, second, peer = sign_in(browser, alice, errors), sign_in(browser, alice, errors), sign_in(browser, bob, errors)
                 for page in (second, peer):
-                    page.get_by_role("button", name="Сохранённые сообщения", exact=True).click()
+                    page.get_by_role("button", name="Сохранённые", exact=True).click()
                     expect(page.get_by_text("Сохранённых сообщений пока нет", exact=True)).to_be_visible()
                 first.locator("aside").get_by_text("Saved QA", exact=True).click()
                 row = first.locator(f'[data-msg-id="{root}"]')
@@ -43,7 +43,7 @@ def main():
                 expect(inbox.get_by_text("Keep this reply", exact=True)).to_be_visible()
                 first.get_by_role("button", name="Закрыть треды", exact=True).click()
                 first.locator(".chat-area").get_by_role("button", name="‹", exact=True).click()
-                first.get_by_role("button", name="Сохранённые сообщения", exact=True).click()
+                first.get_by_role("button", name="Сохранённые", exact=True).click()
                 mobile = first.get_by_role("region", name="Сохранённые сообщения", exact=True)
                 expect(mobile.get_by_text("Keep this reply", exact=True)).to_be_visible()
                 mobile.get_by_role("button").filter(has_text="Keep this reply").click()

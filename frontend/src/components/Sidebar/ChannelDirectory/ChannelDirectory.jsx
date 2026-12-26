@@ -6,7 +6,7 @@ import styles from './ChannelDirectory.module.css';
 
 const initialForm = { name: '', slug: '', visibility: 'public', description: '' };
 
-export default function ChannelDirectory({ onClose, onOpen }) {
+export default function ChannelDirectory({ onClose, onOpen, initialCreate = false }) {
   useLanguage();
   const [query, setQuery] = useState('');
   const term = query.trim();
@@ -18,7 +18,7 @@ export default function ChannelDirectory({ onClose, onOpen }) {
   const cursor = current?.cursor ?? null;
   const error = failure?.term === term ? failure.message : '';
   const loading = pending || (!current && !error);
-  const [form, setForm] = useState(null);
+  const [form, setForm] = useState(() => initialCreate ? initialForm : null);
   const [busy, setBusy] = useState(false);
   const request = useRef(null);
   const action = useRef(null);

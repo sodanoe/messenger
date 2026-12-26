@@ -4,7 +4,7 @@ import time
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import chat_action, cleanup_users, sign_in
+from tests.browser.support import select_sidebar_filter, chat_action, cleanup_users, sign_in
 from tests.browser.support import account, api, call
 
 
@@ -44,9 +44,9 @@ def main():
                 box = marker_button.bounding_box()
                 assert box and 0 <= box["x"] < box["x"] + box["width"] <= 375
                 marker_button.click()
-                filter_box = first.get_by_label("Фильтр чатов")
+                filter_box = first.get_by_role("button",name="Фильтр чатов",exact=True)
                 expect(filter_box).to_be_visible()
-                filter_box.select_option("unread")
+                select_sidebar_filter(first,"unread")
                 expect(first.locator("aside").get_by_text("Unread UI QA", exact=True)).to_be_visible()
                 marked = wait_for(lambda data: data["manual_unread_token"] and data["has_unread"])
                 assert marked["read_through"] == mid
@@ -62,7 +62,7 @@ def main():
                 first.locator("aside").get_by_text("Unread UI QA", exact=True).click()
                 expect(first.locator("[data-msg-id]").filter(has_text="Arrived while marked")).to_be_visible()
                 wait_for(lambda data: data["manual_unread_token"] is None and not data["has_unread"])
-                second.get_by_label("Фильтр чатов").select_option("unread")
+                select_sidebar_filter(second,"unread")
                 expect(second.locator("aside").get_by_text("Unread UI QA", exact=True)).to_have_count(0)
                 assert not errors, errors
                 print("PASS: mobile mark unread, another open device preserves marker, explicit reopen clears it")

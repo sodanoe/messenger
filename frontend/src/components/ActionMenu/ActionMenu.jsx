@@ -5,8 +5,9 @@ import styles from './ActionMenu.module.css';
 
 // One menu surface for contextual actions. Compact layouts use a reachable
 // bottom sheet; desktop retains its anchored, keyboard-accessible popover.
-export default function ActionMenu({ title, actions, onClose, compact = false, position, restoreFocusOnAction = false }) {
+export default function ActionMenu({ title, actions, onClose, compact = false, position, restoreFocusOnAction = false, ignoreInitialBackdropClick = false }) {
   const panel = useRef(null);
+  const ignoreBackdrop = useRef(ignoreInitialBackdropClick);
   const opener = useRef(document.activeElement?.matches("button") ? document.activeElement : null);
   useEffect(() => {
     panel.current?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
@@ -17,6 +18,9 @@ export default function ActionMenu({ title, actions, onClose, compact = false, p
       if (restore && opener.current?.isConnected) opener.current.focus({preventScroll:true});
     }
     function outside(event) {
+      // A long press can synthesize a click on the newly mounted backdrop
+      // on finger release. A new pointerdown always starts a distinct gesture.
+      if (event.type === 'pointerdown') ignoreBackdrop.current = false;
       if (restoreFocusOnAction && opener.current?.contains(event.target)) return;
       if (!compact && panel.current && !panel.current.contains(event.target)) dismiss();
     }
@@ -66,7 +70,7 @@ export default function ActionMenu({ title, actions, onClose, compact = false, p
     </div>}
     <div className={styles.items}>
       {actions.map(action => <button key={action.key} type="button" disabled={action.disabled}
-        className={`${styles.item} ${action.danger ? styles.danger : ''}`}
+        className={`${styles.item} ${action.danger ? styles.danger : ''}`} aria-pressed={typeof action.selected==='boolean' ? action.selected : undefined}
         onClick={event => choose(action, event)}>
         <span className={styles.icon} aria-hidden="true">{action.icon}</span>
         <span>{action.label}</span>
@@ -75,6 +79,10 @@ export default function ActionMenu({ title, actions, onClose, compact = false, p
   </div>;
   return createPortal(compact
     ? <div className={styles.backdrop} onTouchStart={event => event.stopPropagation()} onTouchEnd={event => event.stopPropagation()}
-        onClick={event => { if (event.target === event.currentTarget) onClose(); }}>{menu}</div>
+        onClick={event => {
+          if (event.target !== event.currentTarget) return;
+          if (ignoreBackdrop.current) { ignoreBackdrop.current = false; return; }
+          onClose();
+        }}>{menu}</div>
     : menu, document.body);
 }

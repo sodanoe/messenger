@@ -1,4 +1,5 @@
 import { tr } from '../../../../i18n';
+import { useChatLongPress } from '../../../../hooks/useChatLongPress';
 import useAppStore from '../../../../store/useAppStore';
 import { Avatar } from '../../../PrivateImage';
 import { initials } from '../../../../utils/format';
@@ -6,13 +7,14 @@ import { groupIcon } from '../../../../utils/chatPresentation';
 import { getAvatarColor } from '../../../../utils/avatarColor';
 import styles from './ChatListItem.module.css';
 
-export default function ChatListItem({ id, type, channel, archived, avatarUrl, name, isOnline, hasUnread, muted, inactive, isActive, onClick, onActions, actionsOpen = false }) {
+export default function ChatListItem({ id, type, channel, archived, avatarUrl, name, isOnline, hasUnread, muted, inactive, isActive, mentionBadge, onClick, onActions, actionsOpen = false }) {
   const hasDraft = useAppStore(s => Boolean(s.drafts[id]));
+  const gesture=useChatLongPress(onActions,onClick);
   return (
     <div className={styles.row} data-chat-row={id} data-selected={isActive || undefined}>
-    <button type="button" aria-description={[hasDraft && tr('Черновик'),muted && tr('Уведомления отключены'),inactive && tr('Аккаунт деактивирован')].filter(Boolean).join(', ') || undefined} data-inactive={inactive || undefined} data-muted={muted || undefined} data-draft={hasDraft || undefined} data-archived={archived || undefined} data-channel={channel ? "true" : undefined} aria-current={isActive ? "true" : undefined}
+    <button type="button" aria-description={[hasDraft && tr('Черновик'),muted && tr('Уведомления отключены'),inactive && tr('Аккаунт деактивирован'),mentionBadge && tr('Упоминания: {}',mentionBadge)].filter(Boolean).join(', ') || undefined} data-inactive={inactive || undefined} data-muted={muted || undefined} data-draft={hasDraft || undefined} data-archived={archived || undefined} data-channel={channel ? "true" : undefined} aria-current={isActive ? "true" : undefined}
       className={[styles.item, isActive && styles.active, hasUnread && styles.unread].filter(Boolean).join(' ')}
-      onClick={onClick}>
+      {...gesture}>
       {!channel && <div className={styles.avatarWrap}>
         <div className={styles.avatar + (type === 'group' ? ' ' + styles.group : '')}
           style={type !== 'group' ? { background: getAvatarColor(name) } : {}}>
@@ -28,7 +30,7 @@ export default function ChatListItem({ id, type, channel, archived, avatarUrl, n
           {muted && <span className={styles.muted} aria-hidden="true" title={tr('Уведомления отключены')}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M9 21a3 3 0 0 0 6 0M2 2l20 20"/></svg>
           </span>}
-          {hasUnread && <div className={styles.unreadDot} />}
+          {mentionBadge ? <span className={styles.mentionBadge} aria-hidden="true" data-chat-mentions={mentionBadge}>{mentionBadge}</span> : hasUnread && <div className={styles.unreadDot} />}
         </div>
       </div>
     </button>

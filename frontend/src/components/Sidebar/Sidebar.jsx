@@ -1,5 +1,11 @@
 import { tr, useLanguage } from '../../i18n';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import brand from '../../branding.json';
+import { useSidebarBadges } from '../../hooks/useSidebarBadges';
+import { isTouchLayout } from '../../utils/viewport';
+import { createGroup } from '../../services/groups';
+import ActionMenu from '../ActionMenu/ActionMenu';
+import QuickNavigation from './QuickNavigation/QuickNavigation';
 import useAppStore from '../../store/useAppStore';
 import { api } from '../../services/api';
 import { useBuildUpdate } from '../../hooks/useBuildUpdate';
@@ -16,7 +22,6 @@ import ThreadInbox from './ThreadInbox';
 import SavedInbox from './SavedInbox';
 import SearchPanel from './SearchPanel';
 import ProfilePanel from './ProfilePanel';
-import { ChevronRight } from './SidebarIcons';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
 import toast from 'react-hot-toast';
@@ -31,6 +36,20 @@ function SearchIcon() {
   );
 }
 
+const FILTERS = [
+  ['all', 'Все чаты'], ['unread', 'Непрочитанные'], ['direct', 'Личные диалоги'],
+  ['channel', 'Каналы'], ['group', 'Группы'], ['archive', 'Архив'],
+];
+const QUICK_SCREENS = ['chats','mentions','threads','saved'];
+const PROFILE_SCREENS = ['profile','editProfile','settings','privacy','about','sessions'];
+
+function FilterIcon() {
+  return <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinejoin="round"><path d="M4 5h16l-6 7v5l-4 2v-7z"/></svg>;
+}
+function PlusIcon() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>;
+}
+
 export default function Sidebar({onOpenAdmin, onNavigateChat}) {
   useLanguage();
   const availableBuild = useBuildUpdate();
@@ -40,6 +59,17 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
 
   const [screen, setScreen] = useState('chats');
   const [filter, setFilter] = useState('all');
+  const [menu,setMenu] = useState(null);
+  const groupAction = useRef(null);
+  const badges = useSidebarBadges(me?.id);
+  useEffect(() => () => {groupAction.current?.abort();groupAction.current = null;},[]);
+  useEffect(() => {
+    if (!menu) return;
+    function close() {setMenu(null);}
+    window.addEventListener('resize',close);
+    return () => window.removeEventListener('resize',close);
+  },[menu]);
+
   const [theme, setTheme] = useState(
     () => localStorage.getItem('theme') || 'system',
   );
@@ -141,21 +171,73 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
     if (availableBuild) requestApplicationReload(availableBuild);
   }
 
+  function navigate(next) {
+    setMenu(null);
+    setScreen(next);
+  }
+  function openMenu(event, kind) {
+    if (menu?.kind === kind) {setMenu(null);return;}
+    const rect=event.currentTarget.getBoundingClientRect();
+    const bottom=(window.visualViewport?.offsetTop || 0)+(window.visualViewport?.height || window.innerHeight);
+    setMenu({kind,compact:isTouchLayout(),position:{
+      left:Math.max(8,Math.min(rect.right-212,window.innerWidth-220)),
+      top:Math.max(8,Math.min(rect.bottom,bottom-280)),
+    }});
+  }
+  async function newGroup() {
+    if (groupAction.current) return;
+    const name=prompt(tr('Название группы:'));
+    if (!name?.trim()) return;
+    const controller=new AbortController();groupAction.current=controller;
+    const {sessionVersion,chatVersion}=useAppStore.getState();
+    try {
+      const group=await createGroup(name.trim());
+      const live=useAppStore.getState();
+      if (!controller.signal.aborted && live.sessionVersion===sessionVersion && live.chatVersion===chatVersion) {
+        await openChatFromDirectory(group.id,controller.signal,null,chatVersion);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted && useAppStore.getState().sessionVersion===sessionVersion) toast.error(error.message);
+    } finally {if (groupAction.current===controller) groupAction.current=null;}
+  }
+  function renderMenu() {
+    if (!menu) return null;
+    const filtering=menu.kind==='filter';
+    const actions=filtering ? FILTERS.map(([value,label])=>({key:value,label:tr(label),icon:filter===value?'✓':'',selected:filter===value,run:()=>{setFilter(value);setScreen('chats');}})) : [
+      {key:'direct',label:tr('Новый диалог'),icon:'@',run:()=>navigate('search')},
+      {key:'group',label:tr('Создать закрытую группу'),icon:'＋',run:newGroup},
+      {key:'channel',label:tr('Создать канал'),icon:'#',run:()=>navigate('channel-create')},
+      {key:'catalog',label:tr('Каталог каналов'),icon:'#',run:()=>navigate('channels')},
+    ];
+    return <ActionMenu key={menu.kind} title={tr(filtering?'Фильтр чатов':'Создать')} actions={actions}
+      compact={menu.compact} position={menu.position} onClose={()=>setMenu(null)} restoreFocusOnAction/>;
+  }
+
   // ─── Хедер ───────────────────────────────────────────────
   function renderHeader() {
+    const profile=PROFILE_SCREENS.includes(screen);
+    const quick=QUICK_SCREENS.includes(screen);
     return (
-      <div className={styles.header}>
-        <span className={styles.title}>{tr(['profile', 'editProfile', 'settings', 'privacy', 'about', 'sessions'].includes(screen) ? "Профиль" : "Чаты")}</span>
+      <div className={`${styles.header} ${quick?styles.compactHeader:''}`}>
+        <span className={styles.title}>{profile?tr('Профиль'):brand.name}</span>
         <button
           className={`${styles.searchBtn} ${screen === 'search' ? styles.active : ''}`}
-          onClick={() => setScreen('search')}
+          onClick={() => navigate('search')}
           title={tr("Поиск")}
         >
           <SearchIcon />
         </button>
+        {quick && <>
+          <button type="button" className={`${styles.searchBtn} ${filter!=='all'?styles.activeFilter:''}`}
+            title={tr('Фильтр чатов')} aria-label={tr('Фильтр чатов')} aria-haspopup="dialog"
+            aria-expanded={menu?.kind==='filter'} aria-description={tr(FILTERS.find(([key])=>key===filter)?.[1]||'Все чаты')}
+            data-filter-active={filter!=='all'||undefined} onClick={event=>openMenu(event,'filter')}><FilterIcon/></button>
+          <button type="button" className={styles.searchBtn} title={tr('Создать')} aria-label={tr('Создать')}
+            aria-haspopup="dialog" aria-expanded={menu?.kind==='create'} onClick={event=>openMenu(event,'create')}><PlusIcon/></button>
+        </>}
         <button
           className={`${styles.myAvatarBtn} ${['profile', 'editProfile', 'settings', 'privacy', 'about', 'sessions'].includes(screen) ? styles.active : ''}`}
-          onClick={() => setScreen(['chats', 'search'].includes(screen) ? 'profile' : 'chats')}
+          onClick={() => navigate(profile ? 'chats' : 'profile')}
           title={tr("Профиль")} data-profile-menu=""
         >
           <div className={styles.myAvatar} style={!me?.avatar_url ? { background: getAvatarColor(me?.username) } : {}}>
@@ -167,58 +249,27 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
   }
 
   // ─── Экраны ──────────────────────────────────────────────
-  if (screen === 'chats') {
-    return (
-      <aside className={`${styles.sidebar} sidebar`}>
-        {renderHeader()}
-        <button type="button" className={styles.channelEntry} onClick={() => setScreen('channels')}>
-          <span aria-hidden="true">#</span> {tr("Каналы")} <ChevronRight />
-        </button>
-        <button type="button" className={styles.channelEntry} onClick={() => setScreen('mentions')}>
-          <span aria-hidden="true">@</span> {tr("Упоминания")} <ChevronRight />
-        </button>
-        <button type="button" className={styles.channelEntry} onClick={() => setScreen('threads')}>
-          <span aria-hidden="true">☰</span> {tr("Мои треды")} <ChevronRight />
-        </button>
-        <button type="button" className={styles.channelEntry} onClick={() => setScreen('saved')}>
-          <span aria-hidden="true">☆</span> {tr("Сохранённые сообщения")} <ChevronRight />
-        </button>
-        <div className={styles.filters}>
-          <label htmlFor="chat-list-filter">{tr("Показать")}</label>
-          <select id="chat-list-filter" value={filter} onChange={event => setFilter(event.target.value)} aria-label={tr("Фильтр чатов")}>
-            {[
-              ['all', 'Все чаты'], ['unread', 'Непрочитанные'], ['direct', 'Личные диалоги'],
-              ['channel', 'Каналы'], ['group', 'Группы'], ['archive', 'Архив'],
-            ].map(([value,label]) => <option key={value} value={value}>{tr(label)}</option>)}
-          </select>
-        </div>
-        <div className={styles.chatListContainer}>
-          <ChatList chats={chats || []} filter={filter} />
-        </div>
-        {availableBuild && <button type="button" className={styles.updateNotice}
-          aria-label={tr("Обновить приложение")} onClick={updateApplication}>
-          <span aria-hidden="true">↻</span>
-          <strong>{tr("Доступно обновление")}</strong><small>v{availableBuild.version}</small>
-        </button>}
-      </aside>
-    );
+  if (QUICK_SCREENS.includes(screen)) {
+    return <aside className={`${styles.sidebar} sidebar`}>
+      {renderHeader()}
+      <QuickNavigation screen={screen} onSelect={navigate} badges={badges}/>
+      {screen==='chats' && <div className={styles.chatListContainer}>
+        <ChatList key={me?.id ?? 'guest'} chats={chats || []} filter={filter} mentions={badges.mentions} onCatalog={()=>navigate('channels')}/>
+      </div>}
+      {screen==='threads' && <ThreadInbox key="threads" onClose={()=>navigate('chats')} onOpen={(item,signal)=>
+        openChatFromDirectory(item.chat_id,signal,{message_id:item.last_message_id,thread_root_id:item.root_id})}/>}
+      {screen==='mentions' && <MentionInbox key="mentions" onClose={()=>navigate('chats')} onOpen={(item,signal)=>openChatFromDirectory(item.chat_id,signal,item)}/>}
+      {screen==='saved' && <SavedInbox key="saved" onClose={()=>navigate('chats')} onOpen={(item,signal)=>openChatFromDirectory(item.chat_id,signal,item)}/>}
+      {screen==='chats' && availableBuild && <button type="button" className={styles.updateNotice}
+        aria-label={tr('Обновить приложение')} onClick={updateApplication}>
+        <span aria-hidden="true">↻</span><strong>{tr('Доступно обновление')}</strong><small>v{availableBuild.version}</small>
+      </button>}
+      {renderMenu()}
+    </aside>;
   }
 
-  if (screen === 'threads') {
-    return <aside className={styles.sidebar + ' sidebar'}><ThreadInbox onClose={() => setScreen('chats')} onOpen={(item, signal) =>
-      openChatFromDirectory(item.chat_id, signal, {message_id: item.last_message_id, thread_root_id: item.root_id})} /></aside>;
-  }
-
-  if (screen === 'saved') {
-    return <aside className={styles.sidebar + ' sidebar'}><SavedInbox onClose={() => setScreen('chats')} onOpen={(item, signal) => openChatFromDirectory(item.chat_id, signal, item)} /></aside>;
-  }
-
-  if (screen === 'mentions') {
-    return <aside className={`${styles.sidebar} sidebar`}><MentionInbox onClose={() => setScreen('chats')} onOpen={(item, signal) => openChatFromDirectory(item.chat_id, signal, item)} /></aside>;
-  }
-
-  if (screen === 'channels') {
-    return <aside className={`${styles.sidebar} sidebar`}><ChannelDirectory onClose={() => setScreen('chats')} onOpen={openChatFromDirectory} /></aside>;
+  if (screen === 'channels' || screen === 'channel-create') {
+    return <aside className={`${styles.sidebar} sidebar`}><ChannelDirectory key={screen} initialCreate={screen==='channel-create'} onClose={()=>navigate('chats')} onOpen={openChatFromDirectory} /></aside>;
   }
 
   if (screen === 'search') {

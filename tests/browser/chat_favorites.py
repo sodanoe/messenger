@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import chat_action, cleanup_users, sign_in
+from tests.browser.support import select_sidebar_filter, chat_action, cleanup_users, sign_in
 from tests.browser.support import account, api, call
 
 
@@ -33,23 +33,22 @@ def main():
                 expect(peer.get_by_role("region", name="Избранное")).to_have_count(0)
                 expect(peer.get_by_role("button", name="Добавить в избранное", exact=True)).to_be_visible()
                 expect(second.get_by_role("button", name="Убрать из избранного", exact=True)).to_be_visible()
-                filter_box = first.get_by_label("Фильтр чатов")
-                filter_box.select_option("channel")
+                select_sidebar_filter(first,"channel")
                 expect(first.locator("aside").get_by_text("Favorite group QA", exact=True)).to_have_count(0)
                 expect(first.locator("aside").get_by_text("Favorite channel QA", exact=False).first).to_be_visible()
-                filter_box.select_option("direct")
+                select_sidebar_filter(first,"direct")
                 expect(first.locator("aside").get_by_text(bob, exact=True)).to_be_visible()
                 expect(first.locator("aside").get_by_text("Favorite channel QA", exact=False)).to_have_count(0)
-                filter_box.select_option("all")
+                select_sidebar_filter(first,"all")
                 first.locator("aside").get_by_text("Favorite channel QA", exact=False).first.click()
                 call(f"/chats/{group}/messages", b, json={"content": "Unread filter"})
-                filter_box.select_option("unread")
+                select_sidebar_filter(first,"unread")
                 # The second device has the group visible so it may acknowledge
                 # immediately; leave it before generating a new unread item.
                 second.locator("aside").get_by_text(bob, exact=True).click()
                 call(f"/chats/{group}/messages", b, json={"content": "Fresh unread item"})
                 expect(first.get_by_role("region", name="Избранное").get_by_text("Favorite group QA", exact=True)).to_be_visible()
-                filter_box.select_option("all")
+                select_sidebar_filter(first,"all")
                 expect(first.get_by_role("region", name="Избранное").get_by_text("Favorite group QA", exact=True)).to_be_visible()
                 expect(first.locator("aside").get_by_text("Favorite group QA", exact=True)).to_have_count(1)
                 first.get_by_role("region", name="Избранное").get_by_text("Favorite group QA", exact=True).click()

@@ -40,7 +40,7 @@ def main():
                 expect(second.get_by_title("К последнему сообщению")).to_have_text("Revised project")
                 first.keyboard.press("Escape")
                 # Private channels must not leak via name/description search.
-                second.get_by_role("button", name="Каналы", exact=True).click()
+                second.get_by_role("button", name="Каталог каналов", exact=True).click()
                 search = second.get_by_role("searchbox", name="Поиск каналов...")
                 search.fill("Confidential")
                 expect(second.get_by_text("Каналы не найдены", exact=True)).to_be_visible()

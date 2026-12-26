@@ -31,3 +31,17 @@
 }
 .section { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
 .section h3 { margin: 6px 7px 3px; font-size: 11px; font-weight: 650; color: var(--text2); text-transform: uppercase; letter-spacing: .04em; }
+
+/* Compact section disclosures; collapsed sections retain the open conversation. */
+.list{gap:0;padding:5px 8px 10px}
+.section{gap:0;margin:3px 0}
+.sectionHeader{display:flex;align-items:center;gap:3px;min-height:26px}
+.sectionHeader h3{margin:0;flex:1;min-width:0}
+.disclosure{width:100%;display:flex;align-items:center;gap:5px;font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--work-secondary);background:transparent;border:0;border-radius:4px;padding:4px 6px;min-height:26px;text-align:left;cursor:pointer}
+.sectionName{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chevron{flex-shrink:0;transition:transform 150ms ease}.disclosure[aria-expanded=false] .chevron{transform:rotate(-90deg)}
+.sectionBadge{flex-shrink:0;text-transform:none;font-variant-numeric:tabular-nums;color:var(--accent);font-weight:700}
+.catalog{display:grid;place-items:center;min-height:26px;width:28px;flex-shrink:0;border:0;border-radius:4px;background:transparent;color:var(--work-secondary);font:inherit;font-size:15px;cursor:pointer}
+.disclosure:hover,.catalog:hover{background:var(--bg2);color:var(--text)}.disclosure:focus-visible,.catalog:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.rows{display:flex;flex-direction:column;gap:0}
+@media (max-width:767px),(pointer:coarse){.sectionHeader,.disclosure,.catalog{min-height:36px}.catalog{width:44px;min-height:44px}}

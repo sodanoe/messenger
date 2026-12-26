@@ -76,3 +76,5 @@
 .danger, .danger .icon { color: var(--danger); }
 .item, .close { -webkit-tap-highlight-color: transparent; }
 .item:active, .close:active { background: var(--bg2); }
+
+.item[aria-pressed="true"] { background:var(--accent-muted); color:var(--text); font-weight:650; }

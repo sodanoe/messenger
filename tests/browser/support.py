@@ -94,3 +94,9 @@ def message_action(page, row, name):
         row.get_by_role("button", name="Действия с сообщением", exact=True).click()
         return page.get_by_role("dialog", name="Действия с сообщением", exact=True).get_by_role("button", name=name, exact=True)
     return row.get_by_title(name, exact=True)
+
+
+def select_sidebar_filter(page, value):
+    labels={"all":"Все чаты","unread":"Непрочитанные","direct":"Личные диалоги","channel":"Каналы","group":"Группы","archive":"Архив"}
+    page.get_by_role("button",name="Фильтр чатов",exact=True).click()
+    page.get_by_role("dialog",name="Фильтр чатов",exact=True).get_by_role("button",name=labels[value],exact=True).click()
