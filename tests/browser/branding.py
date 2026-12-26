@@ -42,7 +42,8 @@ def main():
                     panel = page.get_by_role("region", name=about,exact=True)
                     expect(panel.get_by_role("heading",name=brand["name"],exact=True)).to_be_visible()
                     expect(panel.locator("img").first).to_have_attribute("src",brand["favicon"])
-                    page.get_by_label("Назад к профилю" if locale=="ru" else "Back to profile").click()
+                    back = "Назад к профилю" if locale=="ru" else "Back to profile"
+                    page.get_by_role("button", name=f"{about} — {back}", exact=True).click()
                     admin = "Админ-панель" if locale=="ru" else "Admin panel"
                     page.get_by_role("button",name=admin,exact=False).click()
                     dialog = page.get_by_role("dialog",name=admin,exact=True)

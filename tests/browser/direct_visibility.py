@@ -81,7 +81,7 @@ def main():
                 first.locator("aside").get_by_text(bob, exact=True).click()
                 expect(first.locator("[data-msg-id]").filter(has_text="history retained")).to_be_visible()
                 expect(first.locator("[data-msg-id]").filter(has_text="new message reopens")).to_be_visible()
-                first.get_by_role("button",name="‹",exact=True).click()
+                first.locator(".chat-area").get_by_role("button",name="Назад к чатам",exact=True).click()
                 actions = first.get_by_role("button",name=f"Действия чата: {bob}",exact=True)
                 expect(actions).to_be_visible()
                 actions.focus()

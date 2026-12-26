@@ -45,7 +45,7 @@ def main():
                 expect(older.locator("li").first).to_be_visible()
                 page.set_viewport_size({"width":390,"height":780})
                 expect(panel).to_be_visible()
-                page.get_by_label("Назад к профилю").click()
+                page.get_by_role("button", name="О приложении — Назад к профилю", exact=True).click()
                 expect(menu).to_be_visible()
                 assert not errors, errors
                 print("PASS: About menu, build identity, release notes, more history, mobile and back navigation")

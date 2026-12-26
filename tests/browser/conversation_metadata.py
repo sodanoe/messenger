@@ -48,7 +48,9 @@ def main():
                 expect(second.get_by_role("button", name=f"Открыть #{slug}", exact=True)).to_be_visible()
                 search.fill("Project alpha")
                 expect(second.get_by_text("Каналы не найдены", exact=True)).to_be_visible()
-                second.get_by_label("Назад к чатам").click()
+                second.get_by_role("region", name="Каналы", exact=True).get_by_role(
+                    "button", name="Назад к чатам", exact=True
+                ).click()
 
                 first.locator("aside").get_by_text("Ordinary alpha", exact=True).click()
                 members(first)

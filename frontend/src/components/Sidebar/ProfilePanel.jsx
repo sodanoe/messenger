@@ -36,6 +36,15 @@ function DeferredPanel({children}) {
   </DeferredBoundary>;
 }
 
+// The visible section title is the start of the accessible name, so it
+// remains usable with voice control. Include the action for screen readers.
+function ProfileSubHeader({ title, onBack }) {
+  return <button type="button" className={styles.subHeader} onClick={onBack} aria-label={`${title} — ${tr("Назад к профилю")}`}>
+    <span className={styles.subHeaderBack} aria-hidden="true"><ChevronLeft /></span>
+    <span className={styles.subHeaderTitle}>{title}</span>
+  </button>;
+}
+
 export default function ProfilePanel({ screen, setScreen, theme, setTheme, accent, setAccent, header, onOpenAdmin }) {
   const language = useLanguage();
   const me = useAppStore(s => s.me);
@@ -264,10 +273,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
     return <aside className={styles.sidebar + ' sidebar'}>
       {header}
       <div className={styles.panel}>
-        <button type="button" className={styles.subHeader} onClick={() => setScreen('profile')} aria-label={tr("Назад к профилю")}>
-          <span className={styles.subHeaderBack}><ChevronLeft /></span>
-          <span className={styles.subHeaderTitle}>{tr("Активные сеансы")}</span>
-        </button>
+        <ProfileSubHeader title={tr("Активные сеансы")} onBack={() => setScreen('profile')} />
         <DeferredPanel><SessionsPanel /></DeferredPanel>
       </div>
     </aside>;
@@ -277,10 +283,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
     return <aside className={styles.sidebar + ' sidebar'}>
       {header}
       <div className={styles.panel}>
-        <button type="button" className={styles.subHeader} onClick={() => setScreen('profile')} aria-label={tr("Назад к профилю")}>
-          <span className={styles.subHeaderBack}><ChevronLeft /></span>
-          <span className={styles.subHeaderTitle}>{tr("О приложении")}</span>
-        </button>
+        <ProfileSubHeader title={tr("О приложении")} onBack={() => setScreen('profile')} />
         <DeferredPanel><AboutPanel /></DeferredPanel>
       </div>
     </aside>;
@@ -293,10 +296,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
         <div className={styles.panel}>
           {renderProfileSummary(false)}
           <div className={styles.subScreen}>
-            <button type="button" className={styles.subHeader} onClick={() => setScreen('profile')}>
-              <span className={styles.subHeaderBack}><ChevronLeft /></span>
-              <span className={styles.subHeaderTitle}>{tr("Редактировать профиль")}</span>
-            </button>
+            <ProfileSubHeader title={tr("Редактировать профиль")} onBack={() => setScreen('profile')} />
             <div className={styles.subContent}>
               <div className={styles.fieldGroup}>
                 <label className={styles.fieldLabel}>{tr("Имя")}</label>
@@ -328,10 +328,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
         <div className={styles.panel}>
           {renderProfileSummary(false)}
           <div className={styles.subScreen}>
-            <button type="button" className={styles.subHeader} onClick={() => setScreen('profile')}>
-              <span className={styles.subHeaderBack}><ChevronLeft /></span>
-              <span className={styles.subHeaderTitle}>{tr("Настройки")}</span>
-            </button>
+            <ProfileSubHeader title={tr("Настройки")} onBack={() => setScreen('profile')} />
             <div className={styles.subContent}>
               <div className={styles.fieldGroup}>
                 <div className={styles.fieldLabel}>{tr("Тема")}</div>
@@ -412,10 +409,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
         <div className={styles.panel}>
           {renderProfileSummary(false)}
           <div className={styles.subScreen}>
-            <button type="button" className={styles.subHeader} onClick={() => setScreen('profile')}>
-              <span className={styles.subHeaderBack}><ChevronLeft /></span>
-              <span className={styles.subHeaderTitle}>{tr("Конфиденциальность")}</span>
-            </button>
+            <ProfileSubHeader title={tr("Конфиденциальность")} onBack={() => setScreen('profile')} />
             <div className={styles.subContent}>
               <button type="button" className={styles.privacyToggle} role="switch" aria-checked={me?.show_last_seen !== false}
                 disabled={!me || presenceBusy} aria-label={tr("Показывать время последней активности")} onClick={toggleLastSeen}>

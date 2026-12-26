@@ -352,7 +352,7 @@ export default function ChatWindow({
       onDrop={onDrop}
     >
       <div className={styles.header}>
-        <button className={styles.backBtn} onClick={goBack}>‹</button>
+        <button className={styles.backBtn} onClick={goBack} aria-label={tr("Назад к чатам")}>‹</button>
         <div
           className={`${styles.avatar} ${currentChat.type === 'group' ? styles.groupAvatar : ''}`}
           style={currentChat.type !== 'group' ? { background: getAvatarColor(currentChat.name) } : {}}

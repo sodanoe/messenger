@@ -274,7 +274,9 @@ def main():
                     expect(
                         page.get_by_role("region", name="Каналы", exact=True)
                     ).to_be_visible()
-                    page.get_by_label("Назад к чатам").click()
+                    page.get_by_role("region", name="Каналы", exact=True).get_by_role(
+                        "button", name="Назад к чатам", exact=True
+                    ).click()
                     page.get_by_role("button", name="Создать", exact=True).click()
                     create = page.get_by_role("dialog", name="Создать", exact=True)
                     for entry in [
@@ -303,7 +305,9 @@ def main():
                     expect(page.locator('[data-quick-nav="saved"]')).to_have_attribute(
                         "aria-current", "page"
                     )
-                    page.get_by_label("Назад к чатам").click()
+                    page.get_by_role("region", name="Сохранённые сообщения", exact=True).get_by_role(
+                        "button", name="Назад к чатам", exact=True
+                    ).click()
                     channels = page.locator('[data-sidebar-section="channels"]')
                     disclosure = channels.locator("button[aria-expanded]").first
                     disclosure.focus()
@@ -348,7 +352,7 @@ def main():
                         expect(page.locator("[data-message-scroll]")).to_be_visible()
                         if output:
                             page.screenshot(path=str(output / "after-mobile-chat.png"))
-                        page.get_by_role("button", name="‹", exact=True).click()
+                        page.locator(".chat-area").get_by_role("button", name="Назад к чатам", exact=True).click()
                         results["mobileGeometry"] = {}
                         for narrow in (320, 360, 390):
                             results["mobileGeometry"][str(narrow)] = mobile_geometry(

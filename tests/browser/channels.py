@@ -45,7 +45,15 @@ def exercise(browser, owner, peer, owner_token, peer_token, channels):
     second.get_by_role("button", name="Каталог каналов", exact=True).click()
     expect(second.get_by_text(public_name, exact=True)).to_be_visible()
     expect(second.get_by_text(private_name, exact=True)).to_have_count(0)
-    second.get_by_label("Назад к чатам").click()
+    catalog = second.get_by_role("region", name="Каналы", exact=True)
+    # The mobile chat Back stays mounted under the desktop layout, but must
+    # not appear in the accessible tree or receive interaction here.
+    main = second.get_by_role("main")
+    expect(main.get_by_label("Назад к чатам", exact=True)).to_be_hidden()
+    expect(main.get_by_role("button", name="Назад к чатам", exact=True)).to_have_count(0)
+    catalog.get_by_role("button", name="Назад к чатам", exact=True).click()
+    expect(catalog.get_by_role("button", name="Назад к чатам", exact=True)).to_have_count(0)
+    expect(second.get_by_title("К последнему сообщению")).to_have_text(public_name)
     first.get_by_title("Профиль группы", exact=True).click()
     first.get_by_text("Участники", exact=True).click()
     expect(first.get_by_text("Приватный канал", exact=False).last).to_be_visible()

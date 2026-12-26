@@ -72,7 +72,7 @@ def main():
                 expect(panel.get_by_text('Notification thread reply',exact=True)).to_be_visible()
                 assert page.evaluate('qaNotices[1].options.data')=={'chatId':target,'messageId':reply}
                 panel.get_by_label('Закрыть треды').click()
-                page.locator('.chat-area').get_by_role('button',name='‹',exact=True).click()
+                page.locator('.chat-area').get_by_role('button',name='Назад к чатам',exact=True).click()
                 open_draft()
                 expect(editor).to_have_value('Do not lose this draft')
                 deleted=call(path+'/messages',b,json={'content':'Delete before notification click'})['id']

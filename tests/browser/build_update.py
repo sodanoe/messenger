@@ -86,7 +86,7 @@ def main():
                 expect(page.locator("[data-msg-id]").filter(has_text="Send in progress")).to_be_visible()
 
                 page.set_viewport_size({"width":390,"height":780})
-                page.locator(".chat-area").get_by_role("button",name="‹",exact=True).click()
+                page.locator(".chat-area").get_by_role("button",name="Назад к чатам",exact=True).click()
                 expect(button).to_be_visible()
                 with page.expect_navigation(wait_until="domcontentloaded"):
                     button.click()

@@ -89,7 +89,7 @@ def main():
                     page.get_by_role('button',name='Написать',exact=True).click()
                     expect(page.get_by_text('Первое сообщение создаст диалог',exact=True)).to_be_visible()
                 page.set_viewport_size({'width':390,'height':844})
-                page.locator('.chat-area').get_by_role('button',name='‹',exact=True).click()
+                page.locator('.chat-area').get_by_role('button',name='Назад к чатам',exact=True).click()
                 open_direct()
                 editor.fill('First DM draft')
                 reload() # no artificial wait: pagehide must flush the last keystroke
@@ -101,7 +101,7 @@ def main():
                 assert f'msng_draft_v1:{aid}:chat:{-bid}' not in stored()
 
                 # Explicit logout removes only this account's private draft data.
-                page.locator('.chat-area').get_by_role('button',name='‹',exact=True).click()
+                page.locator('.chat-area').get_by_role('button',name='Назад к чатам',exact=True).click()
                 page.get_by_title('Профиль',exact=True).click()
                 page.get_by_role('button',name='Выйти из аккаунта',exact=True).click()
                 expect(page.get_by_placeholder('admin')).to_be_visible()

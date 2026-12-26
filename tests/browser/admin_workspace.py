@@ -102,7 +102,7 @@ def main():
 
                 # On a phone the same workspace occupies the entire viewport.
                 page.set_viewport_size({"width":390,"height":844})
-                page.locator(".chat-area").get_by_role("button",name="‹",exact=True).click()
+                page.locator(".chat-area").get_by_role("button",name="Назад к чатам",exact=True).click()
                 # Back to conversations may preserve the profile screen, or the
                 # button can be opened from the ordinary list.
                 if not opener.is_visible():

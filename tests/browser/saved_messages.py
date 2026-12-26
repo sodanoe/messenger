@@ -44,7 +44,7 @@ def main():
                 menu_action(first, thread, "Сохранить сообщение").click()
                 expect(inbox.get_by_text("Keep this reply", exact=True)).to_be_visible()
                 first.get_by_role("button", name="Закрыть треды", exact=True).click()
-                first.locator(".chat-area").get_by_role("button", name="‹", exact=True).click()
+                first.locator(".chat-area").get_by_role("button", name="Назад к чатам", exact=True).click()
                 first.get_by_role("button", name="Сохранённые", exact=True).click()
                 mobile = first.get_by_role("region", name="Сохранённые сообщения", exact=True)
                 expect(mobile.get_by_text("Keep this reply", exact=True)).to_be_visible()

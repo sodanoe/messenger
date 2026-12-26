@@ -58,8 +58,9 @@ A local Chrome executable is used when available.
   coverage, not a claim that every possible operation is tested.
 - `coverage`: branch measurement across pytest and both API processes,
   combined report/XML, not a vanity percentage.
-- `browser-matrix`: actual Chromium/Firefox/WebKit desktop + WebKit iPhone
-  emulation and redacted/local axe rule reports. It does not replace a real phone.
+- `browser-matrix`: actual Chromium/Firefox/WebKit desktop + Chromium Pixel and
+  WebKit iPhone emulation, localized profile and chat navigation/keyboard checks and
+  redacted/local axe rule reports. It does not replace a real phone.
 - `faults`: Toxiproxy Redis/PostgreSQL outages, recovery, lost HTTP response
   and idempotent retry, restricted to runner-owned local proxies.
 - `realtime-baseline`: opt-in two-worker recovery measurements with one real
