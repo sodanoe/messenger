@@ -99,3 +99,86 @@ Observations, not claims about a bottleneck in the live installation:
 - Balanced synthetic churn increased total_bytes of `chat_messages` from 3923968 to 4685824 and of `message_delivery` from 1589248 to 1941504, with approximately 1540 additional estimated dead tuples. This is an expected effect of controlled UPDATEs, not an estimate of reclaimable space or grounds to run REPACK.
 
 These are one successful run of each distribution, not three identical profile repetitions, and not measurements of cold cache, physical disks, high concurrency, 100k/500k or production workload. Do not promise percentage improvements from this data. Conclusion: #48 provides a usable local measurement harness and runbook but **does not change query code, indexes, schema, or server configuration**; first run a reproducible targeted benchmark and open a separate task if the benefit is confirmed.
+
+## 6. Separate query-planning review (#51, verification plan, not a proven bottleneck)
+
+In original #48 seed 48, 10k/100 skewed defensive repository history-denied already took 394.843 ms on first execution before churn and 702.889 ms after, warm p95 411.710/344.756 ms. Separate EXPLAIN ANALYZE reported 11.051/18.280 ms. The plan returned 0 rows, but membership JOIN was last after a large hot timeline scan. The API does **not** make this SQL call when membership absence is already known: `MessageService._require_history_access` uses `MemberRepo.get_single_member` (`uq_chat_member`), then the guarded SELECT, followed by another check before responding. All 403s were verified; this is latency diagnosis, not an ACL bypass or proven DoS.
+
+Possible unverified causes: reusable asyncpg prepared plans and PostgreSQL auto generic/custom selection after repeated executions of one SQL shape, high-cost JIT, runtime/driver overhead, different standalone EXPLAIN plan. #48 ran authorized hot latest and ordinary before denied — same SQL with different bindings; a fresh denied-only connection may not reproduce the old result. For chat-list `ChatRepo.get_user_chats_with_details` uses correlated latest/incoming/timeline-incoming `id DESC LIMIT 1`; the old plan at 10k scanned all `chat_messages`, hash joined and did repeated backward PK probes. `(chat_id,thread_root_id,id)` helps timeline but does not fully cover chat-wide latest; benefit of a separate index or LATERAL rewrite is unproven.
+
+**Opt-in QA-only mode** (same disposable guard, PostgreSQL 19, synthetic fixture, no real data, one stack at a time):
+
+```bash
+# Coordinate local slot. Never VPS or alongside full QA.
+for seed in 48 49 50; do
+  for distribution in balanced skewed; do
+    .venv-local-qa/bin/python -m tests.local.runner postgres-baseline \
+      --seed "$seed" --pg-messages 10000 --pg-chats 100 --pg-samples 10 \
+      --pg-distribution "$distribution" --pg-query-study || exit 1
+  done
+done
+```
+
+First one smoke pair seed48, then independent repetitions; do not mix before/after churn. Mode order within each query rotates by seed/phase/query to control order effects; alternate fresh candidate/base stacks for later comparisons. `--pg-query-study` is bounded to 1k/10k/100k, ≤250 chats, 10/15 samples; 100k only in a separately authorized slot if 10k establishes the mechanism. No 500k/100VU here. Existing baseline unchanged without the flag.
+
+- In each phase run ordinary baseline first, then exact repository SELECT for chat-list, authorized hot/ordinary, denied hot/ordinary, membership guard and denied after `samples+1` hot + `samples+1` ordinary authorized priming on the **same** physical prepared statement. Each `auto`, `force_custom_plan`, `force_generic_plan` gets one new physical PostgreSQL connection from NullPool, same URL/dialect; `SET LOCAL plan_cache_mode` only in a read-only rollback transaction, 15 s timeout, 2 s lock timeout. Never apply forced mode globally or to production.
+- Each iteration stores only SQLAlchemy execute/fetch timing, driver boundary and difference (not exact server/ORM timing), pg_prepared_statements generic/custom counters and selected plan type; exact query text is used only for local lookup. Check stable prepared name/counter increment and identical result in memory; denied/guard strictly 0 rows, authorized >0 and identical ordered rows across modes. Mixed priming records continuous counters and timings. SQL/bind/name/rows are not serialized. After **all** timed calls run `EXPLAIN ANALYZE EXECUTE` on that same prepared statement (not a new standalone SELECT); deliberately no earlier EXPLAIN to avoid changing auto-plan counters. Its separate counter delta tracks the actual plan, which can differ from the previous call. Name and synthetic argument allowlists admit only driver-generated identifier, bounded ints and fixed `.bin`, rejecting any other value. Do not export raw logs. JIT settings only boolean/numeric thresholds and allowlisted JIT metrics; TIMING OFF may omit JIT breakdown.
+- `first` is a new backend/first execution of the prepared statement, **not** cold shared buffers/OS cache: seed/ANALYZE and ordinary baseline warmed data. Do not flush system cache. Actual HTTP API separately measures serial hot/private 403 with the exact current v1 forbidden envelope and no rows/identifiers and 12 mixed auth/list/history/denied requests at concurrency=2; every response checked for ACL, timeline/IDs/content. Bounded requests/s describes only this short synthetic burst, not sustained capacity.
+
+**Stop/go after results:** change nothing in `app`, schema/index or global PostgreSQL config yet. First reproduce on ≥2 of 3 independent skewed runs; if fresh/mixed auto really transitions generic/custom counters and forced custom/generic materially differ directly in driver timing and exact prepared EXPLAIN, investigate cause (plan/buffers/JIT). Never infer causality from a counter or separate EXPLAIN alone. Actual denied HTTP timing is a separate result; if it remains fast, prioritize direct defensive SQL based on real cost, not a claimed HTTP vulnerability.
+
+Then separate **candidates**, each measured independently only if bottleneck is confirmed: (1) uncorrelated membership EXISTS within the same SELECT with `ChatMessage.chat_id=chat_id` and exact `(chat_id,user_id)` pair (or additional one-time guard; keep existing pre/post ACL and `viewer_id=None` semantics); (2) for chat-list investigate `LATERAL LIMIT 1` preserving empty/hidden/favorite, last incoming any thread vs timeline, deleted/media/order; (3) partial `(chat_id,id DESC) WHERE is_deleted IS FALSE` only with a demonstrated benefiting plan at 100k and size/insert/churn/storage checks, do not duplicate timeline index speculatively. No membership/authorization caching or removal of current checks; do not substitute global latest for timeline latest, no speculative production-wide plan setting.
+
+Go for a separate patch: ≥3 matched fixture/seed runs, credible plans+metrics, consistent ≥30% relevant warm p95 benefit (prefer ≥2× for 400ms denied), exact row/order/ACL/history/changes/thread/mentions checks green, no consistent >10% authorized latency/short mixed throughput regression beyond observed variance; an index needs measured write/churn/space consequences. If benefit is not reproducible, metrics noisy or ACL/semantic regression, do not deploy. Repeat 100k only with approval. Initially the hypothesis was open; actual results below.
+
+### Actual result (2026-12-27, no product changes)
+
+Exact base `337e3de`, three independent fresh runs of each 10k/100 distribution: seeds 48/49/50, 10 warm samples per case/mode/phase, i.e. 30 observations per shape/phase. All six runs passed, including both churn phases, exact ordered row equality across modes, all defensive denials 0 rows and HTTP ACL/403. Initial test with mistaken legacy error envelope excluded; corrected assertion requires the exact v1 forbidden envelope with no other fields. All stacks disposable, cleanup confirmed.
+
+| Direct SQL warm p95, mixed authorized→denied (n=30 per mode/phase) | Before churn | After churn |
+|---|---:|---:|
+| Skewed auto | 415.705 ms | 381.872 ms |
+| Skewed forced generic | 432.922 ms | 353.078 ms |
+| Skewed forced custom | 15.853 ms | 16.900 ms |
+| Balanced auto | 2.310 ms | 3.015 ms |
+| Balanced forced generic | 2.224 ms | 2.954 ms |
+| Balanced forced custom | 5.610 ms | 5.150 ms |
+
+**Causality confirmed in this synthetic fixture:** in all three skewed auto mixed runs, transition to generic occurred after 12 of 22 custom authorized calls before churn and 15 of 22 after, all subsequent 11 denied executions generic. Fresh denied-only auto remained custom (p95 20.145/19.022 ms). Exact prepared EXPLAIN after mixed auto showed 537.682–578.506 ms before churn, 458.805–469.125 ms after; forced custom 10.631–10.977/10.885–12.597 ms. Generic nested-loop reply outer join materializes a large hot-chat row set and discards 15.51–15.59M combinations before churn, 13.02–13.28M after, while membership is still evaluated last (0 rows). Custom uses PK lookup for reply; JIT disabled in this environment, driver boundary agrees with outer latency. No global force-custom: in balanced, forced custom is even slower than generic.
+
+Actual HTTP denial separately: hot 403 p95 across six runs and both phases 45.067–48.006 ms, exact v1 envelope and no message data; membership guard auto SQL pooled p95 ≤0.259 ms. Confirms ordinary API is protected by the earlier check, **not** a claim that direct repository latency is reachable by a normal external unauthorized request. Bounded mixed burst ~31.7–38.7 requests/s, not a capacity benchmark. Original chat-list SQL p95 7.106–16.155 ms, focused fresh connections auto 15–22 ms; causal benefit from a new index at 10k not shown. Defer index/100k to a separate request/meaningful objective.
+
+Next separate candidate, tested below: uncorrelated same-statement EXISTS on exact bound `chat_id,user_id`, instead of the single optional membership join, with the same `ChatMessage.chat_id=chat_id`; unique membership gives 0/1 equivalence. Expect one-time gate/InitPlan, expensive nodes actual loops=0 when denied. Preserve all service pre/post guards, viewer=None path, filter/order/limit, media/reply/thread/pinned/changes semantics. Check exact ordered row parity of former JOIN and new EXISTS in one synthetic DB/snapshot (do not compare random ciphertext across stacks), then matched 3-seed A/B and targeted API regressions. Do not deploy before demonstrated benefit and green safety.
+
+### One-time membership gate candidate: A/B result (2026-12-27)
+
+Only the optional membership predicate in `MessageRepo.get_history_with_details` changed: uncorrelated same-statement EXISTS on `(chat_id,user_id)` with the same bound `ChatMessage.chat_id`; unique membership preserves former 0/1 semantics. Service pre/post ACL, internal `viewer_id=None`, other projection/join/filter/order/limit, Redis/DB global config, schema/index unchanged.
+
+Six matched fresh synthetic candidate runs (seeds 48/49/50 × skewed/balanced, 10k/100), compared with six base runs, all both churn phases green. Mixed authorized priming→denied SQL warm pooled p95 (30 observations per shape/phase/mode):
+
+| Mode | Before churn, base → candidate | After churn, base → candidate |
+|---|---:|---:|
+| Skewed auto | 415.705 → 0.293 ms | 381.872 → 0.342 ms |
+| Skewed forced generic | 432.922 → 0.329 ms | 353.078 → 0.299 ms |
+| Skewed forced custom | 15.853 → 3.481 ms | 16.900 → 2.761 ms |
+| Balanced auto | 2.310 → 0.487 ms | 3.015 → 0.306 ms |
+| Balanced forced generic | 2.224 → 0.372 ms | 2.954 → 0.307 ms |
+
+All 108 actual prepared denied plans (6 runs × 2 phases × 3 cases × 3 modes) have `chat_messages` expensive scan nodes actual loops=0, join pairs=0, root shared hits≤2; membership index 0 rows. Mixed auto exact prepared EXPLAIN skewed 0.112–0.140 ms rather than 459–579 ms. For authorized hot/ordinary 72/72 matched query plans have identical `chat_messages` node/index/rows/loops and root shared hit count. Focused authorized auto warm p95 skewed hot 21.498→12.364/20.899→11.578 ms, ordinary 13.994→9.637/15.092→10.767 ms; forced generic similar (hot 18.028→17.894/17.254→16.080 ms, ordinary 4.207→4.214/5.295→5.178 ms). This improves the defensive repository path, not a promise of externally visible HTTP acceleration: the service already rejects earlier.
+
+Separate targeted suite 105/105 PASS. On a rich synthetic fixture actual former JOIN (exact legacy membership join on same repository statement with viewer=None) compared to EXISTS in one repeatable-read read-only DB: 63 comparisons, 9 variants (all/latest-limit/timeline/cursor/thread/thread-cursor/IDs including deleted/foreign-ID/empty IDs) × owner/member/outsider/viewer=None before revoke, member/owner/viewer=None after. Exact ordered projection keys + rows matched, denied always 0, attachment/reply attachment/deleted reply target/thread/delivery semantics verified. Actual history/pins/changes/thread/403 and existing message/read/search/mentions/saved/media/direct/group/channel regression suites green.
+
+**Transparent HTTP control:** in the first six separate fresh-stack comparisons observed authorized hot history p95 before skew churn was `[62.814,65.033,64.285]→[68.168,71.357,74.031]` ms; in two additional alternating fresh matched seed48/49 pairs (candidate→base, base→candidate), p95 `63.720→73.939` and `62.117→74.222` ms. Unchanged chat-list after churn in the same pairs `64.354→97.524` and `64.373→80.744` ms. These observations were retained, not discarded; separate stacks perform sharply different quantities of heavy SQL before HTTP, so causality is ambiguous from those measurements. Short mixed burst 12 requests/concurrency=2: original skew before median requests/s 34.488→32.952, after 34.410→33.638; balanced before 34.485→34.696, after35.235→35.809. Not a capacity benchmark.
+
+To isolate effect, separate bounded crossover: two fresh disposable stacks (seed48, same 10k/100 skewed) sequentially, source/worker order swapped; one PG/Redis and shared fixture/token within each. SHA256 of each snapshot confirmed sole product file difference `message_repo.py`, alembic and deploy identical; second orientation swapped worker sources. Real HTTP calls in strict alternating order, 3 warmup +20 measured pairs per endpoint/phase/stack; total 480 timed pairs, all exact parsed response-body equality/ACL including unchanged chat-list control and 403. No product timing hooks, SQL workload before HTTP, or load concurrency. Local disposable only, redacted reports.
+
+| HTTP crossover pooled p95 (n=40 per arm/phase) | Before churn, base → candidate | After churn, base → candidate |
+|---|---:|---:|
+| Authorized history | 70.035 → 67.853 ms | 71.009 → 68.361 ms |
+| Unchanged chat-list | 81.216 → 80.190 ms | 79.371 → 78.755 ms |
+| History cursor | 67.628 → 63.200 ms | 68.950 → 63.152 ms |
+| Thread history | 81.800 → 77.485 ms | 69.408 → 71.792 ms |
+| Changes | 71.235 → 67.306 ms | 64.247 → 63.762 ms |
+| Actual denied 403 | 48.108 → 47.296 ms | 47.375 → 47.039 ms |
+
+Strong ~39–41 ms difference between first/second request in a pair independent of arm (including unchanged control), so analyze balanced pooled p95 and same-position medians, not misleading median per-pair relative ratios. Authorized history before first-position median 59.24→56.23 ms, second-position 20.91→16.84 ms; after first 69.39→66.09, second 31.16→27.55 ms. In each of two orientations authorized history p95 did not worsen, all bodies matched. Thus separate-stack HTTP regression did not reproduce in controlled crossover; no attributable authorized regression observed **in this synthetic measurement**. No assertion of specific network cause of position effect without separate test. Small local sample, not production SLA, no claim of user-visible speedup. Candidate clears for subsequent full regression gate; no new indexes / 100k / global plan settings. All temporary DB/Redis/workers/volumes closed.

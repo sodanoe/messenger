@@ -397,11 +397,15 @@ def main() -> None:
     parser.add_argument("--pg-chats", type=int, choices=(20, 100, 250, 500, 1000), default=100)
     parser.add_argument("--pg-distribution", choices=("balanced", "skewed"), default="balanced")
     parser.add_argument("--pg-samples", type=int, choices=(3, 5, 10, 15), default=10)
+    parser.add_argument("--pg-query-study", action="store_true", help="Bounded prepared-plan and denied HTTP diagnosis")
     parser.add_argument("--rt-rounds", type=int, choices=(1,3,5), default=3)
     parser.add_argument("--rt-healthy-samples", type=int, choices=(3,10,15), default=10)
     args = parser.parse_args()
     if args.profile == "postgres-baseline" and args.pg_messages < args.pg_chats * 10:
         parser.error("postgres-baseline requires at least ten messages per chat")
+    if args.pg_query_study and (args.profile != "postgres-baseline" or args.pg_samples not in (10,15)
+                                or args.pg_messages > 100000 or args.pg_chats > 250):
+        parser.error("--pg-query-study requires postgres-baseline, 10/15 samples, <=100k messages/250 chats")
     seed = args.seed if args.seed is not None else int(os.environ.get("MESSENGER_QA_SEED", secrets.randbits(64)))
     args.results.mkdir(parents=True, exist_ok=True)
     results = Path(tempfile.mkdtemp(prefix="run-", dir=args.results.resolve()))
@@ -485,7 +489,8 @@ use_setproctitle = false
                 run([PYTHON, "-m", "tests.local.postgres_baseline",
                      "--messages", str(args.pg_messages), "--chats", str(args.pg_chats),
                      "--distribution", args.pg_distribution, "--samples", str(args.pg_samples),
-                     "--report", str(results / "postgres-baseline.json")],
+                     "--report", str(results / "postgres-baseline.json"),
+                     *(["--query-study"] if args.pg_query_study else [])],
                     source, env, results / "postgres-baseline.log", timeout=1800)
                 print(f"PASS: PostgreSQL diagnostic baseline: {results / 'postgres-baseline.json'}", flush=True)
                 return

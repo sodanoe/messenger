@@ -117,7 +117,15 @@ class MessageRepo:
         )
 
         if viewer_id is not None:
-            query = query.join(ChatMember, and_(ChatMember.chat_id == ChatMessage.chat_id, ChatMember.user_id == viewer_id))
+            # Membership is unique for this fixed chat/user pair. Keep the
+            # authorization check in this same statement, independent of each
+            # message row, so a denied history need not execute its joins.
+            membership = (
+                select(1).select_from(ChatMember)
+                .where(ChatMember.chat_id == chat_id, ChatMember.user_id == viewer_id)
+                .correlate(None).exists()
+            )
+            query = query.where(membership)
         if timeline_only:
             query = query.where(ChatMessage.thread_root_id.is_(None))
         if thread_root_id is not None:

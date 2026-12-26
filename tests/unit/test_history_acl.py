@@ -22,7 +22,15 @@ def test_private_history_and_gallery_sql_include_viewer():
         threads = db.execute.call_args.args[0]
         await MediaRepository(db).gallery(4, 3, None, 2)
         gallery = db.execute.call_args.args[0]
-        for query in (history, threads, gallery):
+        sql = str(history.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+        # Same-statement uncorrelated membership gate must check the exact
+        # viewer and the very same chat as the history predicate.
+        assert "EXISTS (SELECT 1" in sql and "JOIN chat_members" not in sql
+        membership = sql.split("EXISTS (SELECT 1", 1)[1].split(")", 1)[0]
+        assert "FROM chat_members" in membership and "chat_messages" not in membership
+        assert "chat_members.chat_id = 4" in membership and "chat_members.user_id = 3" in membership
+        assert "chat_messages.chat_id = 4" in sql
+        for query in (threads, gallery):
             sql = str(query.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
             assert "JOIN chat_members" in sql and "chat_members.user_id = 3" in sql
     asyncio.run(run())

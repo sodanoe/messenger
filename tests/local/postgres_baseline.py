@@ -157,6 +157,17 @@ def redact_plan(value) -> dict:
         raise BaselineError("Unexpected EXPLAIN JSON structure")
     root = value[0]
     result = {key: root[key] for key in ("Planning Time", "Execution Time") if safe_number(root.get(key))}
+    jit = root.get("JIT")
+    if isinstance(jit, dict):
+        metrics = {"Functions": jit["Functions"]} if safe_number(jit.get("Functions")) else {}
+        if isinstance(jit.get("Options"), dict):
+            metrics["Options"] = {key: jit["Options"][key] for key in ("Inlining", "Optimization", "Expressions", "Deforming")
+                                  if type(jit["Options"].get(key)) is bool}
+        if isinstance(jit.get("Timing"), dict):
+            metrics["Timing"] = {key: jit["Timing"][key] for key in ("Generation", "Inlining", "Optimization", "Emission", "Total")
+                                 if safe_number(jit["Timing"].get(key))}
+        if metrics:
+            result["JIT"] = metrics
     return {**result, "Plan": redact_node(root["Plan"])}
 
 
@@ -416,6 +427,9 @@ class CaptureSession:
     def all(self):
         return []
 
+    def scalar_one_or_none(self):
+        return None
+
     async def __aenter__(self):
         return self
 
@@ -633,8 +647,288 @@ async def api_probes(client, fixture, users, samples):
     return {"endpoints": result, "acl_denials_verified": 8, "outsider_global_search_verified": True}
 
 
-async def run_baseline(config, report_path):
+# Query-study probes are opt-in, local-only, and never change application SQL.
+STUDY_MODES = ("auto", "force_custom_plan", "force_generic_plan")
+STUDY_CASES = ("chat_list", "history_hot_latest", "history_ordinary", "history_denied",
+               "history_denied_ordinary", "membership_guard_denied", "history_denied_after_authorized")
+STUDY_EXPLAIN = "EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS, FORMAT JSON, TIMING OFF) EXECUTE "
+
+
+def study_config(config):
+    demand(config.messages <= 100000 and config.chats <= 250 and config.samples in (10, 15),
+           "Query study requires bounded 1k/10k/100k fixture, <=250 chats and 10/15 samples")
+
+
+def study_mode_order(seed, phase_index, query_index):
+    offset = (seed + phase_index + query_index) % len(STUDY_MODES)
+    return STUDY_MODES[offset:] + STUDY_MODES[:offset]
+
+
+def prepared_explain_sql(name, bindings):
+    """Only exact driver-generated name and limited synthetic argument types.
+
+    EXECUTE arguments in this utility statement cannot use outer SQL parameters.
+    Reject rather than interpolate arbitrary strings or identifiers.
+    """
+    from app.core.media_types import FILE_EXTENSION
+
+    demand(isinstance(name, str) and len(name) <= 63 and bool(re.fullmatch(r"__asyncpg_stmt_[0-9a-f]+__", name)),
+           "Unexpected prepared statement name")
+    demand(isinstance(bindings, (tuple, list)) and 1 <= len(bindings) <= 16,
+           "Unexpected synthetic prepared arguments")
+    literals = []
+    for value in bindings:
+        if type(value) is int and 0 <= value < 2**63:
+            literals.append(str(value))
+        elif type(value) is str and value == FILE_EXTENSION == ".bin":
+            literals.append("'.bin'")
+        else:
+            raise BaselineError("Unsupported synthetic prepared argument")
+    return f'{STUDY_EXPLAIN}"{name}"({", ".join(literals)})'
+
+
+async def prepared_counters(conn, exact_sql):
+    from sqlalchemy import text
+
+    rows = (await conn.execute(text("""
+        SELECT name, generic_plans, custom_plans
+        FROM pg_prepared_statements WHERE statement=:statement AND NOT from_sql
+    """), {"statement": exact_sql})).all()
+    demand(len(rows) == 1, "Expected one exact driver-prepared statement in this backend")
+    row = rows[0]
+    demand(type(row.generic_plans) is int and type(row.custom_plans) is int,
+           "Unexpected prepared counters")
+    return row.name, {"generic": row.generic_plans, "custom": row.custom_plans}
+
+
+async def study_statement(engine, statement, name, mode, samples, *, prime=()):
+    from sqlalchemy import event, text
+
+    demand(name in STUDY_CASES and mode in STUDY_MODES, "Unexpected study probe")
+    observed_rows = None
+    measurements = []
+    priming_measurements = []
+    priming_rows = {}
+    prepared_name = None
+    sql = args = None
+    previous = {"generic": 0, "custom": 0}
+    # The caller uses a NullPool engine with the same URL/dialect; one fresh
+    # physical backend per arm, reused for all measured executions in that arm.
+    async with engine.connect() as conn:
+        sequence = [*prime, *((name, statement) for _ in range(samples + 1))]
+        for index, (label, active_stmt) in enumerate(sequence):
+            transaction = await conn.begin()
+            captured = []
+            cursor_times = []
+
+            def before(_conn, _cur, raw_sql, bindings, _context, many):
+                demand(not many and raw_sql.lstrip().upper().startswith("SELECT "), "Unexpected study SQL")
+                captured.append((raw_sql, bindings))
+                cursor_times.append(perf_counter_ns())
+
+            def after(*_):
+                cursor_times.append(perf_counter_ns())
+
+            try:
+                await conn.execute(text("SET TRANSACTION READ ONLY"))
+                await conn.execute(text("SET LOCAL statement_timeout = '15s'"))
+                await conn.execute(text("SET LOCAL lock_timeout = '2s'"))
+                await conn.execute(text(f"SET LOCAL plan_cache_mode = '{mode}'"))
+                event.listen(conn.sync_connection, "before_cursor_execute", before)
+                event.listen(conn.sync_connection, "after_cursor_execute", after)
+                try:
+                    t0 = perf_counter_ns()
+                    rows = (await conn.execute(active_stmt)).all()
+                    outer_ms = (perf_counter_ns() - t0) / 1e6
+                finally:
+                    event.remove(conn.sync_connection, "before_cursor_execute", before)
+                    event.remove(conn.sync_connection, "after_cursor_execute", after)
+                demand(len(captured) == 1 and len(cursor_times) == 2, "Unexpected query boundary capture")
+                current_sql, current_args = captured.pop()
+                if sql is None:
+                    sql = current_sql
+                demand(current_sql == sql, "Mixed-cache statement SQL shape changed")
+                if label == name:
+                    if observed_rows is None:
+                        observed_rows, args = rows, current_args
+                    else:
+                        demand(current_args == args and rows == observed_rows,
+                               "Study statement or exact result rows changed")
+                else:
+                    demand(label in ("history_hot_latest", "history_ordinary") and bool(rows),
+                           "Invalid authorized priming result")
+                    if label not in priming_rows:
+                        priming_rows[label] = (current_args, rows)
+                    demand(priming_rows[label] == (current_args, rows), "Authorized priming result changed")
+                current_name, counts = await prepared_counters(conn, sql)
+                if prepared_name is None:
+                    prepared_name = current_name
+                demand(prepared_name == current_name, "Physical prepared statement changed during warm repetitions")
+                delta = {key: counts[key] - previous[key] for key in previous}
+                demand(sum(delta.values()) == 1 and all(v in (0, 1) for v in delta.values()),
+                       "Unexpected prepared execution counter delta")
+                if mode == "force_custom_plan":
+                    demand(delta["custom"] == 1, "Expected forced custom plan")
+                elif mode == "force_generic_plan":
+                    demand(delta["generic"] == 1, "Expected forced generic plan")
+                previous = counts
+                driver_ms = (cursor_times[1] - cursor_times[0]) / 1e6
+                sample = {"iteration": index + 1, "outer_ms": round(outer_ms, 3),
+                          "driver_ms": round(driver_ms, 3),
+                          "outside_driver_ms": round(max(0, outer_ms - driver_ms), 3),
+                          "generic_plans": counts["generic"], "custom_plans": counts["custom"],
+                          "executed_plan": "generic" if delta["generic"] else "custom"}
+                if label == name:
+                    measurements.append(sample)
+                else:
+                    priming_measurements.append({"query": label, **sample})
+                if index == len(sequence) - 1:
+                    # No EXPLAIN before all timed repetitions: EXECUTE itself
+                    # selects a plan and would otherwise influence auto mode.
+                    explained = await conn.exec_driver_sql(prepared_explain_sql(prepared_name, args))
+                    plan = redact_plan(explained.scalar_one())
+                    _, explain_counters = await prepared_counters(conn, sql)
+                    explain_delta = {key: explain_counters[key] - counts[key] for key in counts}
+                    demand(sum(explain_delta.values()) == 1 and all(v in (0, 1) for v in explain_delta.values()),
+                           "Prepared EXPLAIN did not select the measured statement plan")
+            finally:
+                await transaction.rollback()
+    denied = name in ("history_denied", "history_denied_ordinary", "membership_guard_denied",
+                      "history_denied_after_authorized")
+    demand((not observed_rows) if denied else bool(observed_rows), "Query study ACL or fixture mismatch")
+    return observed_rows, {"rows": len(observed_rows), "per_execution": measurements,
+                           "authorized_priming": priming_measurements,
+                           "warm_outer": timings([x["outer_ms"] for x in measurements[1:]]),
+                           "warm_driver": timings([x["driver_ms"] for x in measurements[1:]]),
+                           "warm_outside_driver": timings([x["outside_driver_ms"] for x in measurements[1:]]),
+                           "final_prepared_explain": plan,
+                           "explain_selected_plan": "generic" if explain_delta["generic"] else "custom"}
+
+
+async def study_sql(engine, fixture, config, phase_index):
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+    from app.repositories.chat.member_repo import MemberRepo
+    from app.repositories.chat.message_repo import MessageRepo
+
     require_baseline(os.environ)
+    study_config(config)
+    cases = {name: stmt for name, stmt, locking in await statements(fixture)
+             if name in STUDY_CASES and not locking}
+    capture = CaptureSession()
+    await MessageRepo(capture).get_history_with_details(
+        fixture.chat_ids[fixture.representative], None, PROBE_LIMIT,
+        timeline_only=True, viewer_id=fixture.outsider_id,
+    )
+    cases["history_denied_ordinary"] = capture.statement
+    capture = CaptureSession()
+    await MemberRepo(capture).get_single_member(fixture.chat_ids[0], fixture.outsider_id)
+    cases["membership_guard_denied"] = capture.statement
+    cases["history_denied_after_authorized"] = cases["history_denied"]
+    demand(set(cases) == set(STUDY_CASES), "Missing query study case")
+    fresh_engine = create_async_engine(engine.url, poolclass=NullPool, echo=False)
+    output = {}
+    try:
+        async with fresh_engine.begin() as conn:
+            await conn.execute(text("SET TRANSACTION READ ONLY"))
+            await conn.execute(text("SET LOCAL statement_timeout = '15s'"))
+            settings = (await conn.execute(text("""
+                SELECT current_setting('jit')::boolean AS jit_enabled,
+                       current_setting('jit_above_cost')::float8 AS jit_above_cost,
+                       current_setting('jit_inline_above_cost')::float8 AS jit_inline_above_cost,
+                       current_setting('jit_optimize_above_cost')::float8 AS jit_optimize_above_cost
+            """))).mappings().one()
+            demand(type(settings["jit_enabled"]) is bool and all(safe_number(settings[key]) for key in
+                   ("jit_above_cost", "jit_inline_above_cost", "jit_optimize_above_cost")), "Unexpected JIT settings")
+        for query_index, name in enumerate(STUDY_CASES):
+            order = study_mode_order(config.seed, phase_index, query_index)
+            result = {}
+            exact_rows = None
+            for mode in order:
+                print(f"Query study {name} / {mode}", flush=True)
+                prime = ()
+                if name == "history_denied_after_authorized":
+                    # #48 has the same prepared SQL shape for latest history,
+                    # ordinary history and denied history on a reused pool.
+                    # Prime exactly with authorized parameter sets, no fake SQL.
+                    prime = tuple((label, cases[label]) for label in ("history_hot_latest", "history_ordinary")
+                                  for _ in range(config.samples + 1))
+                rows, measured = await study_statement(fresh_engine, cases[name], name, mode, config.samples,
+                                                       prime=prime)
+                if exact_rows is None:
+                    exact_rows = rows
+                demand(rows == exact_rows, "Prepared modes returned different exact results")
+                result[mode] = measured
+            output[name] = {"mode_order": order, "exact_result_parity": True, "modes": result}
+    finally:
+        await fresh_engine.dispose()
+    return {"jit_settings": dict(settings), "cases": output}
+
+
+def require_denied_envelope(response, label):
+    result_json(response, 403, label)
+    # Exact current v1 error envelope; no rows, identifiers or other payload.
+    demand(response.json() == {"error": {"code": "forbidden", "message": "Not a member"},
+                               "detail": "Not a member"}, "Denied HTTP body unexpectedly exposes data")
+
+
+async def study_http(client, fixture, users, samples):
+    hot, hidden = fixture.chat_ids[0], fixture.chat_ids[-1]
+    member, outsider = users["member"]["headers"], users["outsider"]["headers"]
+    params = {"scope": "timeline", "mark_read": False}
+
+    async def probe(label):
+        start = perf_counter_ns()
+        if label == "authorized_list":
+            response = await client.get("/chats/", headers=member)
+            rows = result_json(response, 200, label)["chats"]
+            demand({row["id"] for row in rows} == fixture.allowed_chat_ids
+                   and len(rows) == len(fixture.allowed_chat_ids), "Mixed chat-list ACL mismatch")
+        elif label == "authorized_history":
+            response = await client.get(f"/chats/{hot}/messages", headers=member, params=params)
+            rows = result_json(response, 200, label)["messages"]
+            ids = [row["id"] for row in rows]
+            demand(bool(rows) and len(ids) == len(set(ids)) and ids == sorted(ids, reverse=True)
+                   and all(0 < row["id"] <= len(fixture.message_chat_indexes)
+                           and fixture.message_chat_indexes[row["id"] - 1] == 0
+                           and row.get("thread_root_id") is None and MARKER in row["content"] for row in rows),
+                   "Mixed history ACL/content mismatch")
+        elif label in ("denied_hot", "denied_private"):
+            cid, headers = (hot, outsider) if label == "denied_hot" else (hidden, member)
+            response = await client.get(f"/chats/{cid}/messages", headers=headers, params=params)
+            require_denied_envelope(response, label)
+        else:
+            raise BaselineError("Unexpected HTTP query study case")
+        return round((perf_counter_ns() - start) / 1e6, 3)
+
+    denied = {}
+    for label in ("denied_hot", "denied_private"):
+        values = [await probe(label) for _ in range(samples + 1)]
+        denied[label] = {"first_ms": values[0], "warm": timings(values[1:]), "all_403": True,
+                         "samples_ms": values}
+    # A tiny bounded mixed API burst, not a claim about sustained capacity.
+    labels = ("authorized_list", "denied_hot", "authorized_history", "denied_private") * 3
+    semaphore = asyncio.Semaphore(2)
+
+    async def limited(label):
+        async with semaphore:
+            return label, await probe(label)
+
+    start = perf_counter_ns()
+    values = await asyncio.gather(*(limited(label) for label in labels))
+    duration_ms = (perf_counter_ns() - start) / 1e6
+    demand(duration_ms > 0, "Invalid bounded throughput duration")
+    return {"serial_denied": denied, "mixed": {"concurrency": 2, "requests": len(values),
+             "elapsed_ms": round(duration_ms, 3), "requests_per_second": round(len(values) * 1000 / duration_ms, 3),
+             "all_acl_checks_passed": True, "per_endpoint": {label: timings([v for key, v in values if key == label])
+                                                          for label in sorted(set(labels))}}}
+
+
+async def run_baseline(config, report_path, *, query_study=False):
+    require_baseline(os.environ)
+    if query_study:
+        study_config(config)
     import httpx
     from app.core.database import engine
 
@@ -656,7 +950,7 @@ async def run_baseline(config, report_path):
             fixture = await seed(engine, config, users)
             report["fixture"]["min_chat_messages"] = min(fixture.counts)
             report["fixture"]["max_chat_messages"] = max(fixture.counts)
-            for phase in ("before_churn", "after_churn"):
+            for phase_index, phase in enumerate(("before_churn", "after_churn")):
                 print(f"Measuring {phase}", flush=True)
                 if phase == "after_churn":
                     report["churn"] = await churn(engine, config)
@@ -665,6 +959,10 @@ async def run_baseline(config, report_path):
                     data["sql"][name] = await sql_probe(engine, statement, name, locking, config.samples)
                 data["http"] = await api_probes(client, fixture, users, config.samples)
                 data["aggregates_after"] = await aggregates(engine)
+                if query_study:
+                    print(f"Measuring prepared plan study {phase}", flush=True)
+                    data["query_study"] = {"sql": await study_sql(engine, fixture, config, phase_index),
+                                           "http": await study_http(client, fixture, users, config.samples)}
                 report["phases"][phase] = data
         # The report deliberately contains only whitelisted schema names, metrics,
         # synthetic fixture sizes and fixed labels, not request/response payloads.
@@ -683,11 +981,12 @@ def main():
     parser.add_argument("--distribution", choices=DISTRIBUTIONS, required=True)
     parser.add_argument("--samples", type=int, choices=SAMPLES, required=True)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--query-study", action="store_true", help="Opt-in bounded prepared-plan diagnosis")
     args = parser.parse_args()
     try:
         config = Config(int(os.environ["MESSENGER_QA_SEED"]), args.messages, args.chats,
                         args.distribution, args.samples)
-        asyncio.run(run_baseline(config, args.report))
+        asyncio.run(run_baseline(config, args.report, query_study=args.query_study))
     except BaselineError as error:
         print(f"Baseline failed: {error}", flush=True)
         raise SystemExit(1) from None
