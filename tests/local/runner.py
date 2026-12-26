@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PYTHON = sys.executable
 POSTGRES_IMAGE = "messenger-postgres:19.0-r1"
 REDIS_IMAGE = "messenger-redis:8.12.2-r1"
-PROFILES = ("smoke", "fast", "browser", "extended", "coverage", "schema", "ops", "faults", "load", "browser-matrix", "upgrade", "security", "mutation", "postgres-baseline")
+PROFILES = ("smoke", "fast", "browser", "extended", "coverage", "schema", "ops", "faults", "load", "browser-matrix", "upgrade", "security", "mutation", "postgres-baseline", "realtime-baseline")
 COPY_ROOT_FILES = {"LICENSE", "THIRD_PARTY_NOTICES.md"}
 COPY_DIRS = {"app", "alembic", "frontend", "tests", "docs", "examples", "deploy", ".github"}
 OPENER = build_opener(ProxyHandler({}))
@@ -140,7 +140,7 @@ def http_ready(url, process) -> bool:
 
 
 @contextmanager
-def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int, faults: bool = False):
+def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int, faults: bool = False, realtime: bool = False):
     containers, processes, logs, sockets = [], [], [], []
     denv = docker_environment()
     docker(denv, "info", "--format", "{{.Name}}")
@@ -220,6 +220,9 @@ def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int,
             env["DATABASE_URL"]=f"postgresql+asyncpg://messenger:{password}@127.0.0.1:{pg_proxy}/messenger"
             env["REDIS_URL"]=f"redis://127.0.0.1:{redis_proxy}/0"
             env["MESSENGER_QA_TOXI_URL"]=control
+            if realtime:
+                receiver_redis=add_proxy("redis_receiver",redis_port)
+                env["MESSENGER_RT_RECEIVER_REDIS_URL"]=f"redis://127.0.0.1:{receiver_redis}/0"
         api_processes = []
         def launch_apis(code: Path, phase: str):
             env["PYTHONPATH"]=str(code)
@@ -233,8 +236,11 @@ def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int,
                 log=(results/f"{phase}-api{index}.log").open("w")
                 logs.append(log)
                 args=[PYTHON,"-m","coverage","run","--parallel-mode","--branch","--source=app","-m"] if coverage else [PYTHON,"-m"]
+                worker_env=dict(env)
+                if realtime and index==2:
+                    worker_env["REDIS_URL"]=env["MESSENGER_RT_RECEIVER_REDIS_URL"]
                 process=subprocess.Popen([*args,"uvicorn","app.main:app","--fd",str(sock.fileno())],
-                                         cwd=code,env=env,stdout=log,stderr=subprocess.STDOUT,pass_fds=(sock.fileno(),))
+                                         cwd=code,env=worker_env,stdout=log,stderr=subprocess.STDOUT,pass_fds=(sock.fileno(),))
                 processes.append(process)
                 api_processes.append(process)
                 sock.close()
@@ -248,6 +254,9 @@ def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int,
         if faults:
             proxy_port=add_proxy("client_api",ports[0])
             env["MESSENGER_QA_PROXY_API_URL"]=f"http://127.0.0.1:{proxy_port}/api/v1"
+            if realtime:
+                receiver_port=add_proxy("receiver_api",ports[1])
+                env["MESSENGER_RT_BROWSER_API_URL"]=f"http://127.0.0.1:{receiver_port}/api/v1"
         print("PASS: isolated PostgreSQL, Redis and two API workers ready",flush=True)
 
         def upgrade(code: Path):
@@ -316,6 +325,30 @@ def client_checks(source: Path, env: dict, results: Path, *, browser: bool = Fal
             stop(process)
 
 
+
+def realtime_client_checks(source: Path, env: dict, results: Path, *, rounds: int, healthy: int) -> None:
+    """One real browser behind receiver-worker proxy; no broad client suite."""
+    require_local_qa(env)
+    web = source / "frontend"
+    run(["npm", "ci", "--legacy-peer-deps", "--no-audit", "--no-fund"], web, env, results / "npm-ci.log")
+    run(["npm", "run", "build"], web, env, results / "frontend-build.log")
+    with new_socket() as sock:
+        port = sock.getsockname()[1]
+    build_env = {**env, "VITE_PROXY_TARGET": env["MESSENGER_RT_BROWSER_API_URL"].removesuffix("/api/v1"),
+                 "WEB_URL": f"http://127.0.0.1:{port}", "MESSENGER_REALTIME_BASELINE": "1"}
+    with (results / "web.log").open("w") as log:
+        process = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1",
+                                    "--port", str(port), "--strictPort"], cwd=web, env=build_env,
+                                   stdout=log, stderr=subprocess.STDOUT)
+        try:
+            wait_for(lambda: http_ready(build_env["WEB_URL"] + "/version.json", process))
+            run([PYTHON, "-m", "tests.local.realtime_baseline", "--rounds", str(rounds),
+                 "--healthy-samples", str(healthy), "--report", str(results / "realtime-baseline.json")],
+                source, build_env, results / "realtime-baseline.log", timeout=900)
+        finally:
+            stop(process)
+
+
 @contextmanager
 def resource_samples(env: dict, results: Path):
     """Collect aggregate local CPU/RSS and PostgreSQL wait counts, no query text."""
@@ -364,6 +397,8 @@ def main() -> None:
     parser.add_argument("--pg-chats", type=int, choices=(20, 100, 250, 500, 1000), default=100)
     parser.add_argument("--pg-distribution", choices=("balanced", "skewed"), default="balanced")
     parser.add_argument("--pg-samples", type=int, choices=(3, 5, 10, 15), default=10)
+    parser.add_argument("--rt-rounds", type=int, choices=(1,3,5), default=3)
+    parser.add_argument("--rt-healthy-samples", type=int, choices=(3,10,15), default=10)
     args = parser.parse_args()
     if args.profile == "postgres-baseline" and args.pg_messages < args.pg_chats * 10:
         parser.error("postgres-baseline requires at least ten messages per chat")
@@ -433,7 +468,9 @@ use_setproctitle = false
             if (start_source/".env").exists():
                 raise RuntimeError("Refusing a previous source containing a real environment file")
             (results/"upgrade-commits.json").write_text(json.dumps({"from":previous,"to":revision}))
-        with stack(root,start_source,results,coverage=coverage,seed=seed,faults=args.profile=="faults") as session:
+        with stack(root,start_source,results,coverage=coverage,seed=seed,
+                   faults=args.profile in ("faults","realtime-baseline"),
+                   realtime=args.profile=="realtime-baseline") as session:
             env,upgrade=session
             if args.profile=="upgrade":
                 from tests.local.upgrade import seed_previous, verify_upgraded
@@ -451,6 +488,10 @@ use_setproctitle = false
                      "--report", str(results / "postgres-baseline.json")],
                     source, env, results / "postgres-baseline.log", timeout=1800)
                 print(f"PASS: PostgreSQL diagnostic baseline: {results / 'postgres-baseline.json'}", flush=True)
+                return
+            if args.profile == "realtime-baseline":
+                realtime_client_checks(source,env,results,rounds=args.rt_rounds,healthy=args.rt_healthy_samples)
+                print(f"PASS: realtime baseline: {results / 'realtime-baseline.json'}",flush=True)
                 return
             if args.profile == "browser-matrix":
                 client_checks(source,env,results,matrix=True)

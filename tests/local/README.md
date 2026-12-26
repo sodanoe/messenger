@@ -40,6 +40,7 @@ A local Chrome executable is used when available.
 .venv-local-qa/bin/python -m tests.local.runner browser-matrix
 .venv-local-qa/bin/python -m tests.local.runner faults
 .venv-local-qa/bin/python -m tests.local.runner postgres-baseline --seed 48
+.venv-local-qa/bin/python -m tests.local.runner realtime-baseline --seed 50
 .venv-local-qa/bin/python -m tests.local.runner load --load-max 3 --load-smoke
 .venv-local-qa/bin/python -m tests.local.runner load --load-max 100
 .venv-local-qa/bin/python -m tests.local.runner upgrade --from-ref <previous-local-commit>
@@ -61,6 +62,10 @@ A local Chrome executable is used when available.
   emulation and redacted/local axe rule reports. It does not replace a real phone.
 - `faults`: Toxiproxy Redis/PostgreSQL outages, recovery, lost HTTP response
   and idempotent retry, restricted to runner-owned local proxies.
+- `realtime-baseline`: opt-in two-worker recovery measurements with one real
+  Chromium receiver, isolated Redis/WS proxy gaps, actual frame reorder, ACL
+  and redacted metrics. Tiny smoke: `PYTHON=.venv-local-qa/bin/python bash tests/local/realtime_baseline_smoke.sh`.
+  See the [runbook](../../docs/en/REALTIME_RECOVERY.md); no load profile concurrently.
 - `postgres-baseline`: opt-in, local-only seeded PostgreSQL diagnostics with actual
   repository SELECTs, redacted EXPLAIN ANALYZE, serial HTTP timings, ACL and churn.
   Run the tiny smoke with `PYTHON=.venv-local-qa/bin/python bash tests/local/postgres_baseline_smoke.sh`.

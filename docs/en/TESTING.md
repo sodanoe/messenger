@@ -16,7 +16,10 @@ python3 -m venv .venv-local-qa
 .venv-local-qa/bin/python -m tests.local.runner coverage
 .venv-local-qa/bin/python -m tests.local.runner load --load-max 100
 .venv-local-qa/bin/python -m tests.local.runner postgres-baseline --seed 48
+.venv-local-qa/bin/python -m tests.local.runner realtime-baseline --seed 50
 ```
+
+The separate `realtime-baseline` profile measures UI recovery during Redis/network gaps with two workers, actual frame reorder and ACL; see the [runbook](REALTIME_RECOVERY.md).
 
 A separate local-only `postgres-baseline` profile measures actual SQL/HTTP read paths, ACL and controlled churn; see the [PostgreSQL diagnostics runbook](POSTGRES_DIAGNOSTICS.md). Do not run it alongside other heavy profiles.
 

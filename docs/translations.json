@@ -44,8 +44,8 @@
   {
     "ru": "docs/TESTING.md",
     "en": "docs/en/TESTING.md",
-    "ru_sha256": "04f15cc4a3d61abfd7251cfe8a0afb7ff7697e11c957453d7615f5dd79d844f6",
-    "en_sha256": "94fc900b77b1946c4545f2e3c956763eb5ef6587edcb157a948719735b717eaf"
+    "ru_sha256": "ed7bb0432194a168ba1a1fa6226a96fe464632aa53c564404311d817b69a403a",
+    "en_sha256": "3e01098a720c8ec0a9618b6c697507d535399069ca1f99d72bc7586b479ff616"
   },
   {
     "ru": "docs/API.md",
@@ -82,5 +82,11 @@
     "en": "docs/en/STACK_VIEWTRANSITION_1.1.md",
     "ru_sha256": "034a0d6176b60ff1c09dda81173e1e2364530c8ab859de24848a72ce65a9b532",
     "en_sha256": "88b85fee104f239b1886ed4698e83c7a076297af6c93dd1648dd403fefc0026e"
+  },
+  {
+    "ru": "docs/REALTIME_RECOVERY.md",
+    "en": "docs/en/REALTIME_RECOVERY.md",
+    "ru_sha256": "5a3685150e4a0f3a4bdb759c96a5b111b6eb37c8bbe611fce440ff4724bc9823",
+    "en_sha256": "30ac5cfa579e1b1b3406d5fe329dc67e0a089f4d8762d477f9cf90783748df79"
   }
 ]
