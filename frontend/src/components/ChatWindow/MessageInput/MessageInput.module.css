@@ -230,3 +230,14 @@
 .replyPreview { border: 0; border-left: 2px solid var(--accent); background: var(--bg2); }
 :global(:root) .row { padding: var(--space-2); border-radius: var(--radius-control); }
 :global(:root) .sendBtn { border-radius: var(--radius-control); }
+
+/* The shared composer grows safely in a narrow thread as well as a timeline. */
+.wrap { min-width: 0; }
+.wrap form { min-width: 0; }
+.attachBtn:disabled, .emojiBtn:disabled, .removeMedia:disabled { opacity: .5; cursor: default; }
+.inputArea { min-width: 0; }
+.textarea { min-width: 0; }
+@media (max-width: 360px) {
+  .wrap { padding-inline: var(--space-1); }
+  :global(:root) .row { padding-inline: var(--space-1); gap: var(--space-1); }
+}

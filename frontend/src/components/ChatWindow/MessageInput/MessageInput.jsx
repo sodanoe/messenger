@@ -1,16 +1,14 @@
-import { ATTACHMENT_ACCEPT } from '../../../services/api';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import { useFormattingComposer } from '../../../hooks/useFormattingComposer';
-import FormattingToolbar, { FormattingToggle } from '../FormattingToolbar/FormattingToolbar';
-import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import { tr } from '../../../i18n';
-import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
-import { useRef, useState, useEffect } from 'react';
+import { isTouchLayout } from '../../../utils/viewport';
+import { useRef, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { ensureContact } from '../../../services/contacts';
 import { newRequest, postMessage, postDirectMessage } from '../../../services/sendMessage';
 import { draftStorage } from '../../../utils/draftStorage';
-import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
+import ComposerBox from './ComposerBox';
+import { growComposer } from '../../../utils/composerGeometry';
 import toast from 'react-hot-toast';
 import styles from './MessageInput.module.css';
 
@@ -41,21 +39,12 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
     onLimit:() => toast.error(tr('В сообщении больше 32 768 символов')),
   });
   const failed = failedSends[chatId]?.[0];
-  const [emojiBarOpen, setEmojiBarOpen] = useState(false);
-  const [emojiBarPos, setEmojiBarPos] = useState({ top: 0, left: 0 });
-  const [isDragOver, setIsDragOver] = useState(false); // ← фикс
-
   function persist(value) {
     edited.current = true;
     saveDraft(chatId,value,sessionVersion);
   }
 
-  function autoGrow() {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
-  }
+  function autoGrow() { growComposer(inputRef.current); }
 
   useEffect(() => {
     const input = inputRef.current;
@@ -105,38 +94,6 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
       return part;
     });
   };
-
-  function handleEmojiBtn(e) {
-    const pickerHeight = 450;
-    const pickerWidth = 352;
-    const margin = 16;
-    const viewport = visibleViewport();
-    if (isTouchLayout()) {
-      inputRef.current?.blur();
-      setEmojiBarPos({ top: viewport.top + margin, left: margin });
-    } else {
-      const rect = e.currentTarget.getBoundingClientRect();
-      let top = rect.top - pickerHeight - margin;
-      let left = rect.left + rect.width / 2 - pickerWidth / 2;
-      if (left + pickerWidth > window.innerWidth - margin)
-        left = window.innerWidth - pickerWidth - margin;
-      if (left < margin) left = margin;
-      setEmojiBarPos({ top, left });
-    }
-    setEmojiBarOpen(true);
-  }
-
-  function handleEmojiSelect(emoji) {
-    const el = inputRef.current;
-    if (!el) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    el.value = el.value.slice(0, start) + emoji + el.value.slice(end);
-    el.selectionStart = el.selectionEnd = start + emoji.length;
-    persist(el.value);
-    if (!isTouchLayout()) el.focus({preventScroll:true});
-    autoGrow();
-  }
 
   async function sendMessage() {
     if (!currentChat || useAppStore.getState().chatVersion !== chatVersion) return;
@@ -241,48 +198,11 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
     input.focus();
   }
 
-  function handleKey(e) {
-    const isMobile = isTouchLayout();
-    if (e.nativeEvent.isComposing || format.handleKey(e) || mention.handleKey(e)) return;
-    if (e.key === 'Enter') {
-      if (!isMobile && !e.shiftKey) {
-        e.preventDefault();
-        sendMessage();
-      }
-    }
-  }
-
-  function onFileChange(e) {
-    const file = e.target.files?.[0];
-    if (file && !starting) handleFile(file);
-    e.target.value = '';
-  }
-
-  // ← фикс: используем стейт вместо classList
-  function onDragOver(e) {
-    e.preventDefault();
-    if ([...(e.dataTransfer?.types || [])].includes('Files'))
-      setIsDragOver(true);
-  }
-
-  function onDragLeave(e) {
-    if (e.currentTarget.contains(e.relatedTarget)) return;
-    setIsDragOver(false);
-  }
-
-  function onDrop(e) {
-    e.preventDefault();
-    setIsDragOver(false);
-    // Событие всплывает до единственного обработчика файла в ChatWindow.
-  }
-
   return (
-    <div
-      className={styles.wrap}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-    >
+    <ComposerBox key={`${sessionVersion}:${chatId}`} scope="timeline" inputRef={inputRef} mention={mention} format={format}
+      placeholder={tr("Сообщение…")} disabled={starting} sendDisabled={isUploading || starting}
+      pendingMedia={pendingMedia} uploading={isUploading} onRemoveMedia={removePending}
+      onChange={persist} onSend={sendMessage} onFile={handleFile}>
       {failed && (
         <div className={styles.replyPreview} role="status">
           <span className={styles.replyText}>
@@ -312,121 +232,6 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
         </div>
       )}
 
-      {pendingMedia && (
-        <div className={styles.mediaPreview}>
-          {pendingMedia.previewUrl ? <img
-            src={pendingMedia.previewUrl}
-            alt="preview"
-            style={{ opacity: isUploading ? 0.5 : 1 }}
-          /> : <div className={styles.filePreview}>📎 {pendingMedia.original_name || tr("Файл")}</div>}
-          {isUploading ? (
-            <div className={styles.uploadingOverlay}>
-              <div className={styles.spinner} />
-            </div>
-          ) : (
-            <button className={styles.removeMedia} onClick={removePending}>
-              ✕
-            </button>
-          )}
-        </div>
-      )}
-
-      <FormattingToolbar format={format} />
-      <div className={styles.row}>
-        <label className={styles.attachBtn} title={tr("Прикрепить файл")}>
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66L9.41 17.41a2 2 0 01-2.83-2.83l8.49-8.48" />
-          </svg>
-          <input
-            type="file"
-            accept={ATTACHMENT_ACCEPT}
-            style={{ display: 'none' }}
-            onChange={onFileChange}
-            disabled={starting}
-          />
-        </label>
-
-        {/* ← фикс: isDragOver вместо styles.dragOver хардкодом */}
-        <div
-          className={`${styles.inputArea} ${isDragOver ? styles.dragOver : ''}`}
-        >
-          <MentionSuggestions composer={mention} />
-          <textarea
-            {...mention.inputProps}
-            ref={inputRef}
-            className={styles.textarea}
-            rows={1}
-            disabled={starting}
-            placeholder={tr("Сообщение…")}
-            onKeyDown={handleKey}
-            onInput={e => { persist(e.currentTarget.value); autoGrow(); mention.update(e.currentTarget.value, e.currentTarget.selectionStart); }}
-            onClick={e => mention.update(e.currentTarget.value, e.currentTarget.selectionStart)}
-            onBlur={mention.close}
-          />
-          <FormattingToggle format={format} />
-          <button
-            className={styles.emojiBtn}
-            onClick={handleEmojiBtn}
-            disabled={starting}
-            title={tr("Эмодзи")}
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-              <line x1="9" y1="9" x2="9.01" y2="9" />
-              <line x1="15" y1="9" x2="15.01" y2="9" />
-            </svg>
-          </button>
-        </div>
-
-        <button
-          className={styles.sendBtn}
-          title={tr("Отправить")}
-          aria-label={tr("Отправить")}
-          onPointerDown={event => { if (document.activeElement === inputRef.current) event.preventDefault(); }}
-          onClick={sendMessage}
-          disabled={isUploading || starting}
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M5 12h14M12 5l7 7-7 7" />
-          </svg>
-        </button>
-      </div>
-
-      {emojiBarOpen && (
-        <QuickEmojiBar
-          position={emojiBarPos}
-          onSelect={handleEmojiSelect}
-          onClose={() => setEmojiBarOpen(false)}
-        />
-      )}
-    </div>
+    </ComposerBox>
   );
 }

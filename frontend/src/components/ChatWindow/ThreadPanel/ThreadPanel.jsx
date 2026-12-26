@@ -3,11 +3,11 @@ import { draftStorage } from '../../../utils/draftStorage';
 import FileAttachment from '../../FileAttachment';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../../i18n';
-import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
+import { visibleViewport } from '../../../utils/viewport';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { startsSenderGroup } from '../../../utils/chatPresentation';
-import { ATTACHMENT_ACCEPT, checkUploadPolicy, uploadMedia } from '../../../services/api';
+import { checkUploadPolicy, uploadMedia } from '../../../services/api';
 import { getThread, listThreads, setThreadFollow, markThreadRead } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
 import { deleteMessage, promptEditMessage, copyMessageLink } from '../../../services/messages';
@@ -17,8 +17,7 @@ import { useMessageSaved } from '../../../hooks/useMessageSaved';
 import { useMessagePinned } from '../../../hooks/useMessagePinned';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import { useFormattingComposer } from '../../../hooks/useFormattingComposer';
-import FormattingToolbar, { FormattingToggle } from '../FormattingToolbar/FormattingToolbar';
-import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
+import ComposerBox from '../MessageInput/ComposerBox';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
 import { fmtWorkspaceTime } from '../../../utils/format';
 import CodeBlock from '../MessageItem/CodeBlock/CodeBlock';
@@ -279,8 +278,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     finally { if (mounted.current) setFollowBusy(false); }
   }
 
-  async function send(e) {
-    e.preventDefault();
+  async function send() {
     const content = draft.content?.trim() || '';
     if (writeDisabled || busy || uploading || rootId == null || (!content && !draft.media)) return;
     if ([...content].length > 32768) return toast.error(tr('В сообщении больше 32 768 символов'));
@@ -295,7 +293,15 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       const msg = await postMessage(chatId, content, draft.media?.id ?? null, null, request.client_id, rootId);
       const state = useAppStore.getState();
       if (state.sessionVersion !== sessionVersion) return;
-      state.clearThreadDraft(draftKey, sessionVersion);
+      const latest = state.threadDrafts[draftKey] || EMPTY_DRAFT;
+      // Preserve text typed while the previous reply is awaiting confirmation.
+      // Its successfully sent attachment/retry must not leak into the next reply.
+      if ((latest.content || '') === (draft.content || '') && latest.media?.id === draft.media?.id) {
+        state.clearThreadDraft(draftKey, sessionVersion);
+      } else {
+        state.saveThreadDraft(draftKey, {content:latest.content || '', retry:null,
+          media:latest.media?.id === draft.media?.id ? null : latest.media}, sessionVersion);
+      }
       mention.close();
       state.updateChatLastMessage(chatId, msg.content || (msg.attachment ? '📎 ' + msg.attachment.name : tr('🖼 Фотография')), msg.created_at, msg.id, msg.sender_id, rootId);
       if (state.chatVersion === chatVersion) state.refreshThreads(rootId);
@@ -303,9 +309,8 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     finally { useAppStore.getState().endComposerOperation(sessionVersion); if (mounted.current) setBusy(false); }
   }
 
-  async function attach(e) {
-    const file = e.target.files?.[0]; e.target.value = '';
-    if (writeDisabled || !file || uploading) return;
+  async function attach(file) {
+    if (writeDisabled || !file || uploading || busy) return;
     setUploading(true);
     useAppStore.getState().beginComposerOperation(sessionVersion);
     try {
@@ -370,19 +375,13 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       {loading && <div className={styles.empty}>{tr('Загрузка…')}</div>}
     </div>
     {rootId != null && writeDisabled && <div className={styles.empty}>{tr(peerInactive ? "Аккаунт деактивирован. Отправка недоступна." : "Чат архивирован. Доступно только чтение.")}</div>}
-    {!writeDisabled && rootId != null && (!error || liveData) && <form className={styles.composer} onSubmit={send}>
-      {draft.media && <div className={styles.pending}>{preview && <img src={preview} alt={tr('Фото')} />}<span>{draft.media.original_name || tr('Фото')}</span><button type="button" onClick={() => saveDraft({media:null,retry:null})}>✕</button></div>}
-      <MentionSuggestions composer={mention} />
-      <FormattingToolbar format={format} />
-      <textarea key={draftKey} ref={composerRef} aria-label={tr('Ответ в треде')} placeholder={tr('Ответ в треде')} value={draft.content || ''}
-        onChange={e => { saveDraft({content:e.target.value}); mention.update(e.target.value,e.target.selectionStart); }}
-        onClick={e => mention.update(e.currentTarget.value,e.currentTarget.selectionStart)} onBlur={mention.close}
-        onKeyDown={e => { if (format.handleKey(e) || mention.handleKey(e)) return; if (e.key === 'Enter' && !isTouchLayout() && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} rows={2} />
-      <div className={styles.composerActions}>
-        <label className={styles.attach}>{tr('Прикрепить файл')}<input type="file" accept={ATTACHMENT_ACCEPT} onChange={attach} disabled={uploading || busy} hidden /></label>
-        <FormattingToggle format={format} />
-        <button type="submit" disabled={busy || uploading || (!draft.content?.trim() && !draft.media)}>{tr('Отправить')}</button>
-      </div>
-    </form>}
+    {!writeDisabled && rootId != null && (!error || liveData) &&
+      <ComposerBox key={draftKey} scope="thread" inputRef={composerRef} mention={mention} format={format}
+        value={draft.content || ''} placeholder={tr('Ответ в треде')}
+        sendDisabled={busy || uploading || (!draft.content?.trim() && !draft.media)}
+        attachmentDisabled={uploading || busy} uploading={uploading}
+        pendingMedia={draft.media ? {...draft.media,previewUrl:preview} : null}
+        onRemoveMedia={()=>saveDraft({media:null,retry:null})}
+        onChange={content=>saveDraft({content})} onSend={send} onFile={attach} onDropFile={attach} />}
   </section>;
 }

@@ -1,0 +1,138 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ATTACHMENT_ACCEPT } from '../../../services/api';
+import { tr } from '../../../i18n';
+import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
+import { growComposer } from '../../../utils/composerGeometry';
+import FormattingToolbar, { FormattingToggle } from '../FormattingToolbar/FormattingToolbar';
+import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
+import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
+import styles from './MessageInput.module.css';
+
+// Shared presentation and interaction rules. The two controllers retain their
+// own drafts, upload state, retry keys, permissions and transport.
+export default function ComposerBox({ inputRef, mention, format, value, scope,
+  placeholder, disabled = false, sendDisabled = false, attachmentDisabled = false,
+  pendingMedia, uploading, onRemoveMedia, onChange, onSend, onFile, onDropFile,
+  children }) {
+  const fileRef = useRef(null);
+  const [emojiPosition, setEmojiPosition] = useState(null);
+
+  useLayoutEffect(() => {
+    growComposer(inputRef.current);
+  }, [inputRef, value]);
+
+  function handleChange(event) {
+    const input = event.currentTarget;
+    onChange(input.value);
+    growComposer(input);
+    mention.update(input.value, input.selectionStart);
+  }
+  function handleKey(event) {
+    if (event.nativeEvent.isComposing || format.handleKey(event) || mention.handleKey(event)) return;
+    if (event.key === 'Enter' && !isTouchLayout() && !event.shiftKey) {
+      event.preventDefault();
+      if (!sendDisabled && !disabled) onSend();
+    }
+  }
+  function openEmoji(event) {
+    const width = 352, height = 450, margin = 16;
+    const viewport = visibleViewport();
+    if (isTouchLayout()) {
+      inputRef.current?.blur();
+      setEmojiPosition({top:viewport.top + margin,left:margin});
+    } else {
+      const rect = event.currentTarget.getBoundingClientRect();
+      setEmojiPosition({top:rect.top-height-margin,
+        left:Math.max(margin,Math.min(rect.left+rect.width/2-width/2,window.innerWidth-width-margin))});
+    }
+  }
+  function insertEmoji(emoji) {
+    const input = inputRef.current;
+    if (!input || input.disabled) return;
+    const start = input.selectionStart, end = input.selectionEnd;
+    const text = input.value.slice(0,start)+emoji+input.value.slice(end);
+    const caret = start + emoji.length;
+    input.value = text;
+    onChange(text);
+    mention.close();
+    if (!isTouchLayout()) input.focus({preventScroll:true});
+    input.setSelectionRange(caret,caret);
+    growComposer(input);
+    requestAnimationFrame(() => {
+      if (inputRef.current === input && input.value === text && document.activeElement === input) input.setSelectionRange(caret,caret);
+    });
+  }
+  function changeFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file && !disabled && !attachmentDisabled) onFile(file);
+  }
+  function drop(event) {
+    if (!onDropFile || !event.dataTransfer?.files?.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!disabled && !attachmentDisabled) onDropFile(event.dataTransfer.files[0]);
+  }
+  function paste(event) {
+    if (!onDropFile) return;
+    const image = [...(event.clipboardData?.items || [])].find(item=>item.type.startsWith('image/'));
+    if (!image) return;
+    // The main chat's document-level paste handler must never take a thread attachment.
+    event.preventDefault();
+    event.stopPropagation();
+    const file = image.getAsFile();
+    if (file && !disabled && !attachmentDisabled) onDropFile(file);
+  }
+  function submit(event) {
+    event.preventDefault();
+    if (!disabled && !sendDisabled) onSend();
+  }
+
+  return <div className={styles.wrap} data-composer={scope} onDragOver={event => {
+    if (onDropFile && event.dataTransfer?.types?.includes('Files')) event.preventDefault();
+  }} onDrop={drop} onPaste={paste}>
+    <form onSubmit={submit}>
+      {children}
+      {pendingMedia && <div className={styles.mediaPreview}>
+        {pendingMedia.previewUrl ? <img src={pendingMedia.previewUrl} alt="preview" style={{opacity:uploading ? 0.5 : 1}} />
+          : <div className={styles.filePreview}>📎 <span>{pendingMedia.original_name || tr('Файл')}</span></div>}
+        {uploading ? <div className={styles.uploadingOverlay}><div className={styles.spinner} /></div>
+          : <button type="button" className={styles.removeMedia} onClick={onRemoveMedia} disabled={disabled || attachmentDisabled}>✕</button>}
+      </div>}
+      <FormattingToolbar format={format} />
+      <div className={styles.row} data-composer-row="">
+        <button type="button" className={styles.attachBtn} title={tr('Прикрепить файл')} aria-label={tr('Прикрепить файл')}
+          onClick={()=>fileRef.current?.click()} disabled={disabled || attachmentDisabled}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66L9.41 17.41a2 2 0 01-2.83-2.83l8.49-8.48" />
+          </svg>
+        </button>
+        <input ref={fileRef} type="file" accept={ATTACHMENT_ACCEPT} hidden onChange={changeFile} disabled={disabled || attachmentDisabled} />
+        <div className={styles.inputArea}>
+          <MentionSuggestions composer={mention} />
+          <textarea {...mention.inputProps} ref={inputRef} className={styles.textarea} rows={1}
+            disabled={disabled} aria-label={placeholder} placeholder={placeholder}
+            {...(value === undefined ? {onInput:handleChange} : {value,onChange:handleChange})}
+            onKeyDown={handleKey} onClick={event=>mention.update(event.currentTarget.value,event.currentTarget.selectionStart)}
+            onBlur={mention.close} />
+          <FormattingToggle format={format} />
+          <button type="button" className={styles.emojiBtn} onClick={openEmoji} disabled={disabled} title={tr('Эмодзи')} aria-label={tr('Эмодзи')}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" />
+              <line x1="9" y1="9" x2="9.01" y2="9" /><line x1="15" y1="9" x2="15.01" y2="9" />
+            </svg>
+          </button>
+        </div>
+        <button type="submit" className={styles.sendBtn} title={tr('Отправить')} aria-label={tr('Отправить')}
+          onPointerDown={event=>{if(document.activeElement===inputRef.current)event.preventDefault();}}
+          disabled={disabled || sendDisabled}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+        </button>
+      </div>
+    </form>
+    {emojiPosition && <QuickEmojiBar position={emojiPosition} onSelect={insertEmoji} onClose={()=>setEmojiPosition(null)} />}
+  </div>;
+}
