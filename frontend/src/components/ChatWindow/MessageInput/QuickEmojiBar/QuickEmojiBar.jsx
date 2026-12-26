@@ -3,64 +3,17 @@ import { useEffect, useRef, useState } from 'react';
 import useAppStore from '../../../../store/useAppStore';
 import { api } from '../../../../services/api';
 import { refreshCustomEmojis } from '../../../../services/customEmojis';
+import EmojiPicker from '../../../EmojiPicker';
+import { pickerCustomEmojis, pickerEmojiValue } from '../../../../utils/emojiPicker';
 import styles from './QuickEmojiBar.module.css';
 import toast from 'react-hot-toast';
-
-// Keep imports separate so the picker code and its data load in parallel.
-// Neither is needed to read a conversation or type a message.
-function EmojiPicker({ language, custom, onSelect }) {
-  const [resources, setResources] = useState(null);
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      import('@emoji-mart/react'),
-      import('@emoji-mart/data'),
-      language === 'ru' ? import('@emoji-mart/data/i18n/ru.json') : null,
-    ]).then(([picker, data, locale]) => {
-      if (active) setResources({ Picker: picker.default, data: data.default, i18n: locale?.default });
-    }).catch(() => {
-      if (active) setResources({ failed: true });
-    });
-    return () => { active = false; };
-  }, [language]);
-
-  if (!resources || resources.failed) {
-    return (
-      <div className={styles.manager} role="status">
-        <div className={styles.empty}>
-          {resources?.failed ? tr("Не удалось загрузить эмодзи") : tr("Загрузка…")}
-        </div>
-      </div>
-    );
-  }
-  const { Picker, data, i18n } = resources;
-  return (
-    <Picker
-      data={data}
-      custom={custom}
-      onEmojiSelect={onSelect}
-      theme={localStorage.getItem("theme") || "auto"}
-      locale={language}
-      i18n={i18n}
-      previewPosition="none"
-      skinTonePosition="none"
-      maxFrequentRows={1}
-    />
-  );
-}
 
 export default function QuickEmojiBar({ onSelect, onClose, position }) {
   const language = useLanguage();
   const ref = useRef(null);
   const fileInputRef = useRef(null);
   const rawEmojis = useAppStore(s => s.customEmojis);
-  const customEmojis = [{
-    id: 'custom',
-    name: tr("Стикеры"),
-    emojis: rawEmojis.map(e => ({
-      id: e.shortcode, name: e.shortcode, keywords: [e.shortcode], skins: [{ src: e.url }],
-    })),
-  }];
+  const customEmojis = pickerCustomEmojis(rawEmojis, tr("Стикеры"));
   useEffect(() => { refreshCustomEmojis().catch(() => {}); }, []);
   const [showManager, setShowManager] = useState(false);
   const [shortcode, setShortcode] = useState('');
@@ -126,11 +79,9 @@ export default function QuickEmojiBar({ onSelect, onClose, position }) {
   }, [onClose]);
 
   const handleSelect = (emoji) => {
-    if (emoji.src) {
-      onSelect(`:${emoji.id}:`);
-    } else {
-      onSelect(emoji.native);
-    }
+    const value = pickerEmojiValue(emoji);
+    if (!value) return;
+    onSelect(value);
     onClose();
   };
 

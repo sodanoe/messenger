@@ -37,7 +37,7 @@ def exercise(browser, alice, bob, a, b, bid):
         reply_a = panel_a.locator('article').filter(has_text='A private thread reply')
         for emoji in ('❤️', '👍'):
             reply_b.get_by_role('button',name='Добавить реакцию',exact=True).click()
-            second.get_by_role('button',name=emoji,exact=True).click()
+            second.get_by_role('group',name='Популярные реакции').get_by_role('button',name=emoji,exact=True).click()
             expect(reply_b.get_by_title('Снять реакцию '+emoji,exact=True)).to_be_visible()
             expect(reply_a.get_by_title('Добавить реакцию '+emoji,exact=True)).to_be_visible()
             reply_b.get_by_title('Снять реакцию '+emoji,exact=True).click()

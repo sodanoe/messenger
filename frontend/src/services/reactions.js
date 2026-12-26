@@ -21,8 +21,8 @@ export function groupReactions(reactions = [], userId) {
 
 export function reactionPickerPosition(rect, viewportWidth, viewportHeight, viewportTop = 0) {
   const margin = 12;
-  const width = Math.min(320, viewportWidth - margin * 2);
-  const height = 60;
+  const width = Math.min(352, Math.max(1, viewportWidth - margin * 2));
+  const height = Math.min(500, Math.max(1, viewportHeight - margin * 2));
   let top = rect.top - height - margin;
   if (top < viewportTop + margin) top = Math.min(rect.bottom + margin, viewportTop + viewportHeight - height - margin);
   const left = Math.max(margin, Math.min(rect.left + rect.width / 2 - width / 2, viewportWidth - width - margin));

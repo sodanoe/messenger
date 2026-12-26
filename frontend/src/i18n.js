@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 
 const english = {
+  "Выбрать реакцию": "Choose a reaction",
+  "Закрыть выбор реакции": "Close reaction picker",
+  "Популярные реакции": "Popular reactions",
   "Управление сервером, пользователями и интеграциями": "Manage the server, users and integrations",
   "Вернуться в Messenger": "Return to Messenger",
   "Администрирование сервера": "Server administration",

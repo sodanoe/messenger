@@ -95,7 +95,7 @@ def scenario(browser, username, root_id, image_id, errors, profile):
         menu.get_by_role("button", name="Закрыть меню", exact=True).tap()
         expect(menu).to_have_count(0)
         message_action(page, row, "Добавить реакцию").tap()
-        page.get_by_role("button", name="👍", exact=True).tap()
+        page.get_by_role("group", name="Популярные реакции").get_by_role("button", name="👍", exact=True).tap()
         reaction = row.get_by_title("Снять реакцию 👍", exact=True)
         expect(reaction).to_be_visible()
         reaction.tap()
