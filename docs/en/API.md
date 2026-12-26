@@ -890,3 +890,7 @@ Headers X-Messenger-Delivery stable ID, X-Messenger-Timestamp Unix seconds, X-Me
 MESSAGE_WRITE_LIMIT_PER_MINUTE (300 default, 30–5000) is per-account budget per 60 seconds for POST /chats/direct/messages, POST/PUT/DELETE /chats/{id}/messages…, add/remove reactions, bot sends and incoming webhooks. Not history/user quota. Devices and bot machine keys share account counter; specific key/IP limits retained. 429 with Retry-After seconds means mutation not performed. Retry same client_id if send outcome unknown; history reads and search use separate limits.
 
 Minimal executable examples: [human client, bot and incoming webhook](../../examples/README.en.md).
+
+## Administrative audit
+
+`GET /admin/audit?limit=30&cursor=<id>` is restricted to the primary administrator, with private no-store, bounded 1–100 cursor pagination and rate limiting. Typed actions, numeric actor/target identifiers and UTC timestamps only; no passwords, credentials, labels, message contents or file paths. Filesystem maintenance records a durable intent before mutation and a separate result referencing the intent ID; an intent without a result means an unconfirmed outcome. SQL rows are protected by a PostgreSQL trigger against UPDATE/DELETE/TRUNCATE (not against a DB superuser). Redis side effects cannot be made atomic with PostgreSQL; compensation and fail-closed checks are used, not a guarantee of transactional rollback.

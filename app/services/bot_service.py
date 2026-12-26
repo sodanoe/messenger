@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.bot_token import BotToken
 from app.models.user import User
+from app.services.admin_audit import audit
 
 SCOPE_BITS = {"chats:read": 1, "messages:read": 2, "messages:write": 4}
 TOKEN_PREFIX = "msng_bot_"
@@ -58,16 +59,18 @@ class BotService:
         bots = list(await self.db.scalars(stmt.order_by(User.id.desc()).limit(limit + 1)))
         return {"bots": [self.render_bot(bot) for bot in bots[:limit]], "next_cursor": bots[limit-1].id if len(bots) > limit else None}
 
-    async def create(self, username: str) -> dict:
+    async def create(self, username: str, actor_id: int) -> dict:
         if username == settings.ADMIN_USERNAME:
             raise HTTPException(409, "Username already taken")
         bot = User(username=username, password_hash=BOT_PASSWORD_SENTINEL, is_bot=True, show_last_seen=False)
         self.db.add(bot)
         try:
-            await self.db.commit()
+            await self.db.flush()
         except IntegrityError:
             await self.db.rollback()
             raise HTTPException(409, "Username already taken") from None
+        audit(self.db, actor_id, "bot.create", bot.id)
+        await self.db.commit()
         return self.render_bot(bot)
 
     async def list_tokens(self, bot_id: int, cursor: int | None, limit: int) -> dict:
@@ -78,7 +81,7 @@ class BotService:
         tokens = list(await self.db.scalars(stmt.order_by(BotToken.id.desc()).limit(limit + 1)))
         return {"tokens": [self.render_token(token) for token in tokens[:limit]], "next_cursor": tokens[limit-1].id if len(tokens) > limit else None}
 
-    async def issue(self, bot_id: int, name: str, scopes: list[str], ttl_days: int) -> dict:
+    async def issue(self, bot_id: int, name: str, scopes: list[str], ttl_days: int, actor_id: int) -> dict:
         bot = await self.require_bot(bot_id, lock=True)
         if not bot.is_active:
             raise HTTPException(409, "Bot is inactive")
@@ -93,14 +96,17 @@ class BotService:
                          prefix=secret[:17], scope_mask=sum(SCOPE_BITS[scope] for scope in scopes),
                          expires_at=now + timedelta(days=ttl_days))
         self.db.add(token)
+        await self.db.flush()
+        audit(self.db, actor_id, "token.issue", token.id, bot_id=bot_id, ttl_hours=ttl_days * 24)
         await self.db.commit()
         return {**self.render_token(token), "token": secret}
 
-    async def revoke(self, bot_id: int, token_id: int) -> None:
+    async def revoke(self, bot_id: int, token_id: int, actor_id: int) -> None:
         await self.require_bot(bot_id, lock=True)
         token = await self.db.scalar(select(BotToken).where(BotToken.bot_id == bot_id, BotToken.id == token_id))
         if token is None:
             raise HTTPException(404, "Token not found")
         if token.revoked_at is None:
             token.revoked_at = datetime.now(timezone.utc)
+            audit(self.db, actor_id, "token.revoke", token_id, bot_id=bot_id)
         await self.db.commit()

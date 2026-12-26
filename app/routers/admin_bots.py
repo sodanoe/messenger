@@ -30,14 +30,14 @@ async def list_bots(q: str = Query("", max_length=64, pattern=NO_NUL_PATTERN), c
 @router.post("", response_model=BotResponse, status_code=201)
 async def create_bot(body: BotCreateRequest, admin: User = Depends(get_admin_user), db: AsyncSession = Depends(get_db)):
     await rate_limit(get_redis(), f"bot:create:{admin.id}", 30)
-    return await BotService(db).create(body.username)
+    return await BotService(db).create(body.username, admin.id)
 
 
 @router.patch("/{bot_id}/active", response_model=BotResponse)
-async def set_active(bot_id: PathId, body: AccountActivationRequest, _=Depends(get_admin_user), db: AsyncSession = Depends(get_db)):
+async def set_active(bot_id: PathId, body: AccountActivationRequest, admin: User = Depends(get_admin_user), db: AsyncSession = Depends(get_db)):
     service = BotService(db)
     bot = await service.require_bot(bot_id)
-    await AdminUserService(db).set_active(bot_id, body.active)
+    await AdminUserService(db).set_active(bot_id, body.active, admin.id)
     return service.render_bot(bot)
 
 
@@ -51,12 +51,12 @@ async def list_tokens(bot_id: PathId, cursor: CursorId = None, limit: int = Quer
 async def issue_token(bot_id: PathId, body: BotTokenCreateRequest,
                       admin: User = Depends(get_admin_user), db: AsyncSession = Depends(get_db)):
     await rate_limit(get_redis(), f"bot:issue:{admin.id}", 30)
-    return await BotService(db).issue(bot_id, body.name, body.scopes, body.ttl_days)
+    return await BotService(db).issue(bot_id, body.name, body.scopes, body.ttl_days, admin.id)
 
 
 @router.delete("/{bot_id}/tokens/{token_id}", status_code=204)
-async def revoke_token(bot_id: PathId, token_id: PathId, _=Depends(get_admin_user), db: AsyncSession = Depends(get_db)):
-    await BotService(db).revoke(bot_id, token_id)
+async def revoke_token(bot_id: PathId, token_id: PathId, admin: User = Depends(get_admin_user), db: AsyncSession = Depends(get_db)):
+    await BotService(db).revoke(bot_id, token_id, admin.id)
 
 
 @router.get("/{bot_id}/webhook-chats", response_model=IncomingWebhookChatsResponse)
@@ -75,12 +75,12 @@ async def list_webhooks(bot_id: PathId, cursor: CursorId = None, limit: int = Qu
 async def issue_webhook(bot_id: PathId, body: IncomingWebhookCreateRequest,
                         admin: User = Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
     await rate_limit(get_redis(), f"incoming:issue:{admin.id}",30)
-    return await IncomingWebhookService(db).issue(bot_id,body.chat_id,body.name,body.ttl_days)
+    return await IncomingWebhookService(db).issue(bot_id,body.chat_id,body.name,body.ttl_days,admin.id)
 
 
 @router.delete("/{bot_id}/webhooks/{hook_id}", status_code=204)
-async def revoke_webhook(bot_id: PathId,hook_id: PathId,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
-    await IncomingWebhookService(db).revoke(bot_id,hook_id)
+async def revoke_webhook(bot_id: PathId,hook_id: PathId,admin: User = Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    await IncomingWebhookService(db).revoke(bot_id,hook_id,admin.id)
 
 
 @router.get("/{bot_id}/outgoing-webhooks", response_model=OutgoingWebhooksResponse)
@@ -93,9 +93,9 @@ async def list_outgoing_webhooks(bot_id: PathId,cursor: CursorId = None,limit: i
 async def issue_outgoing_webhook(bot_id: PathId,body: OutgoingWebhookCreateRequest,
                                  admin: User = Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
     await rate_limit(get_redis(),f"outgoing:issue:{admin.id}",30)
-    return await OutgoingWebhookService(db).issue(bot_id,body.chat_id,body.name,body.target_url,body.trigger,body.ttl_days)
+    return await OutgoingWebhookService(db).issue(bot_id,body.chat_id,body.name,body.target_url,body.trigger,body.ttl_days,admin.id)
 
 
 @router.delete("/{bot_id}/outgoing-webhooks/{hook_id}",status_code=204)
-async def revoke_outgoing_webhook(bot_id: PathId,hook_id: PathId,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
-    await OutgoingWebhookService(db).revoke(bot_id,hook_id)
+async def revoke_outgoing_webhook(bot_id: PathId,hook_id: PathId,admin: User = Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    await OutgoingWebhookService(db).revoke(bot_id,hook_id,admin.id)

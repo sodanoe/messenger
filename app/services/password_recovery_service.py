@@ -15,6 +15,7 @@ from app.core.rate_limit import rate_limit
 from app.core.server_roles import is_primary_admin, is_server_admin
 from app.models.user import User
 from app.repositories.recovery_code_repo import RecoveryCodeRepository
+from app.services.admin_audit import audit
 from app.services.auth_service import _hash_password, _verify_password
 from app.services.password_recovery_store import PasswordRecoveryStore, RECOVERY_TTL, recovery_digest, password_fingerprint
 from app.services.token_service import revoke_all, session_active
@@ -124,9 +125,17 @@ class PasswordRecoveryService:
             if not await session_active(self.redis, issuer_id, issuer_sid):
                 raise HTTPException(401, "Invalid token")
             await rate_limit(self.redis, f"password-reset:issue:target:{target_id}", 5, seconds=RECOVERY_TTL)
-            code = await self.store.issue(target_id, issuer_id, password_fingerprint(target.password_hash), password_fingerprint(issuer.password_hash))
             target.recovery_requested_at = datetime.now(timezone.utc)
-            await self.db.commit()
+            audit(self.db, issuer_id, "user.issue_reset", target_id)
+            await self.db.flush()
+            code = await self.store.issue(target_id, issuer_id, password_fingerprint(target.password_hash), password_fingerprint(issuer.password_hash))
+            try:
+                await self.db.commit()
+            except Exception:
+                record = await self.store.get(target_id)
+                if record and hmac.compare_digest(record.digest, recovery_digest(code)):
+                    await self.store.consume(target_id, record)
+                raise
             await publish(target_id, {"type": "password_recovery_requested", "user_id": target_id})
         except RedisError:
             raise HTTPException(503, UNAVAILABLE) from None

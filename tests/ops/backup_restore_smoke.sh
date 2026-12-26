@@ -161,9 +161,22 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     preview=client.post('/admin/storage/orphan-preview',json={'action':'quarantine'}).raise_for_status().json()
     assert preview['count']==1 and preview['ticket']
     fixture['maintenance_preview']=preview['ticket']
+    events=client.get('/admin/audit?limit=100').raise_for_status().json()['entries']
+    expected=['media.restore.result','media.restore.request','media.quarantine.result','media.quarantine.request']
+    assert [row['action'] for row in events[:4]]==expected, events[:4]
+    assert events[0]['target_id']==events[1]['id'] and events[2]['target_id']==events[3]['id']
+    fixture['audit_entries']=events
     fixture_path.write_text(json.dumps(fixture))
 print('PASS: actual Alpine backend atomic quarantine and restore; held preview for backup exclusion')
 PYTHON
+# Verify DB-enforced append-only semantics, not just absence of edit routes.
+for statement in 'UPDATE admin_audit SET actor_id=actor_id' 'DELETE FROM admin_audit' 'TRUNCATE admin_audit'; do
+    if docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f deploy/selfhost/compose.yml exec -T db psql -U messenger -d messenger -v ON_ERROR_STOP=1 -c "$statement" >/dev/null 2>&1; then
+        echo "FAIL: append-only audit accepted mutation" >&2; exit 1
+    fi
+done
+echo 'PASS: DB append-only audit trigger rejects UPDATE, DELETE and TRUNCATE'
+
 # Preserve a nonempty allowlist in the backup fixture only. The existing
 # API container is started with an empty list; backup stops/starts that
 # same container (does not recreate it). No external recipient is contacted.
@@ -234,6 +247,7 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
         assert client.get('/users/me',headers=previous).status_code == (200 if port=='ORIGIN_PORT' else 401)
         token=client.post('/auth/login',json={'username':'admin','password':os.environ['ADMIN_PASSWORD']}).raise_for_status().json()['access_token']
         client.headers['Authorization']='Bearer '+token
+        assert client.get('/admin/audit?limit=100').raise_for_status().json()['entries']==fixture['audit_entries']
         assert client.get('/users/me').raise_for_status().json()['status']=='Restored status'
         assert client.get('/admin/media-settings').raise_for_status().json()['quality']==77
         assert client.get('/media/policy').raise_for_status().json()=={'max_upload_mb':7,'max_upload_bytes':7*1024**2}

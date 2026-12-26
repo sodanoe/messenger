@@ -14,6 +14,7 @@ from app.models.outgoing_webhook import OutgoingDelivery, OutgoingWebhook
 from app.models.user import User
 from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.chat.member_repo import MemberRepo
+from app.services.admin_audit import audit
 from app.services.bot_service import BotService
 
 MAX_ACTIVE = 20
@@ -62,7 +63,7 @@ class OutgoingWebhookService:
         return {"allowed_hosts":sorted(allowed_hosts()),"webhooks":[self.render(hook,name) for hook,name in rows[:limit]],
                 "next_cursor":rows[limit-1][0].id if len(rows)>limit else None}
 
-    async def issue(self,bot_id: int,chat_id: int,name: str,target_url: str,trigger: str,ttl_days: int) -> dict:
+    async def issue(self,bot_id: int,chat_id: int,name: str,target_url: str,trigger: str,ttl_days: int,actor_id: int) -> dict:
         hosts=allowed_hosts()
         if not hosts:
             raise HTTPException(409,"Outgoing webhooks are disabled")
@@ -87,10 +88,12 @@ class OutgoingWebhookService:
                              trigger=trigger,secret_encrypted=await async_encrypt_text(secret),
                              expires_at=now+timedelta(days=ttl_days))
         self.db.add(hook)
+        await self.db.flush()
+        audit(self.db, actor_id, "outgoing.issue", hook.id, bot_id=bot_id, ttl_hours=ttl_days * 24)
         await self.db.commit()
         return {**self.render(hook,chat.name),"token":secret}
 
-    async def revoke(self,bot_id: int,hook_id: int) -> None:
+    async def revoke(self,bot_id: int,hook_id: int,actor_id: int) -> None:
         await self.bots.require_bot(bot_id,lock=True)
         hook=await self.db.scalar(select(OutgoingWebhook).where(
             OutgoingWebhook.bot_id==bot_id,OutgoingWebhook.id==hook_id,
@@ -99,6 +102,7 @@ class OutgoingWebhookService:
             raise HTTPException(404,"Outgoing webhook not found")
         if hook.revoked_at is None:
             hook.revoked_at=datetime.now(timezone.utc)
+            audit(self.db, actor_id, "outgoing.revoke", hook_id, bot_id=bot_id)
         await self.db.commit()
 
 

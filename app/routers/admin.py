@@ -15,6 +15,7 @@ from app.schemas.text import NO_NUL_PATTERN
 from app.schemas.ids import CursorId, PathId
 from app.schemas.admin_users import AccountActivationRequest, AccountRoleRequest, AccountFilter, AdminUserResponse, AdminUsersResponse
 from app.services.admin_user_service import AdminUserService
+from app.services.admin_audit import AuditPage, audit_page
 from app.schemas.invites import AdminInviteResponse, AdminInvitesResponse, InviteCreateRequest, InviteFilter, InviteRevokeResponse, InviteCleanupRequest, InviteCleanupResponse
 from app.services.invite_service import InviteService
 from app.core.deps import bearer_scheme, get_admin_user, get_primary_admin
@@ -26,13 +27,21 @@ from app.core.rate_limit import rate_limit
 from app.schemas.storage import (MediaDiagnosticsResponse, MediaMaintenanceExecuteRequest, MediaMaintenanceExecuteResponse,
                                  MediaMaintenancePreviewRequest, MediaMaintenancePreviewResponse,
                                  StorageOverviewResponse, UploadPolicyRequest, UploadPolicyResponse)
-from app.services.media_policy import UPLOAD_LIMIT_KEY, effective_limit, update_upload_limit
+from app.services.media_policy import UPLOAD_LIMIT_KEY, apply_overrides, effective_limit, validated_upload_limit
 from app.services.storage_service import StorageService
 from app.services.media_diagnostics_service import MediaDiagnosticsService
 from app.services.media_maintenance_service import MediaMaintenanceService
 from app.schemas.common import MediaSettingsResponse
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+@router.get("/audit", response_model=AuditPage)
+async def list_audit(response: Response, cursor: CursorId = None, limit: int = Query(30, ge=1, le=100),
+                     admin: User = Depends(get_primary_admin), db: AsyncSession = Depends(get_db)):
+    await rate_limit(get_redis(), f"admin:audit:read:{admin.id}", 60)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await audit_page(db, cursor, limit)
 
 
 class MediaSettings(BaseModel):
@@ -61,17 +70,10 @@ async def get_media_settings(_=Depends(get_admin_user)):
 
 
 @router.patch("/media-settings", status_code=204)
-async def update_media_settings(body: MediaSettings, _=Depends(get_admin_user)):
+async def update_media_settings(body: MediaSettings, admin: User = Depends(get_admin_user), db: AsyncSession = Depends(get_db)):
     """Обновить настройки сжатия (сохраняются в Redis без перезапуска)."""
-    redis = get_redis()
-    async with redis.pipeline(transaction=False) as pipe:
-        if body.quality is not None:
-            pipe.set("admin:media:quality", body.quality)
-        if body.max_size is not None:
-            pipe.set("admin:media:max_size", body.max_size)
-        if body.colors is not None:
-            pipe.set("admin:media:colors", body.colors)
-        await pipe.execute()
+    changes = {f"admin:media:{key}": value for key, value in body.model_dump(exclude_none=True).items()}
+    await apply_overrides(db, get_redis(), admin.id, changes)
 
 
 @router.get("/storage", response_model=StorageOverviewResponse)
@@ -125,10 +127,12 @@ async def media_maintenance_execute(
 @router.patch("/storage-policy", response_model=UploadPolicyResponse)
 async def storage_policy(
     body: UploadPolicyRequest, response: Response, admin: User = Depends(get_primary_admin),
+    db: AsyncSession = Depends(get_db),
 ):
     redis = get_redis()
     await rate_limit(redis, f"admin:storage:write:{admin.id}", 10)
-    limit = await update_upload_limit(redis, body.max_upload_mb)
+    limit = validated_upload_limit(body.max_upload_mb)
+    await apply_overrides(db, redis, admin.id, {UPLOAD_LIMIT_KEY: body.max_upload_mb})
     response.headers["Cache-Control"] = "private, no-store"
     return {"max_upload_mb": limit, "max_upload_bytes": limit * 1024**2}
 
@@ -156,8 +160,8 @@ async def create_invite(
 
 
 @router.patch("/invites/{invite_id}/revoke",response_model=InviteRevokeResponse)
-async def revoke_invite(invite_id: PathId,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
-    return await InviteService(db).revoke(invite_id)
+async def revoke_invite(invite_id: PathId,admin: User = Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    return await InviteService(db).revoke(invite_id, admin.id)
 
 
 @router.post("/invites/cleanup", response_model=InviteCleanupResponse)
@@ -180,8 +184,8 @@ async def list_users(q: str = Query("",max_length=64, pattern=NO_NUL_PATTERN),st
 
 
 @router.patch("/users/{user_id}/active",response_model=AdminUserResponse)
-async def set_user_active(user_id: PathId,body: AccountActivationRequest,_=Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
-    return await AdminUserService(db).set_active(user_id,body.active)
+async def set_user_active(user_id: PathId,body: AccountActivationRequest,admin: User = Depends(get_admin_user),db: AsyncSession = Depends(get_db)):
+    return await AdminUserService(db).set_active(user_id,body.active,admin.id)
 
 
 @router.post("/users/{user_id}/revoke-sessions",status_code=204)
@@ -201,5 +205,5 @@ async def issue_password_reset(
 
 
 @router.patch("/users/{user_id}/role",response_model=AdminUserResponse)
-async def set_user_role(user_id: PathId,body: AccountRoleRequest,_=Depends(get_primary_admin),db: AsyncSession = Depends(get_db)):
-    return await AdminUserService(db).set_role(user_id,body.role)
+async def set_user_role(user_id: PathId,body: AccountRoleRequest,admin: User = Depends(get_primary_admin),db: AsyncSession = Depends(get_db)):
+    return await AdminUserService(db).set_role(user_id,body.role,admin.id)

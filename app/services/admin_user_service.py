@@ -17,6 +17,7 @@ from app.repositories.chat.delivery_repo import DeliveryRepo
 from app.repositories.chat.member_repo import MemberRepo
 from app.repositories.contact_repo import ContactRepository
 from app.repositories.recovery_code_repo import RecoveryCodeRepository
+from app.services.admin_audit import audit
 from app.services.token_service import revoke_all
 from app.services.password_recovery_store import PasswordRecoveryStore
 from app.ws.pubsub import publish, publish_to_many
@@ -44,7 +45,7 @@ class AdminUserService:
         rows = (await self.db.execute(stmt.order_by(User.id.desc()).limit(limit+1))).all()
         return {"users":[self.render(user) for user in rows[:limit]],"next_cursor":rows[limit-1].id if len(rows)>limit else None}
 
-    async def set_active(self,user_id: int,active: bool) -> dict:
+    async def set_active(self,user_id: int,active: bool,actor_id: int) -> dict:
         # Same lock order as account deletion: all affected conversations in
         # ascending order, then the user. Membership and role changes cannot
         # leave the organization with an inaccessible sole administrator.
@@ -66,7 +67,11 @@ class AdminUserService:
                 raise HTTPException(409,"Transfer channel ownership before deactivating the account")
             if await MemberRepo(self.db).last_admin_group(user_id) is not None:
                 raise HTTPException(409,"Appoint another active group administrator before deactivating the account")
-        if not user.is_bot:
+        if user.is_bot:
+            audit(self.db, actor_id, "bot.activate" if active else "bot.deactivate", user_id)
+        else:
+            audit(self.db, actor_id, "user.activate" if active else "user.deactivate", user_id)
+            await self.db.flush()
             await RecoveryCodeRepository(self.db).clear(user_id)
             await PasswordRecoveryStore(get_redis()).invalidate(user_id)
         user.is_active = active
@@ -99,11 +104,13 @@ class AdminUserService:
             raise HTTPException(409, "Manage bot API tokens instead")
         if is_server_admin(target) and not is_primary_admin(admin):
             raise HTTPException(403,"Only the primary administrator can revoke another administrator's sessions")
+        audit(self.db, admin.id, "user.revoke_sessions", user_id)
+        await self.db.flush()
         await PasswordRecoveryStore(get_redis()).invalidate(user_id)
         await revoke_all(get_redis(),user_id)
         await self.db.commit()
 
-    async def set_role(self,user_id: int,role: str) -> dict:
+    async def set_role(self,user_id: int,role: str,actor_id: int) -> dict:
         user = await self.db.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
         if user is None:
             raise HTTPException(404,"User not found")
@@ -115,9 +122,11 @@ class AdminUserService:
         if desired and not user.is_active:
             raise HTTPException(409,"Cannot promote an inactive account")
         if user.is_admin != desired:
+            audit(self.db, actor_id, "user.promote" if desired else "user.demote", user_id)
+            user.is_admin = desired
+            await self.db.flush()
             await RecoveryCodeRepository(self.db).clear(user_id)
             await PasswordRecoveryStore(get_redis()).invalidate(user_id)
-            user.is_admin = desired
             await self.db.commit()
             # The target's own devices reload their privileges; no session
             # revocation is needed because every admin API checks the DB role.

@@ -2,7 +2,7 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/DATA_MODEL.md) ([local](../DATA_MODEL.md))
 
-Current at 0.9.59, schema `42_group_mentions`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
+Current at 0.9.60, schema `43_admin_audit`. PostgreSQL 16 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
 
 ## 1. ER diagram (main relationships)
 
@@ -263,7 +263,7 @@ Redis is not authoritative for history or personal recovery codes. Normal restar
 
 ## 4. Migrations
 
-Linear Alembic chain, current head 42_group_mentions.
+Linear Alembic chain, current head 43_admin_audit.
 
 | Revision | Change | Note |
 |---|---|---|
@@ -309,10 +309,11 @@ Linear Alembic chain, current head 42_group_mentions.
 | 40_temporary_dnd | Temporary Do Not Disturb | Nullable UTC expiry, downgrade blocks loss of active periods |
 | 41_scheduled_dnd | Daily quiet hours | Three nullable fields, all-or-none CHECK, downgrade blocks loss of configured schedules |
 | 42_group_mentions | Group mention snapshots | Nullable kind, private membership-bound recipients, downgrade protects recorded broadcasts |
+| 43_admin_audit | Append-only administrative audit | Typed events; downgrade refuses loss of existing audit |
 
 ### Clean installation
 
-python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 42_group_mentions within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
+python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 43_admin_audit within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
 
 ### Existing database
 

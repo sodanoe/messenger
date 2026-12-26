@@ -22,6 +22,8 @@ from app.core.config import settings
 from app.core.rate_limit import rate_limit
 from app.core.server_roles import is_primary_admin
 from app.models.user import User
+from app.models.admin_audit import AuditAction
+from app.services.admin_audit import audit_durable
 from app.repositories.media_reference_repo import MediaReferenceRepository
 from app.schemas.storage import MediaMaintenanceAction
 from app.services.auth_service import _verify_password
@@ -34,6 +36,11 @@ from app.services.session_store import refresh_key, version_key
 
 
 logger = logging.getLogger(__name__)
+AUDIT_ACTIONS: dict[MediaMaintenanceAction, tuple[AuditAction, AuditAction]] = {
+    "quarantine": ("media.quarantine.request", "media.quarantine.result"),
+    "restore": ("media.restore.request", "media.restore.result"),
+    "purge": ("media.purge.request", "media.purge.result"),
+}
 TICKET_TTL = 300
 PASSWORD_EXECUTOR = ThreadPoolExecutor(max_workers=1)
 UNAVAILABLE = "Media maintenance unavailable"
@@ -172,12 +179,18 @@ class MediaMaintenanceService:
                 if consumed != 1:
                     raise HTTPException(410, INVALID_TICKET)
 
+            intent, outcome = AUDIT_ACTIONS[action]
+            # Commit the redacted intent before any filesystem mutation. A
+            # separate transaction keeps the storage lock held through both
+            # the operation and its outcome. An absent outcome is uncertain.
+            audit_id = await audit_durable(user_id, intent, 0)
             started = True
             future = asyncio.get_running_loop().run_in_executor(None, partial(
                 apply_batch, Path(settings.MEDIA_DIR), entries, known, action,
                 expected_root=tuple(data["root"]),
             ))
             result = await wait_for_filesystem(future)
+            await audit_durable(user_id, outcome, audit_id)
             logger.info("Media maintenance admin_id=%s operation=%s action=%s result=%s",
                         user_id, operation_id, action, result)
             return {"action":action,"operation_id":operation_id,

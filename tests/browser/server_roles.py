@@ -40,6 +40,7 @@ def main():
                 expect(member.get_by_text('Админ-панель',exact=True)).to_be_visible()
                 member.get_by_role('button',name='Админ-панель',exact=False).click()
                 expect(member.get_by_role('region',name='Управление приглашениями')).to_be_visible()
+                expect(member.get_by_role('button',name='Журнал',exact=True)).to_have_count(0)
                 member.get_by_role('button',name='Пользователи',exact=True).click()
                 expect(member.get_by_role('region',name='Управление пользователями')).to_be_visible()
                 expect(member.get_by_role('button',name='Назначить администратором',exact=True)).to_have_count(0)

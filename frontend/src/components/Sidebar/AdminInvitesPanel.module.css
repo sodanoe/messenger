@@ -94,7 +94,7 @@
 
 @media (max-width: 767px) {
   .workspaceLayout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .workspaceLayout .tabs { flex-direction: row; gap: 5px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .workspaceLayout .tabs { flex-direction: row; flex-wrap: wrap; gap: 5px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--border); }
   .workspaceLayout .tabs button { flex: 1 1 0; text-align: center; padding: 8px 5px; }
   .workspaceContent > .panel { padding: 14px 12px 24px; gap: 12px; }
   .workspaceContent .panel > h3 { font-size: 20px; }

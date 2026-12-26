@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.invite_code import InviteCode
 from app.repositories.invite_repo import InviteRepository
 from app.schemas.invites import DEFAULT_INVITE_HOURS, InviteCleanupFilter, InviteStatus
+from app.services.admin_audit import audit
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,7 @@ class InviteService:
                     invite = await self.repo.create(code,admin_id,expires)
             except IntegrityError:
                 continue
+            audit(self.db, admin_id, "invite.create", invite.id, ttl_hours=ttl_hours)
             await self.db.commit()
             return invite
         raise HTTPException(503,"Could not create invite")
@@ -63,13 +65,14 @@ class InviteService:
             "next_cursor":rows[limit-1][0].id if len(rows)>limit else None,
         }
 
-    async def revoke(self,invite_id: int) -> dict:
+    async def revoke(self,invite_id: int,actor_id: int) -> dict:
         invite = await self.repo.get_for_update(invite_id)
         if invite is None:
             raise HTTPException(404,"Invite not found")
         now = datetime.now(timezone.utc)
         if invite_status(invite,now) == "active":
             invite.revoked_at = now
+            audit(self.db, actor_id, "invite.revoke", invite_id)
             await self.db.commit()
         return {"id":invite.id,"status":invite_status(invite,now),"revoked_at":invite.revoked_at}
 
@@ -81,11 +84,14 @@ class InviteService:
         if invite_status(invite, datetime.now(timezone.utc)) == "active":
             raise HTTPException(409, "Revoke an active invite before deleting it")
         await self.db.delete(invite)
+        audit(self.db, actor_id, "invite.delete", invite_id)
         await self.db.commit()
         logger.info("Invitation deleted actor_id=%d invite_id=%d", actor_id, invite_id)
 
     async def cleanup(self, filter_by: InviteCleanupFilter, actor_id: int) -> dict:
         deleted = await self.repo.delete_inactive(filter_by, datetime.now(timezone.utc))
+        if deleted:
+            audit(self.db, actor_id, "invite.cleanup", 0, deleted_count=deleted)
         await self.db.commit()
         logger.info("Invitations cleaned actor_id=%d filter=%s deleted=%d", actor_id, filter_by, deleted)
         return {"deleted": deleted}
