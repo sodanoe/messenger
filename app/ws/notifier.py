@@ -61,7 +61,7 @@ class ChatNotifier:
         content: str,
         version: int,
         *, mentions: list[dict] | None = None, new_mentions: list[int] | None = None,
-        removed_group: bool = False,
+        removed_group: bool = False, rich_content_fields: dict | None = None,
     ) -> None:
         await publish_to_many(
             member_ids,
@@ -71,6 +71,7 @@ class ChatNotifier:
                 "chat_id": chat_id,
                 "content": content,
                 "message_id": message_id,
+                **(rich_content_fields or {}),
                 **({"mentions": mentions, "new_mention_user_ids": new_mentions or []} if mentions is not None else {}),
                 **({"group_mention": None} if removed_group else {}),
             },

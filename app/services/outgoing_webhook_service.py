@@ -106,10 +106,10 @@ class OutgoingWebhookService:
         await self.db.commit()
 
 
-async def enqueue_outgoing(db: AsyncSession,chat_id: int,message_id: int,content: str) -> None:
+async def enqueue_outgoing(db: AsyncSession,chat_id: int,message_id: int,content: str, *, trigger: str | None = None) -> None:
     """Called under the chat lock, in the message's existing transaction."""
     hosts=allowed_hosts()
-    token=first_token(content)
+    token=first_token(content) if trigger is None else trigger
     if not hosts or not token or len(token)>64:
         return
     now=datetime.now(timezone.utc)

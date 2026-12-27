@@ -78,6 +78,8 @@ npm run lint
 npm run build
 ```
 
+Rich-v1 — отдельный визуальный режим (ProseMirror, canonical doc из [API](API.md)), не конвертация Markdown. Общий редактор main/thread/inline edit переключается по backend `/api/v1/capabilities`; хранит rich draft/retry snapshot отдельно от прежнего строкового Markdown. Server authoritative validation/mentions/revision; shared golden fixture `tests/fixtures/rich_v1.json` для Python/JS, literal projection и режимы нагрузки/пагинации согласованы. Тестировать оба режима на disposable (`rich-browser`, `rich-browser-matrix` и старые OFF suite), не включать флаг рабочей установки для разработки; см. [TESTING](TESTING.md).
+
 ## 4. Конфигурация
 
 `app/core/config.py` читает переменные окружения и `.env` (pydantic-settings, `extra="ignore"`). Неизвестные переменные игнорируются.
@@ -93,6 +95,7 @@ npm run build
 | `ADMIN_USERNAME` | нет | `admin` | Логин основного администратора |
 | `MESSAGE_WRITE_LIMIT_PER_MINUTE` | нет | `300` | Общий лимит действий с сообщениями на аккаунт в минуту (30–5000) |
 | `OUTGOING_WEBHOOK_ALLOWED_HOSTS` | нет | пусто | Точные публичные HTTPS-домены через запятую, пусто отключает воркер |
+| `RICH_V1_WRITE_ENABLED` | нет | `false` | Разрешение только новых v1 rich mutations, чтение не зависит от флага |
 | `MEDIA_DIR` | нет | `/app/media` | Каталог медиа; локально `./media` |
 | `MEDIA_MAX_UPLOAD_MB` | нет | `20` | Лимит загрузки |
 | `MEDIA_STORAGE_LIMIT_MB` | нет | `2048` | Лимит хранилища в МиБ |

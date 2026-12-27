@@ -2,7 +2,7 @@
 
 [English](https://github.com/sodanoe/messenger/blob/master/docs/en/DATA_MODEL.md) ([локально](en/DATA_MODEL.md)) · **Русский**
 
-Актуально для ревизии 0.9.69, схема `47_factor_session_epoch` (TOTP backend до релиза). Источник истины — PostgreSQL 19.0. Redis хранит временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox, настройки медиа, групповые позиции чтения и статусы профилей. Постоянные личные резервные коды с 0.9.48 хранятся в PostgreSQL в виде дайджестов.
+Схема `48_rich_message_content` (rich-v1, записи по умолчанию выключены). Источник истины — PostgreSQL 19.0. Redis хранит временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox, настройки медиа, групповые позиции чтения и статусы профилей. Постоянные личные резервные коды с 0.9.48 хранятся в PostgreSQL в виде дайджестов.
 
 ## 1. ER-диаграмма (основные связи)
 
@@ -153,7 +153,9 @@ erDiagram
 | `id` | integer | PK | |
 | `chat_id` | integer | FK `chats.id` CASCADE, NOT NULL, INDEX | |
 | `sender_id` | integer | FK `users.id` CASCADE, NOT NULL | |
-| `content_encrypted` | text | NOT NULL | Base64(nonce + ciphertext + tag) |
+| `content_encrypted` | text | NOT NULL | Encrypted original Markdown или server plain projection |
+| `content_format` | varchar(16) | NOT NULL, default `markdown-v1` | `markdown-v1` или `rich-v1` |
+| `rich_content_encrypted` | text | nullable, CHECK pair/envelope | Отдельный encrypted canonical rich-v1 doc |
 | `media_id` | integer | FK `media_files.id` SET NULL, nullable | Вложение |
 | `reply_to_id` | integer | FK `chat_messages.id` SET NULL, nullable | Ответ |
 | `thread_root_id` | integer | nullable, составной FK с chat_id | Стабильный якорь треда |
@@ -162,6 +164,10 @@ erDiagram
 | `is_deleted` | boolean | NOT NULL, default false | Мягкое удаление |
 
 Индекс `ix_chat_messages_chat_id`. Ответ может указывать на удалённое сообщение: при рендере цитата скрывается, но `reply_to_id` сохраняется.
+
+Schema48 добавляет отдельное canonical rich-v1 поле без переписывания прежнего текста. `content_encrypted` для `markdown-v1` остаётся исходным зашифрованным Markdown; для `rich-v1` — зашифрованная **серверная** plain projection, используемая scalar preview/search. `rich_content_encrypted` — отдельный canonical UTF-8 doc в AES-256-GCM envelope с version prefix, fresh nonce, HKDF domain `messenger/rich-content/v1` от существующего `CRYPTO_KEY`, AAD включает ID сообщения/чата/отправителя и digest точного projection ciphertext. Rich full read проверяет canonical doc и projection equality; projection-only readers не извлекают богатый ciphertext и сохраняют прежнюю DB-row trust model.
+
+`ck_chat_message_rich_pair` допускает только `markdown-v1`/NULL или `rich-v1`/bounded non-NULL `rv1:` envelope (44–262,188 chars); partial `ix_chat_messages_rich_id` — для проверки/скана rich строк. `guard_rich_message_write` BEFORE UPDATE блокирует downgrade rich, смену связанных ID и обновление только одного из двух ciphertext; другие поля/soft delete/reactions не затронуты. Новая отправка/редакция фиксирует оба поля в одной существующей chat-locked транзакции до публикации; style-only edit тоже вращает оба ciphertext и delivery version. CAS content revision вычисляется только сервером из identity/format/точных ciphertext, независимо от реакции; отдельного plaintext digest или сохранённого client token нет. `rich_mentions` — производные render-only offsets, не клиентский атрибут/новый источник ACL. Plaintext doc/HTML не хранятся в PostgreSQL. Downgrade 48 намеренно запрещён даже пустой базе; rollback только отдельным восстановлением соответствующего pre-migration backup с ключом, не fake stamp.
 
 ### `chat_message_reactions`
 
@@ -328,6 +334,7 @@ Redis не является источником истины для истор�
 | `45_totp_login_core` | TOTP core | private user_totp, backup digests, login tickets; auth_epoch; два физических auth-поля переименованы, downgrade guard |
 | `46_totp_management` | TOTP management | pending proof и private audit, downgrade guard |
 | `47_factor_session_epoch` | Durable factor epoch | подписанный epoch сессии и точная связь recovery proof с родительским ticket |
+| `48_rich_message_content` | Additive rich-v1 | format/projection + canonical encrypted doc, CHECK/trigger/partial index; legacy bytes untouched, downgrade запрещён |
 
 ### Чистая установка
 
@@ -361,7 +368,7 @@ Redis не является источником истины для истор�
 | Добавление контакта | Две строки `contacts` со статусом `accepted` |
 | Блокировка | Вставка/удаление своей записи `user_blocks`; сохраняется совместимость со старой отметкой блокировки |
 | Отправка сообщения | `chat_messages` + `message_delivery` + обновление непрочитанного |
-| Редактирование | Новый `content_encrypted`, новая версия доставки |
+| Редактирование | Новый `content_encrypted` (rich: также `rich_content_encrypted`), новая версия доставки |
 | Удаление сообщения | `is_deleted=true`, версия доставки обновляется; вложение без живых ссылок удаляется после commit |
 | Реакция | Вставка/удаление `chat_message_reactions`, новая версия |
 | Прочтение | `chat_members.last_read_message_id` |

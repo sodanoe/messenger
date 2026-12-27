@@ -14,6 +14,7 @@ from app.crypto.service import decrypt_text, validate_key
 from app.models import ChatMessage, OutgoingWebhook, User
 from app.models.totp import TotpCredential
 from app.crypto.totp import decrypt_seed
+from app.crypto.rich import async_decrypt_rich_document
 from app.scripts.bootstrap_db import REVISION
 
 router = APIRouter(prefix="/health", tags=["health"])
@@ -96,7 +97,33 @@ async def check_totp_keys(db, *, full=False, allow_empty_schema=False):
         cursor = rows[-1][0]
 
 
-async def check_dependencies(*, full_totp=False):
+async def check_rich_keys(db, *, full=False, allow_empty_schema=False):
+    """Bounded live sample and complete offline keyset-batched integrity scan."""
+    if allow_empty_schema and not await db.scalar(text("SELECT to_regclass('chat_messages')")):
+        return
+    base = select(
+        ChatMessage.id, ChatMessage.chat_id, ChatMessage.sender_id,
+        ChatMessage.content_encrypted, ChatMessage.rich_content_encrypted,
+    ).where(ChatMessage.rich_content_encrypted.is_not(None))
+    cursor = 0
+    while True:
+        query = base.where(ChatMessage.id > cursor).order_by(ChatMessage.id).limit(32) if full else (
+            base.order_by(ChatMessage.id.desc()).limit(3)
+        )
+        rows = (await db.execute(query)).all()
+        if not rows:
+            return
+        for row in rows:
+            try:
+                await async_decrypt_rich_document(*row)
+            except Exception:
+                raise RuntimeError("Cannot read rich message content; verify backup and CRYPTO_KEY") from None
+        if not full:
+            return
+        cursor = rows[-1][0]
+
+
+async def check_dependencies(*, full_totp=False, full_rich=False):
     async with AsyncSessionLocal() as db:
         if await db.scalar(text("SELECT version_num FROM alembic_version")) != REVISION:
             raise SchemaCompatibilityError("Unexpected database revision; do not start an older API over this database")
@@ -110,6 +137,7 @@ async def check_dependencies(*, full_totp=False):
             raise RuntimeError("Primary owner unavailable")
         await check_key(db)
         await check_totp_keys(db, full=full_totp)
+        await check_rich_keys(db, full=full_rich)
     if not await get_redis().ping():
         raise RuntimeError("Redis unavailable")
     directory = Path(settings.MEDIA_DIR)

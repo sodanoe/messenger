@@ -78,6 +78,8 @@ npm run lint
 npm run build
 ```
 
+Rich-v1 is separate visual mode (ProseMirror, canonical doc in [API](API.md)), not Markdown conversion. Shared main/thread/inline editor selects mode via backend `/api/v1/capabilities`, stores rich draft/retry snapshot separately from existing Markdown string. Server authoritative validation/mentions/revision; shared golden fixture `tests/fixtures/rich_v1.json` for Python/JS, literal projection and payload/pagination behavior aligned. Test both modes on disposable (`rich-browser`, `rich-browser-matrix` and old OFF suite), not by enabling production flag for development; see [TESTING](TESTING.md).
+
 ## 4. Configuration
 
 app/core/config.py reads environment and .env through pydantic-settings with extra="ignore" (unknown variables ignored).
@@ -93,6 +95,7 @@ app/core/config.py reads environment and .env through pydantic-settings with ext
 | ADMIN_USERNAME | no | admin | Primary administrator username |
 | MESSAGE_WRITE_LIMIT_PER_MINUTE | no | 300 | Per-account shared message write limit per minute (30–5000) |
 | OUTGOING_WEBHOOK_ALLOWED_HOSTS | no | empty | Comma-separated exact public HTTPS hosts; empty disables worker |
+| RICH_V1_WRITE_ENABLED | no | false | Enable new v1 rich mutations only; reads independent of flag |
 | MEDIA_DIR | no | /app/media | Media directory, locally ./media |
 | MEDIA_MAX_UPLOAD_MB | no | 20 | Upload limit |
 | MEDIA_STORAGE_LIMIT_MB | no | 2048 | Storage limit in MiB |

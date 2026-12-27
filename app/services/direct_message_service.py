@@ -7,6 +7,7 @@ from app.repositories.chat.chat_repo import ChatRepo
 from app.repositories.contact_repo import ContactRepository
 from app.services.chat_service import ChatService
 from app.services.message_service import MessageService
+from app.schemas.rich import RichDocument
 
 
 class DirectMessageService:
@@ -17,7 +18,7 @@ class DirectMessageService:
         self.chat_service = ChatService(db)
         self.messages = MessageService(db)
 
-    async def send(self, sender: int, recipient: int, content: str, media_id: int | None, client_id: UUID):
+    async def send(self, sender: int, recipient: int, content: str, media_id: int | None, client_id: UUID, *, rich: RichDocument | None = None):
         await self.contacts.lock_pair(sender, recipient)
         await self.chat_service.validate_direct_peer(sender, recipient)
         existing = await self.chats.find_direct(sender, recipient)
@@ -32,5 +33,5 @@ class DirectMessageService:
             chat_id = (await self.chats.create_direct(sender, recipient)).id
         return await self.messages.send_message(
             chat_id, sender, content, media_id=media_id, client_id=client_id,
-            establish_direct=True,
+            establish_direct=True, **({"rich": rich} if rich is not None else {}),
         )

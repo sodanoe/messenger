@@ -14,6 +14,8 @@ from fastapi import WebSocket
 from starlette.websockets import WebSocketState
 
 from app.ws.factor_gate import Decision, FactorEpochBatcher
+from app.schemas.rich import RICH_FORMAT
+from app.services.rich_budget import MAX_PENDING_RICH_FRAMES
 
 logger = logging.getLogger(__name__)
 
@@ -39,9 +41,29 @@ class SocketWrapper:
 
         # Ограниченная очередь защищает память сервера
         self.queue: asyncio.Queue = asyncio.Queue(maxsize=100)
+        # Charge a conservative <=512 KiB maximum frame for each rich
+        # message including visible projection and bounded mention metadata.
+        # Count queued AND in-flight frames (8 = <=4 MiB charged per socket).
+        self.rich_pending = 0
+        self.rich_capacity = asyncio.Event()
+        self.rich_capacity.set()
 
         # Фоновый writer-task
         self.task: asyncio.Task = asyncio.create_task(self._worker())
+
+    @staticmethod
+    def is_rich(payload: dict) -> bool:
+        return payload.get("content_format") == RICH_FORMAT
+
+    def enqueue(self, payload: dict) -> None:
+        rich = self.is_rich(payload)
+        if rich and self.rich_pending >= MAX_PENDING_RICH_FRAMES:
+            raise asyncio.QueueFull
+        self.queue.put_nowait(payload)
+        if rich:
+            self.rich_pending += 1
+            if self.rich_pending >= MAX_PENDING_RICH_FRAMES:
+                self.rich_capacity.clear()
 
     async def _worker(self) -> None:
         try:
@@ -79,6 +101,9 @@ class SocketWrapper:
                     break
 
                 finally:
+                    if self.is_rich(payload):
+                        self.rich_pending -= 1
+                        self.rich_capacity.set()
                     self.queue.task_done()
 
         except asyncio.CancelledError:
@@ -86,6 +111,7 @@ class SocketWrapper:
 
     def close(self) -> None:
         """Остановка фонового таска."""
+        self.rich_capacity.set()
         if not self.task.done() and self.task is not asyncio.current_task():
             self.task.cancel()
 
@@ -223,7 +249,7 @@ class ConnectionManager:
             )
         if wrapper:
             try:
-                wrapper.queue.put_nowait(payload)
+                wrapper.enqueue(payload)
             except asyncio.QueueFull:
                 await self.disconnect(user_id, ws)
 
@@ -250,7 +276,7 @@ class ConnectionManager:
             try:
                 # put_nowait мгновенно кладет сообщение в очередь сокета.
                 # Больше никакой uvicorn/fastapi RuntimeError здесь не вылетит.
-                w.queue.put_nowait(payload)
+                w.enqueue(payload)
                 sent = True
             except asyncio.QueueFull:
                 # Очередь переполнена (клиент «завис» / backpressure).
@@ -267,6 +293,23 @@ class ConnectionManager:
             await self.disconnect(user_id, wrapper.ws)
 
         return sent
+
+    async def send_replay(self, user_id: int, payload: dict) -> bool:
+        """Pace offline replay only; never block live Pub/Sub on socket IO."""
+        if SocketWrapper.is_rich(payload):
+            async with self._lock:
+                blocked = [w for w in self._connections.get(user_id, ()) if not w.rich_capacity.is_set()]
+            if blocked:
+                try:
+                    async with asyncio.timeout(3):
+                        await asyncio.gather(*(w.rich_capacity.wait() for w in blocked))
+                except TimeoutError:
+                    # An unresponsive socket cannot retain unbounded replay.
+                    # Normal disconnect/reconnect uses durable /changes.
+                    for wrapper in blocked:
+                        if not wrapper.rich_capacity.is_set():
+                            await self.disconnect(user_id, wrapper.ws)
+        return await self.send_to(user_id, payload)
 
     async def resync(self) -> None:
         """A Pub/Sub gap may have affected any local connection."""

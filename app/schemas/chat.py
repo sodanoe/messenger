@@ -7,6 +7,7 @@ from app.schemas.channel import ChannelSummary
 from app.schemas.common import ApiResponse, IsoDateTime
 from app.schemas.ids import EntityId
 from app.schemas.mention import GroupMention, MentionResponse
+from app.schemas.rich import RichMessageFields
 
 # ---------------------------------------------------------------------------
 # Requests
@@ -189,6 +190,7 @@ class ChatFilesResponse(ApiResponse):
 
 
 class ReplyResponse(ApiResponse):
+    content_format: Literal["rich-v1"] | None = None
     id: int
     sender_id: int
     sender_username: str | None
@@ -197,7 +199,7 @@ class ReplyResponse(ApiResponse):
     attachment: AttachmentResponse | None = None
 
 
-class MessageFields(ApiResponse):
+class MessageFields(RichMessageFields):
     sender_is_bot: bool = False
     id: int
     change_version: int

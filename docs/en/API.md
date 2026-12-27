@@ -501,6 +501,45 @@ Optional `expected_content` is the original editor text. If it changed, the serv
 
 200 {"ok":true}; author only.
 
+### Rich-v1: separate formatted-text contract (schema 48)
+
+`GET /capabilities` (API v1 only, public, `Cache-Control: no-store`) returns `message_content_formats`, `rich_v1_write_enabled` and `rich_v1_limits`. Server `RICH_V1_WRITE_ENABLED=false` by default: rich content remains readable independently of the flag, but new rich mutations are rejected (`409`) until an operator separately enables them. Do not infer server capability from SPA `/version.json`.
+
+Three **explicit** v1 human endpoints (ordinary Bearer, existing ACL/rate limits):
+
+| Endpoint | Body / result |
+|---|---|
+| `POST /chats/{chat_id}/messages/rich` | `content_format: "rich-v1"`, `rich_content`, required UUID `client_id`; optional `media_id`, `reply_to_id`, `thread_root_id`; `201` |
+| `POST /chats/direct/messages/rich` | same, required `user_id`, no reply/thread fields; `201` |
+| `PUT /chats/{chat_id}/messages/{message_id}/rich` | `content_format: "rich-v1"`, `rich_content`, `expected_content_revision` (64 lowercase hex); `200` with authoritative content/doc/revision/change_version and mention metadata |
+
+Example send (UUID unique per logical send):
+
+```json
+{"content_format":"rich-v1","client_id":"a17c7432-355b-4fc6-a9c2-9fd752a2edfd","rich_content":{"blocks":[{"type":"paragraph","runs":[{"text":"Hello ","marks":[]},{"text":"world","marks":[{"type":"bold"}]}]}]}}
+```
+
+Server accepts the typed document only, not client `content`, projection, mention IDs, HTML or arbitrary attributes. Retrying the same client_id with exact canonical doc/format/media/reply/thread returns the same send; even a style-only difference is `409`, deleted send `410`. Rich edit checks content revision under chat lock (stale `409`), independent of reactions; actual style change updates delivery `change_version` even if visible text is unchanged. Editing does not change attachment. Rich edit of Markdown and old edit of a rich row are `409`; **never** convert old messages/drafts or retry rich via Markdown after failure/reload. Old servers may not know new paths (404/405/422), and old request bodies ignore unknown fields—do not add rich fields to old POST. Bot/incoming writes remain Markdown.
+
+**Document and limits.** Sole field `blocks`; `paragraph` with `runs`, `bullet_list`/`ordered_list` with flat `items` of `runs` (ordered `start` strict int 1..999999999), `code_block` with `text` and optional `language` (lowercase ASCII slug). Run = `text` and `marks`; allowed `bold`, `italic`, `strike`, `code`, `link` (`href`, optional `title`). Marks unique, link+code forbidden. Canonical merges adjacent equal runs, sorts marks and drops empty runs; no trim/normalize/merge of blocks/items, spaces, LF, tabs and literal punctuation preserved. No arbitrary HTML, recursion, nested lists, headings, underline, blockquote, tables or external image nodes. No NUL, CR, unpaired surrogates, prohibited controls; strict keys/types, duplicate JSON keys and NaN/Infinity rejected.
+
+| Bound (also `rich_v1_limits`) | Maximum |
+|---|---:|
+| Visible plain projection, Unicode scalars | 32,768 |
+| Canonical compact UTF-8 JSON | 196,608 bytes (192 KiB) |
+| Raw HTTP JSON body, checked before parse | 524,288 bytes (512 KiB) |
+| Blocks / aggregate list items / raw runs | 256 / 256 / 1,024 |
+| Marks/run / raw link runs / eligible mention occurrences | 5 / 128 / 256 |
+| href/title/language / JSON depth | 2,048 / 256 / 32 / 16 |
+
+Send requires non-whitespace projection or `media_id`; edit non-whitespace. Only safe absolute `http`, `https`, `mailto`; strict ASCII host (Unicode host in explicit valid punycode), valid IPv4/IPv6/port, no userinfo, relative URLs, whitespace/control/bidi, CRLF in mailto. Invalid value is rejected rather than reinterpreted. Client rechecks URLs, server authoritative. `413` for raw-size overflow, `422` for invalid document; unsupported media type/content encoding rejected. Exact schemas: OpenAPI and [shared golden fixture](../../tests/fixtures/rich_v1.json).
+
+**Reads.** Authorized full history/threads/changes/send+dedup/edit and WS new/edit/replay add only to rich rows `content_format: "rich-v1"`, `rich_content` (canonical), `content_revision`, `rich_mentions`; `content` always **server plain projection**: run text, list items and blocks separated by LF, code text literal; no Markdown markers, inserted bullet/number, code fence/language, hidden href/title. Legacy Markdown stored/returned as before with no new fields. Reply quote = first 120 Unicode scalars of projection + rich marker (no second doc/revision); sidebar/search/pin/saved/mention/thread inbox and bot history receive projection-only/safe existing scalar fields, outgoing webhook text=projection, not JSON/HTML/hidden URL. Machine integration text is not converted to rich. On integrity failure, full read returns generic unavailable content and rich marker without doc/CAS; do not edit or parse as Markdown. Old SPA may visually interpret literal plain-text punctuation as Markdown, exact legacy rendering not guaranteed; strict generated API clients may need schema update. New renderer displays rich doc via fixed tags or literal fallback, never Markdown-parses rich content.
+
+`rich_mentions` are server-derived render-only occurrences `{block,item,start,end,kind,username,user_id?,group?}`, zero-based block/item (`item:null` for paragraph), half-open offsets in Unicode scalars of visible text within block/item. Code block/inline code/link label/bare URL/email excluded; style marks alone do not suppress mentions. Existing membership/block/active/max100 recipients, admin-only group/rate limits and safe exact-token scan remain. Edit cannot introduce new group mention; hidden href/title not searchable or mentioned. Rich outgoing trigger is first visible normal-paragraph token, not list/link/code; existing scope/ACL unchanged.
+
+**Payload pagination.** At most 8 full rich documents per authorized HTTP response (conservative maximum cost, Markdown consumes no rich budget); root reserves a slot, directory root+last reply is atomic pair. History/thread page may be shorter than `limit`, `/changes` admits exact ascending delivery prefix including missing/deleted IDs, fixed `through`. Never truncate a document or infer EOF from row count: `next_cursor` / `has_more` / `sync_cursor` authoritative. WS replay chunks of at most 8 docs, per-socket pending rich+in-flight cap 8 and total queue 100; overflow closes socket, durable changes restores state. ACL/session checks not weakened. See [architecture](ARCHITECTURE.md) and [security](SECURITY.md).
+
 ## 7. Group members
 
 ### GET /chats/{chat_id}/members

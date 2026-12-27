@@ -1,0 +1,7 @@
+.rich,.literal {white-space:pre-wrap;overflow-wrap:anywhere;min-inline-size:0}
+.rich > p {margin:0;min-block-size:1em}
+.rich > ul,.rich > ol {margin:0;padding-inline-start:1.75em}
+.rich li {white-space:pre-wrap;min-block-size:1em}
+.link {color:color-mix(in srgb,var(--accent) 42%,var(--text));text-decoration:underline;overflow-wrap:anywhere}
+.link:focus-visible {outline:2px solid currentColor;outline-offset:1px}
+.inlineCode {font-family:var(--mono,monospace);font-size:.94em;background:var(--bg3);border-radius:3px;padding:0 .2em;overflow-wrap:anywhere}

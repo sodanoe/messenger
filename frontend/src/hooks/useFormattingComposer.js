@@ -10,6 +10,7 @@ export function useFormattingComposer({ inputRef, onChange, isCurrent, disabled 
   function apply(action) {
     const input = inputRef.current;
     if (!input || input.disabled || isComposerComposing(input) || disabled || !isCurrent()) return;
+    if(input.rich){input.focus({preventScroll:true});input.applyRichCommand(action);return;}
     const next = formatSelection(input.value, input.selectionStart, input.selectionEnd, action, tr('Текст ссылки'));
     if ([...next.value].length > 32768) { onLimit?.(); return; }
     if (next.value === input.value && next.start === input.selectionStart && next.end === input.selectionEnd) return;
@@ -28,5 +29,6 @@ export function useFormattingComposer({ inputRef, onChange, isCurrent, disabled 
     apply(action);
     return true;
   }
-  return { id, open, toggle:() => setOpen(value => !value), apply, handleKey, disabled, inputRef };
+  return { id, open, toggle:() => setOpen(value => !value), apply, handleKey, disabled, inputRef, onLimit,
+    state:action=>inputRef.current?.rich?inputRef.current.markState(action):null };
 }

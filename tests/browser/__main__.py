@@ -10,6 +10,7 @@ from tests.support.isolated_browser_redis import require_disposable_redis_url
 ROOT = Path(__file__).parent
 PERFORMANCE = ("long_history", "performance")
 SMOKE = ("smoke",)
+RICH = ("rich_composer",)
 REGRESSION = (
     "smoke", "interface", "attachments", "blocked_users", "channels",
     "chat_archive", "chat_favorites", "conversation_metadata",
@@ -22,6 +23,7 @@ SUITES = {
     "regression": REGRESSION,
     "performance": PERFORMANCE,
     "all": REGRESSION + PERFORMANCE,
+    "rich": RICH,
 }
 
 
@@ -40,13 +42,13 @@ def reset_isolated_login_counters():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=SUITES, default="regression")
-    parser.add_argument("--case", choices=SUITES["all"], action="append", help="Run selected cases instead of a suite")
+    parser.add_argument("--case", choices=SUITES["all"]+RICH, action="append", help="Run selected cases instead of a suite")
     parser.add_argument("--list", action="store_true", help="Show selected cases without running them")
     parser.add_argument("--reset-isolated-login-counters", action="store_true",
                         help="Reset only known test counters on a disposable non-default loopback Redis")
     args = parser.parse_args()
     discovered = {p.stem for p in ROOT.glob("*.py") if p.stem not in ("__init__", "__main__", "support")}
-    if set(SUITES["all"]) != discovered or len(SUITES["all"]) != len(discovered):
+    if set(SUITES["all"]+RICH) != discovered or len(SUITES["all"]+RICH) != len(discovered):
         parser.error("Update the suite list to include every browser scenario exactly once")
     cases = args.case or SUITES[args.suite]
     if args.list:

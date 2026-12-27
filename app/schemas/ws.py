@@ -10,9 +10,10 @@ from pydantic import TypeAdapter
 from app.schemas.chat import AttachmentResponse, ReactionResponse, ReplyResponse
 from app.schemas.common import ApiResponse, IsoDateTime
 from app.schemas.mention import GroupMention, MentionResponse
+from app.schemas.rich import RichMessageFields
 
 
-class MessageEvent(ApiResponse):
+class MessageEvent(RichMessageFields):
     type: Literal["new_message"]
     id: int
     chat_id: int
@@ -58,7 +59,7 @@ class MessageReferenceEvent(ChatEvent):
     message_id: int
 
 
-class MessageEditedEvent(MessageReferenceEvent):
+class MessageEditedEvent(MessageReferenceEvent, RichMessageFields):
     type: Literal["message_edited"]
     change_version: int
     content: str

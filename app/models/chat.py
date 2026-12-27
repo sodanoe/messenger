@@ -26,6 +26,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
+from app.models.rich_constraints import RICH_PAIR_CHECK
 
 
 class ChatType(str, enum.Enum):
@@ -129,6 +130,9 @@ class ChatMessage(Base):
     )
 
     content_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    content_format: Mapped[str] = mapped_column(String(16), nullable=False, default="markdown-v1", server_default="markdown-v1")
+    # Projection-only readers must never pull large TOAST documents implicitly.
+    rich_content_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True, deferred_raiseload=True)
 
     media_id: Mapped[int | None] = mapped_column(
         ForeignKey("media_files.id", ondelete="SET NULL"),
@@ -172,6 +176,8 @@ class ChatMessage(Base):
     )
 
     __table_args__ = (
+        CheckConstraint(RICH_PAIR_CHECK, name="ck_chat_message_rich_pair"),
+        Index("ix_chat_messages_rich_id", "id", postgresql_where=rich_content_encrypted.is_not(None)),
         CheckConstraint("group_mention IS NULL OR group_mention IN ('channel', 'here')", name="ck_chat_message_group_mention"),
         Index("ix_chat_messages_chat_id", "chat_id"),
         Index("ix_messages_chat_thread_id", "chat_id", "thread_root_id", "id"),

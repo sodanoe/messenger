@@ -127,6 +127,7 @@ JWT_EXPIRE_MINUTES=60
 CRYPTO_KEY=<64 hex-символа: openssl rand -hex 32>
 
 ADMIN_USERNAME=admin
+RICH_V1_WRITE_ENABLED=false
 COOKIE_SECURE=true
 ```
 
@@ -236,6 +237,17 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 Verify sign-in and history with a test account, and the expected SHA in `/version.json`; then restore traffic. Normal updates preserve active credentials, sessions, integration queue and, from 0.9.48, personal recovery codes.
 
 **If failure occurs after migrations start, keep the old API stopped.** Do not automatically start the old image against a changed schema. Migration backward compatibility is not guaranteed and blue/green deployment is not implemented. Safe rollback means restoring a verified backup into a separate new stack with matching old images and validating before switching traffic. Never automatically downgrade or use `down -v`.
+
+### Rich-v1 schema 48: migration separate from activation
+
+`RICH_V1_WRITE_ENABLED=false` is normal fresh-install startup, migration and controlled verification of new build. Flag blocks only rich mutations, not all writes: keep ordinary public traffic/writers stopped before verification. Schema `48_rich_message_content` additive to `47_factor_session_epoch`, old bytes untouched, **downgrade unconditionally refused**, old47 binary incompatible with schema48 (startup/readiness guard). No rolling/blue-green with old workers on same DB after SQL. Never run old API, fake stamp or clear rich rows to roll back.
+
+1. Before DB changes record exact image/revision of new and old components, stop **all** old API/WS/outbox writers and exclude automatic restart before SQL. Verify current schema47; create verifiable consistent schema47 portable DB dump + media + allowlisted persistent Redis + protected env/key, checksum manifest; preserve matching old images separately. Existing TOTP/session epoch and history bytes must remain. If preflight/backup guard not met before migration, stop, do not start SQL.
+2. Run standard migration only from exact new image while old workers stopped. After migration never run old image; `python -m app.scripts.check_ready` in matching candidate image before switching traffic checks exact revision, key/owner/Redis/media and full TOTP/rich integrity (rich keyset batches32, overall timeout60s). Failure/timeout fail-closed, at least do not expose API/SPA, do not weaken check. Live readiness/start is bounded rich sample, not full verification.
+3. Verify new backend/SPA build of same exact SHA and actual capabilities of both API workers via correct route; initially writes OFF (`GET /api/v1/capabilities`, HTTP200, `Cache-Control: no-store`, `rich_v1_write_enabled:false`) and existing readable history. Verify migration, ACL, recovery, OLD/OFF and rich/ON on separate disposable stack; physical devices/full portable restore are separate gates, not implied by logical SQL test. Normal deployment must not enable new flag automatically.
+4. **Separate operator activation** only after full gate for matching build. Verify runtime env of all workers and actual capability/no-store, matching assets/version; enabling flag is not schema change. Reversible same-image `RICH_V1_WRITE_ENABLED=false` stops new rich mutations (`409`) but retains all rich reads/history/schema, does not convert messages. Do not use old binary to disable.
+
+Safe rollback before SQL only with verified unchanged schema47 and matching old image; after SQL no downgrade/old binary, fix forward or separately restore verified matching pre-migration backup into new project with correct key and explicit boundary of subsequent writes lost. If rich writes were enabled, preserve current schema48 backup in particular. See [operations](OPERATIONS.md). Instructions, not a claim of actual production activation/restore.
 
 ## 9. Backups and recovery of an existing VPS
 

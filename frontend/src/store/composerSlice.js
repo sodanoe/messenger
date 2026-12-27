@@ -1,3 +1,4 @@
+import { richDraft,canonicalStringify } from '../utils/richContent';
 import { draftStorage } from '../utils/draftStorage';
 
 export const composerSlice = (set, get) => ({
@@ -20,6 +21,7 @@ export const composerSlice = (set, get) => ({
     return { directDraftSends };
   }),
   drafts: {},
+  richDrafts:{},
   retries: {},
   setRetry: (id, value) => set(state => {
     const retries = { ...state.retries };
@@ -38,6 +40,16 @@ export const composerSlice = (set, get) => ({
     if (text) drafts[id] = text;
     else delete drafts[id];
     return { drafts };
+  }),
+
+  saveRichDraft:(id,input,session,active=true)=>set(state=>{
+    if(session!==state.sessionVersion||(id>=0&&!state.chats.some(c=>c.id===id)&&(state.chatsLoaded||state.currentChat?.id!==id)))return state;
+    const value=input===null?null:{...richDraft(input),...(active?{}:{active:false})};
+    if(value&&state.richDrafts[id]?.rich_content&&canonicalStringify(value.rich_content)===canonicalStringify(state.richDrafts[id].rich_content)&&value.active===state.richDrafts[id].active)return state;
+    if(state.me?.id)draftStorage.writeRich(state.me.id,'chat',id,value);
+    const richDrafts={...state.richDrafts};
+    if(value)richDrafts[id]=value;else delete richDrafts[id];
+    return {richDrafts};
   }),
 
   queueFailed: (id, item, session) => set(state => {

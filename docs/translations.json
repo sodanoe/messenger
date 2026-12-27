@@ -8,56 +8,56 @@
   {
     "ru": "docs/ARCHITECTURE.md",
     "en": "docs/en/ARCHITECTURE.md",
-    "ru_sha256": "34e82c2a2825e52a080e346920721605a6c1e85cc95b9a24901b216273749052",
-    "en_sha256": "a5bfb18b2fcf5d2949a67543b269592efeac761e093b480a119327344515b533"
+    "ru_sha256": "e973d3f016004fa30aaa542c3d4fc59a13afb904b1d7569e412d301ef389ce83",
+    "en_sha256": "613f3aedc91c51db6c3015f57f6845e9d061ff1d697c0e95dd5b8cd2d2587f8f"
   },
   {
     "ru": "docs/SECURITY.md",
     "en": "docs/en/SECURITY.md",
-    "ru_sha256": "2266b806ba6121a965ec3b5a4376c117754d03367aa7a98a16b96fd4d7b6e377",
-    "en_sha256": "5670b0ad8ba4abd71172e5ea01ef94dd226c26ed8f3404ff72f73788c0b603c1"
+    "ru_sha256": "423ad4d76110bcfc3e7e370227a386706ab67396b06e54221dfb81798e75fd44",
+    "en_sha256": "5663167d907171052b41212891f2e8c92f1f50ad717424c6ac45b64640412577"
   },
   {
     "ru": "docs/DEPLOYMENT.md",
     "en": "docs/en/DEPLOYMENT.md",
-    "ru_sha256": "a3c083395818940a3954e397c860367874c599846d9eec4760417d15d2c408ee",
-    "en_sha256": "5d42194bdb2489156abfd8ffe590972524983a26ac2ccaafe52192c692bf3635"
+    "ru_sha256": "ccd2d2419f920dbd4e8d022eb85ee6df591d890e0a2a14b5259a7a22247c621b",
+    "en_sha256": "7be5729952a67cf3f682c64d8ee6b819453e04d578d8fc8b062ecd3d037e64a6"
   },
   {
     "ru": "docs/OPERATIONS.md",
     "en": "docs/en/OPERATIONS.md",
-    "ru_sha256": "9bc48557451d8339ca8c66fbd576b135227ec310269aee9fee935fbe0d2e06dc",
-    "en_sha256": "b38553d4a66122784c0b2e5ac948ad5df8ec691451e359c13777b5a18e3a21b0"
+    "ru_sha256": "1a816bbf35f632e10b1c4e36ae29251cf736e8f6c7422e8226e385fe4b54df42",
+    "en_sha256": "8cca2dac59d111bc96343b59c7d0747db0a55b1153588de746532ddfd6856030"
   },
   {
     "ru": "docs/DATA_MODEL.md",
     "en": "docs/en/DATA_MODEL.md",
-    "ru_sha256": "40c0b41003b71efc4117163d3ab901304b1f6c0eab91cf1d3d822bfb082fd3d0",
-    "en_sha256": "c79633a7e1a074390504be5397b15d254a88c8f2976a99920a8ab1e254086465"
+    "ru_sha256": "3fb2a30e409ee665ce16267c1e594258fdae6a72ed5421a3ca26771ed093789a",
+    "en_sha256": "1c5e809dade141a71e5aa2c790d7318042eb158e6246aac35f26d4e72b120a68"
   },
   {
     "ru": "docs/DEVELOPMENT.md",
     "en": "docs/en/DEVELOPMENT.md",
-    "ru_sha256": "b3b3121b94da65560029250acc56e64f23e9e049ac2fc5ec747b9982812abaa7",
-    "en_sha256": "ab3727a7f941d5af997f35329b051719955356b6b637280d5646f06921ba1c21"
+    "ru_sha256": "4de7fe1ade4d95ee5c1597cc303888c18350fce747ab713f0e34dabbe233082d",
+    "en_sha256": "9193247d025843048d73d13d9f5e5137300d76d1312921e371dfc9896525700a"
   },
   {
     "ru": "docs/TESTING.md",
     "en": "docs/en/TESTING.md",
-    "ru_sha256": "ed7bb0432194a168ba1a1fa6226a96fe464632aa53c564404311d817b69a403a",
-    "en_sha256": "3e01098a720c8ec0a9618b6c697507d535399069ca1f99d72bc7586b479ff616"
+    "ru_sha256": "9c5c2d78bc2a6636d23cd5fcdc570e3351e6e50f024c3a5b0176d545e6145ab1",
+    "en_sha256": "9564ef150f1ef0d7638f7c39d24a6ddd9698ff92f6cbf734f88aae5ffa8f87b4"
   },
   {
     "ru": "docs/API.md",
     "en": "docs/en/API.md",
-    "ru_sha256": "403a280f365767052dd3a1c0e2f55bb686f46540eb2c08c55f3d6fb92d9c6525",
-    "en_sha256": "14b81b1c9de1d41f3bd230befcade47931f4d0c5696c5139a74370de9924c59d"
+    "ru_sha256": "f47163109856673256b4292618c4be32031ff77051103bbabf4812f566445e4e",
+    "en_sha256": "d52a1fcf29d04773d79eac489b5e18620843fffe07c5739ac1e837082f11b911"
   },
   {
     "ru": "docs/ROADMAP.md",
     "en": "docs/en/ROADMAP.md",
-    "ru_sha256": "9fb17b5d1f5eab3d505ff78994d45c9877a15d271c46403bac409bb3d6501f09",
-    "en_sha256": "ee9f581deb6b73a80580b5a8c3e60e263a1dbe5d01941a0a4caddf4e50f11352"
+    "ru_sha256": "747f690334a40f9d81512f2dcf0319f32705c30349eb5735f62c67b39f8c989f",
+    "en_sha256": "2a47e64d5b7811e3abc20d28049b4579b974623d360bfa0f7d121351759238a0"
   },
   {
     "ru": "examples/README.md",
@@ -74,8 +74,8 @@
   {
     "ru": "docs/POSTGRES_DIAGNOSTICS.md",
     "en": "docs/en/POSTGRES_DIAGNOSTICS.md",
-    "ru_sha256": "ac94e52e630d2bb9329526034d350e25b04b53eb2cca425d43bb17a51ec73e69",
-    "en_sha256": "40af5a0cb55226450a2038e1b44d8530adc38036d7db604ca0ad884ef8fd8dc1"
+    "ru_sha256": "91298a7e7b4d354a943d839a1dea5ad705b067e4e3d9e0eca5be15d241640cbe",
+    "en_sha256": "12a3a57a08b5ca4960e42d9cb8610b3dad829c7c6cf1b83a3b585cf0b2b5eb53"
   },
   {
     "ru": "docs/STACK_VIEWTRANSITION_1.1.md",

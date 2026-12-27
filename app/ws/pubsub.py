@@ -72,11 +72,14 @@ async def publish_to_many(user_ids: list[int], payload: dict) -> None:
 
 async def drain_inbox(user_id: int) -> None:
     from sqlalchemy import select
+    from sqlalchemy.orm import undefer
 
     from app.core.database import AsyncSessionLocal
     from app.core.redis_client import get_redis
-    from app.crypto.service import async_decrypt_safe
-    from app.models import ChatMember, ChatMessage, MediaFile, User
+    from app.models import Chat, ChatMember, ChatMessage, MediaFile, User
+    from app.models.chat import ChatType
+    from app.services.rich_message import render_message_content
+    from app.services.rich_budget import MAX_FULL_RICH_DOCUMENTS
     from app.repositories.chat.mention_repo import MentionRepo
     from app.services.attachment import attachment_fields
     from app.ws.manager import manager
@@ -84,41 +87,49 @@ async def drain_inbox(user_id: int) -> None:
     ids = await get_redis().lpop(f"ws:pending:{user_id}", 50)
     if not ids:
         return
-    async with AsyncSessionLocal() as db:
-        rows = await db.execute(
-            select(ChatMessage, User.username, User.is_bot, MediaFile.path, MediaFile.original_name, MediaFile.size)
-            .join(ChatMember, ChatMember.chat_id == ChatMessage.chat_id)
-            .join(User, User.id == ChatMessage.sender_id)
-            .outerjoin(MediaFile, MediaFile.id == ChatMessage.media_id)
-            .where(
-                ChatMessage.id.in_([int(mid) for mid in ids]),
-                ChatMessage.is_deleted.is_(False),
-                ChatMember.user_id == user_id,
+    ordered_ids = sorted({int(mid) for mid in ids})
+    for start in range(0, len(ordered_ids), MAX_FULL_RICH_DOCUMENTS):
+        chunk = ordered_ids[start:start + MAX_FULL_RICH_DOCUMENTS]
+        async with AsyncSessionLocal() as db:
+            rows = await db.execute(
+                select(ChatMessage, User.username, User.is_bot, MediaFile.path, MediaFile.original_name, MediaFile.size, Chat.type)
+                .options(undefer(ChatMessage.rich_content_encrypted))
+                .join(Chat, Chat.id == ChatMessage.chat_id)
+                .join(ChatMember, ChatMember.chat_id == ChatMessage.chat_id)
+                .join(User, User.id == ChatMessage.sender_id)
+                .outerjoin(MediaFile, MediaFile.id == ChatMessage.media_id)
+                .where(
+                    ChatMessage.id.in_(chunk),
+                    ChatMessage.is_deleted.is_(False),
+                    ChatMember.user_id == user_id,
+                )
+                .order_by(ChatMessage.id)
             )
-            .order_by(ChatMessage.id)
-        )
-        rows = rows.all()
-        mentions_by_message = await MentionRepo(db).for_messages([row[0].id for row in rows])
-        for msg, username, is_bot, path, name, size in rows:
-            await manager.send_to(
-                user_id,
-                {
-                    "type": "new_message",
-                    "id": msg.id,
-                    "chat_id": msg.chat_id,
-                    "sender_id": msg.sender_id,
-                    "sender_username": username,
-                    **({"sender_is_bot": True} if is_bot else {}),
-                    "content": await async_decrypt_safe(msg.content_encrypted),
-                    "created_at": msg.created_at.isoformat(),
-                    "media_url": path,
-                    **attachment_fields(path, name, size),
-                    "replay": True,
-                    **({"group_mention": msg.group_mention} if msg.group_mention else {}),
-                    **({"mentions": mentions_by_message[msg.id]} if msg.id in mentions_by_message else {}),
-                    **({"thread_root_id": msg.thread_root_id} if msg.thread_root_id is not None else {}),
-                },
-            )
+            rows = rows.all()
+            mentions_by_message = await MentionRepo(db).for_messages([row[0].id for row in rows])
+            payloads = []
+            for msg, username, is_bot, path, name, size, chat_type in rows:
+                payloads.append({
+                        "type": "new_message",
+                        "id": msg.id,
+                        "chat_id": msg.chat_id,
+                        "sender_id": msg.sender_id,
+                        "sender_username": username,
+                        **({"sender_is_bot": True} if is_bot else {}),
+                        **(await render_message_content(msg, mentions_by_message.get(msg.id, []), group_chat=chat_type == ChatType.group)),
+                        "created_at": msg.created_at.isoformat(),
+                        "media_url": path,
+                        **attachment_fields(path, name, size),
+                        "replay": True,
+                        **({"group_mention": msg.group_mention} if msg.group_mention else {}),
+                        **({"mentions": mentions_by_message[msg.id]} if msg.id in mentions_by_message else {}),
+                        **({"thread_root_id": msg.thread_root_id} if msg.thread_root_id is not None else {}),
+                })
+        # Do not hold a DB session/connection while waiting for socket replay
+        # capacity. Each next chunk rechecks current chat membership.
+        for payload in payloads:
+            await manager.send_replay(user_id, payload)
+
 
 
 async def start_listener(ready: asyncio.Event) -> None:

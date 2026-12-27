@@ -99,14 +99,16 @@ Only the session state is synchronized across browser tabs via storage events; t
 - Message text is encrypted with AES-256-GCM.
 - Key: `CRYPTO_KEY`, 32 bytes encoded as 64 hex characters.
 - Nonce: 12 random bytes from `os.urandom` per encryption.
-- Storage: `base64(nonce[12] + ciphertext + tag[16])`.
+- Legacy text/projection storage: `base64(nonce[12] + ciphertext + tag[16])`.
 - Data is displayed to the client as plaintext over HTTPS.
 - Encryption/decryption is performed in a thread pool rather than blocking the event loop.
+
+Rich-v1 uses separate canonical AES-256-GCM envelope (HKDF domain `messenger/rich-content/v1` from existing key, fresh nonce, AAD message/chat/sender identity + digest of exact projection ciphertext). Both ciphertexts and format stored atomically; DB CHECK/trigger reject invalid pair, rich downgrade or partial ciphertext update. Server content CAS derives from identity/format/ciphertext, not plaintext digest; stale edit checked under chat lock. Full rich read verifies AAD, canonical doc and projection equality, on failure generic unavailable marker without doc/revision, no raw SQL/content in logs. Projection-only readers retain existing DB trust; not E2EE or protection against operator with key or control of database. [Data model](DATA_MODEL.md).
 
 ### Limitations
 
 - This is **not E2EE**. The server holds the key; access to server or backup plus key allows reading history.
-- AAD is not used; metadata (sender, time, chat) is not encrypted.
+- Legacy text/projection uses no AAD; rich doc binds identity/ciphertext through AAD. Metadata (sender, time, chat) is not encrypted.
 - Key rotation is not implemented. Losing `CRYPTO_KEY` makes history unreadable.
 - On decrypt failure, the client receives an unavailable marker. The server logs error type, not message content.
 - Media and Redis are not encrypted by the application.
@@ -143,6 +145,8 @@ Only the session state is synchronized across browser tabs via storage events; t
 - Entity IDs and cursors constrained to PostgreSQL INTEGER; delivery versions to BIGINT. New names are normalized and reject control/format characters. Neither v1 nor legacy validation errors return raw input.
 - SQL uses SQLAlchemy parameters. Reactions are limited to 20 distinct reactions per user/message; repeated operations do not generate redundant events.
 - WebSocket accepts only text heartbeat ping/ping:sync, up to eight per two seconds per socket; excess or other messages close it. The supplied Uvicorn configuration caps inbound WS messages at 1024 bytes.
+
+Rich-v1 accepts only bounded strict JSON schema (raw HTTP ≤512 KiB before parse, canonical UTF-8 ≤192 KiB, plain ≤32,768 Unicode scalars, depth≤16, blocks/items≤256, runs≤1,024, mention occurrences≤256; full list in [API](API.md)). Duplicate keys, extra fields/HTML, NaN/Infinity and invalid Unicode rejected. Mark/URI allowlist server+client, absolute http/https/mailto without credentials/controls/unsafe schemes, fixed React elements/text only, links `noopener noreferrer`, no fetch/prefetch/preview or external image nodes. No client mention IDs: server resolves exact text tokens, code/link/URL/email excluded, existing ACL/blocked/active/group/admin/limits unchanged. Rich HTTP caps and WS bounded queue/replay in [architecture](ARCHITECTURE.md); rejection/overflow does not weaken ACL, durable sync on reconnect. Rich writes OFF does not hide history or allow bypass through old Markdown edit.
 
 ## 8. Transport and headers
 

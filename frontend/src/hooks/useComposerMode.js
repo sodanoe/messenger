@@ -9,7 +9,7 @@ import { isTouchLayout } from '../utils/viewport';
 // still available and editable while the local asset downloads.
 export function useComposerMode(inputRef) {
   const [mode,setMode]=useState({visual:false,snapshot:null,Component:null,loading:false});
-  return {...mode,async toggle() {
+  return {...mode,reset:()=>setMode(previous=>({...previous,visual:false,snapshot:null,loading:false})),async toggle() {
     const input=inputRef.current;
     if(!input || input.disabled || mode.loading) return;
     if(isComposerComposing(input)) return;

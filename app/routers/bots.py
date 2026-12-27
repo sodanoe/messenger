@@ -36,7 +36,7 @@ async def list_chats(cursor: CursorId = None, limit: int = Query(50, ge=1, le=10
 async def get_messages(chat_id: PathId, cursor: CursorId = None, limit: int = Query(50, ge=1, le=100),
                        bot: BotPrincipal = Depends(get_bot), db: AsyncSession = Depends(get_db)):
     bot.require("messages:read")
-    return await MessageService(db).get_history(chat_id, bot.user_id, cursor, False, limit=limit)
+    return await MessageService(db).get_history(chat_id, bot.user_id, cursor, False, limit=limit, include_rich=False)
 
 
 @router.post("/chats/{chat_id}/messages", response_model=BotSentMessageResponse, status_code=201)

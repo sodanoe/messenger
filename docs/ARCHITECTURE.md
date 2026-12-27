@@ -241,13 +241,13 @@ sequenceDiagram
 1. Чат блокируется на запись до commit — все изменения в одном чате сериализуются.
 2. Проверяется членство; для личного чата — принятый контакт у отправителя и отсутствие блокировки в обе стороны.
 3. Если передан `client_id`, выполняется поиск ранее сохранённой отправки. Повтор с тем же содержимым возвращает то же сообщение (`deduplicated: true`), с другим — `409`, если сообщение удалено — `410`.
-4. Текст шифруется до вставки; в БД хранится `content_encrypted`.
+4. Текст шифруется до публикации; Markdown хранит `content_encrypted`, rich-v1 — зашифрованную projection и отдельный `rich_content_encrypted` в той же транзакции.
 5. `message_delivery.version` — глобальная последовательность PostgreSQL (`BIGSERIAL`), присваивается при каждой смене сообщения. Для чата версии монотонны, но не непрерывны.
 6. Уведомление публикуется только после commit.
 
 ### 5.3 История и синхронизация
 
-- `GET /chats/{id}/messages` возвращает страницу из 50 сообщений (запрашивается 51, последнее используется для `next_cursor`), `next_cursor` и `sync_cursor` — последнюю версию доставки на момент первого запроса.
+- `GET /chats/{id}/messages` обычно возвращает до 50 сообщений (legacy запрашивает 51 для `next_cursor`); rich payload budget может сократить страницу. `next_cursor` авторитетен, `sync_cursor` — последняя версия доставки на момент первого запроса.
 - `GET /chats/{id}/changes?after=<version>&through=<version>` возвращает изменения после `after`: сообщения, `deleted_ids`, `has_more`, `sync_cursor`, `through`.
 - Если `after` больше текущей головы или `through` вне допустимого диапазона, возвращается `409`; клиент делает полный снимок истории.
 - Клиент применяет изменения по `change_version`, отбрасывает устаревшие версии и скрывает цитаты удалённых сообщений.
@@ -259,6 +259,14 @@ sequenceDiagram
 - Редактирование заново шифрует текст и обновляет `message_delivery.version`; событие `message_edited` содержит новый открытый текст.
 - Реакции уникальны по `(message_id, user_id, emoji)`; повторное добавление идемпотентно. Для `:shortcode:` резолвится кастомный стикер.
 - Все три операции берут блокировку чата, фиксируются и только затем публикуют событие.
+
+### 5.4.1 Rich-v1: два представления, единая доставка
+
+Новый human v1 send/direct/edit использует **явные** rich routes и capability backend; `RICH_V1_WRITE_ENABLED` выключен по умолчанию. Старые Markdown endpoints/drafts/байты/парсер остаются прежними. ProseMirror визуальный режим работает с canonical blocks/runs/marks, draft и retry snapshot отдельно от исходного Markdown; при неподдерживаемом сервере, stale CAS или ошибке не переписывает doc в Markdown и не отправляет незаметно вложение без текста. Старый клиент получает plain projection на API boundary и может визуально трактовать буквальную пунктуацию как Markdown; новый rich renderer использует fixed tags, безопасные ссылки и literal fallback. Копирование текста — projection, а не сериализованный HTML/Markdown.
+
+В БД `content_encrypted` rich-строки — server-derived plain projection для прежних scalar preview/search/integrations, а `rich_content_encrypted` — отдельный canonical AES-GCM doc. Запись обоих ciphertext/формата, доставка и ACL остаются в одной chat-locked транзакции; публиковать только после commit. Rich CAS связывает identity/format/точные ciphertext, не reaction version; actual mark-only edit вращает оба ciphertext и delivery version. Old edit rich / rich edit Markdown — 409. WS full live/edit/replay и HTTP full reads возвращают doc, marker, revision и server-derived `rich_mentions` только rich-строкам, quote — projection+marker без вложенного doc. Frontend объединяет content/format/doc/revision/mentions atomically по content version, stale history/reaction не заменяет свежую редакцию; `/changes` authoritative. Безопасный full read проверяет canonical/projection integrity, corrupt item — generic unavailable marker без CAS. Хранилище и детали API: [DATA_MODEL](DATA_MODEL.md), [API](API.md).
+
+Full payload budget — максимум 8 rich docs/HTTP response; SQL admission ограничивает историю/тред до загрузки полного ciphertext, root занимает слот, directory root+last reply — атомарная пара. `/changes` выбирает exact ascending delivery-version prefix с tombstones и стабильным `through`; short page не EOF, продолжать по cursor/has_more. Scalar readers defer rich ciphertext. Offline inbox остаётся списком ID (до50 за drain), authorized chunks до8 с освобождением DB session перед paced replay; egress проверяет session на каждом кадре. Pending rich frames (включая in-flight) ≤8 на сокет, общая очередь100; overflow закрывает соединение, durable sync восстановит состояние. Размер/retention не меняют ACK/ACL semantics и не вводят новый durable transport.
 
 ### 5.5 Прочтение и непрочитанное
 

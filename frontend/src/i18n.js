@@ -1,6 +1,20 @@
 import { create } from 'zustand';
 
 const english = {
+  "Удалить повреждённый форматированный черновик?": "Delete the corrupted rich text draft?",
+  "Форматированный текст не принят сервером. Черновик сохранён.": "The server rejected the rich text. Your draft is preserved.",
+  "В форматированном сообщении не более 256 упоминаний.": "Rich text messages can contain at most 256 mentions.",
+  "Откройте Markdown, чтобы вернуть этот черновик.": "Open Markdown to restore this draft.",
+  "Визуальный редактор": "Rich text editor",
+  "Удалить форматированный черновик и открыть Markdown?": "Discard the rich text draft and open Markdown?",
+  "Отправьте или очистите черновик Markdown, чтобы открыть форматированный редактор.": "Send or clear the Markdown draft before opening the rich text editor.",
+  "Форматированный черновик недоступен.": "The rich text draft is unavailable.",
+  "Введите безопасную ссылку и текст": "Enter a safe link and its text",
+  "Адрес ссылки": "Link address",
+  "Заголовок ссылки": "Link title",
+  "Удалить ссылку": "Remove link",
+  "Форматированный черновик и Markdown-черновик сохранены отдельно.": "Rich text and Markdown drafts are saved separately.",
+  "Отправка форматированных сообщений пока недоступна на сервере.": "Rich text sending is not available on this server yet.",
   "В другой вкладке выполняется вход. Повторите позже.": "Another tab is signing in. Try again later.",
   "Не удалось выполнить вход. Попробуйте позже.": "Could not sign in. Try again later.",
   "Неверный логин или пароль": "Invalid username or password",

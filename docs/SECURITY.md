@@ -97,15 +97,17 @@
 
 - Текст сообщений шифруется AES-256-GCM.
 - Ключ — `CRYPTO_KEY`, 32 байта в hex (64 символа).
-- Nonce — 12 случайных байт через `os.urandom`, уникален для каждого сообщения.
-- Формат хранения: `base64(nonce[12] + ciphertext + tag[16])`.
+- Nonce legacy text/projection — 12 свежих случайных байт через `os.urandom` на каждое шифрование.
+- Формат legacy text/projection: `base64(nonce[12] + ciphertext + tag[16])`.
 - Данные передаются на клиент в открытом виде по HTTPS.
 - Шифрование выполняется в thread pool, чтобы не блокировать event loop.
+
+Rich-v1 шифруется отдельным canonical AES-256-GCM envelope (HKDF domain `messenger/rich-content/v1` от существующего ключа, fresh nonce, AAD message/chat/sender identity + digest точного projection ciphertext). Оба ciphertext и format сохраняются атомарно; DB CHECK/trigger запрещают недопустимую пару, downgrade rich или partial ciphertext update. Server content CAS вычисляется из identity/format/ciphertext, не plaintext digest; stale edit проверяется под chat lock. Full rich read проверяет AAD, canonical doc и projection equality, при ошибке только generic unavailable marker без doc/revision, без сырого SQL/content в logs. Projection-only readers прежние по DB trust; это не E2EE и не защита от оператора, имеющего ключ или контролирующего базу. [Data model](DATA_MODEL.md).
 
 ### Ограничения
 
 - Это **не E2EE**. Ключ находится на сервере; любой, кто получил доступ к серверу или к бэкапу вместе с ключом, читает историю.
-- AAD не используется; метаданные (отправитель, время, чат) не шифруются.
+- Legacy text/projection не использует AAD; rich doc связывается с identity/ciphertext через AAD. Метаданные (отправитель, время, чат) не шифруются.
 - Ротация ключа не реализована. Потеря `CRYPTO_KEY` делает историю нечитаемой.
 - При ошибке расшифровки клиент получает маркер недоступности. Сервер пишет тип ошибки без содержимого сообщения.
 - Медиа и Redis не шифруются на уровне приложения.
@@ -142,6 +144,8 @@
 - ID и курсоры сущностей валидируются в диапазоне PostgreSQL INTEGER; версии доставки ограничены BIGINT. Новые имена нормализуются и не допускают управляющие/форматирующие символы. Ошибки валидации v1 и legacy не возвращают сырые входные значения.
 - SQL-запросы параметризованы через SQLAlchemy. Реакции ограничены 20 различными на пользователя/сообщение; повторные действия не порождают лишние события доставки.
 - WS принимает только текстовые heartbeat ping/ping:sync, максимум 8 за 2 секунды на сокет; другие сообщения и превышение закрывают соединение. Поставляемый Uvicorn ограничивает размер входящего WS-сообщения 1024 байт.
+
+Rich-v1 принимает только bounded strict JSON schema (raw HTTP ≤512 KiB до parse, canonical UTF-8 ≤192 KiB, plain ≤32,768 Unicode scalars, depth≤16, blocks/items≤256, runs≤1,024, mention occurrences≤256; полный список в [API](API.md)). Дубликаты ключей, extra fields/HTML, NaN/Infinity и invalid Unicode отклоняются. Марки/URI allowlist server+client, absolute http/https/mailto без credentials/controls/unsafe schemes, fixed React elements/text only, ссылки `noopener noreferrer`, никакого fetch/prefetch/preview или внешних image nodes. Не передавать client mention IDs: сервер резолвит exact text tokens, code/link/URL/email исключены, существующие ACL/blocked/active/group/admin/limits неизменны. Rich HTTP caps и WS bounded queue/replay описаны в [архитектуре](ARCHITECTURE.md); отказ/overflow не ослабляет ACL, после reconnect durable sync. Флаг rich writes OFF не скрывает историю и не разрешает обход через старый Markdown edit.
 
 ## 8. Транспорт и заголовки
 

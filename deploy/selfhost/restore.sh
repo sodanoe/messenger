@@ -45,7 +45,7 @@ bind=127.0.0.1
 port=${MESSENGER_PORT:-8080}
 [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )) || fail 'Недопустимый порт'
 umask 077
-(set -o noclobber; { grep -vE '^[[:space:]]*(export[[:space:]]+)?(MESSENGER_BIND|MESSENGER_PORT|COOKIE_SECURE|OUTGOING_WEBHOOK_ALLOWED_HOSTS|TOTP_ENROLLMENT_ENABLED)[[:space:]]*=' "$source_dir/installation.env"; printf 'MESSENGER_BIND=%s\nMESSENGER_PORT=%s\nCOOKIE_SECURE=false\nTOTP_ENROLLMENT_ENABLED=false\nOUTGOING_WEBHOOK_ALLOWED_HOSTS=\n' "$bind" "$port"; } > "$env_file") || fail 'Не удалось создать файл установки'
+(set -o noclobber; { grep -vE '^[[:space:]]*(export[[:space:]]+)?(MESSENGER_BIND|MESSENGER_PORT|COOKIE_SECURE|OUTGOING_WEBHOOK_ALLOWED_HOSTS|TOTP_ENROLLMENT_ENABLED|RICH_V1_WRITE_ENABLED)[[:space:]]*=' "$source_dir/installation.env"; printf 'MESSENGER_BIND=%s\nMESSENGER_PORT=%s\nCOOKIE_SECURE=false\nTOTP_ENROLLMENT_ENABLED=false\nRICH_V1_WRITE_ENABLED=false\nOUTGOING_WEBHOOK_ALLOWED_HOSTS=\n' "$bind" "$port"; } > "$env_file") || fail 'Не удалось создать файл установки'
 unset MESSENGER_BIND MESSENGER_PORT
 "${compose[@]}" config -q
 "${compose[@]}" up -d --wait --no-build --pull never db redis

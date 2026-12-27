@@ -113,6 +113,12 @@ Save protected copies of `.env`, separate JWT/crypto key files (if used), `docke
 
 Before starting a restored copy, revoke machine credentials, cancel outgoing deliveries, disable outbound integrations, and from 0.9.48 remove personal recovery codes. See [Deployment: backups and recovery of an existing VPS](DEPLOYMENT.md#9-backups-and-recovery-of-an-existing-vps).
 
+### Rich-v1: backup, restore and diagnostics
+
+Schema48 rich-v1 requires portable backup of **both** encrypted fields/format, exact schema revision and matching `CRYPTO_KEY`, plus protected env/manifest, media and allowlisted persistent Redis. Do not export decrypted doc/HTML/projection; projection alone does not preserve styles and cannot restore rich. Do not use old47 image with backup48; downgrade refused. Preserve pre-migration backup47 separately with matching old images. Restore only into new empty project by standard procedure, without old sessions/outgoing queue/network; `deploy/selfhost/restore.sh` forces `RICH_V1_WRITE_ENABLED=false` (and TOTP enrollment OFF), common.sh does not inherit flag from outer shell. Stored rich messages readable while OFF; activation separate after verification. Never run restore SQL on source DB.
+
+Before starting restored copy `python -m app.scripts.check_ready` matching image: exact revision, key, owner, Redis/media, complete TOTP and rich integrity (rich keyset batches32, overall timeout60s). Live health/start checks bounded sample up to3 rich rows, does not replace full verification. Wrong key, corrupt doc/projection mismatch or timeout — fail closed, do not enable traffic/writes; check key/backup/revision and arrange separate offline diagnostics with explicit resource budget, do not disable guard. Generic unavailable on individual full read does not authorize changing/deleting ciphertext, no CAS for corrupt item. Do not expose SQL/IDs/content/keys in logs/tickets. Logical separate PG restore tested on synthetic fixture; does not establish physical media/full selfhost/production restore. See [DEPLOYMENT](DEPLOYMENT.md).
+
 ## 6. Troubleshooting
 
 | Symptom | Check |

@@ -1,0 +1,60 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {setup} from './support.mjs';
+import {RICH_LIMITS} from '../../frontend/src/utils/richContent.js';
+const shape=(text,marks=[])=>({blocks:[{type:'paragraph',runs:[{text,marks}]}]});
+const revision='a'.repeat(64),nextRevision='b'.repeat(64);
+const old=shape('🛰hello'),changed=shape('🛰hello',[{type:'bold'}]);
+const plain=x=>JSON.parse(JSON.stringify(x));
+
+test('rich send distinct routes, no plaintext/mentions, canonical identity controls retry',async()=>{
+  const env=await setup(()=>Response.json({id:42}));
+  const {newRichRequest,postRichMessage,postRichDirectMessage,editRichMessage}=await env.load('services/richMessages.js');
+  const first=newRichRequest(old,4,5,null,7);
+  assert.equal(newRichRequest(old,4,5,first,7),first);
+  const markEdit=newRichRequest(changed,4,5,first,7);
+  assert.notEqual(markEdit.client_id,first.client_id);
+  await postRichMessage(22,first);
+  const direct=newRichRequest(changed,4);
+  await postRichDirectMessage(9,direct);
+  await editRichMessage(22,42,changed,revision);
+  const [send,sendDirect,edit]=env.calls;
+  assert.equal(send.url,'/chats/22/messages/rich');
+  assert.deepEqual(JSON.parse(send.opts.body),{content_format:'rich-v1',rich_content:old,client_id:first.client_id,media_id:4,reply_to_id:5,thread_root_id:7});
+  assert.equal(sendDirect.url,'/chats/direct/messages/rich');
+  assert.deepEqual(JSON.parse(sendDirect.opts.body),{content_format:'rich-v1',rich_content:changed,client_id:direct.client_id,media_id:4,user_id:9});
+  assert.equal(edit.url,'/chats/22/messages/42/rich');
+  assert.deepEqual(JSON.parse(edit.opts.body),{content_format:'rich-v1',rich_content:changed,expected_content_revision:revision});
+});
+test('capability fail closed, rich error never silently falls back',async()=>{
+  const env=await setup(url=>url==='/capabilities'?Response.json({message_content_formats:['markdown-v1','rich-v1'],rich_v1_write_enabled:true,rich_v1_limits:RICH_LIMITS}):Response.json({}, {status:404}));
+  const {fetchRichCapability,newRichRequest,postRichMessage}=await env.load('services/richMessages.js');
+  assert.equal(await fetchRichCapability(),true);
+  await assert.rejects(postRichMessage(22,newRichRequest(old)));
+  assert.deepEqual(env.calls.map(call=>call.url),['/capabilities','/chats/22/messages/rich']);
+  const older=await setup(()=>Response.json({}, {status:404}));
+  const service=await older.load('services/richMessages.js');
+  assert.equal(await service.fetchRichCapability(),false);
+});
+test('stale HTTP snapshot and reaction cannot overwrite newer mark-only rich edit/occurrences',async t=>{
+  const env=await setup();
+  env.get().setCurrentChat(env.group);
+  const ws=await env.connect(t);
+  const original={id:71,content:'🛰hello',content_format:'rich-v1',rich_content:old,content_revision:revision,rich_mentions:[],change_version:10,reactions:[]};
+  const reply={id:72,content:'reply',reply_to:{id:71,content:'🛰hello',content_format:'rich-v1'},change_version:10};
+  env.get().mergeHistory(env.get().chatVersion,[original,reply],null,10);
+  env.get().setReplyTo({id:71,content:original.content,content_format:'rich-v1'});
+  ws.receive({type:'message_edited',chat_id:22,message_id:71,content:original.content,content_format:'rich-v1',rich_content:changed,content_revision:nextRevision,rich_mentions:[],change_version:12});
+  env.get().updateMessageReactions(71,[{emoji:'x'}],13);
+  env.get().applyChanges(env.get().chatVersion,10,{messages:[original],deleted_ids:[],sync_cursor:11});
+  const state=env.get(),message=state.messages.find(m=>m.id===71);
+  assert.deepEqual(plain(message.rich_content),changed);
+  assert.equal(message.content_revision,nextRevision);
+  assert.deepEqual(plain(message.reactions),[{emoji:'x'}]);
+  assert.equal(message.change_version,13);
+  assert.equal(state.messages.find(m=>m.id===72).reply_to.content_format,'rich-v1');
+  assert.equal(state.replyTo.content_format,'rich-v1');
+  // Defensive old client/message patch never degrades an existing rich row.
+  state.editMessage(71,'plain stale',14,[],null);
+  assert.equal(env.get().messages.find(m=>m.id===71).content_revision,nextRevision);
+});

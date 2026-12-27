@@ -12,7 +12,8 @@
   ],
   "public": [
     "GET /ws/schema.json",
-    "GET /emojis/{shortcode}.png"
+    "GET /emojis/{shortcode}.png",
+    "GET /capabilities"
   ],
   "self": [
     "POST /auth/change-password",
@@ -118,7 +119,8 @@
     "POST /chats/direct",
     "POST /chats/direct/messages",
     "POST /chats/group",
-    "POST /channels/"
+    "POST /channels/",
+    "POST /chats/direct/messages/rich"
   ],
   "channel_visibility_membership": [
     "GET /channels/",
@@ -156,7 +158,8 @@
     "GET /chats/{chat_id}/messages/{message_id}/saved",
     "PATCH /chats/{chat_id}/messages/{message_id}/saved",
     "GET /chats/{chat_id}/pins",
-    "GET /chats/{chat_id}/messages/{message_id}/pinned"
+    "GET /chats/{chat_id}/messages/{message_id}/pinned",
+    "POST /chats/{chat_id}/messages/rich"
   ],
   "chat_admin_or_contextual_owner": [
     "PATCH /chats/{chat_id}/name",
@@ -170,7 +173,8 @@
   ],
   "message_author_or_moderator": [
     "DELETE /chats/{chat_id}/messages/{message_id}",
-    "PUT /chats/{chat_id}/messages/{message_id}"
+    "PUT /chats/{chat_id}/messages/{message_id}",
+    "PUT /chats/{chat_id}/messages/{message_id}/rich"
   ],
   "scoped_bot": [
     "GET /bot/chats",

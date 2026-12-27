@@ -43,3 +43,5 @@
 
 .action[aria-pressed='true'] { color: var(--on-accent); background: var(--accent); }
 .action[data-visual-toggle] { font-size: 13px; }
+
+.action[aria-pressed='mixed'] {color:var(--text);background:var(--bg3);box-shadow:inset 0 -2px 0 var(--accent);}

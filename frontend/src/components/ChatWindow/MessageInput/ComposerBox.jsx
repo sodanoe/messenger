@@ -4,7 +4,7 @@ import { tr } from '../../../i18n';
 import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
 import { growComposer } from '../../../utils/composerGeometry';
 import { applyComposerEdit, isComposerComposing, isComposerFocused } from '../../../utils/composerInput';
-import { useComposerMode } from '../../../hooks/useComposerMode';
+import { useRichComposerMode } from '../../../hooks/useRichComposerMode';
 import ComposerInput from './ComposerInput';
 import FormattingToolbar, { FormattingToggle } from '../FormattingToolbar/FormattingToolbar';
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
@@ -16,10 +16,13 @@ import styles from './MessageInput.module.css';
 export default function ComposerBox({ inputRef, mention, format, value, scope,
   placeholder, disabled = false, sendDisabled = false, attachmentDisabled = false,
   pendingMedia, uploading, onRemoveMedia, onChange, onSend, onFile, onDropFile,
-  children }) {
+  children, richOptions }) {
   const fileRef = useRef(null);
   const [emojiPosition, setEmojiPosition] = useState(null);
-  const mode=useComposerMode(inputRef);
+  const mode=useRichComposerMode(inputRef,richOptions);
+  const [,bumpSelection]=useState(0);
+  function richSelection(){bumpSelection(v=>v+1);mention.updateRich();}
+  function richInput(doc){richOptions?.onChange?.(doc);mention.updateRich();}
 
   useLayoutEffect(() => {
     growComposer(inputRef.current);
@@ -32,9 +35,9 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
   }
   function handleKey(event) {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 || isComposerComposing(inputRef.current) || format.handleKey(event) || mention.handleKey(event)) return;
-    if (event.key === 'Enter' && !isTouchLayout() && !event.shiftKey) {
+    if (event.key === 'Enter' && !event.shiftKey && (!isTouchLayout()||event.ctrlKey||event.metaKey) && (!inputRef.current?.rich||!inputRef.current.isStructural()||event.ctrlKey||event.metaKey)) {
       event.preventDefault();
-      if (!sendDisabled && !disabled) onSend();
+      if (!sendDisabled && !disabled && inputRef.current) onSend();
     }
   }
   function openEmoji(event) {
@@ -52,6 +55,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
   function insertEmoji(emoji) {
     const input = inputRef.current;
     if (!input || input.disabled || isComposerComposing(input)) return;
+    if(input.rich){input.insertRichText(emoji);mention.close();if(!isTouchLayout())input.focus();return;}
     const start = input.selectionStart, end = input.selectionEnd;
     const text = input.value.slice(0,start)+emoji+input.value.slice(end);
     const caret = start + emoji.length;
@@ -86,7 +90,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
   }
   function submit(event) {
     event.preventDefault();
-    if (!disabled && !sendDisabled && !isComposerComposing(inputRef.current)) onSend();
+    if (!disabled && !sendDisabled && inputRef.current && !isComposerComposing(inputRef.current)) onSend();
   }
 
   return <div className={styles.wrap} data-composer={scope} onDragOver={event => {
@@ -114,7 +118,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
           <MentionSuggestions composer={mention} />
           <ComposerInput mode={mode} inputRef={inputRef} className={styles.textarea}
             ariaProps={mention.inputProps} disabled={disabled} placeholder={placeholder} value={value}
-            onInput={handleChange} onKeyDown={handleKey} onClick={mention.update} onBlur={mention.close} />
+            onInput={handleChange} onRichInput={richInput} onRichSelection={richSelection} onLimit={format.onLimit} onKeyDown={handleKey} onClick={mention.update} onBlur={mention.close} />
           <FormattingToggle format={format} />
           <button type="button" className={styles.emojiBtn} onClick={openEmoji} disabled={disabled} title={tr('Эмодзи')} aria-label={tr('Эмодзи')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -126,7 +130,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
         </div>
         <button type="submit" className={styles.sendBtn} title={tr('Отправить')} aria-label={tr('Отправить')}
           onPointerDown={event=>{if(isComposerFocused(inputRef.current))event.preventDefault();}}
-          disabled={disabled || sendDisabled}>
+          disabled={disabled || sendDisabled || (mode.rich&&(!mode.RichComponent||mode.richError))}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
         </button>

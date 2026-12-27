@@ -1,3 +1,4 @@
+import { richFields,quoteContent,isFormattedMessage,richDraft,canonicalStringify } from '../utils/richContent';
 import { draftStorage } from '../utils/draftStorage';
 
 function isImageMedia(msg) {
@@ -39,16 +40,16 @@ function applySnapshot(current, incoming) {
   const version = incoming.change_version ?? 0;
   const contentVersion = fieldVersion(current, '_contentVersion');
   const reactionVersion = fieldVersion(current, '_reactionVersion');
-  const preserveContent = contentVersion > version;
+  const preserveContent = contentVersion > version || (isFormattedMessage(current)&&!isFormattedMessage(incoming));
   const preserveReactions = reactionVersion > version;
   const next = {
     ...incoming,
     ...(preserveContent ? {
-      content: current.content, mentions: current.mentions,
+      content: current.content, ...richFields(current), mentions: current.mentions,
       group_mention: current.group_mention, group_mentioned: current.group_mentioned,
     } : {}),
     ...(preserveReactions ? { reactions: current.reactions } : {}),
-    _contentVersion: Math.max(version, contentVersion),
+    _contentVersion: preserveContent?contentVersion:Math.max(version, contentVersion),
     _reactionVersion: Math.max(version, reactionVersion),
     change_version: Math.max(version, current.change_version ?? 0),
   };
@@ -68,6 +69,7 @@ export const messageSlice = (set) => ({
   threadRootRevisions: new Map(),
   threadDirectoryRevision: 0,
   threadDrafts: {},
+  richThreadDrafts:{},
   syncCursor: null,
   deletedIds: new Set(),
   nextCursor: null,
@@ -122,12 +124,16 @@ export const messageSlice = (set) => ({
       }
       const nextCursor = loadedOlder ? state.nextCursor : cursor;
       return {
-        messages: [...byId.values()].sort((a,b) => a.id - b.id).map(msg => decorateThreadCount(msg, threadCounts)),
+        messages: [...byId.values()].sort((a,b) => a.id - b.id).map(msg => {
+          const source=byId.get(msg.reply_to?.id);
+          const next=isFormattedMessage(source)?{...msg,reply_to:{...msg.reply_to,...quoteContent(source)}}:msg;
+          return decorateThreadCount(next,threadCounts);
+        }),
         threadCounts, threadRevision: state.threadRevision + 1,
         syncCursor, nextCursor, hasMore: nextCursor != null,
         galleryVersion: state.galleryVersion + 1,
         filesVersion: state.filesVersion + 1,
-        replyTo: byId.has(state.replyTo?.id) ? state.replyTo : null,
+        replyTo: byId.has(state.replyTo?.id) ? (isFormattedMessage(byId.get(state.replyTo.id))?{...state.replyTo,...quoteContent(byId.get(state.replyTo.id))}:state.replyTo) : null,
       };
     }),
 
@@ -156,12 +162,13 @@ export const messageSlice = (set) => ({
       if (deletedIds.has(id)) return { ...msg, reply_to: null };
       if (!changes.has(id)) return msg;
       const source = items.get(id) || changes.get(id);
-      return { ...msg, reply_to: { ...msg.reply_to, content: source.content.slice(0, 120), media_url: source.media_url, attachment: source.attachment } };
+      return { ...msg, reply_to: { ...msg.reply_to, ...quoteContent(source), media_url: source.media_url, attachment: source.attachment } };
     });
     let replyTo = state.replyTo;
     if (deletedIds.has(replyTo?.id)) replyTo = null;
     if (replyTo && changes.has(replyTo.id)) {
-      replyTo = { ...replyTo, content: (items.get(replyTo.id) || changes.get(replyTo.id)).content };
+      const source=items.get(replyTo.id)||changes.get(replyTo.id);
+      replyTo = { ...replyTo, ...(isFormattedMessage(source)?quoteContent(source):{content:source.content}) };
     }
     const before = new Map(state.messages.map(msg => [msg.id,msg]));
     const relevant = page.messages.some(msg => msg.thread_root_id != null || (before.get(msg.id)?.change_version ?? -1) < (msg.change_version ?? 0))
@@ -202,23 +209,25 @@ export const messageSlice = (set) => ({
       };
     }),
 
-  editMessage: (id, content, version, mentions, groupMention) => set(state => {
+  editMessage: (id, content, version, mentions, groupMention, fields) => set(state => {
     const current = state.messages.find(m => m.id === id);
     if (version !== undefined && fieldVersion(current, '_contentVersion') > version) return state;
+    if(isFormattedMessage(current)&&!isFormattedMessage(fields))return state;
+    const source={content,...richFields(fields)};
     return {
       threadRevision: state.threadRevision + 1,
       messages: state.messages.map(m => {
-        if (m.id === id) return { ...m, content,
+        if (m.id === id) return { ...m, ...source,
           _contentVersion: version ?? fieldVersion(m, '_contentVersion'),
           _reactionVersion: fieldVersion(m, '_reactionVersion'),
           change_version: version === undefined ? m.change_version : Math.max(version, m.change_version ?? 0),
           ...(mentions !== undefined ? {mentions} : {}),
           ...(groupMention !== undefined ? {group_mention:groupMention} : {}),
           ...(groupMention === null ? {group_mentioned:false} : {}) };
-        if (m.reply_to?.id === id) return { ...m, reply_to: { ...m.reply_to, content: content.slice(0, 120) } };
+        if (m.reply_to?.id === id && (!isFormattedMessage(m.reply_to)||isFormattedMessage(source))) return { ...m, reply_to: { ...m.reply_to, ...quoteContent(source) } };
         return m;
       }),
-      replyTo: state.replyTo?.id === id ? { ...state.replyTo, content } : state.replyTo,
+      replyTo: state.replyTo?.id === id && (!isFormattedMessage(state.replyTo)||isFormattedMessage(source)) ? { ...state.replyTo, ...(isFormattedMessage(source)?quoteContent(source):{content}) } : state.replyTo,
     };
   }),
 
@@ -248,6 +257,15 @@ export const messageSlice = (set) => ({
     if (sessionVersion !== state.sessionVersion || (state.chatsLoaded && !state.chats.some(chat => chat.id === Number(key.split(':')[0])))) return state;
     if (state.me?.id && typeof patch.content === 'string') draftStorage.write(state.me.id,'thread',key,patch.content);
     return { threadDrafts: { ...state.threadDrafts, [key]: { ...state.threadDrafts[key], ...patch } } };
+  }),
+  saveRichThreadDraft:(key,input,session,active=true)=>set(state=>{
+    if(session!==state.sessionVersion||(state.chatsLoaded&&!state.chats.some(chat=>chat.id===Number(key.split(':')[0]))))return state;
+    const value=input===null?null:{...richDraft(input),...(active?{}:{active:false})};
+    if(value&&state.richThreadDrafts[key]?.rich_content&&canonicalStringify(value.rich_content)===canonicalStringify(state.richThreadDrafts[key].rich_content)&&value.active===state.richThreadDrafts[key].active)return state;
+    if(state.me?.id)draftStorage.writeRich(state.me.id,'thread',key,value);
+    const richThreadDrafts={...state.richThreadDrafts};
+    if(value)richThreadDrafts[key]=value;else delete richThreadDrafts[key];
+    return {richThreadDrafts};
   }),
   clearThreadDraft: (key, sessionVersion) => set(state => {
     if (sessionVersion !== state.sessionVersion) return state;

@@ -29,6 +29,7 @@ from app.routers import (
     mentions,
     messages,
     reactions,
+    rich_messages,
     saved,
     pins,
     search,
@@ -68,6 +69,7 @@ async def lifespan(app: FastAPI):
         await health.check_schema_before_start(db)
         await health.check_key(db, allow_empty_schema=True)
         await health.check_totp_keys(db, allow_empty_schema=True)
+        await health.check_rich_keys(db, allow_empty_schema=True)
     manager.start_factor_gate()
     ready = asyncio.Event()
     pubsub_task = asyncio.create_task(start_listener(ready))
@@ -123,4 +125,5 @@ install_v1_error_handlers(api_v1)
 _include_application_routes(api_v1)
 api_v1.include_router(bots.router)
 api_v1.include_router(incoming_webhooks.router)
+api_v1.include_router(rich_messages.router)
 app.mount("/api/v1", api_v1, name="api-v1")

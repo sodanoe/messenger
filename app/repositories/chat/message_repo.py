@@ -1,8 +1,11 @@
-from sqlalchemy import and_, delete, func, select, update
+from sqlalchemy import and_, case, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import undefer
+
+from app.schemas.rich import RICH_FORMAT
 
 from app.models import MediaFile, MessageThread, User
-from app.models.chat import ChatMember, ChatMessage
+from app.models.chat import Chat, ChatMember, ChatMessage
 from app.models.delivery import MessageDelivery
 from app.models.saved_message import SavedMessage
 from app.models.pinned_message import PinnedMessage
@@ -37,10 +40,11 @@ class MessageRepo:
         await self.db.refresh(msg)
         return msg
 
-    async def get_by_id(self, message_id: int) -> ChatMessage | None:
-        result = await self.db.execute(
-            select(ChatMessage).where(ChatMessage.id == message_id)
-        )
+    async def get_by_id(self, message_id: int, *, include_rich: bool = False) -> ChatMessage | None:
+        query = select(ChatMessage).where(ChatMessage.id == message_id)
+        if include_rich:
+            query = query.options(undefer(ChatMessage.rich_content_encrypted))
+        result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
     async def locate_visible(self, chat_id: int, message_id: int, user_id: int):
@@ -72,6 +76,8 @@ class MessageRepo:
         timeline_only: bool = False,
         thread_root_id: int | None = None,
         viewer_id: int | None = None,
+        include_rich: bool = True,
+        rich_limit: int | None = None,
     ):
         """Получает историю сообщений со всеми связанными данными за 1 запрос (через JOIN)"""
 
@@ -84,6 +90,7 @@ class MessageRepo:
             select(
                 ChatMessage,
                 MessageDelivery.version.label("delivery_version"),
+                Chat.type.label("chat_type"),
                 User.username.label("sender_username"),
                 User.is_bot.label("sender_is_bot"),
                 MediaFile.path.label("media_path"),
@@ -91,12 +98,14 @@ class MessageRepo:
                 MediaFile.size.label("media_size"),
                 ReplyMessage.c.id.label("reply_id"),
                 ReplyMessage.c.content_encrypted.label("reply_content"),
+                ReplyMessage.c.content_format.label("reply_content_format"),
                 ReplyMessage.c.sender_id.label("reply_sender_id"),
                 ReplyUser.c.username.label("reply_sender_username"),
                 ReplyMedia.c.path.label("reply_media_path"),
                 ReplyMedia.c.original_name.label("reply_media_name"),
                 ReplyMedia.c.size.label("reply_media_size"),
             )
+            .join(Chat, Chat.id == ChatMessage.chat_id)
             .outerjoin(MessageDelivery, MessageDelivery.message_id == ChatMessage.id)
             .outerjoin(User, ChatMessage.sender_id == User.id)
             .outerjoin(MediaFile, ChatMessage.media_id == MediaFile.id)
@@ -110,35 +119,70 @@ class MessageRepo:
             )
             .outerjoin(ReplyUser, ReplyMessage.c.sender_id == ReplyUser.c.id)
             .outerjoin(ReplyMedia, ReplyMessage.c.media_id == ReplyMedia.c.id)
-            .where(
-                ChatMessage.chat_id == chat_id,
-                ChatMessage.is_deleted.is_(False),
-            )
         )
 
+        filters = [ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False)]
         if viewer_id is not None:
-            # Membership is unique for this fixed chat/user pair. Keep the
-            # authorization check in this same statement, independent of each
-            # message row, so a denied history need not execute its joins.
+            # One independent membership probe; denied history cannot read
+            # candidate IDs or their detail joins.
             membership = (
                 select(1).select_from(ChatMember)
                 .where(ChatMember.chat_id == chat_id, ChatMember.user_id == viewer_id)
                 .correlate(None).exists()
             )
-            query = query.where(membership)
+            filters.append(membership)
         if timeline_only:
-            query = query.where(ChatMessage.thread_root_id.is_(None))
+            filters.append(ChatMessage.thread_root_id.is_(None))
         if thread_root_id is not None:
-            query = query.where(ChatMessage.thread_root_id == thread_root_id)
+            filters.append(ChatMessage.thread_root_id == thread_root_id)
         if ids is not None:
-            query = query.where(ChatMessage.id.in_(ids))
+            filters.append(ChatMessage.id.in_(ids))
         if cursor is not None:
-            query = query.where(ChatMessage.id < cursor)
+            filters.append(ChatMessage.id < cursor)
 
+        query = query.where(*filters)
+        if include_rich:
+            query = query.options(undefer(ChatMessage.rich_content_encrypted))
+        if rich_limit is not None:
+            if not include_rich or ids is not None or rich_limit < 1:
+                raise ValueError("Invalid rich page budget")
+            # Admit a prefix before fetching ciphertext or assembling rows.
+            # A single SQL snapshot avoids stale sizes/content during edits.
+            candidates = (
+                select(ChatMessage.id, case((ChatMessage.content_format == RICH_FORMAT, 1), else_=0).label("rich_charge"))
+                .where(*filters).order_by(ChatMessage.id.desc()).limit(limit)
+                .cte("message_page_candidates")
+            )
+            ranked = (
+                select(
+                    candidates.c.id,
+                    func.sum(candidates.c.rich_charge).over(order_by=candidates.c.id.desc(), rows=(None, 0)).label("rich_count"),
+                    func.count().over().label("candidate_total"),
+                ).cte("message_page_budget")
+            )
+            query = (query.join(ranked, ranked.c.id == ChatMessage.id)
+                     .add_columns(ranked.c.candidate_total)
+                     .where(ranked.c.rich_count <= rich_limit))
         query = query.order_by(ChatMessage.id.desc()).limit(limit)
 
         result = await self.db.execute(query)
         return result.all()
+
+    async def rich_ids(self, chat_id: int, user_id: int, ids: list[int]) -> set[int] | None:
+        if not ids:
+            return set()
+        membership = select(1).select_from(ChatMember).where(
+            ChatMember.chat_id == chat_id, ChatMember.user_id == user_id,
+        ).correlate(None).exists()
+        # Distinguish no rich rows from a membership denial in the same SQL
+        # snapshot, otherwise leave/rejoin could bypass the subsequent budget.
+        allowed, rich = (await self.db.execute(select(
+            membership.label("authorized"), func.array_agg(ChatMessage.id),
+        ).where(
+            ChatMessage.chat_id == chat_id, ChatMessage.id.in_(ids),
+            ChatMessage.is_deleted.is_(False), ChatMessage.content_format == RICH_FORMAT, membership,
+        ))).one()
+        return set(rich or ()) if allowed else None
 
     async def list_threads(self, chat_id: int, viewer_id: int, cursor: int | None, limit: int):
         query = (

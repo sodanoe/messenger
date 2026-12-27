@@ -216,13 +216,13 @@ sequenceDiagram
 1. Write lock on chat until commit serializes mutations within one chat.
 2. Verify membership; direct chat additionally requires accepted sender contact and no blocking in either direction.
 3. If client_id exists, look up previous send. Matching content returns the same message (deduplicated: true), different content returns 409, deleted prior message 410.
-4. Encrypt text before insertion as content_encrypted.
+4. Encrypt text before publish; Markdown stores content_encrypted, rich-v1 encrypted projection and separate rich_content_encrypted within the same transaction.
 5. message_delivery.version is a global BIGSERIAL PostgreSQL sequence, assigned on each message mutation. Within one chat versions are monotonic but not contiguous.
 6. Publish event only after commit.
 
 ### 5.3 History and synchronization
 
-- GET /chats/{id}/messages returns 50 by default (fetches 51 for next_cursor), next_cursor, and sync_cursor (delivery head at initial request).
+- GET /chats/{id}/messages normally returns up to 50 by default (legacy fetches 51 for next_cursor); rich payload budget may shorten page. next_cursor is authoritative, sync_cursor is delivery head at initial request.
 - GET /chats/{id}/changes?after=<version>&through=<version> returns messages, deleted_ids, has_more, sync_cursor, through.
 - after above current head or through outside valid range returns 409, requiring a full history snapshot.
 - Client applies changes by change_version, discards stale versions, hides quotes of deleted messages.
@@ -231,6 +231,14 @@ sequenceDiagram
 ### 5.4 Editing, deletion, reactions
 
 Soft deletion sets is_deleted=true, preserving the row and delivery record. message_deleted removes it from client view and hides deleted quotes. Editing re-encrypts content and updates message_delivery.version; message_edited carries new plaintext over transport. Reactions unique by message_id, user_id, emoji; repeated adds idempotent, :shortcode: resolves custom sticker. All three actions lock chat, commit, then publish.
+
+### 5.4.1 Rich-v1: two representations, one delivery flow
+
+New human v1 send/direct/edit uses **explicit** rich routes and backend capability; `RICH_V1_WRITE_ENABLED` off by default. Old Markdown endpoints/drafts/bytes/parser remain unchanged. ProseMirror visual mode edits canonical blocks/runs/marks, draft and retry snapshot separate from source Markdown; unsupported server, stale CAS or failure never rewrites doc into Markdown or silently sends attachment without text. Old client receives plain projection at API boundary and may visually interpret literal punctuation as Markdown; new rich renderer uses fixed tags, safe links and literal fallback. Text copy is projection, not serialized HTML/Markdown.
+
+In DB, rich-row `content_encrypted` is server-derived plain projection for existing scalar preview/search/integrations, `rich_content_encrypted` separate canonical AES-GCM doc. Both ciphertexts/format, delivery and ACL remain in one chat-locked transaction; publish only after commit. Rich CAS binds identity/format/exact ciphertexts, not reaction version; actual mark-only edit rotates both ciphertexts and delivery version. Old edit rich / rich edit Markdown — 409. WS full live/edit/replay and HTTP full reads add doc, marker, revision and server-derived `rich_mentions` only to rich rows, quote projection+marker without nested doc. Frontend merges content/format/doc/revision/mentions atomically by content version, stale history/reaction cannot replace newer edit; `/changes` authoritative. Safe full read verifies canonical/projection integrity; corrupt item generic unavailable marker without CAS. Storage and API details: [DATA_MODEL](DATA_MODEL.md), [API](API.md).
+
+Full payload budget at most 8 rich docs/HTTP response; SQL admission bounds history/thread before fetching full ciphertext, root reserves slot, directory root+last reply atomic pair. `/changes` admits exact ascending delivery-version prefix with tombstones and stable `through`; short page not EOF, continue by cursor/has_more. Scalar readers defer rich ciphertext. Offline inbox remains ID list (up to50 per drain), authorized chunks up to8 with DB session released before paced replay; egress checks session per frame. Pending rich frames (including in-flight) ≤8 per socket, total queue100; overflow closes connection, durable sync recovers state. Size/retention do not change ACK/ACL semantics or introduce new durable transport.
 
 ### 5.5 Read and unread
 

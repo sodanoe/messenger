@@ -73,7 +73,9 @@ export const chatSlice = (set, get) => ({
     return {
       chats, chatsLoaded:true,
       drafts: retained(state.drafts, true),
+      richDrafts:retained(state.richDrafts,true),
       threadDrafts: Object.fromEntries(Object.entries(state.threadDrafts).filter(([key]) => ids.has(Number(key.split(':')[0])))),
+      richThreadDrafts:Object.fromEntries(Object.entries(state.richThreadDrafts).filter(([key])=>ids.has(Number(key.split(':')[0])))),
       retries: retained(state.retries, true),
       failedSends: retained(state.failedSends, true),
       onlineIds,

@@ -25,6 +25,24 @@ python3 -m venv .venv-local-qa
 
 GitHub Actions `QA` использует переносимый профиль `fast` на push/PR с read-only checkout, без серверных токенов. Схема, явная классификация ACL, stateful, Toxiproxy, k6, coverage, WebKit/Firefox/axe, сканеры, реальный upgrade со старого коммита и точечный mutmut запускаются отдельными профилями; подробности, установка pinned инструментов и отчёты в `.qa-results/` — в [локальной инструкции](../tests/local/README.md). Нагрузку запускайте отдельно от других тяжёлых проверок. Порог — baseline для локальной машины, не SLA production.
 
+### Rich-v1: раздельные ON/OFF gates (schema48)
+
+По умолчанию для установки rich writes OFF. Изолированный runner явно включает ON для Python `fast`/`extended` (и обычных rich backend проверок), чтобы не скрыть неработающие routes; `browser` сначала выполняет полный Python с ON, затем перезапускает **два собственных** API workers OFF для прежнего Markdown browser `--suite all`; `browser-matrix` OFF. Новые профили `rich-browser` ON (`--suite rich`) и `rich-browser-matrix` ON (`QA_RICH_MATRIX=1`, pinned axe-core/библиотеки) отдельно проверяют настоящий клиент. Перед browser runner проверяет значение у **обоих живых** API через `/capabilities`, а не только requested env. Не выставлять production флаг ради QA.
+
+```bash
+# pinned локальное окружение и Node26, один disposable profile за раз
+.venv-local-qa/bin/python -m tests.local.runner fast
+.venv-local-qa/bin/python -m tests.local.runner extended --seed 60
+.venv-local-qa/bin/python -m tests.local.runner browser
+.venv-local-qa/bin/python -m tests.local.runner browser-matrix
+.venv-local-qa/bin/python -m tests.local.runner rich-browser
+.venv-local-qa/bin/python -m tests.local.runner rich-browser-matrix
+```
+
+Gate rich-v1: shared golden `tests/fixtures/rich_v1.json` (15 valid/34 invalid) canonical/Unicode/bounds/URL/projection/mentions, raw duplicate/size/depth; key/AAD/tamper/swap/projection mismatch/CAS; actual API/WS rich direct/group/thread, style-only/retry/stale/revoke, old routes 409, OFF read/ON/OFF gates, reply/mentions/search/webhook/bot/attachment ACL, pagination/cursors/deleted/tombstones/reordered events and bounded replay/fanout. Проверить populated47→48 exact old bytes, старый binary отказ, downgrade/trigger, fresh bootstrap и matching key restore. UI отдельно: actual Chromium/Firefox/WebKit/mobile emulation, caret/selection/IME/undo/style-only edit/list/code/paste/retry/drafts/attachment/thread/keyboard/axe; physical iOS/Android и реальная UX — отдельный пилот. Full regression, backup/restore и operator deployment/activation gate mandatory, browser matrix не заменяет physical device или полный restore.
+
+Backend-only synthetic evidence (до общего релизного gate): frozen backend 309 unit +112 subtests, 77 real message integration, 6 focused rich/upgrade/flag tests, 3 resource/replay/integrity; populated47→48 old bytes unchanged, true old startup refusal, downgrade/partial update refusal, ON/OFF read retained. Реальный отдельный PostgreSQL logical `pg_dump`→`pg_restore` проверил exact projection/doc ciphertext, trigger/revision, full preflight и wrong-key refusal, **не** полный selfhost/media backup/restore. Resource fixture: 210 rich docs (191,082 canonical bytes и 256 resolved mentions каждый), полная pagination 100 roots/replies, history/changes/long thread, 20 legacy roots/40 MD messages unchanged; 6 concurrent reads на двух API workers 3.129s total, max response 1,794,555 bytes, simultaneous workers RSS peak 355,636 KiB (~347 MiB combined, не whole-stack). Это маленькая local synthetic проверка bounds/ACL, не production throughput/SLA. На момент этой записи combined real browser/full selfhost/physical restore и production ещё не подтверждены.
+
 ## Структура
 
 ```text

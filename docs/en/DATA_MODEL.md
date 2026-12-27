@@ -2,7 +2,7 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/DATA_MODEL.md) ([local](../DATA_MODEL.md))
 
-Current at 0.9.69, schema `47_factor_session_epoch` (TOTP backend before release). PostgreSQL 19.0 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
+Schema `48_rich_message_content` (rich-v1, writes disabled by default). PostgreSQL 19.0 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
 
 ## 1. ER diagram (main relationships)
 
@@ -148,7 +148,9 @@ UNIQUE(chat_id,user_id), ix_chat_members_user_id. Read position is numeric not F
 | id | integer | PK | |
 | chat_id | integer | FK chats.id CASCADE, NOT NULL, INDEX | |
 | sender_id | integer | FK users.id CASCADE, NOT NULL | |
-| content_encrypted | text | NOT NULL | Base64(nonce + ciphertext + tag) |
+| content_encrypted | text | NOT NULL | Encrypted original Markdown or server plain projection |
+| content_format | varchar(16) | NOT NULL, default markdown-v1 | markdown-v1 or rich-v1 |
+| rich_content_encrypted | text | nullable, CHECK pair/envelope | Separate encrypted canonical rich-v1 doc |
 | media_id | integer | FK media_files.id SET NULL, nullable | Attachment |
 | reply_to_id | integer | FK chat_messages.id SET NULL, nullable | Reply |
 | thread_root_id | integer | nullable, composite FK with chat_id | Stable thread anchor |
@@ -157,6 +159,10 @@ UNIQUE(chat_id,user_id), ix_chat_members_user_id. Read position is numeric not F
 | is_deleted | boolean | NOT NULL, default false | Soft deletion |
 
 Index ix_chat_messages_chat_id. Reply may point to a deleted message; rendering hides quote but retains reply_to_id.
+
+Schema48 adds separate canonical rich-v1 storage without rewriting old text. `content_encrypted` for `markdown-v1` remains original encrypted Markdown; for `rich-v1` it is encrypted **server-generated** plain projection used by scalar preview/search. `rich_content_encrypted` is separate canonical UTF-8 doc in AES-256-GCM envelope with version prefix, fresh nonce, HKDF domain `messenger/rich-content/v1` from existing `CRYPTO_KEY`, AAD binds message/chat/sender IDs and digest of exact projection ciphertext. Rich full read checks canonical doc and projection equality; projection-only readers defer rich ciphertext and retain former DB-row trust model.
+
+`ck_chat_message_rich_pair` admits only `markdown-v1`/NULL or `rich-v1`/bounded non-NULL `rv1:` envelope (44–262,188 chars); partial `ix_chat_messages_rich_id` supports rich integrity/scans. `guard_rich_message_write` BEFORE UPDATE rejects rich downgrade, related ID change and updating only one ciphertext; other fields/soft delete/reactions unaffected. New send/edit commits both fields in existing chat-locked transaction before publish; style-only edit also rotates both ciphertexts and delivery version. CAS content revision derived server-side from identity/format/exact ciphertexts, independent of reactions; no separate plaintext digest or stored client token. `rich_mentions` are derived render-only offsets, not client attributes/new ACL source. Plaintext doc/HTML not stored in PostgreSQL. Downgrade 48 intentionally refused even for empty DB; rollback only by separate restore of matching pre-migration backup with key, never fake stamp.
 
 ### chat_message_reactions
 
@@ -315,6 +321,7 @@ Linear Alembic chain, current head 47_factor_session_epoch.
 | 45_totp_login_core | TOTP core | private user_totp, backup digests, login tickets; auth_epoch; two physical auth columns renamed, downgrade guard |
 | 46_totp_management | TOTP management | pending proof and private audit, downgrade guard |
 | 47_factor_session_epoch | Durable factor epoch | signed session epoch and exact recovery parent association |
+| 48_rich_message_content | Additive rich-v1 | format/projection + canonical encrypted doc, CHECK/trigger/partial index; legacy bytes untouched, downgrade refused |
 
 ### Clean installation
 
@@ -336,7 +343,7 @@ Only new migrations, never edit applied files. Review autogeneration manually (a
 | Add contact | Two accepted contact rows |
 | Block | Add/remove owner's user_blocks entry, check legacy markers |
 | Send message | chat_messages, message_delivery, unread update |
-| Edit | New content_encrypted, delivery version |
+| Edit | New content_encrypted (rich: also rich_content_encrypted), new delivery version |
 | Delete message | is_deleted=true, new delivery version; file without live references removed after commit |
 | Reaction | Insert/delete chat_message_reactions, new delivery version |
 | Read | chat_members.last_read_message_id |

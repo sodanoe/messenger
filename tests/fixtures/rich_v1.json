@@ -1,0 +1,1502 @@
+{
+  "format": "rich-v1",
+  "canonical_schema": "blocks+runs",
+  "projection_separator": "LF",
+  "limits": {
+    "plain_codepoints": 32768,
+    "canonical_utf8_bytes": 196608,
+    "raw_http_bytes": 524288,
+    "blocks": 256,
+    "list_items_total": 256,
+    "runs_total": 1024,
+    "marks_per_run": 5,
+    "link_runs_raw": 128,
+    "href_codepoints": 2048,
+    "title_codepoints": 256,
+    "language_ascii": 32,
+    "json_depth": 16,
+    "mention_occurrences": 256
+  },
+  "valid": [
+    {
+      "name": "intraword-style",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "a",
+                "marks": []
+              },
+              {
+                "text": "bc",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "text": "d",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "a",
+                "marks": []
+              },
+              {
+                "text": "bc",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "text": "d",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "abcd",
+      "personal": [],
+      "groups": []
+    },
+    {
+      "name": "merge-marks-preserve-whitespace",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "bold ",
+                "marks": [
+                  {
+                    "type": "strike"
+                  },
+                  {
+                    "type": "bold"
+                  },
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "text": "more",
+                "marks": [
+                  {
+                    "type": "italic"
+                  },
+                  {
+                    "type": "strike"
+                  },
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "text": "",
+                "marks": []
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "runs": []
+          },
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": " tail ",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "bold more",
+                "marks": [
+                  {
+                    "type": "bold"
+                  },
+                  {
+                    "type": "italic"
+                  },
+                  {
+                    "type": "strike"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "runs": []
+          },
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": " tail ",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "bold more\n\n tail ",
+      "personal": [],
+      "groups": []
+    },
+    {
+      "name": "literal-markers-and-cross-run-mention",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "**literal** @user",
+                "marks": []
+              },
+              {
+                "text": "_name",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "text": " _ * ` <script>",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "**literal** @user",
+                "marks": []
+              },
+              {
+                "text": "_name",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "text": " _ * ` <script>",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "**literal** @user_name _ * ` <script>",
+      "personal": [
+        "user_name"
+      ],
+      "groups": []
+    },
+    {
+      "name": "no-partial-mention-across-code-or-link",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@user",
+                "marks": []
+              },
+              {
+                "text": "_name",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "text": " ",
+                "marks": []
+              },
+              {
+                "text": "@here",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "https://example.invalid",
+                    "title": "link"
+                  }
+                ]
+              },
+              {
+                "text": " https://example.invalid/@other",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@user",
+                "marks": []
+              },
+              {
+                "text": "_name",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "text": " ",
+                "marks": []
+              },
+              {
+                "text": "@here",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "https://example.invalid",
+                    "title": "link"
+                  }
+                ]
+              },
+              {
+                "text": " https://example.invalid/@other",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "@user_name @here https://example.invalid/@other",
+      "personal": [],
+      "groups": []
+    },
+    {
+      "name": "list-blank-code-projection",
+      "input": {
+        "blocks": [
+          {
+            "type": "ordered_list",
+            "start": 3,
+            "items": [
+              {
+                "runs": [
+                  {
+                    "text": "one",
+                    "marks": []
+                  }
+                ]
+              },
+              {
+                "runs": [
+                  {
+                    "text": "two",
+                    "marks": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "runs": []
+          },
+          {
+            "type": "code_block",
+            "text": "@here\n**literal**",
+            "language": "python"
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "ordered_list",
+            "start": 3,
+            "items": [
+              {
+                "runs": [
+                  {
+                    "text": "one",
+                    "marks": []
+                  }
+                ]
+              },
+              {
+                "runs": [
+                  {
+                    "text": "two",
+                    "marks": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "runs": []
+          },
+          {
+            "type": "code_block",
+            "text": "@here\n**literal**",
+            "language": "python"
+          }
+        ]
+      },
+      "projection": "one\ntwo\n\n@here\n**literal**",
+      "personal": [],
+      "groups": []
+    },
+    {
+      "name": "unicode-no-normalization",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "👩‍💻 é 🛰️ ",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "text": "@café @alice​_name",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "👩‍💻 é 🛰️ ",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "text": "@café @alice​_name",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "👩‍💻 é 🛰️ @café @alice​_name",
+      "personal": [],
+      "groups": []
+    },
+    {
+      "name": "group-visible-style-and-braced-person",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@he",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "text": "re",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "text": " @{channel}",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@he",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "text": "re",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "text": " @{channel}",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "@here @{channel}",
+      "personal": [
+        "channel"
+      ],
+      "groups": [
+        "here"
+      ]
+    },
+    {
+      "name": "link-style-local-attrs",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "label",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "mailto:test@example.invalid",
+                    "title": null
+                  },
+                  {
+                    "type": "bold"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "label",
+                "marks": [
+                  {
+                    "type": "bold"
+                  },
+                  {
+                    "type": "link",
+                    "href": "mailto:test@example.invalid"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "label",
+      "personal": [],
+      "groups": []
+    },
+    {
+      "name": "empty-attachment-caption",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": []
+          }
+        ]
+      },
+      "projection": "",
+      "personal": [],
+      "groups": []
+    },
+    {
+      "name": "url-punycode",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "https://xn--e1afmkfd.xn--p1ai/путь"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "https://xn--e1afmkfd.xn--p1ai/путь"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "x",
+      "personal": [],
+      "groups": []
+    },
+    {
+      "name": "url-ipv6",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "https://[::1]:8443/foo"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "https://[::1]:8443/foo"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "x",
+      "personal": [],
+      "groups": []
+    },
+    {
+      "name": "url-ipv4",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://127.0.0.1:8080/a"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://127.0.0.1:8080/a"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "x",
+      "personal": [],
+      "groups": []
+    },
+    {
+      "name": "mention-repeat-bound",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a ",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a ",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "@a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a ",
+      "personal": [
+        "a"
+      ],
+      "groups": []
+    },
+    {
+      "name": "group-repeat-bound",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here ",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here ",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "@here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here ",
+      "personal": [],
+      "groups": [
+        "here"
+      ]
+    },
+    {
+      "name": "mention-repeat-ignored-code",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a ",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a ",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "projection": "@a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a ",
+      "personal": [],
+      "groups": []
+    }
+  ],
+  "invalid": [
+    {
+      "name": "unknown-html-block",
+      "input": {
+        "blocks": [
+          {
+            "type": "html",
+            "html": "<img src=x>"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-mark",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "underline"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate-mark",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "bold"
+                  },
+                  {
+                    "type": "bold"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "link-code-exclusive",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "code"
+                  },
+                  {
+                    "type": "link",
+                    "href": "https://example.invalid"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "unsafe-link",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "javascript:alert(1)"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "userinfo-link",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "https://user@example.invalid/x"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "mailto-crlf",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "mailto:test@example.invalid?subject=x%0d%0abcc:y@example.invalid"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "bad-order-start",
+      "input": {
+        "blocks": [
+          {
+            "type": "ordered_list",
+            "start": true,
+            "items": [
+              {
+                "runs": [
+                  {
+                    "text": "x",
+                    "marks": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "extra-recipient",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@x",
+                "marks": [],
+                "user_id": 42
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "crlf-not-canonical",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "a\r\nb",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "nul",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "a\u0000b",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing-marks",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "nested-list-unsupported",
+      "input": {
+        "blocks": [
+          {
+            "type": "bullet_list",
+            "items": [
+              {
+                "runs": [],
+                "items": [
+                  {
+                    "runs": [
+                      {
+                        "text": "x",
+                        "marks": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-empty-port",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://example.com:"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-zero-port",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://example.com:0"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-ipv4-shorthand",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://127.1"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-ipv4-leading-zero",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://127.000.0.1"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-underscore-host",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://foo_bar"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-percent-host",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://%65xample.com"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-mailto-path",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "mailto:/x"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-feff",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://example.com/﻿x"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-nel",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://example.com/x"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-ipvfuture",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://[v1.fe]"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-numeric-dns",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://example.123"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-hex-ipv4",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://0x7f000001"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-hex-dns",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://example.0xabc"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-raw-unicode-host",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "https://пример.рф/"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-ipv6-trailing-junk",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://[::1]junk/"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-ipv6-zone",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://[fe80::1%25eth0]/"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-percent-crlf-mailto",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "mailto:test@example.invalid?subject=x%0D%0A"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-emoji-alabel",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://xn--ls8h"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "url-contextual-alabel",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "href": "http://xn--ll-0ea.example"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "mention-repeat-over",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a @a ",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "group-repeat-over",
+      "input": {
+        "blocks": [
+          {
+            "type": "paragraph",
+            "runs": [
+              {
+                "text": "@here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here @here ",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -131,7 +131,7 @@ export function receive(msg, sync, notifyUser) {
     if (msg.chat_id === chat?.id) store.refreshPins();
     store.refreshSavedInbox();
     store.refreshThreadInbox();
-    if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version, msg.mentions, msg.group_mention);
+    if (msg.chat_id === chat?.id) store.editMessage(msg.message_id, msg.content, msg.change_version, msg.mentions, msg.group_mention, msg);
     if (Array.isArray(msg.mentions)) store.refreshMentions();
     const target = store.chats.find(c => c.id === msg.chat_id);
     if ((msg.chat_id !== chat?.id || document.hidden || store.adminWorkspaceOpen) && msg.new_mention_user_ids?.includes(myId) &&

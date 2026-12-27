@@ -529,6 +529,45 @@
 
 Ответ `200 {"ok": true}`. Редактировать может только автор.
 
+### Rich-v1: отдельный контракт форматированного текста (schema 48)
+
+`GET /capabilities` (только API v1, публичный, `Cache-Control: no-store`) возвращает `message_content_formats`, `rich_v1_write_enabled` и `rich_v1_limits`. Серверный `RICH_V1_WRITE_ENABLED=false` по умолчанию: формат читается независимо от флага, но новые rich-записи запрещены (`409`), пока оператор отдельно не включит их. Способности сервера не определять по SPA `/version.json`.
+
+Три **явных** v1 human endpoints (обычный Bearer, прежние ACL/rate limits):
+
+| Endpoint | Тело / результат |
+|---|---|
+| `POST /chats/{chat_id}/messages/rich` | `content_format: "rich-v1"`, `rich_content`, обязательный UUID `client_id`; необязательные `media_id`, `reply_to_id`, `thread_root_id`; `201` |
+| `POST /chats/direct/messages/rich` | то же, обязательный `user_id`, без reply/thread полей; `201` |
+| `PUT /chats/{chat_id}/messages/{message_id}/rich` | `content_format: "rich-v1"`, `rich_content`, `expected_content_revision` (64 lowercase hex); `200` с авторитетным content/doc/revision/change_version и mention metadata |
+
+Пример отправки (UUID уникален для логической отправки):
+
+```json
+{"content_format":"rich-v1","client_id":"a17c7432-355b-4fc6-a9c2-9fd752a2edfd","rich_content":{"blocks":[{"type":"paragraph","runs":[{"text":"Привет ","marks":[]},{"text":"мир","marks":[{"type":"bold"}]}]}]}}
+```
+
+Сервер принимает только типизированный документ, не `content`, готовую projection, mention IDs, HTML или произвольные атрибуты. Повтор с тем же client_id и точным canonical doc/format/media/reply/thread возвращает ту же отправку; различие даже только формата стиля — `409`, удалённая отправка — `410`. Rich-редактирование проверяет content revision под блокировкой чата (stale `409`), независимо от реакций; фактическое изменение стиля обновляет delivery `change_version`, даже если видимый текст прежний. Редактирование не меняет вложение. Rich edit Markdown и старый edit rich-строки — `409`; **не** конвертировать старые сообщения или черновики и не повторять rich через Markdown после ошибки/перезагрузки. Старый сервер может не знать новые пути (404/405/422), а старый request body игнорирует неизвестные поля — поэтому нельзя добавлять rich поля к старому POST. Bot/incoming writes остаются Markdown.
+
+**Документ и лимиты.** Единственное поле `blocks`; `paragraph` с `runs`, `bullet_list`/`ordered_list` с плоскими `items` из `runs` (ordered `start` — strict int 1..999999999), `code_block` с `text` и optional `language` (ASCII lowercase slug). Run = `text` и `marks`; допустимы `bold`, `italic`, `strike`, `code`, `link` (`href`, optional `title`). Marks уникальны, link+code запрещено. Canonical merges соседние одинаковые runs, сортирует marks и удаляет пустые runs; не trim/normalize/merge blocks/items, пробелы, LF, табы и literal punctuation сохраняются. Нет произвольного HTML, рекурсии, nested lists, headings, underline, blockquote, tables или внешних image nodes. Не передавать NUL, CR, unpaired surrogate, запрещённые controls; строгие ключи/типы, duplicate JSON keys и NaN/Infinity запрещены.
+
+| Граница (также `rich_v1_limits`) | Максимум |
+|---|---:|
+| Видимая plain projection, Unicode scalars | 32,768 |
+| Canonical compact UTF-8 JSON | 196,608 bytes (192 KiB) |
+| Raw HTTP JSON body, проверка до JSON parse | 524,288 bytes (512 KiB) |
+| Blocks / aggregate list items / raw runs | 256 / 256 / 1,024 |
+| Marks/run / raw link runs / eligible mention occurrences | 5 / 128 / 256 |
+| href/title/language / JSON depth | 2,048 / 256 / 32 / 16 |
+
+Send требует non-whitespace projection или `media_id`; edit — non-whitespace. Только безопасные absolute `http`, `https`, `mailto`; строгий ASCII host (Unicode host в explicit valid punycode), валидные IPv4/IPv6/port, без userinfo, относительных URL, whitespace/control/bidi, CRLF в mailto. Недействительное значение отвергается, а не переинтерпретируется. Клиент проверяет URL повторно, сервер авторитетен. `413` для превышения raw size, `422` для недопустимого документа; неподдерживаемые media type/content encoding отвергаются. Точные схемы — OpenAPI и [shared golden fixture](../tests/fixtures/rich_v1.json).
+
+**Чтение.** Авторизованные full history/threads/changes/send+dedup/edit и WS new/edit/replay добавляют только rich-строкам `content_format: "rich-v1"`, `rich_content` (canonical), `content_revision`, `rich_mentions`; `content` всегда **серверная plain projection**: run text, list items и blocks через LF, code text буквально; без Markdown-маркеров, вставленных bullet/number, code fence/language, скрытого href/title. Legacy Markdown хранится/возвращается как прежде, без новых полей. Reply quote = первые 120 Unicode scalars projection + rich marker (без второго doc/revision); sidebar/search/pin/saved/mention/thread inbox и bot history получают projection-only/safe existing scalar fields, outgoing webhook text=projection, не JSON/HTML/hidden URL. Текст machine-интеграций не превращать в rich. При нарушении integrity full read возвращает generic unavailable content и rich marker без doc/CAS; не редактировать и не парсить как Markdown. Старый SPA может визуально трактовать буквальные знаки plain text как Markdown, точное legacy rendering не гарантируется; строгим generated API-клиентам может понадобиться обновление схемы. Новый renderer показывает rich doc fixed tags или буквальный fallback, не Markdown parse rich content.
+
+`rich_mentions` — серверные render-only occurrences `{block,item,start,end,kind,username,user_id?,group?}`, zero-based block/item (`item:null` для paragraph), half-open offsets в Unicode scalars видимого text внутри блока/item. Code block/inline code/link label/bare URL/email исключаются, style marks сами по себе не отключают упоминание. Существующие правила membership/block/active/max100 получателей, admin-only group/лимиты и безопасный exact token scan сохраняются. Edit не вводит новое групповое упоминание; hidden href/title не участвуют в search/mentions. Rich outgoing trigger — первый видимый обычный paragraph token, не list/link/code; scope/ACL прежние.
+
+**Пагинация payload.** Не более 8 full rich документов на авторизованный HTTP response (консервативная максимальная стоимость, Markdown не расходует rich budget); root занимает слот, directory root+last reply — атомарная пара. Страница истории/треда может быть короче `limit`, `/changes` выбирает точный ascending delivery prefix включая missing/deleted IDs, `through` фиксирован. Никогда не обрезать document и не выводить EOF из числа строк: `next_cursor` / `has_more` / `sync_cursor` авторитетны. WS replay chunks по максимум 8 docs, capped per-socket pending rich+in-flight 8 и общая очередь 100; overflow закрывает сокет, durable changes восстанавливает состояние. ACL и session checks не ослабляются. См. [архитектуру](ARCHITECTURE.md) и [безопасность](SECURITY.md).
+
 ## 7. Участники групп
 
 ### `GET /chats/{chat_id}/members`

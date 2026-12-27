@@ -130,6 +130,12 @@ tar -czf /absolute/path/to/new-backup/media.tar.gz -C /path/to/media .
 
 Восстановление новой копии требует отзыва машинных ключей, отмены внешней очереди, отключения исходящих интеграций и, начиная с 0.9.48, удаления личных резервных кодов **до старта API**. Подробный порядок — [деплой: бэкапы и восстановление существующего VPS](DEPLOYMENT.md#9-бэкапы-и-восстановление-существующего-vps).
 
+### Rich-v1: резервная копия, restore и диагностика
+
+Schema48 rich-v1 требует в portable backup **оба** encrypted поля/format, exact schema revision и соответствующий `CRYPTO_KEY`, плюс защищённые env/manifest, media и allowlisted persistent Redis. Не экспортировать decrypted doc/HTML/projection; projection сама по себе не сохраняет стиль и не годится для восстановления rich. Не использовать old47 image с backup48; downgrade запрещён. Backup47 до миграции хранить отдельно с matching old images. Restore — только в новый пустой проект по штатной процедуре, без старых сессий/outgoing queue/network; `deploy/selfhost/restore.sh` принудительно ставит `RICH_V1_WRITE_ENABLED=false` (и TOTP enrollment OFF), common.sh не наследует флаг из внешнего shell. Rich сохранённые сообщения читаются при OFF; активация отдельно после проверки. Никогда не применять restore SQL к исходной БД.
+
+До старта восстановленной копии `python -m app.scripts.check_ready` matching image: exact revision, key, owner, Redis/media, complete TOTP и rich integrity (rich keyset batches32, overall timeout60s). Live health/start проверяет bounded sample до3 rich rows, не заменяет полную проверку. Wrong key, corrupt doc/projection mismatch или timeout — закрыть gate, не включать трафик/запись; проверить ключ/backup/revision и согласовать отдельную offline диагностику с явным ресурсным бюджетом, не отключать guard. Generic unavailable на отдельном full read не означает безопасное изменение/удаление ciphertext, нет CAS для corrupt item. Не выводить SQL/IDs/content/ключи в журналы/тикеты. Logical separate PG restore проверен на синтетике; это не подтверждает physical media/full selfhost/production restore. См. [DEPLOYMENT](DEPLOYMENT.md).
+
 ## 6. Диагностика
 
 | Симптом | Проверить |

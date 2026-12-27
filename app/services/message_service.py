@@ -8,6 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.rate_limit import rate_limit
 from app.core.redis_client import get_redis
 from app.crypto.service import async_decrypt_text, async_encrypt_text
+from app.crypto.rich import RichIntegrityError
+from app.schemas.rich import MARKDOWN_FORMAT, RICH_FORMAT, RichDocument, plain_projection, canonical_rich_bytes
+from app.services.rich_content import scan_rich_mentions, rich_trigger_token
+from app.services.rich_message import read_rich_message, rich_fields, write_rich_message
+from app.services.rich_budget import MAX_FULL_RICH_DOCUMENTS, rich_prefix
 from app.services.chat_policy import require_active_chat
 from app.models.chat import ChatMember, ChatMessage, ChatRole, ChatType
 from app.models.media_file import MediaFile
@@ -68,7 +73,7 @@ class MessageService:
         reply_to_id: int | None = None,
         client_id: UUID | None = None,
         thread_root_id: int | None = None,
-        *, establish_direct: bool = False,
+        *, establish_direct: bool = False, rich: RichDocument | None = None,
     ) -> dict:
         chat = await self.chats.lock(chat_id)
         members, member_ids = await self._require_membership(chat_id, sender_id)
@@ -80,7 +85,7 @@ class MessageService:
         elif sender_id not in await UserRepository(self.db).active_ids([sender_id],lock=True):
             raise HTTPException(403,"Account is inactive")
 
-        content = content or ""
+        content = plain_projection(rich) if rich is not None else (content or "")
         if client_id is not None:
             previous = await self.delivery.lookup(chat_id, sender_id, client_id)
             if previous:
@@ -96,6 +101,7 @@ class MessageService:
                         reply_to_id,
                         client_id,
                         thread_root_id,
+                        rich=rich,
                     )
                 finally:
                     await self.db.rollback()
@@ -122,7 +128,7 @@ class MessageService:
             for member in stale_markers:
                 member.manual_unread_token = None
                 cleared_markers.append(member.user_id)
-        names, groups = parse_mentions(content, group_chat=chat.type == ChatType.group)
+        names, groups = self._mention_names(content, rich, group_chat=chat.type == ChatType.group)
         if len(groups) > 1:
             raise HTTPException(400, "Choose either @channel or @here")
         group = next(iter(groups), None)
@@ -138,6 +144,12 @@ class MessageService:
             thread_root_id=thread_root_id,
             group_mention=group,
         )
+
+        extra_content = {}
+        if rich is not None:
+            revision = await write_rich_message(msg, encrypted, rich)
+            extra_content = rich_fields(rich, revision, mentions, group, group_chat=chat.type == ChatType.group)
+            await self.db.flush()
 
         if recipients:
             self.mentions.save_group(msg.id, recipients)
@@ -177,7 +189,10 @@ class MessageService:
         elif chat.type == ChatType.group:
             await group_reads.start_tracking(chat_id, msg.id)
             if sender and not sender.is_bot:
-                await enqueue_outgoing(self.db, chat_id, msg.id, content)
+                if rich is None:
+                    await enqueue_outgoing(self.db, chat_id, msg.id, content)
+                else:
+                    await enqueue_outgoing(self.db, chat_id, msg.id, content, trigger=rich_trigger_token(rich))
 
         await self.db.commit()
         if established and other_id is not None:
@@ -192,6 +207,7 @@ class MessageService:
             "sender_username": sender.username if sender else None,
             **({"sender_is_bot": True} if sender and sender.is_bot else {}),
             "content": content,
+            **extra_content,
             "created_at": msg.created_at.isoformat(),
             "media_url": media_url,
             **attachment,
@@ -219,6 +235,7 @@ class MessageService:
             "sender_id": msg.sender_id,
             **({"sender_is_bot": True} if sender and sender.is_bot else {}),
             "content": content,
+            **extra_content,
             "created_at": msg.created_at,
             "reply_to_id": reply_to_id,
             "reply_to": reply_to_obj,
@@ -231,6 +248,13 @@ class MessageService:
         }
 
     # ── send_message: steps ─────────────────────────────────────────────
+
+    @staticmethod
+    def _mention_names(content: str, rich: RichDocument | None, *, group_chat: bool) -> tuple[set[str], set[str]]:
+        if rich is None:
+            return parse_mentions(content, group_chat=group_chat)
+        scan = scan_rich_mentions(rich, group_chat=group_chat)
+        return set(scan.personal), set(scan.groups)
 
     async def _group_recipients(
         self, chat_id: int, sender_id: int, members: list[ChatMember], group: str,
@@ -264,6 +288,7 @@ class MessageService:
         reply_to_id: int | None,
         client_id: UUID,
         thread_root_id: int | None = None,
+        *, rich: RichDocument | None = None,
     ) -> dict:
         rows = await self.messages.get_history_with_details(
             chat_id, None, 1, ids=[message_id]
@@ -272,6 +297,11 @@ class MessageService:
             raise HTTPException(410, "Сообщение уже удалено")
         msg = rows[0][0]
         item = (await self.renderer.render(rows))[0]
+        expected_format = RICH_FORMAT if rich is not None else MARKDOWN_FORMAT
+        if msg.content_format != expected_format or (rich is not None and (
+            "rich_content" not in item or canonical_rich_bytes(RichDocument.model_validate(item["rich_content"])) != canonical_rich_bytes(rich)
+        )):
+            raise HTTPException(409, "Эта отправка уже сохранена с другим содержимым")
         if (item["content"], msg.media_id, msg.reply_to_id, msg.thread_root_id) != (
             content,
             media_id,
@@ -365,6 +395,7 @@ class MessageService:
             "sender_id": orig.sender_id,
             "sender_username": (await self.db.get(User, orig.sender_id)).username,
             "content": await decrypt_preview(orig.content_encrypted),
+            **({"content_format": RICH_FORMAT} if orig.content_format == RICH_FORMAT else {}),
             "media_url": file.path if file else None,
             **(attachment_fields(file.path, file.original_name, file.size) if file else {}),
         }
@@ -379,23 +410,27 @@ class MessageService:
         return {"chat_id": chat_id, "message_id": row.id, "thread_root_id": row.thread_root_id}
 
     async def get_history(
-        self, chat_id: int, user_id: int, cursor: int | None, mark_read: bool = True, *, limit: int = PAGE_SIZE, timeline_only: bool = False
+        self, chat_id: int, user_id: int, cursor: int | None, mark_read: bool = True, *, limit: int = PAGE_SIZE, timeline_only: bool = False, include_rich: bool = True
     ) -> dict:
         await self._require_history_access(chat_id, user_id)
         # Capture before reading messages. A racing write can only be seen twice.
         position = await self.delivery.latest(chat_id) if cursor is None else None
 
         rows = await self.messages.get_history_with_details(
-            chat_id, cursor, limit + 1, timeline_only=timeline_only, viewer_id=user_id
+            chat_id, cursor, limit + 1, timeline_only=timeline_only, viewer_id=user_id,
+            include_rich=include_rich, rich_limit=MAX_FULL_RICH_DOCUMENTS if include_rich else None,
         )
         if not rows:
             await self._require_history_access(chat_id, user_id)
             return {"messages": [], "next_cursor": None, "sync_cursor": position}
 
-        next_cursor = rows[limit - 1][0].id if len(rows) > limit else None
+        # candidate_total includes any budget-excluded tail in the same SQL
+        # snapshot. A short page does not mean end of the conversation.
+        more = len(rows) > limit or (include_rich and rows[0].candidate_total > len(rows))
         rows = rows[:limit]
+        next_cursor = rows[-1][0].id if more else None
 
-        messages = await self.renderer.render(rows)
+        messages = await self.renderer.render(rows, include_rich=include_rich)
 
         # Legacy clients mark only the page actually returned, never a later send.
         if mark_read and cursor is None:
@@ -411,9 +446,15 @@ class MessageService:
         await self._require_history_access(chat_id, user_id)
         rows = await self.messages.list_threads(chat_id, user_id, cursor, limit + 1)
         page = rows[:limit]
+        candidates = list({message_id for root_id, _, last_id in page for message_id in (root_id, last_id)})
+        rich_ids = await self.messages.rich_ids(chat_id, user_id, candidates)
+        if rich_ids is None:
+            raise HTTPException(403, "Not a member")
+        page = rich_prefix(page, rich_ids, lambda row: (row[0], row[2]))
         ids = list({message_id for root_id, _, last_id in page for message_id in (root_id, last_id)})
         messages = await self.messages.get_history_with_details(chat_id, None, len(ids), ids=ids, viewer_id=user_id) if ids else []
-        rendered = {item["id"]: item for item in await self.renderer.render(messages)}
+        counts = {root_id: count for root_id, count, _ in page}
+        rendered = {item["id"]: item for item in await self.renderer.render(messages, thread_counts=counts)}
         followed = set(await self.db.scalars(select(ThreadFollow.root_id).where(
             ThreadFollow.user_id == user_id, ThreadFollow.chat_id == chat_id,
             ThreadFollow.following.is_(True), ThreadFollow.root_id.in_([row[0] for row in page]),
@@ -424,7 +465,7 @@ class MessageService:
                 {"root_id": root_id, "root": rendered.get(root_id), "last_reply": rendered[last_id], "reply_count": count, "following": root_id in followed}
                 for root_id, count, last_id in page if last_id in rendered
             ],
-            "next_cursor": page[-1][0] if len(rows) > limit else None,
+            "next_cursor": page[-1][0] if len(rows) > len(page) else None,
         }
 
     async def get_thread(self, chat_id: int, user_id: int, root_id: int, cursor: int | None, limit: int) -> dict:
@@ -435,17 +476,20 @@ class MessageService:
         roots = await self.messages.get_history_with_details(chat_id, None, 1, ids=[root_id], timeline_only=True, viewer_id=user_id)
         if not anchor and not roots:
             raise HTTPException(404, "Thread root not found")
-        root = (await self.renderer.render(roots))[0] if roots else None
-        rows = await self.messages.get_history_with_details(chat_id, cursor, limit + 1, thread_root_id=root_id, viewer_id=user_id)
-        count = (await self.messages.thread_counts(chat_id, [root_id])).get(root_id, 0)
+        reserved = int(bool(roots and roots[0][0].content_format == RICH_FORMAT))
+        rows = await self.messages.get_history_with_details(chat_id, cursor, limit + 1, thread_root_id=root_id,
+                                                            viewer_id=user_id, rich_limit=MAX_FULL_RICH_DOCUMENTS - reserved)
+        more = bool(rows and (len(rows) > limit or rows[0].candidate_total > len(rows)))
+        counts = await self.messages.thread_counts(chat_id, [root_id])
+        root = (await self.renderer.render(roots, thread_counts=counts))[0] if roots else None
         following = await self.db.get(ThreadFollow, (user_id, root_id))
         messages = await self.renderer.render(rows[:limit])
         await self._require_history_access(chat_id, user_id)
         return {
             "root_id": root_id, "root": root,
             "messages": messages,
-            "next_cursor": rows[limit - 1][0].id if len(rows) > limit else None,
-            "reply_count": count,
+            "next_cursor": rows[:limit][-1][0].id if more else None,
+            "reply_count": counts.get(root_id, 0),
             "following": bool(following and following.chat_id == chat_id and following.following),
             "read_through": following.last_read_reply_id if following else None,
             "read_tracked": following is not None,
@@ -462,6 +506,12 @@ class MessageService:
         page = await self.delivery.page(chat_id, after, end, limit + 1)
         more = len(page) > limit
         page = page[:limit]
+        rich_ids = await self.messages.rich_ids(chat_id, user_id, [r.message_id for r in page])
+        if rich_ids is None:
+            raise HTTPException(403, "Not a member")
+        admitted = rich_prefix(page, rich_ids, lambda row: (row.message_id,))
+        more = more or len(admitted) < len(page)
+        page = admitted
         ids = [r.message_id for r in page]
         rows = (
             await self.messages.get_history_with_details(
@@ -587,10 +637,11 @@ class MessageService:
             await self.notifier.thread_updated(member_ids, chat_id, *thread_update)
 
     async def edit_message(
-        self, chat_id: int, user_id: int, message_id: int, new_content: str, expected_content: str | None = None
-    ) -> None:
+        self, chat_id: int, user_id: int, message_id: int, new_content: str, expected_content: str | None = None,
+        *, rich: RichDocument | None = None, expected_content_revision: str | None = None,
+    ) -> dict | None:
         chat = await self.chats.lock(chat_id)
-        msg = await self.messages.get_by_id(message_id)
+        msg = await self.messages.get_by_id(message_id, include_rich=True)
         if not msg or msg.chat_id != chat_id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Сообщение не найдено"
@@ -610,15 +661,29 @@ class MessageService:
                 detail="Сообщение не найдено",
             )
 
-        old_content = await async_decrypt_text(msg.content_encrypted)
+        expected_format = RICH_FORMAT if rich is not None else MARKDOWN_FORMAT
+        if msg.content_format != expected_format:
+            raise HTTPException(409, "Message content format differs. Update the client or reopen the message.")
+        old_rich = None
+        if rich is not None:
+            try:
+                decoded = await read_rich_message(msg)
+            except RichIntegrityError:
+                raise HTTPException(409, "Rich message unavailable") from None
+            if decoded.revision != expected_content_revision:
+                raise HTTPException(409, "Сообщение уже изменилось. Отмените и откройте его заново.")
+            old_rich, old_content = decoded.document, decoded.projection
+            new_content = plain_projection(rich)
+        else:
+            old_content = await async_decrypt_text(msg.content_encrypted)
         if expected_content is not None and old_content != expected_content:
             raise HTTPException(409, "Сообщение уже изменилось. Отмените и откройте его заново.")
         previous = (await self.mentions.for_messages([msg.id])).get(msg.id, [])
         group_chat = chat.type == ChatType.group
-        names, groups = parse_mentions(new_content, group_chat=group_chat)
+        names, groups = self._mention_names(new_content, rich, group_chat=group_chat)
         old_names, old_groups = set(), set()
         if names or groups:
-            old_names, old_groups = parse_mentions(old_content, group_chat=group_chat)
+            old_names, old_groups = self._mention_names(old_content, old_rich, group_chat=group_chat)
         if groups - old_groups:
             raise HTTPException(400, "Group mentions can only be added to new messages")
         legacy_groups = old_groups - {msg.group_mention}
@@ -639,7 +704,13 @@ class MessageService:
             )
         encrypted = await async_encrypt_text(new_content)
 
-        await self.messages.update_content(msg.id, encrypted)
+        extra_content = {}
+        if rich is None:
+            await self.messages.update_content(msg.id, encrypted)
+        else:
+            revision = await write_rich_message(msg, encrypted, rich)
+            extra_content = rich_fields(rich, revision, mentions, msg.group_mention, group_chat=group_chat)
+            await self.db.flush()
         version = await self.delivery.record(chat_id, msg.id)
         await self.db.commit()
 
@@ -649,6 +720,11 @@ class MessageService:
             member_ids, chat_id, message_id, new_content, version,
             mentions=mentions if changed_mentions or removed_group else None, new_mentions=new_mentions,
             removed_group=removed_group,
+            **({"rich_content_fields": extra_content} if rich is not None else {}),
         )
         if auto_followed:
             await self.notifier.thread_follow_updated(auto_followed, chat_id, msg.thread_root_id)
+        if rich is not None:
+            return {"content": new_content, "change_version": version, **extra_content,
+                    "mentions": mentions, "group_mention": msg.group_mention}
+        return None

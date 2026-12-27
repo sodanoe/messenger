@@ -125,6 +125,7 @@ JWT_EXPIRE_MINUTES=60
 CRYPTO_KEY=<64 hex-символа: openssl rand -hex 32>
 
 ADMIN_USERNAME=admin
+RICH_V1_WRITE_ENABLED=false
 COOKIE_SECURE=true
 ```
 
@@ -248,6 +249,17 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 Проверьте вход, историю на тестовом аккаунте и ожидаемый SHA в `/version.json`; затем верните трафик. Обычное обновление сохраняет ключи, сессии, очередь интеграций и, с 0.9.48, личные резервные коды.
 
 **При ошибке после начала миграции оставьте старый API остановленным.** Не запускайте автоматически старый образ поверх изменившейся схемы. Обратная совместимость миграций не гарантируется, blue/green-деплой не реализован. Безопасный откат — восстановление проверенного бэкапа в отдельном новом стеке на соответствующих старых образах и проверка перед переключением трафика. Не применяйте автоматический downgrade или `down -v`.
+
+### Rich-v1 schema 48: миграция отдельно от активации
+
+`RICH_V1_WRITE_ENABLED=false` — обычный старт новой установки, миграция и контролируемая проверка новой сборки. Флаг запрещает только rich mutations, не делает сервер read-only: до проверки держите обычный публичный трафик/запись остановленными. Схема `48_rich_message_content` additive к `47_factor_session_epoch`, old bytes не переписываются, **downgrade безусловно запрещён**, old47 binary не совместим со schema48 (startup/readiness guard). Нельзя rolling/blue-green со старыми workers на той же БД после SQL. Не запускать старый API, не fake stamp, не очищать rich rows ради отката.
+
+1. До изменения БД зафиксировать exact image/revision всех новых и старых компонентов, остановить **все** старые API/WS/outbox writers и исключить автоматический restart до SQL. Подтвердить текущую schema47; сделать проверяемый согласованный schema47 portable DB dump + media + allowlisted persistent Redis + защищённые env/key, checksum manifest; сохранить старые соответствующие образы отдельно. Прежний TOTP/session epoch и history bytes должны остаться. Если до миграции не выполнен preflight/backup guard, остановиться, не начинать SQL.
+2. Выполнить штатную миграцию только из exact нового image, пока старые workers остановлены. После миграции старый образ больше не запускать; `python -m app.scripts.check_ready` в matching candidate image до переключения трафика проверяет точную ревизию, ключ/owner/Redis/media и полную TOTP/rich integrity (rich keyset batches32, общий timeout60s). Failure/timeout — fail-closed, API/SPA как минимум не публиковать, не ослаблять проверку. Live readiness/start — bounded rich sample, не полная проверка.
+3. Проверить новую backend/SPA сборку одного exact SHA и реальные capabilities обоих API workers через правильный маршрут; сначала writes OFF (`GET /api/v1/capabilities`, HTTP200, `Cache-Control: no-store`, `rich_v1_write_enabled:false`) и читаемая старая история. Проверить миграцию, ACL, recovery, OLD/OFF и rich/ON на отдельном disposable стенде; физические устройства/полный portable restore — отдельные gates, не подразумеваются автоматически логическим SQL test. Обычный деплой не должен сам включать новый флаг.
+4. **Отдельный operator activation** только после полного gate подходящей сборки. Подтвердить runtime env всех workers и фактическую capability/no-store, согласованные assets/version; включение флага не является сменой схемы. Обратимое отключение same-image `RICH_V1_WRITE_ENABLED=false` останавливает новые rich mutations (`409`), но сохраняет все rich reads/историю/схему, не конвертирует сообщения. Не использовать старый binary как способ отключения.
+
+Безопасный откат до SQL — только проверенно неизменённая schema47 и соответствующий old image; после SQL — не downgrade/old binary, а fix forward либо отдельно восстановить проверенную matching pre-migration копию в новом проекте с правильным ключом и явной границей потери последующих записей. Rich writes уже включались — особенно важно сохранить актуальную schema48 резервную копию. См. [operations](OPERATIONS.md). Это инструкция, не заявление о фактической production активации/восстановлении.
 
 ## 9. Бэкапы и восстановление существующего VPS
 

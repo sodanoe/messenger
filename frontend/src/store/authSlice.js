@@ -85,12 +85,18 @@ export const authSlice = (set, get) => ({
       .filter(([id]) => Number(id) < 0 || allowed(id)));
     const threadDrafts = Object.fromEntries(Object.entries({...stored.threadDrafts,...(sameAccount ? state.threadDrafts : {})})
       .filter(([key]) => allowed(key.split(':')[0])));
+    const richDrafts=Object.fromEntries(Object.entries({...stored.richDrafts,...(sameAccount?state.richDrafts:{})})
+      .filter(([id])=>Number(id)<0||allowed(id)));
+    const richThreadDrafts=Object.fromEntries(Object.entries({...stored.richThreadDrafts,...(sameAccount?state.richThreadDrafts:{})})
+      .filter(([key])=>allowed(key.split(':')[0])));
     // Text entered while the profile request was in flight is now verified.
     if (sameAccount) {
       for (const [id,text] of Object.entries(state.drafts)) if (id in drafts) draftStorage.write(me.id,'chat',id,text);
       for (const [key,value] of Object.entries(state.threadDrafts)) if (key in threadDrafts && value.content != null) draftStorage.write(me.id,'thread',key,value.content);
+      for(const [id,value] of Object.entries(state.richDrafts))if(id in richDrafts&&value.format==='rich-v1')draftStorage.writeRich(me.id,'chat',id,value);
+      for(const [key,value] of Object.entries(state.richThreadDrafts))if(key in richThreadDrafts&&value.format==='rich-v1')draftStorage.writeRich(me.id,'thread',key,value);
     }
-    return {...profile,drafts,threadDrafts};
+    return {...profile,drafts,threadDrafts,richDrafts,richThreadDrafts};
   }),
   setIsAdmin: (isAdmin) => set(state => ({isAdmin, adminWorkspaceOpen: Boolean(isAdmin && state.adminWorkspaceOpen)})),
   setNotificationLevel: notification_level => set(state => state.me && state.me.notification_level !== notification_level ? {
@@ -129,7 +135,7 @@ export const authSlice = (set, get) => ({
     }
     set((state) => ({
       ...emptyChat,
-      drafts: {}, failedSends: {}, retries: {}, directDraftSends: {}, composerOperations: 0, readThrough: {}, threadDrafts: {},
+      drafts: {}, richDrafts:{},richThreadDrafts:{}, failedSends: {}, retries: {}, directDraftSends: {}, composerOperations: 0, readThrough: {}, threadDrafts: {},
       sessionVersion: state.sessionVersion + 1,
       authAttemptVersion:state.authAttemptVersion+1,
       chatVersion: state.chatVersion + 1,

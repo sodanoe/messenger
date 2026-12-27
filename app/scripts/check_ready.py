@@ -9,7 +9,7 @@ from app.routers.health import check_dependencies, SchemaCompatibilityError
 
 async def main():
     try:
-        await asyncio.wait_for(check_dependencies(full_totp=True), timeout=60)
+        await asyncio.wait_for(check_dependencies(full_totp=True, full_rich=True), timeout=60)
     finally:
         await close_redis()
         await engine.dispose()

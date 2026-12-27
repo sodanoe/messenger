@@ -50,10 +50,11 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         v1_status, _, v1_body = await self.request("GET", "/api/v1/openapi.json")
         self.assertEqual((legacy_status, v1_status), (200, 200))
         legacy, v1 = json.loads(legacy_body), json.loads(v1_body)
-        # Machine endpoints intentionally exist only on the versioned API.
+        # Machine and rich-v1 endpoints intentionally exist only on the versioned API.
         bot_paths = {"/bot/chats", "/bot/chats/{chat_id}/messages"}
         hook_path = "/hooks/incoming"
-        integration_paths = bot_paths | {hook_path}
+        integration_paths = bot_paths | {hook_path, "/capabilities", "/chats/direct/messages/rich",
+                                        "/chats/{chat_id}/messages/rich", "/chats/{chat_id}/messages/{message_id}/rich"}
         self.assertEqual(set(v1["paths"]) - set(legacy["paths"]), integration_paths)
         self.assertEqual(set(v1["paths"]) - integration_paths, {p for p in legacy["paths"] if not p.startswith("/health/")})
         for path in bot_paths:

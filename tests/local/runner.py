@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PYTHON = sys.executable
 POSTGRES_IMAGE = "messenger-postgres:19.0-r1"
 REDIS_IMAGE = "messenger-redis:8.12.2-r1"
-PROFILES = ("smoke", "fast", "browser", "extended", "coverage", "schema", "ops", "faults", "load", "browser-matrix", "upgrade", "security", "mutation", "postgres-baseline", "realtime-baseline")
+PROFILES = ("smoke", "fast", "browser", "extended", "coverage", "schema", "ops", "faults", "load", "browser-matrix", "rich-browser", "rich-browser-matrix", "upgrade", "security", "mutation", "postgres-baseline", "realtime-baseline")
 COPY_ROOT_FILES = {"LICENSE", "THIRD_PARTY_NOTICES.md"}
 COPY_DIRS = {"app", "alembic", "frontend", "tests", "docs", "examples", "deploy", ".github"}
 OPENER = build_opener(ProxyHandler({}))
@@ -140,7 +140,7 @@ def http_ready(url, process) -> bool:
 
 
 @contextmanager
-def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int, faults: bool = False, realtime: bool = False):
+def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int, faults: bool = False, realtime: bool = False, rich_write_enabled: bool = True):
     containers, processes, logs, sockets = [], [], [], []
     denv = docker_environment()
     docker(denv, "info", "--format", "{{.Name}}")
@@ -159,6 +159,7 @@ def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int,
         "MESSENGER_LOCAL_QA_ROOT": str(root), "MESSENGER_LOCAL_QA_NONCE": nonce,
         "MESSENGER_QA_SEED": str(seed),
         "TOTP_ENROLLMENT_ENABLED": "true",  # disposable QA only
+        "RICH_V1_WRITE_ENABLED": "true" if rich_write_enabled else "false",  # disposable QA only
         "WS_FACTOR_GATE_TELEMETRY": "true" if realtime or os.environ.get("MESSENGER_QA_WS_FACTOR_TELEMETRY") == "1" else "false",
     })
     for name in ("CHROMIUM_PATH",):
@@ -261,15 +262,16 @@ def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int,
                 env["MESSENGER_RT_BROWSER_API_URL"]=f"http://127.0.0.1:{receiver_port}/api/v1"
         print("PASS: isolated PostgreSQL, Redis and two API workers ready",flush=True)
 
-        def upgrade(code: Path):
+        def upgrade(code: Path, *, restart_only: bool = False):
             if faults or coverage:
                 raise RuntimeError("The upgrade lifecycle must run separately from fault injection and coverage")
             for process in api_processes:
                 stop(process)
             api_processes.clear()
             env["PYTHONPATH"]=str(code)
-            run([PYTHON,"-m","alembic","upgrade","head"],code,env,results/"upgrade-migrations.log")
-            launch_apis(code,"upgraded")
+            if not restart_only:
+                run([PYTHON,"-m","alembic","upgrade","head"],code,env,results/"upgrade-migrations.log")
+            launch_apis(code,"browser-legacy" if restart_only else "upgraded")
             return env
 
         yield env, upgrade
@@ -292,7 +294,23 @@ def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int,
             pass
 
 
-def client_checks(source: Path, env: dict, results: Path, *, browser: bool = False, matrix: bool = False) -> None:
+def require_browser_rich_mode(env: dict, expected: bool) -> None:
+    require_local_qa(env)
+    if env.get("RICH_V1_WRITE_ENABLED") != ("true" if expected else "false"):
+        raise RuntimeError("Browser suite and isolated rich-write flag disagree")
+    # Prove both actual running workers, not merely the requested environment.
+    for name in ("BASE_URL", "SECOND_BASE_URL"):
+        with OPENER.open(env[name].rstrip("/") + "/capabilities", timeout=5) as response:
+            capability = json.load(response)
+        if capability.get("rich_v1_write_enabled") is not expected:
+            raise RuntimeError("Actual disposable API capability disagrees with browser suite")
+
+
+def client_checks(source: Path, env: dict, results: Path, *, browser: bool = False, matrix: bool = False, rich_browser: bool = False, rich_matrix: bool = False) -> None:
+    run_browser = browser or matrix or rich_browser or rich_matrix
+    expected_rich = rich_browser or rich_matrix
+    if run_browser:
+        require_browser_rich_mode(env, expected_rich)
     web = source / "frontend"
     run(["npm", "ci", "--legacy-peer-deps", "--no-audit", "--no-fund"], web, env, results / "npm-ci.log")
     run(["node", "--experimental-vm-modules",
@@ -302,12 +320,23 @@ def client_checks(source: Path, env: dict, results: Path, *, browser: bool = Fal
         source, env, results / "node-tests.log")
     run(["npm", "run", "lint"], web, env, results / "eslint.log")
     run(["npm", "run", "build"], web, env, results / "frontend-build.log")
-    if not browser and not matrix:
+    if not run_browser:
         return
     with new_socket() as sock:
         port = sock.getsockname()[1]
     build_env = {**env, "VITE_PROXY_TARGET": env["BASE_URL"].removesuffix("/api/v1"),
                  "WEB_URL": f"http://127.0.0.1:{port}"}
+    if rich_browser or rich_matrix:
+        axe = Path.home()/".cache/messenger-local-qa/npm/node_modules/axe-core/axe.min.js"
+        if not axe.is_file():
+            raise RuntimeError("Install pinned local axe-core to run rich browser QA")
+        build_env["QA_VISUAL_AXE"] = str(axe)
+        build_env["MESSENGER_QA_RESULTS"] = str(results)
+        if rich_matrix:
+            build_env["QA_RICH_MATRIX"] = "1"
+            local_lib = Path.home()/".cache/messenger-local-qa/webkit-libs/root/usr/lib/x86_64-linux-gnu"
+            if local_lib.is_dir():
+                build_env["LD_LIBRARY_PATH"] = str(local_lib)
     with (results / "web.log").open("w") as log:
         process = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1",
                                     "--port", str(port), "--strictPort"], cwd=web, env=build_env,
@@ -321,8 +350,10 @@ def client_checks(source: Path, env: dict, results: Path, *, browser: bool = Fal
                     browser_env["LD_LIBRARY_PATH"]=str(local_lib)
                 run([PYTHON,"-m","tests.local.browser_matrix"],source,browser_env,results/"browser-matrix.log")
             else:
-                run([PYTHON, "-m", "tests.browser", "--suite", "all", "--reset-isolated-login-counters"],
-                    source, build_env, results / "browser.log")
+                suite = "rich" if expected_rich else "all"
+                log_name = "rich-browser-matrix.log" if rich_matrix else "rich-browser.log" if rich_browser else "browser.log"
+                run([PYTHON, "-m", "tests.browser", "--suite", suite, "--reset-isolated-login-counters"],
+                    source, build_env, results / log_name)
         finally:
             stop(process)
 
@@ -476,7 +507,8 @@ use_setproctitle = false
             (results/"upgrade-commits.json").write_text(json.dumps({"from":previous,"to":revision}))
         with stack(root,start_source,results,coverage=coverage,seed=seed,
                    faults=args.profile in ("faults","realtime-baseline"),
-                   realtime=args.profile=="realtime-baseline") as session:
+                   realtime=args.profile=="realtime-baseline",
+                   rich_write_enabled=args.profile!="browser-matrix") as session:
             env,upgrade=session
             if args.profile=="upgrade":
                 from tests.local.upgrade import seed_previous, verify_upgraded
@@ -503,6 +535,10 @@ use_setproctitle = false
             if args.profile == "browser-matrix":
                 client_checks(source,env,results,matrix=True)
                 return
+            if args.profile in ("rich-browser", "rich-browser-matrix"):
+                client_checks(source,env,results,rich_browser=args.profile=="rich-browser",
+                              rich_matrix=args.profile=="rich-browser-matrix")
+                return
             if args.profile == "load":
                 tool=Path.home()/".cache/messenger-local-qa/bin/k6"
                 if not tool.is_file():
@@ -528,6 +564,12 @@ use_setproctitle = false
                        "-m", "pytest"] if coverage else [PYTHON, "-m", "pytest"]
             run([*command, "-q", "--tb=short", *cases], source, env, results / "pytest.log")
             if args.profile in ("fast", "browser"):
+                if args.profile == "browser":
+                    # Python always proves the rich write paths ON. Restart
+                    # the same disposable image with writes OFF only for the
+                    # existing Markdown-specific real browser regressions.
+                    env["RICH_V1_WRITE_ENABLED"] = "false"
+                    upgrade(source, restart_only=True)
                 client_checks(source, env, results, browser=args.profile == "browser")
         if coverage:
             env = {**base_environment(), "COVERAGE_FILE": str(results / ".coverage"),

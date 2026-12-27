@@ -8,7 +8,7 @@ from time import monotonic
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select, update
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, undefer
 from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as DatabaseTimeoutError
 
 from app.core.database import AsyncSessionLocal
@@ -20,6 +20,10 @@ from app.models.chat import Chat, ChatMessage, ChatType
 from app.models.outgoing_webhook import OutgoingDelivery, OutgoingWebhook
 from app.models.user import User
 from app.services.outgoing_webhook_service import allowed_hosts, first_token
+from app.schemas.rich import RICH_FORMAT
+from app.crypto.rich import RichIntegrityError
+from app.services.rich_message import read_rich_message
+from app.services.rich_content import rich_trigger_token
 
 logger=logging.getLogger(__name__)
 MAX_ATTEMPTS=3
@@ -62,7 +66,7 @@ async def load_payload(claim: Claim) -> Payload | None:
     sender=aliased(User)
     now=datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
-        stmt=(select(OutgoingWebhook,ChatMessage)
+        stmt=(select(OutgoingWebhook,ChatMessage).options(undefer(ChatMessage.rich_content_encrypted))
               .join(OutgoingDelivery,OutgoingDelivery.webhook_id==OutgoingWebhook.id)
               .join(ChatMessage,ChatMessage.id==OutgoingDelivery.message_id)
               .join(Chat,Chat.id==OutgoingWebhook.chat_id)
@@ -78,8 +82,16 @@ async def load_payload(claim: Claim) -> Payload | None:
             return None
         hook,message=row
         parse_target(hook.target_url,allowed_hosts())
-        content=await async_decrypt_text(message.content_encrypted)
-        if first_token(content)!=hook.trigger:
+        if message.content_format == RICH_FORMAT:
+            try:
+                decoded = await read_rich_message(message)
+            except RichIntegrityError:
+                return None
+            content, token = decoded.projection, rich_trigger_token(decoded.document)
+        else:
+            content=await async_decrypt_text(message.content_encrypted)
+            token=first_token(content)
+        if token!=hook.trigger:
             return None
         secret=await async_decrypt_text(hook.secret_encrypted)
         body=json.dumps({"event":"message.created","delivery_id":claim.id,"chat_id":hook.chat_id,

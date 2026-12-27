@@ -37,13 +37,13 @@ export function FormattingToggle({ format }) {
 export default function FormattingToolbar({ format,mode }) {
   return <div id={format.id} className={styles.toolbar} role="group" aria-label={tr('Панель форматирования')} hidden={!format.open}>
     {mode && <button type="button" className={styles.action} data-visual-toggle=""
-      aria-pressed={mode.visual} aria-busy={mode.loading} title={tr('Визуальный режим')} disabled={format.disabled || mode.loading}
+      aria-pressed={mode.rich?undefined:mode.visual} aria-busy={mode.loading} title={tr(mode.rich||mode.richEnabled?'Визуальный редактор':'Визуальный режим')} disabled={format.disabled || mode.loading || mode.fixed}
       onPointerDown={event=>{if(isComposerFocused(format.inputRef.current))event.preventDefault();}}
-      onClick={mode.toggle}>{tr('Визуальный режим')}</button>}
-    {ACTIONS.map(([action,label,icon,shortcut]) => <button key={action} type="button" data-format-action={action}
+      onClick={mode.toggle}>{tr(mode.rich?'Markdown':mode.richEnabled?'Визуальный редактор':'Визуальный режим')}</button>}
+    {ACTIONS.map(([action,label,icon,shortcut]) => {const state=format.state?.(action);return <button key={action} type="button" data-format-action={action}
       className={`${styles.action} ${styles[action] || ''}`} title={tr(label)} aria-label={tr(label)}
-      aria-keyshortcuts={shortcut} disabled={format.disabled}
+      aria-keyshortcuts={shortcut} aria-pressed={state?(state.mixed?'mixed':state.active):undefined} disabled={format.disabled||state?.enabled===false}
       onPointerDown={event => { if (isComposerFocused(format.inputRef.current)) event.preventDefault(); }}
-      onClick={() => format.apply(action)}><FormatIcon action={action} fallback={icon}/></button>)}
+      onClick={() => format.apply(action)}><FormatIcon action={action} fallback={icon}/></button>;})}
   </div>;
 }

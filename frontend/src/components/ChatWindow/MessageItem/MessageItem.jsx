@@ -1,3 +1,6 @@
+import { editRichMessage } from '../../../services/richMessages';
+import { isFormattedMessage,quoteContent,RICH_FORMAT,richRenderable } from '../../../utils/richContent';
+import RichMessageContent from './RichMessageContent';
 import { displayMentions } from '../../../services/mentions';
 import FileAttachment from '../../FileAttachment';
 import { tr, useLanguage } from '../../../i18n';
@@ -31,6 +34,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
   const currentChat = useAppStore(s => s.currentChat);
   const archived = Boolean(currentChat?.archived);
   const canEdit = !archived && message.sender_id === me?.id;
+  const canEditContent=canEdit&&(!isFormattedMessage(message)||(message.content_format===RICH_FORMAT&&message.rich_content&&message.content_revision));
   const canThread = Boolean(onOpenThread && message.id && message.thread_root_id == null && (!archived || message.thread_reply_count > 0));
   const canReply = Boolean(message.id && !archived);
   const customEmojis = useAppStore(s => s.customEmojis);
@@ -63,7 +67,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
       id: message.id,
       senderId: message.sender_id,
       senderName: isMe ? tr("Вы") : message.sender_username || currentChat?.name,
-      content: message.content || '',
+      ...(isFormattedMessage(message)?quoteContent(message):{content:message.content||''}),
       mediaUrl: message.media_url || null,
       attachment: message.attachment,
     });
@@ -95,12 +99,15 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     const before=useAppStore.getState();
     if(before.currentChat?.id!==currentChat.id) return;
     const latest=before.messages.find(item=>item.id===message.id);
-    if(!latest || (latest.content || '')!==original) throw new Error(tr('Сообщение уже изменилось. Отмените и откройте его заново.'));
-    await editMessageContent(currentChat.id,message.id,content,original);
+    if(!latest || (original?.content_revision?latest.content_revision!==original.content_revision:(latest.content || '')!==original)) throw new Error(tr('Сообщение уже изменилось. Отмените и откройте его заново.'));
+    const response=original?.content_revision?await editRichMessage(currentChat.id,message.id,content.rich_content,original.content_revision):await editMessageContent(currentChat.id,message.id,content,original);
     const state=useAppStore.getState();
     if(state.sessionVersion!==before.sessionVersion || state.chatVersion!==before.chatVersion || state.currentChat?.id!==currentChat.id) return;
     const live=state.messages.find(item=>item.id===message.id);
-    if(live?.change_version===latest.change_version && live?.content===latest.content) state.editMessage(message.id,content);
+    if(original?.content_revision){
+      if(richRenderable(response)&&typeof response.content_revision==='string'&&Number.isInteger(response.change_version))
+        state.editMessage(message.id,response.content,response.change_version,response.mentions,response.group_mention,response);
+    }else if(live?.change_version===latest.change_version && live?.content===latest.content) state.editMessage(message.id,content);
   }
 
   async function handleCopy() {
@@ -139,7 +146,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     ...(message.id && currentChat?.id ? [{key:'link', label:tr("Скопировать ссылку"), icon:'↗', run:() => copyMessageLink(currentChat.id, message.id)}, saveAction] : []),
     ...(!archived && message.id ? [pinAction] : []),
     ...(canEdit ? [
-      {key:'edit', label:tr("Редактировать"), icon:'✎', run:handleEdit},
+      ...(canEditContent?[{key:'edit', label:tr("Редактировать"), icon:'✎', run:handleEdit}]:[]),
       {key:'delete', label:tr("Удалить"), icon:'⌫', danger:true, run:handleDelete},
     ] : []),
   ];
@@ -222,7 +229,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                     <span className={styles.replyAuthor}>{replyAuthor}</span>
                     <span className={styles.replyContent}>
                       {replyTo.content
-                        ? formatContent(replyTo.content, true)
+                        ? (isFormattedMessage(replyTo)?replyTo.content:formatContent(replyTo.content, true))
                         : replyTo.attachment?.name || (replyTo.media_url ? tr("📷 Фото") : '—')}
                     </span>
                   </div>
@@ -239,9 +246,9 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                 </div>
               )}
 
-              {editing && canEdit ? <InlineMessageEditor key={message.id} chatId={currentChat.id} message={message} onSave={saveEdit} onCancel={()=>setEditing(false)} /> : message.content && (
+              {editing && canEditContent ? <InlineMessageEditor key={message.id} chatId={currentChat.id} message={message} onSave={saveEdit} onCancel={()=>setEditing(false)} /> : message.content && (
                 <div className={styles.text}>
-                  {splitCodeBlocks(message.content).map((seg, i) =>
+                  {isFormattedMessage(message)?<RichMessageContent {...{message,query,selected,customEmojis}} emojiClass={styles.inlineEmoji} mentionClass={styles.mention}/>:splitCodeBlocks(message.content).map((seg, i) =>
                     seg.type === 'code' ? (
                       <CodeBlock key={i} lang={seg.lang} code={seg.content} query={query} selected={selected} />
                     ) : (

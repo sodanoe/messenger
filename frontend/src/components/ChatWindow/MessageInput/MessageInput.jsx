@@ -1,3 +1,4 @@
+import { isFormattedMessage,quoteContent,blankRich,RICH_FORMAT } from '../../../utils/richContent';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import { useFormattingComposer } from '../../../hooks/useFormattingComposer';
 import { tr } from '../../../i18n';
@@ -5,6 +6,8 @@ import { isTouchLayout } from '../../../utils/viewport';
 import { useRef, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { ensureContact } from '../../../services/contacts';
+import useRichCapability from '../../../hooks/useRichCapability';
+import { newRichRequest,postRichMessage,postRichDirectMessage,richWriteError } from '../../../services/richMessages';
 import { newRequest, postMessage, postDirectMessage } from '../../../services/sendMessage';
 import { draftStorage } from '../../../utils/draftStorage';
 import ComposerBox from './ComposerBox';
@@ -31,13 +34,19 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   const { pendingMedia, isUploading, handleFile, removePending } =
     mediaUpload;
   const chatId = currentChat.id;
+  const richDraft=useAppStore(s=>s.richDrafts[chatId]);
+  const legacyDraft=useAppStore(s=>s.drafts[chatId]||'');
+  const richEnabled=useRichCapability();
+  const persistRich=(doc,active=true)=>useAppStore.getState().saveRichDraft(chatId,doc,sessionVersion,active);
+  const activeRich=richDraft&&richDraft.active!==false;
+
   const draft = currentChat.draft === true;
   const starting = useAppStore(s => Boolean(s.directDraftSends[chatId]));
   const mention = useMentionComposer(draft ? null : chatId, chatVersion, inputRef, value => { persist(value); autoGrow(); });
   const format = useFormattingComposer({ inputRef, disabled:starting,
     isCurrent:() => { const live = useAppStore.getState(); return live.sessionVersion === sessionVersion && live.chatVersion === chatVersion && live.currentChat?.id === chatId; },
     onChange:value => { persist(value); autoGrow(); mention.close(); },
-    onLimit:() => toast.error(tr('В сообщении больше 32 768 символов')),
+    onLimit:error => toast.error(tr(error?.code==='mention_limit'?'В форматированном сообщении не более 256 упоминаний.':'В сообщении больше 32 768 символов')),
   });
   const failed = failedSends[chatId]?.[0];
   function persist(value) {
@@ -50,7 +59,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   useEffect(() => {
     const input = inputRef.current;
     edited.current = false;
-    input.value = useAppStore.getState().drafts[chatId] || '';
+    if(input&&!input.rich)input.value = useAppStore.getState().drafts[chatId] || '';
     autoGrow();
     setInputRef(inputRef);
     return () => {
@@ -60,7 +69,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   }, [chatId, sessionVersion, setInputRef]);
 
   useEffect(() => {
-    if (!me?.id || !inputRef.current) return;
+    if (!me?.id || !inputRef.current || inputRef.current.rich || (useAppStore.getState().richDrafts[chatId]&&useAppStore.getState().richDrafts[chatId].active!==false)) return;
     if (edited.current) saveDraft(chatId,inputRef.current.value,sessionVersion);
     else {
       inputRef.current.value = useAppStore.getState().drafts[chatId] || '';
@@ -99,18 +108,22 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   async function sendMessage() {
     if (!currentChat || useAppStore.getState().chatVersion !== chatVersion) return;
     if (isUploading || starting) return;
-    const raw = inputRef.current?.value || '';
-    const content = raw.trim();
+    const input=inputRef.current;
+    if(!input)return;
+    const rich=input.rich?input.getSnapshot():null;
+    if(rich&&!richEnabled)return toast.error(tr('Отправка форматированных сообщений пока недоступна на сервере.'));
+    const raw = rich?.content ?? input.value ?? '';
+    const content = rich?raw:raw.trim();
     if ([...content].length > 32768) return toast.error(tr("В сообщении больше 32 768 символов"));
-    if (!content && !pendingMedia) return;
+    if (!content.trim() && !pendingMedia) return;
     const state = useAppStore.getState();
-    const request = newRequest(content, pendingMedia?.id, replyTo?.id, state.retries[chatId]);
+    const request = rich?newRichRequest(rich.rich_content,pendingMedia?.id??null,replyTo?.id??null,state.retries[chatId]):newRequest(content, pendingMedia?.id, replyTo?.id, state.retries[chatId]);
     if (draft && !state.beginDirectSend(chatId, sessionVersion)) return;
     state.setRetry(chatId, null);
 
     if (inputRef.current) {
-      inputRef.current.value = '';
-      persist('');
+      if(rich){inputRef.current.replaceRich(blankRich());persistRich(blankRich());}
+      else { inputRef.current.value = '';persist(''); }
       mention.close();
       autoGrow();
       if (!isTouchLayout() || isComposerFocused(inputRef.current)) inputRef.current.focus({preventScroll:true});
@@ -128,9 +141,10 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
         if (live.sessionVersion !== sessionVersion) return;
         live.setChats(live.chats.map(c => c.id === chatId ? { ...c, contact_status: 'accepted' } : c));
       }
-      const result = draft
-        ? await postDirectMessage(currentChat.other_user_id, request.content, request.media_id, request.client_id)
-        : await postMessage(chatId, request.content, request.media_id, request.reply_to_id, request.client_id);
+      const result = rich
+        ? (draft?await postRichDirectMessage(currentChat.other_user_id,request):await postRichMessage(chatId,request))
+        : (draft?await postDirectMessage(currentChat.other_user_id, request.content, request.media_id, request.client_id)
+          : await postMessage(chatId, request.content, request.media_id, request.reply_to_id, request.client_id));
       if (draft) {
         useAppStore.getState().completeDirectDraft(currentChat, result, chatVersion, sessionVersion, sentMedia?.id ?? null);
         return;
@@ -161,9 +175,9 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
       if (state.sessionVersion !== sessionVersion) return;
       // Сохраняем исходный ключ, пока пользователь не изменит сообщение.
       state.queueFailed(chatId, {
-        content: raw, media: sentMedia, replyId: request.reply_to_id, request,
+        content: raw, ...(rich?{rich_content:rich.rich_content,content_format:RICH_FORMAT}:{}), media: sentMedia, replyId: request.reply_to_id, request,
       }, sessionVersion);
-      toast.error(e.status ? e.message : tr("Нет подтверждения отправки. Проверьте историю чата."));
+      toast.error(rich&&richWriteError(e)?tr(richWriteError(e)):e.status?e.message:tr("Нет подтверждения отправки. Проверьте историю чата."));
     } finally {
       const live = useAppStore.getState();
       live.endComposerOperation(sessionVersion);
@@ -179,16 +193,21 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
       toast.error(tr("Сначала освободите поле сообщения"));
       return;
     }
+    if(failed.content_format===RICH_FORMAT&&!input.rich&&state.richDrafts[chatId]?.content){toast.error(tr('Сначала освободите поле сообщения'));return;}
+    if(failed.content_format!==RICH_FORMAT&&input.rich){toast.error(tr('Откройте Markdown, чтобы вернуть этот черновик.'));return;}
     state.setRetry(chatId, failed.request);
-    input.value = failed.content;
-    persist(input.value);
+    if(failed.content_format===RICH_FORMAT){
+      if(input.rich)input.replaceRich(failed.rich_content);else persistRich(failed.rich_content);
+    }else{
+      input.value = failed.content;persist(input.value);
+    }
     autoGrow();
     if (failed.media) state.setPendingMedia(failed.media);
     if (failed.replyId) {
       const original = state.messages.find(m => m.id === failed.replyId);
       if (original) {
         state.setReplyTo({
-          id: original.id, content: original.content, mediaUrl: original.media_url, attachment: original.attachment,
+          id: original.id, ...(isFormattedMessage(original)?quoteContent(original):{content:original.content}), mediaUrl: original.media_url, attachment: original.attachment,
           senderName: original.sender_id === me?.id ? tr("Вы") : original.sender_username || currentChat.name,
         });
       } else {
@@ -201,9 +220,12 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
 
   return (
     <ComposerBox key={`${sessionVersion}:${chatId}`} scope="timeline" inputRef={inputRef} mention={mention} format={format}
-      placeholder={tr("Сообщение…")} disabled={starting} sendDisabled={isUploading || starting}
+      placeholder={tr("Сообщение…")} disabled={starting} sendDisabled={isUploading || starting || Boolean(activeRich&&!richEnabled)}
+      richOptions={{draft:richDraft,enabled:richEnabled,legacyContent:legacyDraft,onChange:persistRich,onSwitch:active=>persistRich(richDraft.rich_content,active),onDiscard:()=>persistRich(null)}}
       pendingMedia={pendingMedia} uploading={isUploading} onRemoveMedia={removePending}
       onChange={persist} onSend={sendMessage} onFile={handleFile}>
+      {richDraft&&legacyDraft&&<p role="status">{tr('Форматированный черновик и Markdown-черновик сохранены отдельно.')}</p>}
+      {activeRich&&!richEnabled&&<p role="status">{tr('Отправка форматированных сообщений пока недоступна на сервере.')}</p>}
       {failed && (
         <div className={styles.replyPreview} role="status">
           <span className={styles.replyText}>
@@ -222,7 +244,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
           <span className={styles.replyText}>
             {replyTo.senderName}:{' '}
             {replyTo.content
-              ? formatSnippet(replyTo.content)
+              ? (isFormattedMessage(replyTo)?replyTo.content:formatSnippet(replyTo.content))
               : replyTo.attachment?.name || (replyTo.mediaUrl
                 ? tr("📷 Фото")
                 : '—')}

@@ -1,7 +1,9 @@
+import { canonicalizeRich,RICH_FORMAT } from './richContent.js';
 // Text drafts are device-local. The currently verified account owns the
 // namespace; never load another account's data or persist auth/media/retries.
 const PREFIX = 'msng_draft_v1:';
 const OWNER = 'msng_draft_owner_v1';
+const MAX_RICH_DRAFT = 200000; // canonical document plus small tagged envelope
 const MAX_TEXT = 65536; // UTF-16 units, sufficient for 32,768 Unicode characters.
 const validId = value => /^-?[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value));
 const accountId = value => validId(value) && Number(value) > 0 ? String(value) : null;
@@ -37,7 +39,7 @@ export function createDraftStorage({getStorage = () => globalThis.localStorage, 
         failed.add(key);
         return false;
       }
-      if (item.text.length > MAX_TEXT) {
+      if (item.text.length > (item.rich?MAX_RICH_DRAFT:MAX_TEXT)) {
         storage.removeItem(key); // an old, different draft must not reappear
         throw new Error('draft too large');
       }
@@ -79,7 +81,25 @@ export function createDraftStorage({getStorage = () => globalThis.localStorage, 
       }
       for (const key of keys(storage)) {
         if (!key.startsWith(prefix(marker))) continue;
-        const [,type,draftKey] = /^(chat|thread):(.*)$/.exec(key.slice(prefix(marker).length)) || [];
+        const [,type,draftKey] = /^(chat|thread|rich-chat|rich-thread):(.*)$/.exec(key.slice(prefix(marker).length)) || [];
+        if(type==='rich-chat'||type==='rich-thread'){
+          const scope=type.slice(5);
+          if(!validDraft(scope,draftKey))continue;
+          const raw=storage.getItem(key);
+          const map=scope==='chat'?(result.richDrafts??={}):(result.richThreadDrafts??={});
+          try {
+            if(!raw||raw.length>MAX_RICH_DRAFT)throw new Error('Invalid rich draft');
+            const value=JSON.parse(raw);
+            if(value?.format!==RICH_FORMAT||!Object.hasOwn(value,'rich_content')||Object.keys(value).some(key=>!['format','rich_content','active'].includes(key))||Object.hasOwn(value,'active')&&value.active!==false)throw new Error('Invalid rich draft');
+            const {doc,content}=canonicalizeRich(value.rich_content);
+            map[draftKey]={format:RICH_FORMAT,rich_content:doc,content,...(value.active===false?{active:false}:{})};
+          }catch{
+            // Preserve the record; require explicit discard, never interpret
+            // an unknown/corrupt rich draft as Markdown or send its bytes.
+            map[draftKey]={format:'unavailable-rich-draft',content:''};
+          }
+          continue;
+        }
         if (!validDraft(type,draftKey)) continue;
         const value = storage.getItem(key);
         if (!value || value.length > MAX_TEXT) continue;
@@ -97,6 +117,22 @@ export function createDraftStorage({getStorage = () => globalThis.localStorage, 
     pending.set(fullKey,{text,timer:null});
     if (!text) commit(fullKey); // clear promptly after sending/deleting text
     else pending.get(fullKey).timer = setTimeout(() => commit(fullKey),delay);
+  }
+  function writeRich(id,type,key,value) {
+    if(!owner||!marker||accountId(id)!==owner||!validDraft(type,key))return;
+    const fullKey=storageKey(marker,'rich-'+type,key);
+    let text='';
+    if(value!==null){
+      try{
+        if(value?.format!==RICH_FORMAT)throw new Error('Invalid rich draft');
+        const {doc}=canonicalizeRich(value.rich_content);
+        text=JSON.stringify({format:RICH_FORMAT,rich_content:doc,...(value.active===false?{active:false}:{})});
+      }catch{error();return;}
+    }
+    cancel(fullKey);
+    pending.set(fullKey,{text,timer:null,rich:true});
+    if(!text)commit(fullKey);
+    else pending.get(fullKey).timer=setTimeout(()=>commit(fullKey),delay);
   }
   function flush() {
     let ok = true;
@@ -135,13 +171,13 @@ export function createDraftStorage({getStorage = () => globalThis.localStorage, 
         if (!key.startsWith(prefix(marker))) continue;
         const [type,rawId] = key.slice(prefix(marker).length).split(':');
         const chatId = Number(rawId);
-        if (chatIds.has(chatId) || type === 'chat' && chatId < 0) continue;
+        if (chatIds.has(chatId) || (type === 'chat'||type==='rich-chat') && chatId < 0) continue;
         cancel(key);
         storage.removeItem(key);
       }
     } catch { error(); }
   }
-  return {open,write,flush,purge,purgeStored,prune};
+  return {open,write,writeRich,flush,purge,purgeStored,prune};
 }
 
 export const draftStorage = createDraftStorage({onError:() => {

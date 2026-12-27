@@ -1,7 +1,7 @@
 import useAppStore from '../store/useAppStore';
 import { api } from './api';
 
-function requestId() {
+export function requestId() {
   if (crypto.randomUUID) return crypto.randomUUID();
   const data = crypto.getRandomValues(new Uint8Array(16));
   data[6] = (data[6] & 15) | 64;
@@ -25,7 +25,7 @@ export function postDirectMessage(userId, content, mediaId = null, key = request
   return postWithRetry('/chats/direct/messages', { user_id: userId, content: content || '', media_id: mediaId, client_id: key });
 }
 
-async function postWithRetry(path, request) {
+export async function postWithRetry(path, request) {
   const { sessionVersion } = useAppStore.getState();
   const send = () => api(path, 'POST', request, true, AbortSignal.timeout(30000));
   try {

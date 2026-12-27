@@ -1,0 +1,14 @@
+.richComposer {position:relative;flex:1;min-width:0;max-width:100%}
+.richComposer :global(.ProseMirror) {outline:none;min-height:36px;max-height:120px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;padding:8px 0;color:var(--text);font:inherit}
+.richComposer :global(.ProseMirror p) {margin:0;min-height:1em}
+.richComposer :global(.ProseMirror:has(>p:only-child:has(>br.ProseMirror-trailingBreak)))::before {content:attr(data-placeholder);pointer-events:none;color:var(--text2);position:absolute}
+.richComposer :global(.ProseMirror ul),.richComposer :global(.ProseMirror ol) {margin:0;padding-inline-start:1.5em}
+.richComposer :global(.ProseMirror code),.richComposer :global(.ProseMirror pre) {font-family:var(--mono,monospace);background:var(--bg3);border-radius:3px}
+.richComposer :global(.ProseMirror pre) {margin:0;padding:4px;white-space:pre-wrap}
+.richComposer :global(.ProseMirror a) {color:var(--work-link);text-decoration:underline}
+.dialogBackdrop {position:fixed;inset:0;z-index:3000;background:#0006;display:grid;place-items:center;padding:12px}
+.dialog {width:min(360px,100%);background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:16px;display:grid;gap:12px;max-height:90vh;overflow:auto}
+.dialog label {display:grid;gap:4px}
+.dialog input {width:100%;min-width:0;padding:8px;border:1px solid var(--border);border-radius:6px;color:var(--text);background:var(--bg);font:inherit}
+.dialogActions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.dialogActions button {background:var(--bg3);color:var(--text);padding:8px;border:1px solid var(--border);border-radius:6px}

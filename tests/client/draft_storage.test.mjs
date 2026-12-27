@@ -111,3 +111,65 @@ test('storage errors and oversized text fail safely without silently truncating'
   assert.deepEqual(disabled.open(7),{drafts:{},threadDrafts:{}});
   assert.equal(disabled.flush(),false);
 });
+
+const rich = text=>({format:'rich-v1',rich_content:{blocks:[{type:'paragraph',runs:[{text,marks:[{type:'bold'}]}]}]},content:text});
+
+test('rich draft is a separate tagged slot, independent Markdown and thread preserved',()=>{
+  const storage=memoryStorage();
+  const session=create(storage);session.open(7);
+  session.write(7,'chat',12,'legacy raw **text**');
+  session.writeRich(7,'chat',12,rich('bold space '));
+  session.writeRich(7,'chat',-24,rich('first DM'));
+  session.writeRich(7,'thread','12:80',rich('reply'));
+  assert.equal(session.flush(),true);
+  const reopened=create(storage).open(7);
+  assert.equal(reopened.drafts[12],'legacy raw **text**');
+  assert.deepEqual(reopened.richDrafts[12],rich('bold space '));
+  assert.deepEqual(reopened.richDrafts[-24],rich('first DM'));
+  assert.deepEqual(reopened.richThreadDrafts['12:80'],rich('reply'));
+  session.writeRich(7,'chat',12,null);
+  assert.equal(create(storage).open(7).richDrafts[12],undefined);
+  assert.equal(create(storage).open(7).drafts[12],'legacy raw **text**');
+});
+
+test('rich draft generation guard and ACL pruning include pending writes, negative direct and threads',()=>{
+  const storage=memoryStorage();
+  const old=create(storage);old.open(7);
+  old.writeRich(7,'chat',12,rich('departed'));
+  old.writeRich(7,'thread','12:80',rich('departed thread'));
+  old.writeRich(7,'chat',-24,rich('first DM'));
+  old.writeRich(7,'thread','13:90',rich('kept'));
+  old.prune(7,new Set([13]));old.flush();
+  assert.deepEqual(create(storage).open(7).richDrafts,{'-24':rich('first DM')});
+  assert.deepEqual(create(storage).open(7).richThreadDrafts,{'13:90':rich('kept')});
+  old.writeRich(7,'chat',13,rich('stale'));
+  const next=create(storage);next.purgeStored();next.open(7);
+  next.writeRich(7,'chat',13,rich('new'));next.flush();
+  assert.equal(old.flush(),false);old.purge(7);
+  assert.deepEqual(create(storage).open(7).richDrafts,{13:rich('new')});
+  assert.deepEqual(create(storage).open(8),{drafts:{},threadDrafts:{}});
+});
+
+test('corrupt rich record stays opaque until explicit discard; cannot turn JSON into Markdown',()=>{
+  const storage=memoryStorage();
+  const session=create(storage);session.open(7);
+  session.writeRich(7,'chat',12,rich('saved'));session.flush();
+  const key=Array.from({length:storage.length},(_,i)=>storage.key(i)).find(key=>key.endsWith(':rich-chat:12'));
+  const bad='{"format":"rich-v1","rich_content":{"blocks":[{"type":"html","html":"<img>"}]}}';
+  storage.setItem(key,bad);
+  const next=create(storage);
+  assert.deepEqual(next.open(7).richDrafts[12],{format:'unavailable-rich-draft',content:''});
+  assert.equal(storage.getItem(key),bad);
+  assert.deepEqual(next.open(7).drafts,{});
+  next.writeRich(7,'chat',12,null);
+  assert.equal(storage.getItem(key),null);
+});
+
+test('mode switch stores inactive rich slot without clearing legacy or formatting',()=>{
+  const storage=memoryStorage();const session=create(storage);session.open(7);
+  session.write(7,'chat',12,'legacy');
+  session.writeRich(7,'chat',12,{...rich('styled '),active:false});session.flush();
+  const next=create(storage).open(7);
+  assert.equal(next.drafts[12],'legacy');
+  assert.deepEqual(next.richDrafts[12],{...rich('styled '),active:false});
+});

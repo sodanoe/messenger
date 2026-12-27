@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     CRYPTO_KEY: str  # 32 bytes, hex encoded
     # Rollout switch gates new enrollment only, never existing factor enforcement.
     TOTP_ENROLLMENT_ENABLED: bool = False
+    # Gates rich writes only; authorized reads never depend on this switch.
+    RICH_V1_WRITE_ENABLED: bool = False
     # Opt-in aggregate per-worker QA telemetry (no account, SID or payload data).
     WS_FACTOR_GATE_TELEMETRY: bool = False
 

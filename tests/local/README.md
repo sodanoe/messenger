@@ -38,6 +38,8 @@ A local Chrome executable is used when available.
 .venv-local-qa/bin/python -m tests.local.runner coverage
 .venv-local-qa/bin/python -m tests.local.runner browser
 .venv-local-qa/bin/python -m tests.local.runner browser-matrix
+.venv-local-qa/bin/python -m tests.local.runner rich-browser
+.venv-local-qa/bin/python -m tests.local.runner rich-browser-matrix
 .venv-local-qa/bin/python -m tests.local.runner faults
 .venv-local-qa/bin/python -m tests.local.runner postgres-baseline --seed 48
 .venv-local-qa/bin/python -m tests.local.runner realtime-baseline --seed 50
@@ -58,9 +60,17 @@ A local Chrome executable is used when available.
   coverage, not a claim that every possible operation is tested.
 - `coverage`: branch measurement across pytest and both API processes,
   combined report/XML, not a vanity percentage.
+- `browser`: full Python gate with disposable rich writes ON, then restart its
+  two API workers OFF for existing Markdown `--suite all` browser regression.
 - `browser-matrix`: actual Chromium/Firefox/WebKit desktop + Chromium Pixel and
   WebKit iPhone emulation, localized profile and chat navigation/keyboard checks and
-  redacted/local axe rule reports. It does not replace a real phone.
+  redacted/local axe rule reports, rich writes OFF. It does not replace a real phone.
+- `rich-browser`: disposable rich writes ON, real browser `--suite rich`; and
+  `rich-browser-matrix`: ON, `QA_RICH_MATRIX=1` with pinned axe-core/engine libraries.
+  Runner verifies actual `/capabilities` of both workers before browser work.
+  Python `fast`/`extended` exercise rich ON; installed-system default remains OFF.
+  Run these profiles sequentially; see [rich-v1 gates](../../docs/en/TESTING.md#rich-v1-separate-onoff-gates-schema48).
+  No physical-device or production claims.
 - `faults`: Toxiproxy Redis/PostgreSQL outages, recovery, lost HTTP response
   and idempotent retry, restricted to runner-owned local proxies.
 - `realtime-baseline`: opt-in two-worker recovery measurements with one real

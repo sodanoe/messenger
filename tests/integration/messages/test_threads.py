@@ -43,6 +43,7 @@ def test_thread_history_membership_paging_delivery_and_deleted_root(client, make
         thread_path = path + f"/threads/{mid}/messages"
         page = client.get(thread_path, headers=b, params={"limit":1}).raise_for_status().json()
         assert page["root"]["id"] == mid and page["reply_count"] == 2
+        assert page["root"]["thread_reply_count"] == page["reply_count"]
         assert page["messages"][0]["id"] == second["id"] and page["next_cursor"] == second["id"]
         last = client.get(thread_path, headers=b, params={"limit":1,"cursor":page["next_cursor"]}).raise_for_status().json()
         assert last["messages"][0]["id"] == reply["id"] and last["next_cursor"] is None
@@ -64,6 +65,50 @@ def test_thread_history_membership_paging_delivery_and_deleted_root(client, make
     finally:
         client.delete(path, headers=a).raise_for_status()
         client.delete(other_path, headers=a).raise_for_status()
+
+
+def test_thread_counts_distinguish_absent_empty_and_paginated_anchors(client, make_user):
+    owner, peer = make_user(), make_user()
+    admin, reader = auth(owner), auth(peer)
+    chat_id = client.post('/chats/group', headers=admin, json={
+        'name': 'Count snapshots', 'member_ids': [peer['id']],
+    }).raise_for_status().json()['id']
+    path = f'/chats/{chat_id}'
+
+    def history(root_id):
+        return client.get(f'{path}/threads/{root_id}/messages', headers=reader).raise_for_status().json()
+
+    try:
+        first = send(client, path, admin, 'First')['id']
+        second = send(client, path, admin, 'Second')['id']
+        plain = history(first)
+        assert plain['reply_count'] == 0 and 'thread_reply_count' not in plain['root']
+        client.patch(f'{path}/threads/{first}/follow', headers=reader, json={'following': True}).raise_for_status()
+        empty = history(first)
+        assert empty['following'] and empty['reply_count'] == empty['root']['thread_reply_count'] == 0
+        child = send(client, path, admin, 'One', thread_root_id=first)['id']
+        for content in ('Two', 'Three'):
+            send(client, path, admin, content, thread_root_id=second)
+        params = {'limit': 1}
+        for root_id, count in ((second, 2), (first, 1)):
+            page = client.get(path + '/threads/', headers=reader, params=params).raise_for_status().json()
+            thread, = page['threads']
+            assert thread['root_id'] == root_id and thread['root']['thread_reply_count'] == thread['reply_count'] == count
+            assert thread['last_reply']['thread_root_id'] == root_id and 'thread_reply_count' not in thread['last_reply']
+            assert page['next_cursor'] == (second if root_id == second else None)
+            params['cursor'] = page['next_cursor']
+        client.delete(f'{path}/messages/{child}', headers=admin).raise_for_status()
+        cleared = history(first)
+        assert cleared['reply_count'] == cleared['root']['thread_reply_count'] == 0
+        changes = client.get(path + '/changes?after=0', headers=reader).raise_for_status().json()
+        assert {row['id']: row['thread_reply_count'] for row in changes['messages'] if 'thread_reply_count' in row} == {first: 0, second: 2}
+        assert changes['deleted_ids'] == [child]
+        assert [row['root_id'] for row in client.get(path + '/threads/', headers=reader).json()['threads']] == [second]
+        client.delete(f'{path}/members/{peer["id"]}', headers=admin).raise_for_status()
+        for suffix in ('/threads/', f'/threads/{first}/messages', '/changes?after=0'):
+            assert client.get(path + suffix, headers=reader).status_code == 403
+    finally:
+        client.delete(path, headers=admin).raise_for_status()
 
 
 def test_thread_anchor_survives_account_deletion(client, make_user):

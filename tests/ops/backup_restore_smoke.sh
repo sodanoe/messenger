@@ -12,6 +12,7 @@ origin_compose="$PWD/deploy/selfhost/compose.yml"
 restored_compose="$PWD/deploy/selfhost/compose.yml"
 origin_install="$PWD/install.sh"
 legacy_major=0
+rich_current=0
 compose_file() {
     if [[ "$1" == "$origin" ]]; then printf '%s\n' "$origin_compose"; else printf '%s\n' "$restored_compose"; fi
 }
@@ -19,11 +20,12 @@ port() { "$python" -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));p
 export ORIGIN_PORT=$(port)
 export RESTORED_PORT=$(port)
 [[ "$ORIGIN_PORT" != "$RESTORED_PORT" ]]
-unset POSTGRES_PASSWORD JWT_SECRET CRYPTO_KEY ADMIN_USERNAME COOKIE_SECURE MESSAGE_WRITE_LIMIT_PER_MINUTE OUTGOING_WEBHOOK_ALLOWED_HOSTS
+unset POSTGRES_PASSWORD JWT_SECRET CRYPTO_KEY ADMIN_USERNAME COOKIE_SECURE MESSAGE_WRITE_LIMIT_PER_MINUTE OUTGOING_WEBHOOK_ALLOWED_HOSTS TOTP_ENROLLMENT_ENABLED RICH_V1_WRITE_ENABLED
 export ADMIN_PASSWORD=$(openssl rand -hex 16)
 export MESSENGER_BIND=127.0.0.1
 cleanup() {
     local failed=0
+    [[ "$origin" =~ ^messenger-backup-qa-[a-f0-9]{16}$ && "$restored" == "$origin-restored" ]] || return 1
     for project in "$origin" "$restored"; do
         if [[ -f "$qa/$project.env" ]]; then
             MESSENGER_PROJECT="$project" docker compose --project-name "$project" --env-file "$qa/$project.env" -f "$(compose_file "$project")" down -v --remove-orphans || failed=1
@@ -57,6 +59,19 @@ if [[ -n "${QA_PREVIOUS_REF:-}" ]]; then
     printf 'PASS: previous tracked runtime installed (%s)\n' "${previous:0:12}"
 else
     bash install.sh
+    rich_current=1
+    # Protect synthetic fixture files, without changing previous archive modes.
+    umask 077
+    export QA_RICH_ORIGIN="$origin" QA_RICH_RESTORED="$restored" QA_RICH_NONCE=$(openssl rand -hex 32)
+    printf '%s\n' "$QA_RICH_NONCE" > "$qa/.rich-ops-marker"
+    "$python" tests/ops/rich_backup_restore_probe.py default
+    # Only the randomly-named disposable origin enables new rich writes and
+    # synthetic non-owner TOTP enrollment. Never inherit either flag.
+    sed -i 's/^RICH_V1_WRITE_ENABLED=false$/RICH_V1_WRITE_ENABLED=true/;s/^TOTP_ENROLLMENT_ENABLED=false$/TOTP_ENROLLMENT_ENABLED=true/' "$qa/$origin.env"
+    grep -Fxq 'RICH_V1_WRITE_ENABLED=true' "$qa/$origin.env"
+    grep -Fxq 'TOTP_ENROLLMENT_ENABLED=true' "$qa/$origin.env"
+    MESSENGER_PROJECT="$origin" docker compose --project-name "$origin" --env-file "$qa/$origin.env" -f "$origin_compose" \
+        up -d --wait --no-build --pull never --force-recreate app web
 fi
 "$python" - <<'PY'
 import io
@@ -111,6 +126,7 @@ with httpx.Client(base_url='http://127.0.0.1:'+os.environ['ORIGIN_PORT']+'/api/v
     sticker=client.post('/emojis/',headers=peer_headers,data={'shortcode':'restore_sticker'},files={'file':('sticker.jpg',image.getvalue(),'image/jpeg')}).raise_for_status().json()
     Path(os.environ['QA_PATH'],'fixture.json').write_text(json.dumps({'token':token,'chat':chat,'id':message['id'],'broadcast':broadcast['id'],'url':media['url'],'media_id':media['id'],'duplicate':duplicate['url'],'duplicate_id':duplicate['id'],'legacy':'/media/2025/01/01/11111111111111111111111111111111.bin','sha':hashlib.sha256(actual).hexdigest(),'raw_sha':hashlib.sha256(image.getvalue()).hexdigest(),'raw_size':len(image.getvalue()),'peer_token':peer_token,'peer_name':peer_name,'peer_password':peer_password,'dnd_until':dnd_until,'dnd_schedule':dnd_schedule,'thread':thread['id'],'file':attachment['url'],'video':video['url'],'poster':poster,'poster_sha':poster_sha,'video_sha':hashlib.sha256(video_bytes).hexdigest(),'sticker':sticker['id'],'bot_id':bot_id,'bot_token':bot_token,'hook_token':hook_token,'recovery_code':recovery_code,'expired_code':expired_code}))
 PY
+if (( rich_current )); then "$python" tests/ops/rich_backup_restore_probe.py seed; fi
 # Verify actual digest-only storage and real expiry in the disposable origin.
 digest=$("$python" -c 'import hashlib,json,os; print(hashlib.sha256(json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")))["recovery_code"].encode("ascii")).hexdigest())')
 expired_digest=$("$python" -c 'import hashlib,json,os; print(hashlib.sha256(json.load(open(os.path.join(os.environ["QA_PATH"],"fixture.json")))["expired_code"].encode("ascii")).hexdigest())')
@@ -207,6 +223,7 @@ echo 'PASS: DB append-only audit trigger rejects UPDATE, DELETE and TRUNCATE'
 # Preserve a nonempty allowlist in the backup fixture only. The existing
 # API container is started with an empty list; backup stops/starts that
 # same container (does not recreate it). No external recipient is contacted.
+if (( rich_current )); then "$python" tests/ops/rich_backup_restore_probe.py before-backup; fi
 sed -i 's/^OUTGOING_WEBHOOK_ALLOWED_HOSTS=.*/OUTGOING_WEBHOOK_ALLOWED_HOSTS=hooks.example.invalid/' "$qa/$origin.env"
 bash "$origin_install" backup "$qa/backup"
 grep -Fxq 'OUTGOING_WEBHOOK_ALLOWED_HOSTS=hooks.example.invalid' "$qa/backup/installation.env"
@@ -229,7 +246,14 @@ printf 'x' >> "$qa/backup/redis.json"
 if bash install.sh restore "$qa/backup"; then echo 'FAIL: accepted corrupted backup' >&2; exit 1; fi
 [[ ! -e "$MESSENGER_ENV_FILE" ]]
 truncate -s -1 "$qa/backup/redis.json"
-bash install.sh restore "$qa/backup"
+if (( rich_current )); then
+    export QA_RICH_RESTORE_STARTED=$(date +%s)
+    # Even explicitly inherited true flags must be stripped by restore.
+    RICH_V1_WRITE_ENABLED=true TOTP_ENROLLMENT_ENABLED=true bash install.sh restore "$qa/backup"
+    "$python" tests/ops/rich_backup_restore_probe.py restored-early
+else
+    bash install.sh restore "$qa/backup"
+fi
 compose_restored=(docker compose --project-name "$restored" --env-file "$qa/$restored.env" -f "$restored_compose")
 [[ "$("${compose_restored[@]}" exec -T db psql -U messenger -d messenger -Atc 'SHOW server_version_num')" == 190000 ]]
 [[ "$("${compose_restored[@]}" exec -T redis redis-cli INFO server | tr -d '\r' | sed -n 's/^redis_version://p')" == 8.12.2 ]]
@@ -373,3 +397,5 @@ for port in ('ORIGIN_PORT','RESTORED_PORT'):
             assert client.post('/hooks/incoming',headers={'Authorization':'Bearer '+new_hook},json={'event_id':'new','text':'New integration event'}).status_code==201
 print('PASS: consistent backup; restored encrypted history, media, file, thread, mention, search, sticker, profile and settings; old human, backup recovery and machine credentials rejected, outgoing queue cancelled and disabled, fresh keys usable; original remained intact after permitted update or major restore')
 PY
+
+if (( rich_current )); then "$python" tests/ops/rich_backup_restore_probe.py final; fi

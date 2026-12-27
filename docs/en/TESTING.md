@@ -25,6 +25,24 @@ A separate local-only `postgres-baseline` profile measures actual SQL/HTTP read 
 
 GitHub Actions `QA` runs the portable `fast` profile on push/PR with read-only checkout and no server credentials. Schema, explicit ACL classification, stateful, Toxiproxy, k6, coverage, WebKit/Firefox/axe, scanners, actual upgrade from an earlier commit, and targeted mutmut use separate profiles; see [local instructions](../../tests/local/README.md) for pinned tools and reports in `.qa-results/`. Run load tests separately from other heavy checks. Thresholds are local baselines, not a production SLA.
 
+### Rich-v1: separate ON/OFF gates (schema48)
+
+Installation default rich writes OFF. Isolated runner explicitly enables ON for Python `fast`/`extended` (and ordinary rich backend checks) to avoid masking broken routes; `browser` runs full Python ON, then restarts **its own two** API workers OFF for existing Markdown browser `--suite all`; `browser-matrix` OFF. New profiles `rich-browser` ON (`--suite rich`) and `rich-browser-matrix` ON (`QA_RICH_MATRIX=1`, pinned axe-core/libraries) separately test real client. Before browser runner verifies capabilities from **both live** APIs, not merely requested env. Never enable production flag for QA.
+
+```bash
+# pinned local tooling and Node26, one disposable profile at a time
+.venv-local-qa/bin/python -m tests.local.runner fast
+.venv-local-qa/bin/python -m tests.local.runner extended --seed 60
+.venv-local-qa/bin/python -m tests.local.runner browser
+.venv-local-qa/bin/python -m tests.local.runner browser-matrix
+.venv-local-qa/bin/python -m tests.local.runner rich-browser
+.venv-local-qa/bin/python -m tests.local.runner rich-browser-matrix
+```
+
+Rich-v1 gate: shared golden `tests/fixtures/rich_v1.json` (15 valid/34 invalid) canonical/Unicode/bounds/URL/projection/mentions, raw duplicate/size/depth; key/AAD/tamper/swap/projection mismatch/CAS; actual API/WS rich direct/group/thread, style-only/retry/stale/revoke, old routes 409, OFF read/ON/OFF gates, reply/mentions/search/webhook/bot/attachment ACL, pagination/cursors/deleted/tombstones/reordered events and bounded replay/fanout. Verify populated47→48 exact old bytes, old binary refusal, downgrade/trigger, fresh bootstrap and matching-key restore. UI separately: actual Chromium/Firefox/WebKit/mobile emulation, caret/selection/IME/undo/style-only edit/list/code/paste/retry/drafts/attachment/thread/keyboard/axe; physical iOS/Android and real UX separate pilot. Full regression, backup/restore and operator deployment/activation gate mandatory, browser matrix not substitute for physical device or complete restore.
+
+Backend-only synthetic evidence (before combined release gate): frozen backend 309 unit +112 subtests, 77 real message integration, 6 focused rich/upgrade/flag tests, 3 resource/replay/integrity; populated47→48 old bytes unchanged, true old startup refusal, downgrade/partial update refusal, ON/OFF read retained. Actual separate PostgreSQL logical `pg_dump`→`pg_restore` verified exact projection/doc ciphertext, trigger/revision, full preflight and wrong-key refusal, **not** complete selfhost/media backup/restore. Resource fixture: 210 rich docs (191,082 canonical bytes and 256 resolved mentions each), full pagination 100 roots/replies, history/changes/long thread, 20 legacy roots/40 MD messages unchanged; 6 concurrent reads across two API workers 3.129s total, max response 1,794,555 bytes, simultaneous workers RSS peak 355,636 KiB (~347 MiB combined, not whole stack). Small local synthetic bounds/ACL check, not production throughput/SLA. At time of writing combined real browser/full selfhost/physical restore and production not confirmed yet.
+
 ## Structure
 
 ```text

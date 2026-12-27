@@ -62,6 +62,7 @@ Core workflows and owner-prioritized improvements were implemented in verified 0
 | After 1.0 | Optional offline TOTP (RFC 6238) for humans. Separate second-factor recovery codes (not password reset), encrypted TOTP secret, reauthenticated setup/disable, short one-time login ticket without issuing access/refresh before second step, throttling and replay protection, session revocation, private notices and audit. Legacy/v1 equally protected, bots continue separate tokens. Admin enforcement requires separate safe-recovery policy, no covert disable by delegated admins. |
 | After 1.0 / on demand | Server Web Push for a closed tab, currently no notifications when closed. Media quota and basic operational diagnostics already exist. |
 | 1.1.0 — optional visual mode | Shared Markdown editor for chats, threads and inline editing, visual inline styles and links, raw Markdown fallback; desktop/mobile/WebKit browser regression coverage. Code fences and list markers remain visible; undo/redo within the visual mode. Physical devices remain a separate pilot. |
+| 1.3.0 — rich-v1 candidate, separate activation after gate | Schema48, true canonical rich editor/API/WS, separate encrypted doc + server plain projection, existing Markdown preserved. `RICH_V1_WRITE_ENABLED=false` default; full backend/frontend/migration/restore/compatibility gate before release and separate activation. |
 | Research complete; measurement follow-up | [Redis Streams 8.6+](STACK_RESEARCH_1.0.md) idempotent publishing: measure realtime recovery first, then prototype a bounded ID/version-only invalidation channel only when benefit is demonstrated. Do not replace the existing SQL webhook outbox. PostgreSQL remains the source of truth; evaluate ACL, bounded retention/memory, cleanup/replay, outbox consistency, deduplication and load/fault tests. Do not replace current delivery without measured benefit. |
 | Research complete; measurements next | [PostgreSQL 19](STACK_RESEARCH_1.0.md): synthetic REPACK verified, but first measure query plans, bloat and autovacuum. Separate operational runbook; check disk headroom, WAL, locks and load. Do not schedule automatic REPACK without demonstrated need. |
 | Prototype tested; do not adopt | [React 19.3 ViewTransition](STACK_VIEWTRANSITION_1.1.md): a local public panel added 19–21 ms to p95 readiness and an active snapshot persisted during urgent close. Keep existing CSS and immediate switching. Revisit only when a specific UX need and measured benefit exist. |
@@ -77,7 +78,17 @@ Aim for basic work scenarios of Mattermost, not parity with every edition. One o
 - API v1, scoped tokens and webhooks with ACL checks; reliable multi-device operation, clean installation, verified update and backup/restore, docs and agreed license.
 - Full QA, security/performance review and trial use by an actual team. Version number alone is not readiness.
 
-Actual releases listed in [CHANGELOG](../../CHANGELOG.md); product version is frontend/src/release.json, displayed in client and /version.json along with SHA. OpenAPI contract v1 and npm build-package version are independent. 0.9.x consisted of small verified releases; 1.0.0 was approved after the final review. New features remain independently verified releases.
+Actual releases listed in [CHANGELOG](../../CHANGELOG.md); product version is frontend/src/release.json, displayed in client and /version.json along with SHA. OpenAPI contract v1 and npm build-package version are independent. 0.9.x consisted of small verified releases; 1.0.0 was approved after the final review.
+
+### Release policy after 1.2.0
+
+- `1.2.x` (patch): compatible fixes, optimizations and polish. Batch related work, targeting roughly 20–30 related changes rather than releasing every card. This is a guideline, not a hard minimum.
+- `1.x.0` (minor): substantial new functionality, preserving public contract compatibility or providing an appropriate transition. Full rich-text is an example of such a release.
+- `x.0.0` (major): a large product transition or incompatible change to a stable public contract, with explicit impact and migration guidance.
+- Critical bugs and security vulnerabilities may be released separately without waiting for a batch.
+- Verify each task independently; the combined release must pass the full regression, compatibility, security and performance gates, plus migration and restore checks when needed. Only then synchronize the product version, CHANGELOG, tag, artifacts and deployment. Internal commits and verified candidates are not official releases.
+
+Rich-v1 is prepared as separate minor functionality; release and enabling writes follow the corresponding gates. Then profile, security, preferences, sessions, timeline, composer and chat-header polish in sequential verified stages grouped into patch releases.
 
 Reference workflows: [channel types](https://docs.mattermost.com/end-user-guide/collaborate/channel-types), [thread notifications](https://docs.mattermost.com/end-user-guide/preferences/manage-your-thread-reply-notifications), [saved and pinned messages](https://docs.mattermost.com/end-user-guide/collaborate/save-pin-messages), [user management](https://docs.mattermost.com/administration-guide/configure/user-management-configuration-settings).
 

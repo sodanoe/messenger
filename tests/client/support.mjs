@@ -50,7 +50,7 @@ export async function setup(respond, {cryptoApi = crypto,navigatorApi = undefine
   }
   const context = vm.createContext({
     crypto: cryptoApi, navigator:navigatorApi, atob, AbortSignal, FileReader: MockReader,
-    console, Blob, FormData, File, Response, Headers, AbortController, URLSearchParams,
+    console, Blob, FormData, File, Response, Headers, AbortController, URLSearchParams, URL, TextEncoder,
     setTimeout, clearTimeout, setInterval, clearInterval,
     WebSocket: MockSocket,
     window: { location: { origin: 'https://messenger.test' }, addEventListener() {}, removeEventListener() {} },
