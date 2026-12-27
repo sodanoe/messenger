@@ -1,4 +1,5 @@
 """Rich-v1 authorization, lossless editing, sync, projection and compatibility."""
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
@@ -6,6 +7,7 @@ from uuid import uuid4
 import httpx
 import pytest
 
+from app.schemas.ws import server_event_adapter
 from tests.support.api import auth
 from tests.support.realtime import open_device, until_event
 
@@ -57,7 +59,24 @@ def rich_group(client, make_user):
         client.delete(f"/chats/{cid}", headers=auth(owner)).raise_for_status()
 
 
-def test_rich_send_retry_style_cas_acl_sync_and_projection(client, rich_group):
+def exact_event(device, expected, *, message_id=None):
+    """Allow control/presence frames, never overlook another message event."""
+    for _ in range(12):
+        event = json.loads(device.recv(timeout=4))
+        server_event_adapter.validate_python(event)
+        kind = event["type"]
+        if kind == expected:
+            if message_id is not None:
+                key = "id" if kind == "new_message" else "message_id"
+                assert event[key] == message_id, (kind, event[key], message_id)
+            return event
+        assert kind not in {"new_message", "message_edited"}, (
+            "unexpected message event", kind, event.get("id", event.get("message_id")),
+        )
+    raise AssertionError(expected)
+
+
+def test_rich_send_retry_style_cas_acl_sync_and_projection(client, rich_group, redis_client):
     path, owner, peer, outsider = rich_group
     a, b, x = map(auth, (owner, peer, outsider))
     url = path + "/messages"
@@ -69,17 +88,39 @@ def test_rich_send_retry_style_cas_acl_sync_and_projection(client, rich_group):
     body = payload(original)
     assert client.post(rich_url, json=body).status_code == 401
     assert client.post(rich_url, headers=x, json=body).status_code == 403
-    old = client.post(url, headers=a, json={"content": "**Markdown stays**"}).raise_for_status().json()
-    assert "content_format" not in old and "rich_content" not in old
-    cursor = client.get(url, headers=b, params={"mark_read": False}).raise_for_status().json()["sync_cursor"]
+    pending_key = f"ws:pending:{peer['id']}"
+    assert not redis_client.exists(f"ws:online:{peer['id']}", pending_key)
     with httpx.Client(base_url=v1_base(os.getenv("SECOND_BASE_URL") or client.base_url), timeout=10) as other:
+        # The receiver worker's subscriber must finish the old live event
+        # while the peer is still offline. A following owner-only read event
+        # is a real Pub/Sub barrier on that same worker, not a timing sleep.
+        with open_device(other, a) as witness:
+            witness.send("ping:sync")
+            exact_event(witness, "pong")
+            old = client.post(url, headers=a, json={"content": "**Markdown stays**"}).raise_for_status().json()
+            assert "content_format" not in old and "rich_content" not in old
+            live = exact_event(witness, "new_message", message_id=old["id"])
+            assert not live.get("replay") and live["content"] == old["content"]
+            client.post(path + "/read", headers=a, json={"message_id": old["id"]}).raise_for_status()
+            exact_event(witness, "chat_read", message_id=old["id"])
+        assert redis_client.lrange(pending_key, 0, -1) == [str(old["id"])]
+        cursor = client.get(url, headers=b, params={"mark_read": False}).raise_for_status().json()["sync_cursor"]
         with open_device(other, b) as device:
+            # accept() precedes offline drain. Consume and prove the prior
+            # Markdown replay explicitly before testing a new live rich frame.
+            replay = exact_event(device, "new_message", message_id=old["id"])
+            assert replay["replay"] and replay["content"] == old["content"]
+            assert "content_format" not in replay and "rich_content" not in replay and "content_revision" not in replay
+            device.send("ping:sync")
+            exact_event(device, "pong")
+            assert not redis_client.exists(pending_key)
             sent = client.post(rich_url, headers=a, json=body).raise_for_status().json()
             mid, revision = sent["id"], sent["content_revision"]
             assert sent["rich_content"] == original and sent["content"] == "abcd **literal** see"
             assert sent["rich_mentions"] == []
-            event = until_event(device, "new_message")
-            assert event["id"] == mid and event["rich_content"] == original and event["content_revision"] == revision
+            event = exact_event(device, "new_message", message_id=mid)
+            assert not event.get("replay") and event["rich_content"] == original and event["content_revision"] == revision
+            assert event["change_version"] == sent["change_version"]
             assert client.post(rich_url, headers=a, json=body).raise_for_status().json()["deduplicated"]
             assert other.post(rich_url, headers=a, json={**body, "rich_content": styled}).status_code == 409
             assert client.post(url, headers=a, json={"content": sent["content"], "client_id": body["client_id"]}).status_code == 409
@@ -91,10 +132,13 @@ def test_rich_send_retry_style_cas_acl_sync_and_projection(client, rich_group):
             updated = other.put(f"{url}/{mid}/rich", headers=a, json=edit(styled, revision)).raise_for_status().json()
             assert updated["content"] == sent["content"] and updated["rich_content"] == styled
             assert updated["content_revision"] != revision and updated["change_version"] > sent["change_version"]
-            event = until_event(device, "message_edited")
+            event = exact_event(device, "message_edited", message_id=mid)
             assert event["rich_content"] == styled and event["content_revision"] == updated["content_revision"]
+            assert event["change_version"] == updated["change_version"]
             assert client.put(f"{url}/{mid}/rich", headers=a, json=edit(original, revision)).status_code == 409
             assert client.post(rich_url, headers=a, json=body).status_code == 409
+            device.send("ping:sync")
+            exact_event(device, "pong")
     history = client.get(url, headers=b, params={"mark_read": False}).raise_for_status().json()["messages"]
     assert history[0]["rich_content"] == styled and history[0]["content_revision"] == updated["content_revision"]
     assert "content_format" not in history[1] and history[1]["content"] == "**Markdown stays**"
