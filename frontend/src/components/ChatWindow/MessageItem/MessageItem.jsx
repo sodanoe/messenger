@@ -191,6 +191,17 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
 
   const mediaOnly = Boolean(message.media_url) && !message.attachment && !message.content && !replyTo;
 
+  const deliveryStatus=isMe&&currentChat?.type==='direct'?<span data-read={read} role="img"
+    aria-label={tr(read?"Прочитано":"Отправлено")} title={tr(read?"Прочитано":"Отправлено")} className={`${styles.status} ${read?styles.read:''}`}>
+    {read?'✓✓':'✓'}
+  </span>:null;
+  const textContent=!(editing&&canEditContent)&&message.content&&<div className={styles.text}>
+    {isFormattedMessage(message)?<RichMessageContent {...{message,query,selected,customEmojis}} emojiClass={styles.inlineEmoji} mentionClass={styles.mention}/>:splitCodeBlocks(message.content).map((seg,i)=>
+      seg.type==='code'?<CodeBlock key={i} lang={seg.lang} code={seg.content} query={query} selected={selected}/>:
+        <Fragment key={i}>{formatContent(seg.content)}</Fragment>,
+    )}
+  </div>;
+
   return (
     <>
       <div
@@ -246,25 +257,12 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                 </div>
               )}
 
-              {editing && canEditContent ? <InlineMessageEditor key={message.id} chatId={currentChat.id} message={message} onSave={saveEdit} onCancel={()=>setEditing(false)} /> : message.content && (
-                <div className={styles.text}>
-                  {isFormattedMessage(message)?<RichMessageContent {...{message,query,selected,customEmojis}} emojiClass={styles.inlineEmoji} mentionClass={styles.mention}/>:splitCodeBlocks(message.content).map((seg, i) =>
-                    seg.type === 'code' ? (
-                      <CodeBlock key={i} lang={seg.lang} code={seg.content} query={query} selected={selected} />
-                    ) : (
-                      <Fragment key={i}>{formatContent(seg.content)}</Fragment>
-                    ),
-                  )}
-                </div>
-              )}
-
-              <div className={styles.meta}>
-                {isMe && currentChat?.type === 'direct' && (
-                  <span data-read={read} title={read ? tr("Прочитано") : tr("Отправлено")} className={`${styles.status} ${read ? styles.read : ''}`}>
-                    {read ? '✓✓' : '✓'}
-                  </span>
-                )}
-              </div>
+              {editing && canEditContent ? <>
+                <InlineMessageEditor key={message.id} chatId={currentChat.id} message={message} onSave={saveEdit} onCancel={()=>setEditing(false)} />
+                {deliveryStatus&&<div className={styles.meta}>{deliveryStatus}</div>}
+              </> : textContent ? (
+                deliveryStatus?<div className={styles.textWithStatus}>{textContent}{deliveryStatus}</div>:textContent
+              ) : deliveryStatus&&<div className={styles.meta}>{deliveryStatus}</div>}
             </div>
 
           </div>

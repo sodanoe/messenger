@@ -1,5 +1,5 @@
 import { tr, useLanguage } from '../../i18n';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import brand from '../../branding.json';
 import { useSidebarBadges } from '../../hooks/useSidebarBadges';
 import { readAppearance, applyAppearance } from '../../utils/appearance';
@@ -23,6 +23,7 @@ import ThreadInbox from './ThreadInbox';
 import SavedInbox from './SavedInbox';
 import SearchPanel from './SearchPanel';
 import ProfilePanel from './ProfilePanel';
+import { ChevronLeft } from './SidebarIcons';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
 import toast from 'react-hot-toast';
@@ -42,7 +43,13 @@ const FILTERS = [
   ['channel', 'Каналы'], ['group', 'Группы'], ['archive', 'Архив'],
 ];
 const QUICK_SCREENS = ['chats','mentions','threads','saved'];
-const PROFILE_SCREENS = ['profile','editProfile','settings','privacy','about','sessions'];
+const PROFILE_TITLES = {
+  editProfile:'Редактировать профиль', settings:'Настройки', privacy:'Безопасность',
+  about:'О приложении', sessions:'Активные сеансы', password:'Изменить пароль',
+};
+const PROFILE_SCREENS = ['profile',...Object.keys(PROFILE_TITLES)];
+const isProfileChild=screen=>Object.hasOwn(PROFILE_TITLES,screen);
+const profileParent=screen=>(screen==='sessions'||screen==='password')?'privacy':isProfileChild(screen)?'profile':'chats';
 
 function FilterIcon() {
   return <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinejoin="round"><path d="M4 5h16l-6 7v5l-4 2v-7z"/></svg>;
@@ -59,6 +66,9 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
   const { setChats, setCurrentChat } = useAppStore.getState();
 
   const [screen, setScreen] = useState('chats');
+  const sidebarRef=useRef(null);
+  const previousScreen=useRef(screen);
+  const profileScroll=useRef(new Map());
   const [filter, setFilter] = useState('all');
   const [menu,setMenu] = useState(null);
   const groupAction = useRef(null);
@@ -89,11 +99,70 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
 
   useEffect(() => {
     function onKey(e) {
-      if (e.key === 'Escape' && screen !== 'chats') setScreen('chats');
+      if(e.key!=='Escape'||e.defaultPrevented||e.isComposing||screen==='chats')return;
+      // ProfileFrame consumes its own Escape before document listeners. If
+      // focus has fallen to the page body, still go back exactly one level.
+      if(PROFILE_SCREENS.includes(screen)){
+        if((e.target===document.body||e.target===document.documentElement)&&
+          !document.querySelector('[aria-modal="true"]')){
+          e.preventDefault();
+          setScreen(profileParent(screen));
+        }
+        return;
+      }
+      setScreen('chats');
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [screen]);
+
+  useLayoutEffect(()=>{
+    const previous=previousScreen.current;
+    previousScreen.current=screen;
+    if(previous===screen)return;
+    const sidebar=sidebarRef.current;
+    if(!sidebar||!sidebar.getClientRects().length)return;
+    const returning=PROFILE_SCREENS.includes(screen)&&profileParent(previous)===screen;
+    if(returning){
+      const content=sidebar.querySelector('[data-profile-content]');
+      const scroll=profileScroll.current.get(screen)||0;
+      if(content)content.scrollTop=scroll;
+      const opener=sidebar.querySelector(`[data-profile-section="${previous}"]`);
+      // Return the exact originating menu row (including Security → Sessions).
+      if(opener)opener.focus();
+      else sidebar.querySelector('[data-profile-back],[data-profile-menu]')?.focus({preventScroll:true});
+      // Security is remounted (including credential inputs) on return. Its
+      // lazy sections initially have less height, so scrollTop may clamp.
+      // Restore once they settle, unless the user has started interacting.
+      if(screen==='privacy'&&content&&scroll>0){
+        const pending=()=>content.querySelector('[data-profile-deferred],[aria-busy="true"]');
+        if(pending()){
+          content.dataset.profileRestoring='';
+          const events=['wheel','touchstart','pointerdown','keydown'];
+          const observer=new MutationObserver(restore);
+          const timeout=setTimeout(cancel,10000);
+          function cancel(){
+            observer.disconnect();clearTimeout(timeout);
+            delete content.dataset.profileRestoring;
+            events.forEach(event=>sidebar.removeEventListener(event,cancel,true));
+          }
+          function restore(){
+            content.scrollTop=scroll;
+            if(!pending())cancel();
+          }
+          events.forEach(event=>sidebar.addEventListener(event,cancel,{capture:true,passive:true}));
+          observer.observe(content,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-busy']});
+          return cancel;
+        }
+      }
+    }else if(isProfileChild(screen)){
+      sidebar.querySelector('[data-profile-back]')?.focus({preventScroll:true});
+    }else if(screen==='profile'){
+      sidebar.querySelector('[data-profile-menu]')?.focus({preventScroll:true});
+    }else if(screen==='chats'&&PROFILE_SCREENS.includes(previous)){
+      sidebar.querySelector('[data-profile-menu]')?.focus({preventScroll:true});
+    }
+  },[screen]);
 
   useEffect(()=>{applyAppearance({theme,accent});},[theme,accent]);
 
@@ -166,6 +235,10 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
   }
 
   function navigate(next) {
+    if(PROFILE_SCREENS.includes(screen)&&isProfileChild(next)&&profileParent(next)===screen){
+      profileScroll.current.set(screen,sidebarRef.current?.querySelector('[data-profile-content]')?.scrollTop||0);
+    }
+    if(!PROFILE_SCREENS.includes(next))profileScroll.current.clear();
     setMenu(null);
     setScreen(next);
   }
@@ -210,17 +283,24 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
   // ─── Хедер ───────────────────────────────────────────────
   function renderHeader() {
     const profile=PROFILE_SCREENS.includes(screen);
+    const child=isProfileChild(screen);
     const quick=QUICK_SCREENS.includes(screen);
+    const title=child?tr(PROFILE_TITLES[screen]):null;
+    const backTarget=profileParent(screen);
     return (
-      <div className={`${styles.header} ${quick?styles.compactHeader:''}`}>
-        <span className={styles.title}>{profile?tr('Профиль'):brand.name}</span>
-        <button
+      <div className={`${styles.header} ${quick?styles.compactHeader:''} ${child?styles.profileHeader:''}`} data-profile-header={profile||undefined}>
+        {child?<button type="button" className={styles.subHeader} data-profile-back="" onClick={()=>navigate(backTarget)}
+          aria-label={`${title} — ${tr(backTarget==='privacy'?'Назад к безопасности':'Назад к профилю')}`} title={title}>
+          <span className={styles.subHeaderBack} aria-hidden="true"><ChevronLeft /></span>
+          <span className={styles.subHeaderTitle}>{title}</span>
+        </button>:<span className={styles.title}>{profile?tr('Профиль'):brand.name}</span>}
+        {!child&&<button
           className={`${styles.searchBtn} ${screen === 'search' ? styles.active : ''}`}
           onClick={() => navigate('search')}
           title={tr("Поиск")}
         >
           <SearchIcon />
-        </button>
+        </button>}
         {quick && <>
           <button type="button" className={`${styles.searchBtn} ${filter!=='all'?styles.activeFilter:''}`}
             title={tr('Фильтр чатов')} aria-label={tr('Фильтр чатов')} aria-haspopup="dialog"
@@ -230,7 +310,7 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
             aria-haspopup="dialog" aria-expanded={menu?.kind==='create'} onClick={event=>openMenu(event,'create')}><PlusIcon/></button>
         </>}
         <button
-          className={`${styles.myAvatarBtn} ${['profile', 'editProfile', 'settings', 'privacy', 'about', 'sessions'].includes(screen) ? styles.active : ''}`}
+          className={`${styles.myAvatarBtn} ${profile ? styles.active : ''}`}
           onClick={() => navigate(profile ? 'chats' : 'profile')}
           title={tr("Профиль")} data-profile-menu=""
         >
@@ -244,7 +324,7 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
 
   // ─── Экраны ──────────────────────────────────────────────
   if (QUICK_SCREENS.includes(screen)) {
-    return <aside className={`${styles.sidebar} sidebar`}>
+    return <aside ref={sidebarRef} className={`${styles.sidebar} sidebar`}>
       {renderHeader()}
       <QuickNavigation screen={screen} onSelect={navigate} badges={badges}/>
       {screen==='chats' && <div className={styles.chatListContainer}>
@@ -270,5 +350,5 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
     return <SearchPanel onClose={() => setScreen('chats')} onOpenChat={openChatFromDirectory} />;
   }
 
-  return <ProfilePanel screen={screen} setScreen={setScreen} theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} header={renderHeader()} onOpenAdmin={onOpenAdmin} />;
+  return <ProfilePanel screen={screen} setScreen={navigate} onBack={()=>navigate(profileParent(screen))} sidebarRef={sidebarRef} theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} header={renderHeader()} onOpenAdmin={onOpenAdmin} />;
 }

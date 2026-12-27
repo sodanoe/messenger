@@ -58,7 +58,7 @@ export default function ActionMenu({ title, actions, onClose, compact = false, p
     className={compact ? styles.sheet : styles.popover}
     style={compact ? undefined : {
       top: `clamp(calc(var(--app-top) + 8px), ${position.top}px, calc(var(--app-top) + var(--app-height) - 48px))`,
-      left: position.left,
+      ...(position.right==null?{left:position.left}:{right:position.right}),
     }}
     onTouchStart={event => event.stopPropagation()} onTouchEnd={event => event.stopPropagation()}>
     {compact && <div className={styles.heading}>

@@ -35,8 +35,8 @@ export default function BlockedUsersPanel() {
     }
   }
 
-  return <section className={styles.blockedUsers} aria-label={tr('Заблокированные пользователи')} aria-busy={!result}>
-    <h3 className={styles.fieldLabel}>{tr('Заблокированные пользователи')}</h3>
+  return <section className={`${styles.blockedUsers} ${styles.securitySection}`} data-security-part="blocked" aria-label={tr('Заблокированные пользователи')} aria-busy={!result}>
+    <h3 className={styles.securitySectionTitle}>{tr('Заблокированные пользователи')}</h3>
     {!result && <p role="status">{tr('Загрузка…')}</p>}
     {result?.error && <p role="alert">{tr('Не удалось загрузить список блокировок')} <button type="button" onClick={() => setRetry(value => value + 1)}>{tr('Повторить')}</button></p>}
     {result?.users?.length === 0 && <p>{tr('Нет заблокированных пользователей')}</p>}

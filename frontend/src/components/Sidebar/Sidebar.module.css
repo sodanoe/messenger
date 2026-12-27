@@ -856,7 +856,6 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
 .privacyToggle:disabled { opacity:.6; cursor:default; }
 .privacyToggle:focus-visible { outline:2px solid var(--accent); }
 
-.scheduleActions { flex-wrap:wrap; }
 .permissionBtn { background:var(--bg2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 12px; font:inherit; cursor:pointer; flex-shrink:0; }
 .permissionState { color:var(--work-secondary); font-size:12px; text-align:right; }
 
@@ -912,12 +911,13 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
 .themeCircle[data-theme-choice='light']{background:#fff;border:1px solid var(--border)}
 .themeCircle[data-theme-choice='dark']{background:#111;border:1px solid var(--border)}
 .themeCircle.selected{outline:2px solid var(--accent);outline-offset:2px}
-.accentGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.accentOption{display:flex;align-items:center;gap:7px;min-width:0;min-height:44px;padding:5px 7px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;text-align:left;cursor:pointer}
-.accentOption span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.accentGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.accentOption{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:76px;padding:7px 2px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;text-align:center;cursor:pointer}
+.accentOption span:last-child{min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.2}
 .accentOption[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-muted)}
 .accentOption:hover{background:var(--bg3)}.accentOption:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.accentSwatch{width:24px;height:24px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:var(--swatch-light);color:#fff;font-size:13px;font-weight:700}
+.accentSwatch{width:34px;height:34px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:var(--swatch-light);color:#fff;font-size:18px;font-weight:700}
+.accentOption[aria-pressed=true] .accentSwatch{outline:2px solid var(--accent);outline-offset:2px}
 [data-theme='dark'] .accentSwatch{background:var(--swatch-dark);color:#11151c}
 @media (prefers-color-scheme:dark){:root:not([data-theme]) .accentSwatch{background:var(--swatch-dark);color:#11151c}}
 
@@ -927,3 +927,208 @@ button.menuRow:focus-visible,button.subHeader:focus-visible,button.themeOption:f
 .accentOption { border-radius: var(--radius-control); font-size: var(--font-caption); }
 .compactHeader .searchBtn { border-radius: var(--radius-control); }
 .compactHeader .activeFilter { background: var(--state-selected); }
+
+/* Profile navigation owns one fixed header and one scrolling content pane.
+   Keep the existing subHeader class/name contract for keyboard/voice control. */
+.profileHeader {
+  border-bottom: 1px solid var(--border);
+}
+.profileHeader button.subHeader {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  gap: 8px;
+  border-radius: 6px;
+}
+.profileHeader .subHeaderBack {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  color: var(--text2);
+}
+.profileHeader .subHeaderTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+.profileContent {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  /* Keep focus and the restored scroll position independent of animations. */
+  animation: none;
+}
+.profileContent .subContent {
+  flex: none;
+  min-width: 0;
+  overflow: visible;
+}
+.profileContent > * {
+  flex-shrink: 0;
+}
+
+button.profileCard {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+button.profileCard:hover { background: var(--bg3); }
+button.profileCard:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.profileCard .profileName, .profileCard .profileUsername {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.profileEditAction {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.profileEditAction > span { display: grid; place-items: center; }
+.profilePhotoEditor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 8px;
+  color: var(--text2);
+}
+.profilePhotoWrap { position: relative; width: 96px; height: 96px; }
+.editAvatar {
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  font-size: 32px;
+  font-weight: 700;
+  color: #fff;
+}
+.profileCamera {
+  position: absolute;
+  right: -8px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--bg);
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+}
+.profileCamera:hover:not(:disabled) { background: var(--accent-hover); }
+.profileCamera:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.profileCamera:disabled, [data-profile-screen="editProfile"] .saveBtn:disabled { opacity: .5; cursor: default; }
+[data-profile-screen="editProfile"] .saveBtn:disabled:hover { background: var(--accent); }
+button.securityNavRow {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+/* Security has one consistent list of labelled sections. The sensitive
+   password form is a separate, mounted-only child of the fixed profile header. */
+.securitySection {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 10px;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+.securitySection:last-child { padding-bottom: 0; border-bottom: 0; }
+.securitySectionTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.securitySubSection {
+  padding-top: 12px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.securitySection .privacyToggle { margin-bottom: 0; }
+.blockedUsers.securitySection { border-top: 0; }
+.securityNavRow .menuRowBody > span { display: block; }
+.passwordChangeForm .passwordWrap .fieldInput {
+  min-height: 46px;
+  padding-right: 50px;
+}
+.passwordChangeForm .eyeBtn {
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+}
+.passwordChangeForm .eyeBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.passwordChangeForm .eyeBtn:disabled, .passwordChangeForm .saveBtn:disabled { opacity: .5; cursor: default; }
+.passwordChangeForm .saveBtn:disabled:hover { background: var(--accent); }
+.passwordError {
+  margin: 0;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.securitySection .saveBtn:disabled, .securitySection .permissionBtn:disabled {
+  opacity: .5;
+  cursor: default;
+}
+.securitySection .saveBtn:disabled:hover { background: var(--accent); }
+
+.profileContent[data-profile-restoring] { overflow-anchor: none; }
+
+
+/* Settings are a single vertical reading order; labels never compete with the
+   controls for horizontal space on narrow profile panes. */
+.settingsForm .fieldGroup { min-width: 0; gap: 8px; }
+.settingsForm .fieldHint, .settingsForm .permissionState { overflow-wrap: anywhere; line-height: 1.4; }
+.settingsForm .permissionState { text-align: left; }
+.settingField { display:flex; flex-direction:column; gap:5px; min-width:0; padding:4px 0; }
+.settingField .settingLabel { flex:none; }
+.settingsForm .language { box-sizing:border-box; width:100%; min-height:44px; flex:none; cursor:auto; }
+.settingsForm select.language { cursor:pointer; }
+.settingsForm .language:focus-visible, .settingsForm .permissionBtn:focus-visible,
+.settingsForm .saveBtn:focus-visible, .scheduleSwitch:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.settingsForm .permissionBtn { min-height:44px; white-space:normal; overflow-wrap:anywhere; }
+.settingsForm .permissionBtn:disabled, .settingsForm .saveBtn:disabled { opacity:.6; cursor:default; }
+.settingsForm .saveBtn:disabled:hover { background:var(--accent); }
+.scheduleSettings { display:flex; flex-direction:column; min-width:0; gap:8px; border-block:1px solid var(--border); padding-block:12px; }
+.scheduleSwitch { min-height:48px; display:flex; align-items:center; justify-content:space-between; gap:12px;
+  width:100%; text-align:left; color:var(--text); background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius-control);
+  padding:10px 12px; font:inherit; font-weight:600; cursor:pointer; }
+.scheduleSwitch:disabled { opacity:.6; cursor:default; }
+.scheduleSwitch > span:first-child { min-width:0; overflow-wrap:anywhere; }
+.scheduleSwitch .toggle { pointer-events:none; }
+.timeLabel { display:flex; align-items:baseline; gap:6px; justify-content:space-between; }
+.timeReadback { color:var(--text2); font-size:var(--font-caption); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.settingsForm input[type="time"] { color-scheme:light; }
+[data-theme="dark"] .settingsForm input[type="time"] { color-scheme:dark; }
+@media (prefers-color-scheme:dark) { :root:not([data-theme]) .settingsForm input[type="time"] { color-scheme:dark; } }
+.scheduleActions { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.scheduleError { color:var(--text); background:var(--bg2); padding:8px; border:1px solid var(--border); border-radius:var(--radius-control); font-size:var(--font-caption); overflow-wrap:anywhere; }

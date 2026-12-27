@@ -1,4 +1,4 @@
-import { tr } from '../../../i18n';
+import { tr, useLanguage } from '../../../i18n';
 import { isComposerFocused } from '../../../utils/composerInput';
 import styles from './FormattingToolbar.module.css';
 
@@ -35,11 +35,14 @@ export function FormattingToggle({ format }) {
 }
 
 export default function FormattingToolbar({ format,mode }) {
+  const modeLabel=tr(mode?.rich?'Markdown':mode?.richEnabled?'Визуальный редактор':'Визуальный режим');
+  const language=useLanguage();
+  const shortLabel=mode?.rich?'Markdown':language==='en'&&mode?.richEnabled?'Rich text':tr('Визуальный');
   return <div id={format.id} className={styles.toolbar} role="group" aria-label={tr('Панель форматирования')} hidden={!format.open}>
-    {mode && <button type="button" className={styles.action} data-visual-toggle=""
-      aria-pressed={mode.rich?undefined:mode.visual} aria-busy={mode.loading} title={tr(mode.rich||mode.richEnabled?'Визуальный редактор':'Визуальный режим')} disabled={format.disabled || mode.loading || mode.fixed}
+    {mode && !mode.fixed && <button type="button" className={styles.action} data-visual-toggle=""
+      aria-pressed={mode.rich?undefined:mode.visual} aria-busy={mode.loading} aria-label={modeLabel} title={modeLabel} disabled={format.disabled || mode.loading}
       onPointerDown={event=>{if(isComposerFocused(format.inputRef.current))event.preventDefault();}}
-      onClick={mode.toggle}>{tr(mode.rich?'Markdown':mode.richEnabled?'Визуальный редактор':'Визуальный режим')}</button>}
+      onClick={mode.toggle}>{shortLabel}</button>}
     {ACTIONS.map(([action,label,icon,shortcut]) => {const state=format.state?.(action);return <button key={action} type="button" data-format-action={action}
       className={`${styles.action} ${styles[action] || ''}`} title={tr(label)} aria-label={tr(label)}
       aria-keyshortcuts={shortcut} aria-pressed={state?(state.mixed?'mixed':state.active):undefined} disabled={format.disabled||state?.enabled===false}

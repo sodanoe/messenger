@@ -184,25 +184,13 @@
   border-radius: 0;
 }
 
-/* ─── Мета (время + статус) ─── */
-.meta {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-1);
-  position: absolute;
-  top: -23px;
-  right: 66px;
-  margin: 0;
-  min-height: 23px;
-  z-index: 2;
-}
-.meta:empty { display: none; }
-
-.status { font-size: 11px; opacity: 0.7; }
-
-/* Прочитано — голубые галочки */
-.status.read        { color: var(--accent-soft); opacity: 1; }
+/* The receipt is alongside its own message, not an absolute control at the
+   far edge. Keep it outside selectable/rendered message content. */
+.meta { display:flex; align-items:center; justify-content:flex-start; margin-top:2px; }
+.status { flex:none; font-size:11px; line-height:1.45; color:var(--work-secondary); user-select:none; white-space:nowrap; }
+.status.read { color:var(--accent); }
+.textWithStatus { display:flex; align-items:flex-end; gap:6px; min-width:0; max-inline-size:min(100%, var(--prose-width)); }
+.textWithStatus .text { flex:0 1 auto; min-width:0; max-inline-size:100%; }
 /* ─── Текст ─── */
 .text { white-space: pre-wrap; }
 
@@ -397,7 +385,6 @@
   padding-top: 2px;
   padding-bottom: 2px;
 }
-:global(:root) .row[data-sender-group-start="false"] .meta,
 :global(:root) .row[data-sender-group-start="false"] .replyBtn,
 :global(:root) .row[data-sender-group-start="false"] .reactBtn {
   top: 0;
@@ -412,13 +399,10 @@
   .workspaceSender { padding-right: 0; }
   :global(:root) .row { gap: 6px; padding: 5px 0; }
   :global(:root) .row[data-sender-group-start="false"] .bubbleRow { padding-bottom: 0; }
-  :global(:root) .row[data-sender-group-start="false"] .meta { top: 0; bottom: auto; }
   .compactActions { flex: 0 0 36px; width: 36px; min-height: 36px; margin-top: -3px;
     background: none; color: var(--work-secondary); border: 0; border-radius:var(--radius-control); font-size: 21px; cursor: pointer; }
   .compactActions:focus-visible { outline: 2px solid var(--accent); }
   .threadBtn { min-height: 32px; padding: 4px 8px; font-size: var(--font-caption); font-weight: 600; background: var(--bg2); }
-  .meta { position: static; justify-content: flex-end; min-height: 0; }
-  .meta:empty { display: none; }
 }
 @media (max-width: 767px) {
   .compactActions { -webkit-tap-highlight-color: transparent; }
@@ -444,19 +428,19 @@
   --message-fill: var(--message-band);
   margin: 0;
   border-radius: 0;
-  padding: var(--space-2) var(--space-6);
+  padding: var(--space-2) var(--space-6) var(--space-1);
   gap: var(--space-2);
   background: var(--message-fill);
 }
 :global(:root) .row[data-own="true"] { --message-band: var(--message-own); }
 :global(:root) .row[data-mentioned="true"] {
-  --message-fill: color-mix(in srgb, var(--message-band) 88%, var(--accent) 12%);
-  box-shadow: inset 3px 0 var(--accent);
+  --message-fill: color-mix(in srgb, var(--message-band), var(--accent) var(--message-mention-strength));
+  box-shadow: inset 3px 0 var(--message-mention-edge);
 }
 :global(:root) .row[data-sender-group-start="false"] { margin: 0; padding-block: var(--space-1); }
 :global(:root) .row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 :global(:root) .row:hover, :global(:root) .row:focus-visible, :global(:root) .row:has(:focus-visible), :global(:root) .row[data-time-visible="true"] {
-  background: color-mix(in srgb, var(--message-fill) 93%, var(--text) 7%);
+  background: color-mix(in srgb, var(--message-fill), var(--text) var(--message-hover-strength));
 }
 :global(:root) .row.highlight { background: var(--accent-muted); }
 .continuationTime { opacity: 0; }
@@ -464,7 +448,6 @@
 .row[data-time-visible="true"] .continuationTime { opacity: 1; }
 .workspaceSender { padding-right: var(--space-6); }
 :global(:root) .row[data-sender-group-start="false"] .bubble { padding-right: 0; }
-.meta { right: 0; }
 .actionRail {
   position: absolute;
   left: 72px;

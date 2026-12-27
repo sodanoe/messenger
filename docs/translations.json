@@ -92,7 +92,7 @@
   {
     "ru": "docs/TOTP_BACKEND.md",
     "en": "docs/en/TOTP_BACKEND.md",
-    "ru_sha256": "985429b57aadbe03f1f64b412ebf7731c87abb8327d44a5a6939cd809e21d529",
-    "en_sha256": "447b09bf6bc8640851efafb0d4eb4362d2ea71768b3e274d71c4bb10ea3ca08f"
+    "ru_sha256": "f28ccdea978abc6150860b780c2f0c6bce1178a43899784a0ee25ba72f02a659",
+    "en_sha256": "458f3e8a0e0f49213841c1d371e9e88e9292e56729ba00967b273264ddb3c57d"
   }
 ]

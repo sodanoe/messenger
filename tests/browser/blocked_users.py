@@ -3,7 +3,7 @@ import os
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import cleanup_users, sign_in, open_privacy
+from tests.browser.support import chat_action, cleanup_users, sign_in, open_privacy
 from tests.browser.support import account, call
 
 
@@ -28,7 +28,7 @@ def main():
                 # First device blocks from the conversation; second can unblock
                 # even users who have no conversation. Both lists update live.
                 first.locator("aside").get_by_text(bob, exact=True).click()
-                first.get_by_title("Профиль пользователя").click()
+                chat_action(first, "Профиль пользователя").click()
                 first.once("dialog", lambda dialog: dialog.accept())
                 first.get_by_role("button", name="Заблокировать", exact=True).click()
                 expect(first.get_by_role("button", name="Разблокировать", exact=True)).to_be_visible()

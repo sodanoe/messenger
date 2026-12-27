@@ -45,3 +45,9 @@
 .action[data-visual-toggle] { font-size: 13px; }
 
 .action[aria-pressed='mixed'] {color:var(--text);background:var(--bg3);box-shadow:inset 0 -2px 0 var(--accent);}
+.action[data-visual-toggle] {
+  border: 1px solid var(--border);
+  margin-inline-end: var(--space-1);
+  font-size: var(--font-caption);
+  font-weight: 650;
+}

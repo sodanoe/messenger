@@ -13,10 +13,10 @@ SMOKE = ("smoke",)
 RICH = ("rich_composer",)
 REGRESSION = (
     "smoke", "interface", "attachments", "blocked_users", "channels",
-    "chat_archive", "chat_favorites", "conversation_metadata",
+    "chat_archive", "chat_favorites", "chat_polish", "conversation_metadata",
     "direct_visibility", "emoji_acl", "reaction_picker", "group_roles", "independent_blocks",
     "manual_unread", "mentions", "refactor", "search", "threads", "thread_follows",
-    "user_directory", "workspace_style", "sidebar_compact", "appearance_accents", "visual_density", "unified_composer", "inline_video", "inline_editing", "message_groups", "video_posters", "build_update", "about", "branding", "lazy_panels", "mobile_viewport", "message_permalink", "last_seen", "saved_messages", "pinned_messages", "chat_files", "search_filters", "draft_persistence", "notification_preferences", "temporary_dnd", "scheduled_dnd", "message_markup", "composer_formatting", "visual_composer", "composer_caret", "notification_links", "admin_invites", "password_recovery", "totp", "admin_workspace", "storage_admin", "media_diagnostics", "media_maintenance", "admin_users", "active_sessions", "server_roles", "bot_management", "incoming_webhooks", "outgoing_webhooks", "message_rate_limit",
+    "user_directory", "workspace_style", "sidebar_compact", "appearance_accents", "visual_density", "unified_composer", "inline_video", "inline_editing", "message_groups", "video_posters", "video_layout", "build_update", "about", "profile_navigation", "profile_editor", "security_profile", "settings_polish", "sessions_about_polish", "branding", "lazy_panels", "mobile_viewport", "message_permalink", "last_seen", "saved_messages", "pinned_messages", "chat_files", "search_filters", "draft_persistence", "notification_preferences", "temporary_dnd", "scheduled_dnd", "message_markup", "composer_formatting", "visual_composer", "composer_caret", "notification_links", "admin_invites", "password_recovery", "totp", "admin_workspace", "storage_admin", "media_diagnostics", "media_maintenance", "admin_users", "active_sessions", "server_roles", "bot_management", "incoming_webhooks", "outgoing_webhooks", "message_rate_limit",
 )
 SUITES = {
     "smoke": SMOKE,

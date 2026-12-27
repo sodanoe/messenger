@@ -53,8 +53,8 @@ def main():
                 assert not any("PersonalRecoveryPanel-" in url for url in resources(page))
                 page.get_by_title("Профиль",exact=True).click()
                 with page.expect_response("**/assets/PersonalRecoveryPanel-*.js"):
-                    page.get_by_role("button",name="Конфиденциальность Пароль и блокировки").click()
-                expect(page.get_by_role("region",name="Резервные коды восстановления")).to_be_visible()
+                    page.get_by_role("button",name="Безопасность Пароль, сеансы и блокировки").click()
+                expect(page.get_by_role("region",name="Коды восстановления пароля")).to_be_visible()
                 assert not errors, errors
                 page.close()
 

@@ -11,7 +11,7 @@ export default function useTotpStepUp(active=true) {
   const key=sessionVersion+':'+reload;
   const status=snapshot?.key===key?snapshot.status:null;
   useEffect(()=>{
-    const refresh=()=>{setReload(v=>v+1);setCode('');};
+    const refresh=()=>{setReload(v=>v+1);setCode('');setMethod('totp');};
     window.addEventListener('msng:totp-security-updated',refresh);
     return()=>window.removeEventListener('msng:totp-security-updated',refresh);
   },[]);
@@ -23,11 +23,11 @@ export default function useTotpStepUp(active=true) {
     }).catch(error=>{
       if (!controller.signal.aborted) setSnapshot({key,status:error.status===404 ? false : 'error'});
     });
-    return ()=>{controller.abort();setCode('');};
+    return ()=>{controller.abort();setCode('');setMethod('totp');};
   }, [active,key]);
   const clear=()=>setCode('');
   return {status, method, code, setMethod:value=>{setMethod(value);clear();},setCode,clear,
-    reload:()=>{setSnapshot(null);setReload(v=>v+1);clear();},
+    reload:()=>{setSnapshot(null);setReload(v=>v+1);setMethod('totp');clear();},
     ready:status===false || (status===true && factorReady(method,code)),
     body:()=>stepUpBody(status===true,method,code)};
 }

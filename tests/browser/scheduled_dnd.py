@@ -34,6 +34,7 @@ def main():
                 settings(second)
                 now=datetime.now(timezone.utc)
                 current=now.hour*60+now.minute
+                first.get_by_role("switch",name="Тихие часы каждый день",exact=True).click()
                 first.get_by_label("Начало тихих часов",exact=True).fill(minutes(current-60))
                 first.get_by_label("Конец тихих часов",exact=True).fill(minutes(current+60))
                 first.get_by_label("Часовой пояс",exact=True).fill("UTC")
@@ -53,6 +54,9 @@ def main():
                 second.set_viewport_size({"width":390,"height":844})
                 settings(second)
                 expect(second.get_by_label("Часовой пояс",exact=True)).to_have_value("UTC")
+                second.get_by_role("switch",name="Тихие часы каждый день",exact=True).click()
+                # Draft toggle alone cannot disable the stored schedule.
+                assert call("/users/me/dnd",a,"GET")["dnd_schedule"] is not None
                 second.get_by_role("button",name="Отключить расписание",exact=True).click()
                 expect(second.get_by_text("Расписание выключено",exact=True)).to_be_visible()
                 settings(first)

@@ -4,12 +4,12 @@ import uuid
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import cleanup_users, sign_in
+from tests.browser.support import chat_action, cleanup_users, sign_in
 from tests.browser.support import account, api, call
 
 
 def members(page):
-    page.get_by_title("Профиль группы", exact=True).click()
+    chat_action(page, "Профиль группы").click()
     page.get_by_text("Участники", exact=True).click()
 
 

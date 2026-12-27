@@ -48,7 +48,7 @@ def sign_in(browser, username, errors):
 
 def open_privacy(page):
     page.get_by_title("Профиль", exact=True).click()
-    page.get_by_role("button", name="Конфиденциальность").click()
+    page.get_by_role("button", name="Безопасность").click()
     return page.get_by_role("region", name="Заблокированные пользователи")
 
 
@@ -81,11 +81,20 @@ def assert_bounded_history_window(box):
 
 
 def chat_action(page, name):
-    """Same action on wide header or through the narrow phone sheet."""
-    if page.evaluate("matchMedia('(max-width: 767px)').matches"):
+    """Use one conversation action in the compact header or its shared menu."""
+    if name in ("Закреплённые сообщения", "Поиск по сообщениям", "Треды"):
+        return page.locator('[data-chat-actions="ready"]').get_by_role("button", name=name, exact=True)
+    menu = page.get_by_role("dialog", name="Действия чата", exact=True)
+    if not menu.is_visible():
         page.get_by_role("button", name="Действия чата", exact=True).click()
-        return page.get_by_role("dialog", name="Действия чата", exact=True).get_by_role("button", name=name, exact=True)
-    return page.get_by_role("button", name=name, exact=True)
+    return menu.get_by_role("button", name=name, exact=True)
+
+
+def wait_chat_kind(page, kind, language="ru"):
+    label = "Действия чата" if language == "ru" else "Conversation actions"
+    page.locator(f'[data-chat-kind="{kind}"][data-chat-actions="ready"]').get_by_role(
+        "button", name=label, exact=True
+    ).wait_for()
 
 
 def message_action(page, row, name):

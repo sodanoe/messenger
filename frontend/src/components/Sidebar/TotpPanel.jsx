@@ -96,15 +96,15 @@ export default function TotpPanel() {
   }
   const enabled=Boolean(status?.enabled);
   const ready=pending?ack&&(!pending.seed||factorReady('totp',code)):password&&(!enabled||factorReady(method,code))&&(purpose!=='disable'||ack);
-  return <section className={styles.personalRecovery} aria-label={tr('Двухфакторная аутентификация')}>
-    <strong>{tr('Двухфакторная аутентификация')}</strong>
+  return <section className={`${styles.personalRecovery} ${styles.securitySection}`} data-security-part="totp" aria-label={tr('Двухфакторная аутентификация')} aria-busy={!status&&!error}>
+    <h3 className={styles.securitySectionTitle}>{tr('Двухфакторная аутентификация')}</h3>
     {status&&<p>{tr(enabled?'2FA включена':'2FA выключена')}</p>}
     {enabled&&<small>{tr('Осталось резервных кодов 2FA: {}',status.backup_count)}. {tr('Последний резервный код 2FA предназначен только для восстановления при входе.')}</small>}
     {error&&<p role="alert">{error}</p>}
     {!status&&<button type="button" className={styles.permissionBtn} onClick={reset}>{tr('Обновить')}</button>}
     {status&&!purpose&&<>
       {!enabled&&status.enrollment_available&&<button type="button" className={styles.saveBtn} onClick={()=>choose('enable')}>{tr(titles.enable)}</button>}
-      {!enabled&&!status.enrollment_available&&<small>{tr('Включение 2FA пока недоступно на сервере.')}</small>}
+      {!enabled&&!status.enrollment_available&&<small>{tr('Администратор сервера пока не разрешил подключение 2FA.')}</small>}
       {enabled&&['replace','rotate','disable'].map(value=><button type="button" key={value} className={styles.permissionBtn} onClick={()=>choose(value)}>{tr(titles[value])}</button>)}
     </>}
     {status&&purpose&&<form className={styles.personalRecovery} onSubmit={submit}>

@@ -5,7 +5,7 @@ import re
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import cleanup_users, sign_in, account, call, photo
+from tests.browser.support import wait_chat_kind, chat_action, cleanup_users, sign_in, account, call, photo
 
 
 
@@ -40,7 +40,7 @@ def exercise(browser, alice, bob):
     first.reload()
     sidebar.get_by_text(bob, exact=True).click()
     receipt.locator('[data-read="true"]').wait_for()
-    first.get_by_title("Профиль пользователя").click()
+    chat_action(first, "Профиль пользователя").click()
     first.get_by_label("Открыть фото").first.click()
     first.locator("dialog img").wait_for()
     first.keyboard.press("Escape")
@@ -80,7 +80,7 @@ def exercise(browser, alice, bob):
     expect(editor).to_be_focused()
     title.click()
     bottom(first)
-    first.get_by_title("Профиль группы").click()
+    chat_action(first, "Профиль группы").click()
     first.get_by_text("Без звука", exact=True).click()
     first.get_by_text("Включить", exact=True).click()
     cells = first.get_by_label("Открыть фото")
@@ -103,16 +103,16 @@ def exercise(browser, alice, bob):
     first.get_by_text("Настройки", exact=True).click()
     first.get_by_label("Язык", exact=True).select_option("en")
     expect(first.locator("html")).to_have_attribute("lang", "en")
-    first.get_by_title("Group info").wait_for()
+    wait_chat_kind(first, "group", "en")
     expect(editor).to_have_value("черновик")
     expect(editor).to_have_attribute("placeholder", "Message…")
     first.reload()
     group.click()
-    first.get_by_title("Group info").wait_for()
+    wait_chat_kind(first, "group", "en")
     first.get_by_title("Profile", exact=True).click()
     first.get_by_text("Settings", exact=True).click()
     first.get_by_label("Language", exact=True).select_option("ru")
-    first.get_by_title("Профиль группы").wait_for()
+    wait_chat_kind(first, "group")
     assert not errors, errors
     print("Live and persisted locale switch passed")
 

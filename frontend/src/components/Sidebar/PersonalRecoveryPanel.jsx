@@ -43,7 +43,7 @@ export default function PersonalRecoveryPanel() {
 
   async function manage(generate) {
     if (busy || !password || !factor.ready) return;
-    if (status?.count && !window.confirm(tr(generate ? "Заменить все старые резервные коды?" : "Отозвать все резервные коды?"))) return;
+    if (status?.count && !window.confirm(tr(generate ? "Заменить все старые коды восстановления пароля?" : "Отозвать все коды восстановления пароля?"))) return;
     setBusy(true);
     setError('');
     try {
@@ -55,25 +55,25 @@ export default function PersonalRecoveryPanel() {
     } finally { setPassword(''); factor.clear();setBusy(false); }
   }
 
-  return <section className={styles.personalRecovery} aria-label={tr("Резервные коды восстановления")}>
-    <strong>{tr("Резервные коды восстановления")}</strong>
+  return <section className={`${styles.personalRecovery} ${styles.securitySubSection}`} aria-label={tr("Коды восстановления пароля")} aria-busy={(!status&&!error)||(Boolean(status)&&factor.status===null)}>
+    <h4 className={styles.securitySectionTitle}>{tr("Коды восстановления пароля")}</h4>
     <p className={styles.fieldHint}>{tr("Сохраните коды вне мессенджера, чтобы восстановить пароль без администратора. После использования любого кода весь набор отзывается.")}</p>
     {status && <small>{status.count ? tr("Действительных кодов: {}", status.count) : tr("Нет действительных резервных кодов")}</small>}
     {status?.expires_at && <small>{tr("Действуют до: {}", fmtDateTime(status.expires_at))}</small>}
     {error && <p role="alert" className={styles.fieldHint}>{error}</p>}
     {!status ? <button className={styles.permissionBtn} type="button" onClick={()=>setReload(value=>value+1)}>{tr("Обновить")}</button> :
-      codes.length ? <IntegrationSecret secret={codes.join('\n')} title="Сохраните резервные коды сейчас"
+      codes.length ? <IntegrationSecret secret={codes.join('\n')} title="Сохраните коды восстановления пароля сейчас"
         hint="Коды показываются только один раз. Не пересылайте их в чат; храните в надёжном месте вне приложения."
         onClear={()=>setCodes([])} /> :
       <form className={styles.personalRecovery} onSubmit={event=>{event.preventDefault();manage(true);}}>
-        <label className={styles.fieldLabel}>{tr("Текущий пароль для резервных кодов")}
+        <label className={styles.fieldLabel}>{tr("Текущий пароль для кодов восстановления пароля")}
           <input className={styles.fieldInput} type="password" autoComplete="current-password" value={password}
             onChange={event=>setPassword(event.target.value)} maxLength={128} required disabled={busy}/>
         </label>
         <StepUpField factor={factor} busy={busy}/>
-        <button className={styles.saveBtn} type="submit" disabled={!password || busy || !factor.ready}>{tr(status.count ? "Заменить резервные коды" : "Создать резервные коды")}</button>
+        <button className={styles.saveBtn} type="submit" disabled={!password || busy || !factor.ready}>{tr(status.count ? "Заменить коды восстановления пароля" : "Создать коды восстановления пароля")}</button>
         {!!status.count && <button className={styles.permissionBtn} type="button" disabled={!password || busy || !factor.ready}
-          onClick={()=>manage(false)}>{tr("Отозвать резервные коды")}</button>}
+          onClick={()=>manage(false)}>{tr("Отозвать коды восстановления пароля")}</button>}
       </form>}
   </section>;
 }

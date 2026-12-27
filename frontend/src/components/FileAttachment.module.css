@@ -3,44 +3,52 @@
 .meta strong { overflow-wrap: anywhere; font-weight: 500; }
 .meta small { color: var(--text2); font-size: 11px; }
 
+/* The preview's decoded intrinsic ratio determines the media rectangle.
+   Unknown/missing posters are ordinary compact play/download cards. The
+   footer stays outside the frame, so neither text nor opaque side bars cover
+   the image. No full-video fetch is needed to size a poster. */
 .videoCard {
   --video-footer-height: 44px;
+  --video-max-height: min(360px, calc(var(--app-height, 100dvh) * .5));
+  --video-ratio: 1.777778;
+  --video-media-width: min(480px, calc(var(--video-max-height) * var(--video-ratio)));
   position: relative; display: flex; flex-direction: column; min-width: 0;
-  width: min(100%, 480px); max-width: 100%; color: inherit;
+  width: min(100%, 360px); max-width: 100%; color: inherit;
   background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-control);
 }
+.videoCard[data-media-ratio="true"] { width: min(100%, max(176px, var(--video-media-width))); }
 .videoOpen,.videoClose {
   position: relative; display: block; min-width: 0; width: 100%; min-height: var(--video-footer-height);
   padding: 0; border: 0; background: transparent; color: inherit; border-radius: inherit;
   font: inherit; text-align: left; cursor: pointer;
 }
-.videoOpen[data-has-poster="true"] { aspect-ratio: 16/9; max-height: 270px; background: #080808; overflow: hidden; }
-.videoOpen .poster { display: block; width: 100%; height: 100%; max-height: 270px; object-fit: contain; }
+.videoOpen .poster,.player {
+  display:block; width:min(100%, var(--video-media-width)); height:auto;
+  aspect-ratio:var(--video-ratio); max-height:var(--video-max-height); object-fit:contain;
+  border-radius:var(--radius-control) var(--radius-control) 0 0;
+  margin-inline:auto;
+}
+/* Decode a private poster Blob without reserving a fake 16:9 rectangle. */
+.videoOpen .poster[data-ready="false"] { position:absolute; width:0; height:0; visibility:hidden; }
 .videoFooter {
   display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--video-footer-height);
   padding: 5px calc(var(--video-footer-height) + 3px) 5px 8px; box-sizing: border-box;
-}
-.videoOpen[data-has-poster="true"] .videoFooter {
-  position: absolute; inset: auto 0 0; color: #fff; background: rgba(0,0,0,.78);
 }
 .videoIcon { flex: 0 0 auto; color: var(--accent); font-size: 15px; }
 .videoName { display: flex; min-width: 0; flex: 1 1 auto; overflow: hidden; font-size: var(--font-caption); }
 .videoNameStart { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .videoNameEnd { flex: 0 0 auto; white-space: nowrap; }
+.videoName[data-video-technical="true"] { display:block; white-space:nowrap; text-overflow:ellipsis; }
+.videoName[data-video-technical="true"] + .videoSize::before { content:"· "; }
 .videoSize { flex: 0 0 auto; white-space: nowrap; color: var(--text2); font-size: 11px; }
-.videoCard[data-poster-visible="true"] .videoSize { color: #ddd; }
-.videoCard[data-poster-visible="true"] .videoIcon { color: #fff; }
 .videoDownload {
   position: absolute; right: 0; bottom: 0; width: var(--video-footer-height); height: var(--video-footer-height);
   border: 0; border-left: 1px solid var(--border); border-radius: 0 0 var(--radius-control) 0;
   background: var(--bg2); color: inherit; font: inherit; font-size: 19px; cursor: pointer;
 }
-.videoCard[data-poster-visible="true"] .videoDownload { color: #fff; background: rgba(0,0,0,.2); border-left-color: rgba(255,255,255,.25); }
 .videoOpen:hover .videoFooter,.videoClose:hover .videoFooter,.videoDownload:hover { background: var(--state-hover); }
-.videoCard[data-poster-visible="true"] .videoOpen:hover .videoFooter { background: rgba(0,0,0,.9); }
-.videoCard[data-poster-visible="true"] .videoDownload:hover { background: rgba(255,255,255,.16); }
-.videoOpen:focus-visible,.videoClose:focus-visible,.videoDownload:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.videoOpen:focus-visible,.videoClose:focus-visible,.videoDownload:focus-visible,.player:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .videoDownload:disabled { opacity: .7; cursor: wait; }
-.player { display: block; width: 100%; max-height: min(360px, calc(var(--app-height) * .5)); background: #000; border-radius: var(--radius-control) var(--radius-control) 0 0; object-fit: contain; }
+.player { background:#000; }
 .videoLoading,.videoError { padding: var(--space-2); color: var(--text2); overflow-wrap: anywhere; }
 .videoError { font-size: var(--font-caption); }

@@ -26,13 +26,15 @@ def main():
                 first, second, peer = sign_in(browser, alice, errors), sign_in(browser, alice, errors), sign_in(browser, bob, errors)
                 for page in (first, second, peer):
                     page.locator("aside").get_by_text("Favorite group QA", exact=True).click()
-                first.get_by_role("button", name="Добавить в избранное", exact=True).click()
+                chat_action(first, "Добавить в избранное").click()
                 for page in (first, second):
                     expect(page.get_by_role("region", name="Избранное").get_by_text("Favorite group QA", exact=True)).to_be_visible()
                     expect(page.locator("aside").get_by_text("Favorite group QA", exact=True)).to_have_count(1)
                 expect(peer.get_by_role("region", name="Избранное")).to_have_count(0)
-                expect(peer.get_by_role("button", name="Добавить в избранное", exact=True)).to_be_visible()
-                expect(second.get_by_role("button", name="Убрать из избранного", exact=True)).to_be_visible()
+                expect(chat_action(peer, "Добавить в избранное")).to_be_visible()
+                peer.keyboard.press("Escape")
+                expect(chat_action(second, "Убрать из избранного")).to_be_visible()
+                second.keyboard.press("Escape")
                 select_sidebar_filter(first,"channel")
                 expect(first.locator("aside").get_by_text("Favorite group QA", exact=True)).to_have_count(0)
                 expect(first.locator("aside").get_by_text("Favorite channel QA", exact=False).first).to_be_visible()

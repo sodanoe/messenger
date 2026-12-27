@@ -1,6 +1,7 @@
 """Cross-engine real-app smoke and axe findings, disposable stack only."""
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 
@@ -16,16 +17,14 @@ from tests.browser.support import WEB, account, call, cleanup_users, user_passwo
 PROFILE_SCREENS = {
     "ru": (
         ("О приложении", "Версия и история изменений"),
-        ("Активные сеансы", "Устройства и безопасность входа"),
         ("Редактировать профиль", "Имя, статус"),
-        ("Конфиденциальность", "Пароль и блокировки"),
+        ("Безопасность", "Пароль, сеансы и блокировки"),
         ("Настройки", "Тема, уведомления, язык"),
     ),
     "en": (
         ("About", "Version and release history"),
-        ("Active sessions", "Devices and sign-in security"),
         ("Edit profile", "Name, status"),
-        ("Privacy", "Password and blocked users"),
+        ("Security", "Password, sessions and blocked users"),
         ("Settings", "Theme, notifications, language"),
     ),
 }
@@ -63,7 +62,10 @@ def check_profile_navigation(page):
     for locale, screens in PROFILE_SCREENS.items():
         back = "Назад к профилю" if locale == "ru" else "Back to profile"
         for index, (title, subtitle) in enumerate(screens):
-            menu = page.get_by_role("button", name=f"{title} {subtitle}", exact=True)
+            edit=title in ("Редактировать профиль","Edit profile")
+            menu = page.locator('[data-profile-section="editProfile"]') if edit else page.get_by_role("button", name=f"{title} {subtitle}", exact=True)
+            if edit:
+                expect(menu).to_have_accessible_name(re.compile(re.escape(title)))
             expect(menu).to_be_visible()
             menu.click()
             # Locate the actual visible header independently of its accessible
@@ -79,7 +81,7 @@ def check_profile_navigation(page):
                     animations.push(...node.getAnimations());
                 await Promise.allSettled(animations.map(a=>a.finished));
             }""")
-            if index < 2:
+            if index == 0:
                 expect(page.get_by_role("region", name=title, exact=True)).to_be_visible()
             audit = header.evaluate("""async el => {
                 const r = await axe.run(el, {runOnly: ['label-content-name-mismatch']});
@@ -93,6 +95,38 @@ def check_profile_navigation(page):
             expect(header).to_have_accessible_name(f"{title} — {back}")
             findings.append({"locale": locale, "title": title, "violations": audit["violations"]})
 
+            if title in ("Безопасность","Security"):
+                parent_label="Назад к безопасности" if locale=="ru" else "Back to security"
+                password_title="Изменить пароль" if locale=="ru" else "Change password"
+                password_row=page.locator('[data-profile-section="password"]')
+                password_row.click()
+                password_header=page.locator("aside button[class*='_subHeader_']").filter(has_text=password_title)
+                expect(password_header).to_have_accessible_name(f"{password_title} — {parent_label}")
+                expect(page.get_by_role("form",name=password_title,exact=True)).to_be_visible()
+                password_audit=password_header.evaluate("""async el=>{
+                  const r=await axe.run(el,{runOnly:['label-content-name-mismatch']});
+                  return {violations:r.violations.map(v=>v.id),passed:r.passes.some(v=>v.id==='label-content-name-mismatch')};
+                }""")
+                assert not password_audit["violations"] and password_audit["passed"],password_audit
+                findings.append({"locale":locale,"title":password_title,"violations":password_audit["violations"]})
+                password_header.press("Enter")
+                expect(password_row).to_be_focused()
+                session_title="Активные сеансы" if locale=="ru" else "Active sessions"
+                row=page.locator('[data-profile-section="sessions"]')
+                row.click()
+                session_header=page.locator("aside button[class*='_subHeader_']").filter(has_text=session_title)
+                expect(session_header).to_have_accessible_name(f"{session_title} — {parent_label}")
+                expect(page.get_by_role("region",name=session_title,exact=True)).to_be_visible()
+                session_audit=session_header.evaluate("""async el=>{
+                  const r=await axe.run(el,{runOnly:['label-content-name-mismatch']});
+                  return {violations:r.violations.map(v=>v.id),passed:r.passes.some(v=>v.id==='label-content-name-mismatch')};
+                }""")
+                assert not session_audit["violations"] and session_audit["passed"],session_audit
+                findings.append({"locale":locale,"title":session_title,"violations":session_audit["violations"]})
+                session_header.press("Enter")
+                expect(row).to_be_focused()
+                expect(header).to_be_visible()
+
             # Changing language in the actual Settings screen must update the
             # accessible name without a reload, while keeping the localized visible title.
             if locale == "ru" and index == len(screens) - 1:
@@ -104,7 +138,10 @@ def check_profile_navigation(page):
             header.press("Enter")
             next_title, next_subtitle = (PROFILE_SCREENS["en"][index] if locale == "ru" and index == len(screens) - 1
                                          else (title, subtitle))
-            expect(page.get_by_role("button", name=f"{next_title} {next_subtitle}", exact=True)).to_be_visible()
+            if edit:
+                expect(page.locator('[data-profile-section="editProfile"]')).to_be_visible()
+            else:
+                expect(page.get_by_role("button", name=f"{next_title} {next_subtitle}", exact=True)).to_be_visible()
     return findings
 
 

@@ -85,7 +85,8 @@ export default function ChatWindow({
 
   const tailRequest = useAppStore(s => s.tailRequest);
   const [unreadBusy, setUnreadBusy] = useState(false);
-  const [chatActionsOpen, setChatActionsOpen] = useState(false);
+  const [chatMenu, setChatMenu] = useState(null);
+  const chatActionsOpen=chatMenu?.chatVersion===chatVersion;
   const [pinsOpen, setPinsOpen] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -100,7 +101,7 @@ export default function ChatWindow({
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 767px)').matches);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 767px)');
-    const onChange = () => { setNarrow(query.matches); setChatActionsOpen(false); };
+    const onChange = () => { setNarrow(query.matches); setChatMenu(null); };
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
   }, []);
@@ -334,8 +335,7 @@ export default function ChatWindow({
   const profileLabel = tr(currentChat.type === 'group' ? "Профиль группы" : "Профиль пользователя");
   const chatActions = [
     {key:'profile', label:profileLabel, icon:'◎', run:handleDotsClick},
-    {key:'pins', label:tr("Закреплённые сообщения"), icon:<PinIcon/>, run:openPins},
-    {key:'favorite', label:favoriteLabel, icon:currentChat.favorite ? '★' : '☆', disabled:favoriteBusy, run:toggleFavorite},
+    {key:'favorite', label:favoriteLabel, icon:currentChat.favorite ? '★' : '☆', selected:Boolean(currentChat.favorite), disabled:favoriteBusy, run:toggleFavorite},
     ...(hasMessages ? [{key:'unread', label:tr("Отметить непрочитанным"), icon:'✉', disabled:unreadBusy, run:markUnread}] : []),
   ];
 
@@ -373,46 +373,31 @@ export default function ChatWindow({
             <div className={styles.status}>{groupKind(currentChat.channel,true)}</div>
           )}
         </div>
-        <div className={styles.headerActions}>
+        <div className={styles.headerActions} data-chat-kind={currentChat.type} data-chat-actions={!draft?'ready':'draft'}>
           {draft ? <button type="button" className={styles.headerBtn} title={tr('Закрыть черновик')} aria-label={tr('Закрыть черновик')} onClick={goBack}>✕</button> : <>
-          {!narrow && <button type="button" className={styles.headerBtn} aria-pressed={Boolean(currentChat.favorite)}
-            title={tr(currentChat.favorite ? 'Убрать из избранного' : 'Добавить в избранное')}
-            aria-label={tr(currentChat.favorite ? 'Убрать из избранного' : 'Добавить в избранное')}
-            disabled={favoriteBusy} onClick={toggleFavorite}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill={currentChat.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
-              <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/>
-            </svg>
-          </button>}
-          {!narrow && hasMessages && <button type="button" className={styles.headerBtn}
-            aria-label={tr("Отметить непрочитанным")} title={tr("Отметить непрочитанным")} disabled={unreadBusy} onClick={markUnread}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
-              <path d="M21 13v6H3V5h13M3 6l9 7 3-2.2"/><circle cx="20" cy="5" r="3" fill="currentColor" stroke="none"/>
-            </svg>
-          </button>}
-          {!narrow && <button type="button" className={styles.headerBtn} title={tr("Закреплённые сообщения")} aria-label={tr("Закреплённые сообщения")} onClick={openPins}><PinIcon /></button>}
+          <button type="button" className={`${styles.headerBtn} ${searchOpen ? styles.active : ''}`}
+            onClick={handleSearchClick} aria-label={tr("Поиск по сообщениям")} aria-pressed={searchOpen}
+            title={tr("Поиск по сообщениям")}><SearchIcon /></button>
+          <button type="button" className={`${styles.headerBtn} ${pinsOpen ? styles.active : ''}`}
+            title={tr("Закреплённые сообщения")} aria-label={tr("Закреплённые сообщения")} aria-pressed={pinsOpen} onClick={openPins}><PinIcon /></button>
           <button type="button" className={styles.headerBtn} title={tr("Треды")} aria-label={tr("Треды")} onClick={() => openThread(null)}>☰</button>
-          <button
-            className={`${styles.headerBtn} ${searchOpen ? styles.active : ''}`}
-            onClick={handleSearchClick}
-            title={tr("Поиск по сообщениям")}
-          >
-            <SearchIcon />
-          </button>
-            <button
-              className={`${styles.headerBtn} ${showContactPanel ? styles.menuActive : ''}`}
-              onClick={() => narrow ? setChatActionsOpen(true) : handleDotsClick()}
-              aria-label={narrow ? tr("Действия чата") : profileLabel}
-              aria-haspopup={narrow ? "dialog" : undefined}
-              aria-expanded={narrow ? chatActionsOpen : undefined}
-              title={narrow ? tr("Действия чата") : profileLabel}
-            >
-              <DotsIcon />
-            </button>
+          <button type="button"
+            className={`${styles.headerBtn} ${showContactPanel || chatActionsOpen ? styles.menuActive : ''}`}
+            onClick={event=>{
+              if(chatActionsOpen){setChatMenu(null);return;}
+              // Explicit focus also covers browsers where clicking a button
+              // does not focus it, so Escape/selection restore the opener.
+              event.currentTarget.focus({preventScroll:true});
+              const rect=event.currentTarget.getBoundingClientRect();
+              setChatMenu({chatVersion,top:rect.bottom+4,right:Math.max(8,window.innerWidth-rect.right)});
+            }}
+            aria-label={tr("Действия чата")} aria-haspopup="dialog" aria-expanded={chatActionsOpen}
+            title={tr("Действия чата")}><DotsIcon /></button>
           </>}
         </div>
       </div>
 
-      {narrow && !draft && chatActionsOpen && <ActionMenu compact title={tr("Действия чата")} actions={chatActions} onClose={() => setChatActionsOpen(false)} />}
+      {!draft && chatActionsOpen && <ActionMenu compact={narrow} position={chatMenu} title={tr("Действия чата")} actions={chatActions} restoreFocusOnAction onClose={() => setChatMenu(null)} /> }
 
       {!draft && searchOpen && (
         <div className={styles.searchBar}>

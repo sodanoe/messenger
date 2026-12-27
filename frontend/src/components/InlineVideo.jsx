@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { tr } from '../i18n';
 import { api } from '../services/api';
 import useAppStore from '../store/useAppStore';
-import { videoBlob, videoNameParts } from '../utils/inlineVideo';
+import { isTechnicalVideoName, videoBlob, videoDimensions, videoNameParts } from '../utils/inlineVideo';
 import { captureLocalVideo, posterPath } from '../utils/videoPoster';
 import { useVideoPoster } from '../hooks/useVideoPoster';
 import styles from './FileAttachment.module.css';
@@ -14,11 +14,15 @@ export default function InlineVideo({ attachment, posterOwner = false, download,
   const posterRef=useRef(null);
   const {status:posterStatus,url:posterUrl,reload:reloadPoster}=useVideoPoster(attachment,posterRef);
   const attemptedPoster=useRef(false);
+  const openButton=useRef(null),closeButton=useRef(null),focusIntent=useRef(null);
+  const [posterInfo,setPosterInfo]=useState(null);
   const sessionVersion = useAppStore(state=>state.sessionVersion);
   const scope = `${sessionVersion}:${attachment.url}:${attachment.name}:${attachment.size}`;
   const lease = useRef(null);
   const [result,setResult] = useState(null);
   const current = result?.scope===scope ? result : null;
+  const poster=posterInfo?.scope===scope&&posterInfo?.url===posterUrl?posterInfo:null;
+  const posterDimensions=poster?.dimensions??null;
 
   const release = useCallback(() => {
     const operation = lease.current;
@@ -26,17 +30,43 @@ export default function InlineVideo({ attachment, posterOwner = false, download,
     if (!operation) return;
     if (activePreview===operation) activePreview=null;
     operation.controller.abort();
+    // Some native decoders keep resources until explicitly reset, even after
+    // React removes the element. Dispose only this operation's exact source
+    // before revoking its Blob; never touch a recycled/newer player.
+    const player=operation.player;
+    if(player&&operation.url&&player.getAttribute('src')===operation.url){
+      try {
+        player.pause();
+        player.removeAttribute('src');
+        player.load();
+      } catch { /* Still revoke this private Blob if native teardown fails. */ }
+    }
+    operation.player=null;
     if (operation.url) URL.revokeObjectURL(operation.url);
   }, []);
+  const attachPlayer=useCallback(node=>{
+    const operation=lease.current;
+    if(node&&operation?.url===node.getAttribute('src'))operation.player=node;
+  },[]);
   const close = useCallback(() => { release(); setResult(null); }, [release]);
+  function closeFromControl(){
+    focusIntent.current='open';
+    close();
+  }
+  useLayoutEffect(()=>{
+    const target=focusIntent.current==='open'&&!current?openButton.current:
+      focusIntent.current==='close'&&['loading','ready'].includes(current?.status)?closeButton.current:null;
+    if(target){focusIntent.current=null;target.focus({preventScroll:true});}
+  },[current,scope]);
 
   useEffect(() => {
     // Cleanup on unmount, a recycled message row or a replaced login session.
     return release;
   }, [scope,release]);
 
-  async function open() {
+  async function open(event) {
     if (current?.status==='loading' || current?.status==='ready') return;
+    focusIntent.current=event.detail===0?'close':null;
     activePreview?.close();
     release();
     attemptedPoster.current=false;
@@ -88,28 +118,53 @@ export default function InlineVideo({ attachment, posterOwner = false, download,
     setResult({scope,status:'error',message:tr('Видео не поддерживается браузером. Скачайте файл.')});
   }
 
+  function posterLoaded(event){
+    const image=event.currentTarget;
+    setPosterInfo({scope,url:posterUrl,dimensions:videoDimensions(image.naturalWidth,image.naturalHeight)});
+  }
+  function posterFailed(){
+    setPosterInfo({scope,url:posterUrl,failed:true});
+  }
+  function playerLoaded(event){
+    const video=event.currentTarget,dimensions=videoDimensions(video.videoWidth,video.videoHeight);
+    if(!dimensions||!current?.url||lease.current?.url!==current.url)return;
+    setResult(previous=>previous?.scope===scope&&previous.url===current.url?
+      {...previous,dimensions}:previous);
+  }
+
   const [nameStart,nameEnd]=videoNameParts(attachment.name);
-  const showingPoster=Boolean(posterUrl) && current?.status!=='ready' && current?.status!=='loading';
+  const technical=isTechnicalVideoName(attachment.name);
+  const showingPoster=Boolean(posterUrl&&posterDimensions) && current?.status!=='ready' && current?.status!=='loading';
+  const dimensions=current?.dimensions??posterDimensions;
+  // Include all visible label content as well as the original filename in
+  // accessible names. This is especially important when the visual label is
+  // generic, and keeps voice/screen-reader controls aligned with the footer.
+  const footerLabel=technical?`${tr('Видео')} · ${sizeLabel}`:`${attachment.name} ${sizeLabel}`;
+  const playLabel=technical?`${tr('Воспроизвести видео {}',attachment.name)} — ${footerLabel}`:
+    `${tr('Воспроизвести видео {}',attachment.name)} ${sizeLabel}`;
+  const controlLabel=action=>`${tr(action)} — ${footerLabel}${technical?` (${attachment.name})`:''}`;
   const footer = (icon) => <span className={styles.videoFooter}>
     <span className={styles.videoIcon} aria-hidden="true">{icon}</span>
-    <span className={styles.videoName} title={attachment.name} data-video-name>
-      <span className={styles.videoNameStart}>{nameStart}</span><span className={styles.videoNameEnd}>{nameEnd}</span>
-    </span>
+    <span className={styles.videoName} title={attachment.name} data-video-name data-video-technical={String(technical)}>
+      {technical?tr('Видео'):<><span className={styles.videoNameStart}>{nameStart}</span><span className={styles.videoNameEnd}>{nameEnd}</span></>}
+    </span>{' '}
     <small className={styles.videoSize}>{sizeLabel}</small>
   </span>;
 
-  return <div className={styles.videoCard} ref={posterRef} data-video-card data-poster-visible={String(showingPoster)}>
+  return <div className={styles.videoCard} ref={posterRef} data-video-card data-poster-visible={String(showingPoster)}
+    data-media-ratio={String(Boolean(dimensions))} style={dimensions?{'--video-ratio':dimensions.width/dimensions.height}:undefined}>
     {current?.status==='ready' ? <>
-      <video src={current.url} className={styles.player} controls playsInline autoPlay
-        preload="metadata" aria-label={tr('Видео {}',attachment.name)} onError={playbackError} />
-      <button type="button" className={styles.videoClose} title={tr('Закрыть видео')} aria-label={tr('Закрыть видео')} onClick={close}>{footer('×')}</button>
+      <video ref={attachPlayer} src={current.url} className={styles.player} controls playsInline autoPlay
+        preload="metadata" aria-label={tr('Видео {}',attachment.name)} onLoadedMetadata={playerLoaded} onResize={playerLoaded} onError={playbackError} />
+      <button type="button" ref={closeButton} className={styles.videoClose} title={tr('Закрыть видео')} aria-label={controlLabel('Закрыть видео')} onClick={closeFromControl}>{footer('×')}</button>
     </> : current?.status==='loading' ? <>
       <div className={styles.videoLoading} role="status">{tr('Загрузка видео…')}</div>
-      <button type="button" className={styles.videoClose} title={tr('Отмена')} aria-label={tr('Отмена')} onClick={close}>{footer('×')}</button>
+      <button type="button" ref={closeButton} className={styles.videoClose} title={tr('Отменить загрузку видео')} aria-label={controlLabel('Отменить загрузку видео')} onClick={closeFromControl}>{footer('×')}</button>
     </> : <>
       {current?.status==='error' && <div className={styles.videoError} role="alert">{current.message}</div>}
-      <button type="button" className={styles.videoOpen} data-has-poster={String(Boolean(posterUrl))} title={attachment.name} aria-label={tr('Воспроизвести видео {}',attachment.name)} onClick={open}>
-        {posterUrl && <img className={styles.poster} src={posterUrl} alt="" />}
+      <button type="button" ref={openButton} className={styles.videoOpen} data-has-poster={String(showingPoster)} title={attachment.name} aria-label={playLabel} onClick={open}>
+        {posterUrl&&!poster?.failed&&<img className={styles.poster} src={posterUrl} alt="" data-ready={String(showingPoster)}
+          onLoad={posterLoaded} onError={posterFailed}/> }
         {footer('▶')}
       </button>
     </>}

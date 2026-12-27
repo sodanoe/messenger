@@ -5,7 +5,7 @@ import uuid
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import cleanup_users, sign_in
+from tests.browser.support import chat_action, cleanup_users, sign_in
 from tests.browser.support import account, api, call
 
 
@@ -54,7 +54,7 @@ def exercise(browser, owner, peer, owner_token, peer_token, channels):
     catalog.get_by_role("button", name="Назад к чатам", exact=True).click()
     expect(catalog.get_by_role("button", name="Назад к чатам", exact=True)).to_have_count(0)
     expect(second.get_by_title("К последнему сообщению")).to_have_text(public_name)
-    first.get_by_title("Профиль группы", exact=True).click()
+    chat_action(first, "Профиль группы").click()
     first.get_by_text("Участники", exact=True).click()
     expect(first.get_by_text("Приватный канал", exact=False).last).to_be_visible()
     # Owner can find and invite a colleague without any contact or DM.

@@ -143,6 +143,34 @@ export async function api(path, method = 'GET', body = null, _retry = true, sign
   return data;
 }
 
+/** The password endpoint is bearer-authenticated and revokes every old
+ * refresh/session server-side. Do not send/accept cookies here: a delayed
+ * Set-Cookie deletion must not erase a newer account's refresh cookie.
+ * A credential mutation is never refreshed/retried automatically.
+ */
+export async function changeOwnPassword(body) {
+  const {sessionVersion}=useAppStore.getState();
+  checkSession(sessionVersion);
+  const {token}=useAppStore.getState();
+  if(!token)throw new Error(tr('Сессия изменилась'));
+  const response=await fetch(API_BASE()+'/auth/change-password',{
+    method:'POST',credentials:'omit',cache:'no-store',
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    body:JSON.stringify(body),signal:AbortSignal.timeout(20000),
+  });
+  checkSession(sessionVersion);
+  if(response.status===204)return;
+  if(response.ok)throw new Error(tr('Некорректный ответ сервера'));
+  let message='HTTP '+response.status;
+  try {
+    const data=await response.json();
+    message=Array.isArray(data.detail)?data.detail.map(item=>item.msg).join(', '):
+      data.detail||data.error?.message||message;
+  }catch{/* Non-JSON errors still carry their status. */}
+  checkSession(sessionVersion);
+  throw Object.assign(new Error(message),{status:response.status});
+}
+
 function uploadFile(path, file) {
   const body = new FormData();
   body.append('file', file);

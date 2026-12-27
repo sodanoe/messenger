@@ -23,7 +23,7 @@
 .error { color: var(--danger); display: flex; gap: var(--space-2); flex-direction: column; }
 .more { display: block; margin: 10px auto; }
 
-.mention { font-weight: 700; color: var(--accent); background: var(--accent-muted); border-radius:var(--radius-control); padding: 0 2px; }
+.mention { font-weight: 700; color: inherit; background: var(--accent-muted); border-radius:var(--radius-control); padding: 0 2px; }
 
 :global(:root) .message { background: transparent; border-radius: 0; border-bottom: 1px solid var(--border); padding: 8px 4px; margin: 4px 0; }
 :global(:root) .root { border-left: 3px solid var(--accent); padding-left: 8px; }
@@ -65,16 +65,16 @@
   margin: 0;
   background: var(--message-fill);
   border-radius: 0;
-  padding-block: var(--space-2);
+  padding-block: var(--space-2) var(--space-1);
 }
 :global(:root) .message[data-own="true"] { --message-band: var(--message-own); }
 :global(:root) .message[data-mentioned="true"] {
-  --message-fill: color-mix(in srgb, var(--message-band) 88%, var(--accent) 12%);
-  box-shadow: inset 3px 0 var(--accent);
+  --message-fill: color-mix(in srgb, var(--message-band), var(--accent) var(--message-mention-strength));
+  box-shadow: inset 3px 0 var(--message-mention-edge);
 }
 :global(:root) .message:hover, :global(:root) .message:focus-visible, :global(:root) .message:has(:focus-visible),
 :global(:root) .message[data-time-visible="true"] {
-  background: color-mix(in srgb, var(--message-fill) 93%, var(--text) 7%);
+  background: color-mix(in srgb, var(--message-fill), var(--text) var(--message-hover-strength));
 }
 :global(:root) .message:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 :global(:root) .root { margin-bottom: var(--space-2); border-radius: var(--radius-control); }

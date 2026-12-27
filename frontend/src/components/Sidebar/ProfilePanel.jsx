@@ -1,27 +1,27 @@
-import { totpError } from '../../services/totp';
-import useTotpStepUp from '../../hooks/useTotpStepUp';
-import { StepUpField } from '../TotpFields';
 import { tr, useLanguage, setLanguage } from '../../i18n';
 import { ACCENTS } from '../../utils/appearance';
 import TemporaryDndSettings from './TemporaryDndSettings';
 import ScheduledDndSettings from './ScheduledDndSettings';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { notificationLevel } from '../../utils/notificationPreferences';
 import { setAccountNotifications } from '../../services/notificationPreferences';
 import { useNotificationPermission } from '../../hooks/useNotifications';
-import { api, IMAGE_ACCEPT, logoutSession, uploadAvatar } from '../../services/api';
+import { api, IMAGE_ACCEPT, isImageUpload, logoutSession, uploadAvatar } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
-import BuildVersion from '../BuildVersion';
 import RecoveryNotice from './RecoveryNotice';
 import DeferredBoundary from '../DeferredBoundary';
 import { requestApplicationReload } from '../../services/appReload';
 import { Avatar } from '../PrivateImage';
 import { initials } from '../../utils/format';
 import { getAvatarColor } from '../../utils/avatarColor';
-import { ChevronLeft, ChevronRight } from './SidebarIcons';
+import { ChevronRight } from './SidebarIcons';
+import ActionMenu from '../ActionMenu/ActionMenu';
+import { isTouchLayout } from '../../utils/viewport';
+import { createProfileMutationGate, profileChanged, profileValues } from '../../utils/profileEditing';
 import toast from 'react-hot-toast';
 import styles from './Sidebar.module.css';
 
+const PasswordChangePanel = lazy(() => import('./PasswordChangePanel'));
 const TotpPanel = lazy(() => import('./TotpPanel'));
 const PersonalRecoveryPanel = lazy(() => import('./PersonalRecoveryPanel'));
 const BlockedUsersPanel = lazy(() => import('./BlockedUsersPanel'));
@@ -34,27 +34,61 @@ function DeferredPanel({children}) {
     <button className={styles.saveBtn} type="button" onClick={() => requestApplicationReload()}>{tr("Обновить приложение")}</button>
   </div>;
   return <DeferredBoundary fallback={fallback}>
-    <Suspense fallback={<p role="status" className={styles.deferredPanel}>{tr("Загрузка…")}</p>}>
+    <Suspense fallback={<p role="status" data-profile-deferred="" className={styles.deferredPanel}>{tr("Загрузка…")}</p>}>
       {children}
     </Suspense>
   </DeferredBoundary>;
 }
 
-// The visible section title is the start of the accessible name, so it
-// remains usable with voice control. Include the action for screen readers.
-function ProfileSubHeader({ title, onBack }) {
-  return <button type="button" className={styles.subHeader} onClick={onBack} aria-label={`${title} — ${tr("Назад к профилю")}`}>
-    <span className={styles.subHeaderBack} aria-hidden="true"><ChevronLeft /></span>
-    <span className={styles.subHeaderTitle}>{title}</span>
-  </button>;
+// Keep the fixed header outside the only scrolling surface. A keyed content
+// pane starts each child at the top without remounting ProfilePanel state or
+// delaying the Back control until a lazy panel resolves.
+function ProfileFrame({header,screen,onBack,sidebarRef,children}) {
+  return <aside ref={sidebarRef} className={`${styles.sidebar} sidebar`} data-profile-screen={screen}
+    onKeyDown={event=>{
+      if(event.key!=='Escape'||event.defaultPrevented||event.nativeEvent.isComposing||
+        event.target.closest?.('[role="dialog"]'))return;
+      event.preventDefault();
+      event.stopPropagation();
+      onBack();
+    }}>
+    {header}
+    <div key={screen} className={`${styles.panel} ${styles.profileContent}`} data-profile-content="">{children}</div>
+  </aside>;
 }
 
-export default function ProfilePanel({ screen, setScreen, theme, setTheme, accent, setAccent, header, onOpenAdmin }) {
+// These notices are informational, not actionable. Repeated photo operations
+// replace the previous notice instead of covering the narrow form in a stack.
+const profileToastOptions={id:'profile-write',style:{pointerEvents:'none'}};
+const profileMutation=createProfileMutationGate(()=>{
+  useAppStore.getState().syncSession();
+  const state=useAppStore.getState();
+  return {session:state.sessionVersion,userId:state.me?.id};
+});
+
+export default function ProfilePanel({ screen, setScreen, onBack, theme, setTheme, accent, setAccent, header, onOpenAdmin, sidebarRef }) {
   const language = useLanguage();
   const me = useAppStore(s => s.me);
   const isAdmin = useAppStore(s => s.isAdmin);
   const { setMe } = useAppStore.getState();
   const fileInputRef = useRef(null);
+  const nameId=useId(),statusId=useId();
+  const sessionVersion=useAppStore(s=>s.sessionVersion);
+  const identity={session:sessionVersion,userId:me?.id};
+  const profileBusy=useSyncExternalStore(profileMutation.subscribe,()=>profileMutation.busy(identity));
+  const [photoMenu,setPhotoMenu]=useState(null);
+  const cameraRef=useRef(null),previousBusy=useRef(profileBusy);
+  const mounted=useRef(false),screenRef=useRef(screen),editVisit=useRef(0);
+  useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useLayoutEffect(()=>{screenRef.current=screen;},[screen]);
+  useLayoutEffect(()=>{
+    const prior=previousBusy.current;
+    previousBusy.current=profileBusy;
+    // The disabled camera may lose focus while a native file picker/upload
+    // completes. Restore only if the user has not moved to another control.
+    if(prior==='avatar'&&!profileBusy&&screen==='editProfile'&&document.activeElement===document.body)
+      cameraRef.current?.focus({preventScroll:true});
+  },[profileBusy,screen]);
 
   const notifications = notificationLevel(me);
   const {permission,requestPermission} = useNotificationPermission();
@@ -62,52 +96,93 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
   const [presenceBusy, setPresenceBusy] = useState(false);
   const [editName, setEditName] = useState('');
   const [editStatus, setEditStatus] = useState('');
-  const [oldPass, setOldPass] = useState('');
-  const [newPass, setNewPass] = useState('');
-  const [confirmPass, setConfirmPass] = useState('');
-  const factor=useTotpStepUp(screen==='privacy');
-  const [passwordBusy,setPasswordBusy]=useState(false);
-  const [showOld, setShowOld] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-
   function openEditProfile() {
+    editVisit.current+=1;
+    setPhotoMenu(null);
     setEditName(me?.username || '');
     setEditStatus(me?.status || '');
     setScreen('editProfile');
   }
 
+  const values=profileValues(isAdmin?me?.username:editName,editStatus);
+  const dirty=profileChanged(me,values);
+
+  function openPhotoMenu(event){
+    if(profileBusy||!me?.id)return;
+    if(photoMenu){setPhotoMenu(null);return;}
+    const rect=event.currentTarget.getBoundingClientRect();
+    event.currentTarget.focus({preventScroll:true});
+    setPhotoMenu({compact:isTouchLayout(),position:{
+      top:rect.bottom+4,left:Math.max(8,Math.min(rect.left,window.innerWidth-220)),
+    }});
+  }
+
   async function handleAvatarChange(e) {
     const file = e.target.files?.[0];
-    if (!file) return;
     e.target.value = '';
+    if (!file) return;
+    const task=profileMutation.begin('avatar',identity);
+    if(!task)return;
     try {
+      if(!file.size||!isImageUpload(file)){
+        toast.error(tr("Выберите непустое изображение поддерживаемого формата"),profileToastOptions);
+        return;
+      }
       const data = await uploadAvatar(file);
-      setMe({ ...useAppStore.getState().me, avatar_url: data.url, avatar_id: data.id });
-      toast.success(tr("Аватар обновлён"));
+      if(!task.isCurrent())return;
+      if(!Number.isSafeInteger(data?.id)||data.id<1||typeof data.url!=='string'||!data.url.startsWith('/media/avatars/users/'))
+        throw new Error(tr("Некорректный ответ сервера"));
+      const live=useAppStore.getState().me;
+      setMe({...live,avatar_url:data.url,avatar_id:data.id});
+      toast.success(tr("Аватар обновлён"),profileToastOptions);
     } catch (err) {
-      toast.error(err.message);
-    }
+      if(task.isCurrent())toast.error([400,415].includes(err.status)?tr("Не удалось прочитать изображение"):
+        err.status===413?tr("Файл слишком большой"):err.message,profileToastOptions);
+    } finally {task.finish();}
   }
 
   async function deleteAvatar() {
-    if (!me?.avatar_id || !confirm(tr("Удалить текущее фото профиля?"))) return;
+    const avatarId=me?.avatar_id;
+    if (!avatarId || profileBusy) return;
+    const task=profileMutation.begin('avatar',identity);
+    if(!task)return;
+    let deleted=false;
     try {
-      await api('/users/me/avatar/' + me.avatar_id, 'DELETE');
-      setMe(await api('/users/me'));
+      if(!confirm(tr("Удалить текущее фото профиля?"))||!task.isCurrent())return;
+      await api('/users/me/avatar/' + avatarId, 'DELETE');
+      if(!task.isCurrent())return;
+      deleted=true;
+      const live=useAppStore.getState().me;
+      if(live.avatar_id===avatarId)setMe({...live,avatar_url:null,avatar_id:null});
+      // The server can expose the previous avatar from history. Never delete
+      // any additional record, and obtain the authoritative current profile.
+      const current=await api('/users/me');
+      if(!task.isCurrent())return;
+      if(current?.id!==identity.userId)throw new Error(tr("Некорректный ответ сервера"));
+      setMe(current);
+      toast.success(tr("Фото профиля удалено"),profileToastOptions);
     } catch (error) {
-      toast.error(error.message);
-    }
+      if(task.isCurrent())toast.error(deleted?tr("Фото удалено, не удалось обновить профиль"):error.message,profileToastOptions);
+    } finally {task.finish();}
   }
 
   async function saveProfile() {
+    if(!dirty||profileBusy)return;
+    const task=profileMutation.begin('profile',identity);
+    if(!task)return;
+    const visit=editVisit.current;
     try {
-      setMe(await api('/users/me', 'PATCH', { username: editName.trim(), status: editStatus }));
-      toast.success(tr("Сохранено"));
-      setScreen('profile');
+      const result=await api('/users/me', 'PATCH', values);
+      if(!task.isCurrent())return;
+      if(result?.id!==identity.userId)throw new Error(tr("Некорректный ответ сервера"));
+      setMe(result);
+      toast.success(tr("Сохранено"),profileToastOptions);
+      // A late save updates the authorized account, not the current screen.
+      if(mounted.current&&screenRef.current==='editProfile'&&visit===editVisit.current)setScreen('profile');
     } catch (e) {
-      toast.error(e.message);
-    }
+      if(task.isCurrent())toast.error(e.status===409?tr("Имя уже занято"):
+        e.status===422?tr("Проверьте имя и статус"):tr(e.message),profileToastOptions);
+    } finally {task.finish();}
   }
 
   async function changeNotificationLevel(level) {
@@ -133,69 +208,51 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
     } finally { setPresenceBusy(false); }
   }
 
-  async function savePassword() {
-    if(passwordBusy||!factor.ready)return;
-    if (!oldPass || newPass.length < 6 || new TextEncoder().encode(newPass).length > 72) {
-      toast.error(tr("Укажите старый пароль и новый от 6 символов до 72 байт"));
-      return;
-    }
-    if (newPass !== confirmPass) {
-      toast.error(tr("Пароли не совпадают"));
-      return;
-    }
-    setPasswordBusy(true);
-    try {
-      await api('/auth/change-password', 'POST', {
-        old_password: oldPass,
-        new_password: newPass,...factor.body(),
-      },false);
-      toast.success(tr("Пароль изменён. Войдите заново"));
-      useAppStore.getState().logout();
-    } catch (e) {
-      toast.error(factor.status===true&&[401,403,429].includes(e.status)?tr(totpError(e)):e.message);
-    } finally {setPasswordBusy(false);setOldPass('');factor.clear();}
+  function renderProfileSummary() {
+    return <button type="button" className={styles.profileCard} data-profile-section="editProfile" onClick={openEditProfile}>
+      <span className={styles.profileAvatar} style={!me?.avatar_url ? {background:getAvatarColor(me?.username)} : {}}>
+        <Avatar path={me?.avatar_url}>{initials(me?.username || '?')}</Avatar>
+      </span>
+      <span className={styles.profileName}>{me?.username}</span>
+      <span className={styles.profileUsername}>@{me?.username}</span>
+      {me?.status && <span className={styles.profileUsername}>{me.status}</span>}
+      <span className={styles.profileOnlineBadge}>{tr("В сети")}</span>
+      <span className={styles.profileEditAction}>{tr("Редактировать профиль")} <span aria-hidden="true"><ChevronRight /></span></span>
+    </button>;
   }
 
-  function renderProfileSummary(editable = false) {
-    return <div className={styles.profileCard}>
-      <div className={styles.profileAvatar} style={!me?.avatar_url ? {background:getAvatarColor(me?.username)} : {}}>
-        <Avatar path={me?.avatar_url}>{initials(me?.username || '?')}</Avatar>
+  function renderEditAvatar(){
+    const cameraLabel=tr(me?.avatar_url?"Сменить фото":"Добавить фото");
+    return <div className={styles.profilePhotoEditor}>
+      <div className={styles.profilePhotoWrap}>
+        <div className={styles.editAvatar} style={!me?.avatar_url?{background:getAvatarColor(me?.username)}:{}}>
+          <Avatar path={me?.avatar_url}>{initials(me?.username||'?')}</Avatar>
+        </div>
+        <button ref={cameraRef} type="button" className={styles.profileCamera} data-profile-camera="" aria-label={cameraLabel} title={cameraLabel}
+          aria-haspopup="dialog" aria-expanded={Boolean(photoMenu)} disabled={Boolean(profileBusy)||!me?.id} onClick={openPhotoMenu}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="14" r="4"/>
+          </svg>
+        </button>
       </div>
-      {editable && <>
-        <input ref={fileInputRef} type="file" accept={IMAGE_ACCEPT} hidden onChange={handleAvatarChange}/>
-        <button type="button" className={styles.photoAction} onClick={()=>fileInputRef.current?.click()}>{tr(me?.avatar_url ? "Сменить фото" : "Добавить фото")}</button>
-        {me?.avatar_id && <button type="button" className={styles.photoAction} onClick={deleteAvatar}>{tr("Удалить фото")}</button>}
-      </>}
-      <div className={styles.profileName}>{me?.username}</div>
-      <div className={styles.profileUsername}>@{me?.username}</div>
-      {me?.status && <div className={styles.profileUsername}>{me.status}</div>}
-      <div className={styles.profileOnlineBadge}>{tr("В сети")}</div>
+      <input ref={fileInputRef} type="file" accept={IMAGE_ACCEPT} aria-label={tr("Фото профиля")} hidden disabled={Boolean(profileBusy)} onChange={handleAvatarChange}/>
+      {profileBusy==='avatar'&&<small role="status">{tr("Загрузка…")}</small>}
+      {photoMenu&&<ActionMenu title={tr("Фото профиля")} {...photoMenu} onClose={()=>setPhotoMenu(null)} restoreFocusOnAction
+        actions={[
+          {key:'upload',label:tr("Загрузить новое"),icon:'↑',run:()=>fileInputRef.current?.click()},
+          ...(me?.avatar_id?[{key:'delete',label:tr("Удалить"),icon:'⌫',danger:true,run:deleteAvatar}]:[]),
+        ]}/>}
     </div>;
   }
 
   if (screen === 'profile') {
     return (
-      <aside className={`${styles.sidebar} sidebar`}>
-        {header}
-        <div className={styles.panel}>
-          {renderProfileSummary(true)}
-          <BuildVersion />
+      <ProfileFrame {...{header,screen,onBack,sidebarRef}}>
+          {renderProfileSummary()}
           <RecoveryNotice />
           <div className={styles.profileMenu}>
             <div className={styles.profileSection}>
-              <button type="button" className={styles.menuRow} onClick={openEditProfile}>
-                <span className={styles.menuRowIcon}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
-                  </svg>
-                </span>
-                <div className={styles.menuRowBody}>
-                  <div className={styles.menuRowLabel}>{tr("Редактировать профиль")}</div>
-                  <div className={styles.menuRowSub}>{tr("Имя, статус")}</div>
-                </div>
-                <span className={styles.menuRowChevron}><ChevronRight /></span>
-              </button>
-              <button type="button" className={styles.menuRow} onClick={() => setScreen('settings')}>
+              <button type="button" className={styles.menuRow} data-profile-section="settings" onClick={() => setScreen('settings')}>
                 <span className={styles.menuRowIcon}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="12" r="3" />
@@ -208,19 +265,19 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
                 </div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </button>
-              <button type="button" className={styles.menuRow} onClick={() => setScreen('privacy')}>
+              <button type="button" className={styles.menuRow} data-profile-section="privacy" onClick={() => setScreen('privacy')}>
                 <span className={styles.menuRowIcon}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                   </svg>
                 </span>
                 <div className={styles.menuRowBody}>
-                  <div className={styles.menuRowLabel}>{tr("Конфиденциальность")}</div>
-                  <div className={styles.menuRowSub}>{tr("Пароль и блокировки")}</div>
+                  <div className={styles.menuRowLabel}>{tr("Безопасность")}</div>
+                  <div className={styles.menuRowSub}>{tr("Пароль, сеансы и блокировки")}</div>
                 </div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </button>
-              <button type="button" className={styles.menuRow} onClick={() => setScreen('about')}>
+              <button type="button" className={styles.menuRow} data-profile-section="about" onClick={() => setScreen('about')}>
                 <span className={styles.menuRowIcon}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="10"/><path d="M12 11v5m0-8h.01"/>
@@ -230,15 +287,6 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
                   <div className={styles.menuRowLabel}>{tr("О приложении")}</div>
                   <div className={styles.menuRowSub}>{tr("Версия и история изменений")}</div>
                 </div>
-                <span className={styles.menuRowChevron}><ChevronRight /></span>
-              </button>
-            </div>
-            <div className={styles.profileSection}>
-              <button type="button" className={styles.menuRow} onClick={() => setScreen('sessions')}>
-                <span className={styles.menuRowIcon}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-                </span>
-                <div className={styles.menuRowBody}><div className={styles.menuRowLabel}>{tr("Активные сеансы")}</div><div className={styles.menuRowSub}>{tr("Устройства и безопасность входа")}</div></div>
                 <span className={styles.menuRowChevron}><ChevronRight /></span>
               </button>
             </div>
@@ -272,55 +320,46 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
               </button>
             </div>
           </div>
-        </div>
-      </aside>
+      </ProfileFrame>
     );
   }
 
+  if (screen === 'password') {
+    return <ProfileFrame {...{header,screen,onBack,sidebarRef}}>
+      <DeferredPanel><PasswordChangePanel key={`${sessionVersion}:${me?.id}`}/></DeferredPanel>
+    </ProfileFrame>;
+  }
+
   if (screen === 'sessions') {
-    return <aside className={styles.sidebar + ' sidebar'}>
-      {header}
-      <div className={styles.panel}>
-        <ProfileSubHeader title={tr("Активные сеансы")} onBack={() => setScreen('profile')} />
-        <DeferredPanel><SessionsPanel /></DeferredPanel>
-      </div>
-    </aside>;
+    return <ProfileFrame {...{header,screen,onBack,sidebarRef}}>
+      <DeferredPanel><SessionsPanel key={`${sessionVersion}:${me?.id}`}/></DeferredPanel>
+    </ProfileFrame>;
   }
 
   if (screen === 'about') {
-    return <aside className={styles.sidebar + ' sidebar'}>
-      {header}
-      <div className={styles.panel}>
-        <ProfileSubHeader title={tr("О приложении")} onBack={() => setScreen('profile')} />
-        <DeferredPanel><AboutPanel /></DeferredPanel>
-      </div>
-    </aside>;
+    return <ProfileFrame {...{header,screen,onBack,sidebarRef}}>
+      <DeferredPanel><AboutPanel /></DeferredPanel>
+    </ProfileFrame>;
   }
 
   if (screen === 'editProfile') {
     return (
-      <aside className={`${styles.sidebar} sidebar`}>
-        {header}
-        <div className={styles.panel}>
-          {renderProfileSummary(false)}
-          <div className={styles.subScreen}>
-            <ProfileSubHeader title={tr("Редактировать профиль")} onBack={() => setScreen('profile')} />
-            <div className={styles.subContent}>
+      <ProfileFrame {...{header,screen,onBack,sidebarRef}}>
+          <div className={styles.subContent}>
+              {renderEditAvatar()}
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>{tr("Имя")}</label>
-                <input className={styles.fieldInput} maxLength={64} disabled={isAdmin} value={editName} onChange={(e) => setEditName(e.target.value)} placeholder={tr("Введи имя")} />
+                <label className={styles.fieldLabel} htmlFor={nameId}>{tr("Имя")}</label>
+                <input id={nameId} className={styles.fieldInput} maxLength={64} disabled={isAdmin||profileBusy==='profile'} value={editName} onChange={(e) => setEditName(e.target.value)} placeholder={tr("Введи имя")} />
                 <span className={styles.fieldHint}>{tr("Видно собеседникам")}</span>
               </div>
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>{tr("Статус")}</label>
-                <input className={styles.fieldInput} maxLength={160} value={editStatus} onChange={(e) => setEditStatus(e.target.value)} placeholder={tr("Что делаешь?")} />
+                <label className={styles.fieldLabel} htmlFor={statusId}>{tr("Статус")}</label>
+                <input id={statusId} className={styles.fieldInput} maxLength={160} disabled={profileBusy==='profile'} value={editStatus} onChange={(e) => setEditStatus(e.target.value)} placeholder={tr("Что делаешь?")} />
                 <span className={styles.fieldHint}>{tr("Видно собеседникам")}</span>
               </div>
-              <button className={styles.saveBtn} onClick={saveProfile}>{tr("Сохранить")}</button>
-            </div>
+              <button type="button" className={styles.saveBtn} disabled={!dirty||Boolean(profileBusy)} aria-busy={profileBusy==='profile'} onClick={saveProfile}>{tr("Сохранить")}</button>
           </div>
-        </div>
-      </aside>
+      </ProfileFrame>
     );
   }
 
@@ -331,13 +370,8 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
       { id: 'light', label: tr("Светлая") },
     ];
     return (
-      <aside className={`${styles.sidebar} sidebar`}>
-        {header}
-        <div className={styles.panel}>
-          {renderProfileSummary(false)}
-          <div className={styles.subScreen}>
-            <ProfileSubHeader title={tr("Настройки")} onBack={() => setScreen('profile')} />
-            <div className={styles.subContent}>
+      <ProfileFrame {...{header,screen,onBack,sidebarRef}}>
+          <div className={`${styles.subContent} ${styles.settingsForm}`}>
               <div className={styles.fieldGroup}>
                 <div className={styles.fieldLabel}>{tr("Тема")}</div>
                 <div className={styles.themeRow}>
@@ -355,110 +389,90 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
                 <div className={styles.fieldLabel}>{tr('Цветовой акцент')}</div>
                 <div className={styles.accentGrid} role="group" aria-label={tr('Цветовой акцент')}>
                   {Object.entries(ACCENTS).map(([id,palette])=><button type="button" className={styles.accentOption} key={id}
-                    aria-pressed={accent===id} title={tr(palette.label)} onClick={()=>setAccent(id)}>
+                    aria-pressed={accent===id} aria-label={tr(palette.label)} title={tr(palette.label)} onClick={()=>setAccent(id)}>
                     <span className={styles.accentSwatch} style={{'--swatch-light':palette.light,'--swatch-dark':palette.dark}} aria-hidden="true">{accent===id?'✓':''}</span>
-                    <span>{tr(palette.label)}</span>
+                    <span>{tr(palette.label).split(' (')[0]}</span>
                   </button>)}
                 </div>
                 <span className={styles.fieldHint}>{tr('Акцент применяется сразу и не зависит от темы.')}</span>
               </div>
               <div className={styles.fieldGroup}>
                 <div className={styles.fieldLabel}>{tr("Уведомления")}</div>
-                <div className={styles.settingRow}>
-                  <span className={styles.settingIcon}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                    </svg>
-                  </span>
-                  <select className={styles.language} aria-label={tr("Режим уведомлений")} value={notifications}
+                <div className={styles.settingField}>
+                  <label className={styles.settingLabel} htmlFor="notification-mode">{tr("Режим уведомлений")}</label>
+                  <select className={styles.language} id="notification-mode" value={notifications}
                     disabled={!me?.id || notificationBusy} onChange={event => changeNotificationLevel(event.target.value)}>
                     <option value="all">{tr("Все сообщения")}</option>
                     <option value="mentions">{tr("Личные сообщения и упоминания")}</option>
                     <option value="off">{tr("Отключены")}</option>
                   </select>
                 </div>
-                <div className={styles.fieldHint}>{tr("На всех устройствах. Беззвучные чаты исключены из уведомлений, счётчики непрочитанных сохраняются.")}</div>
+                <div className={styles.fieldHint}>{tr("На всех устройствах. Беззвучные чаты не уведомляют; непрочитанные сохраняются.")}</div>
                 <TemporaryDndSettings />
-                <ScheduledDndSettings />
-                <div className={styles.settingRow}>
+                <ScheduledDndSettings key={`${sessionVersion}:${me?.id}`}/>
+                <div className={styles.settingField}>
                   <span className={styles.settingLabel}>{tr("Браузерные уведомления")}</span>
                   {permission === 'default' ? <button className={styles.permissionBtn} type="button" onClick={requestPermission}>{tr("Разрешить")}</button>
                     : <span className={styles.permissionState}>{tr(permission === 'granted' ? "Разрешены" : permission === 'denied' ? "Запрещены браузером" : "Недоступны")}</span>}
                 </div>
-                <div className={styles.fieldHint}>{tr(permission === 'denied' ? "Разрешение можно изменить в настройках сайта в браузере." : "Разрешение действует только в этом браузере. Уведомления приходят, пока приложение открыто.")}</div>
+                <div className={styles.fieldHint}>{tr(permission === 'denied' ? "Разрешение можно изменить в настройках сайта в браузере." : "Только для этого браузера, пока приложение открыто.")}</div>
               </div>
               <div className={styles.fieldGroup}>
-                <div className={styles.fieldLabel}>{tr("Язык")}</div>
-                <div className={styles.menuRow} style={{ padding: '8px 0', borderRadius: 8 }}>
-                  <span className={styles.settingIcon}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" />
-                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                    </svg>
-                  </span>
-                  <select className={styles.language} aria-label={tr("Язык")} value={language}
+                <label className={styles.fieldLabel} htmlFor="settings-language">{tr("Язык")}</label>
+                <div className={styles.settingField}>
+                  <select className={styles.language} id="settings-language" value={language}
                     onChange={event => setLanguage(event.target.value)}>
                     <option value="ru" lang="ru">Русский</option>
                     <option value="en" lang="en">English</option>
                   </select>
                 </div>
               </div>
-            </div>
           </div>
-        </div>
-      </aside>
+      </ProfileFrame>
     );
   }
 
   if (screen === 'privacy') {
-    return (
-      <aside className={`${styles.sidebar} sidebar`}>
-        {header}
-        <div className={styles.panel}>
-          {renderProfileSummary(false)}
-          <div className={styles.subScreen}>
-            <ProfileSubHeader title={tr("Конфиденциальность")} onBack={() => setScreen('profile')} />
-            <div className={styles.subContent}>
-              <button type="button" className={styles.privacyToggle} role="switch" aria-checked={me?.show_last_seen !== false}
-                disabled={!me || presenceBusy} aria-label={tr("Показывать время последней активности")} onClick={toggleLastSeen}>
-                <span><strong>{tr("Показывать время последней активности")}</strong>
-                  <small>{tr("Контакты видят, когда вы были в сети. Онлайн-статус остаётся видимым.")}</small></span>
-                <span className={`${styles.toggle} ${me?.show_last_seen !== false ? styles.on : styles.off}`} aria-hidden="true">
-                  <span className={styles.toggleKnob} />
-                </span>
-              </button>
-              <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>{tr("Введите старый пароль")}</label>
-                <div className={styles.passwordWrap}>
-                  <input className={styles.fieldInput} type={showOld ? 'text' : 'password'} value={oldPass} onChange={(e) => setOldPass(e.target.value)} placeholder="••••••" />
-                  <button type="button" className={styles.eyeBtn} aria-label={tr(showOld ? "Скрыть пароль" : "Показать пароль")} aria-pressed={showOld} onClick={() => setShowOld((v) => !v)}>{showOld ? '🙈' : '👁'}</button>
-                </div>
-              </div>
-              <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>{tr("Введите новый пароль")}</label>
-                <div className={styles.passwordWrap}>
-                  <input className={styles.fieldInput} type={showNew ? 'text' : 'password'} value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="••••••" />
-                  <button type="button" className={styles.eyeBtn} aria-label={tr(showNew ? "Скрыть пароль" : "Показать пароль")} aria-pressed={showNew} onClick={() => setShowNew((v) => !v)}>{showNew ? '🙈' : '👁'}</button>
-                </div>
-              </div>
-              <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>{tr("Повторите новый пароль")}</label>
-                <div className={styles.passwordWrap}>
-                  <input className={styles.fieldInput} type={showConfirm ? 'text' : 'password'} value={confirmPass} onChange={(e) => setConfirmPass(e.target.value)} placeholder="••••••" />
-                  <button type="button" className={styles.eyeBtn} aria-label={tr(showConfirm ? "Скрыть пароль" : "Показать пароль")} aria-pressed={showConfirm} onClick={() => setShowConfirm((v) => !v)}>{showConfirm ? '🙈' : '👁'}</button>
-                </div>
-              </div>
-              <p className={styles.fieldHint}>{tr("После смены пароля нужно войти заново на всех устройствах.")}</p>
-              <StepUpField factor={factor} busy={passwordBusy}/>
-              <button className={styles.saveBtn} disabled={passwordBusy||!factor.ready} onClick={savePassword}>{tr("Сохранить")}</button>
-              <DeferredPanel><TotpPanel /></DeferredPanel>
-              {!me?.can_manage_roles && <DeferredPanel><PersonalRecoveryPanel key={me?.id} /></DeferredPanel>}
-              <DeferredPanel><BlockedUsersPanel /></DeferredPanel>
-            </div>
-          </div>
-        </div>
-      </aside>
-    );
+    return <ProfileFrame {...{header,screen,onBack,sidebarRef}}>
+      <div className={styles.subContent}>
+        <section className={styles.securitySection} data-security-part="privacy" aria-label={tr('Приватность')}>
+          <h3 className={styles.securitySectionTitle}>{tr('Приватность')}</h3>
+          <button type="button" className={styles.privacyToggle} role="switch" aria-checked={me?.show_last_seen !== false}
+            disabled={!me || presenceBusy} aria-label={tr("Показывать время последней активности")} onClick={toggleLastSeen}>
+            <span><strong>{tr("Показывать время последней активности")}</strong>
+              <small>{tr("Контакты видят, когда вы были в сети. Онлайн-статус остаётся видимым.")}</small></span>
+            <span className={`${styles.toggle} ${me?.show_last_seen !== false ? styles.on : styles.off}`} aria-hidden="true">
+              <span className={styles.toggleKnob} />
+            </span>
+          </button>
+        </section>
+        <section className={styles.securitySection} data-security-part="password" aria-label={tr('Пароль')}>
+          <h3 className={styles.securitySectionTitle}>{tr('Пароль')}</h3>
+          <button type="button" className={`${styles.menuRow} ${styles.securityNavRow}`} data-profile-section="password" onClick={()=>setScreen('password')}>
+            <span className={styles.menuRowIcon} aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2"/>
+              </svg>
+            </span>
+            <span className={styles.menuRowBody}><span className={styles.menuRowLabel}>{tr('Изменить пароль')}</span></span>
+            <span className={styles.menuRowChevron} aria-hidden="true"><ChevronRight /></span>
+          </button>
+          {!me?.can_manage_roles&&<DeferredPanel><PersonalRecoveryPanel key={`${sessionVersion}:${me?.id}`}/></DeferredPanel>}
+        </section>
+        <DeferredPanel><TotpPanel key={`${sessionVersion}:${me?.id}`}/></DeferredPanel>
+        <section className={styles.securitySection} data-security-part="sessions" aria-label={tr('Сеансы')}>
+          <h3 className={styles.securitySectionTitle}>{tr('Сеансы')}</h3>
+          <button type="button" className={`${styles.menuRow} ${styles.securityNavRow}`} data-profile-section="sessions" onClick={()=>setScreen('sessions')}>
+            <span className={styles.menuRowIcon} aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+            </span>
+            <span className={styles.menuRowBody}><span className={styles.menuRowLabel}>{tr("Активные сеансы")}</span><span className={styles.menuRowSub}>{tr("Устройства и безопасность входа")}</span></span>
+            <span className={styles.menuRowChevron} aria-hidden="true"><ChevronRight /></span>
+          </button>
+        </section>
+        <DeferredPanel><BlockedUsersPanel /></DeferredPanel>
+      </div>
+    </ProfileFrame>;
   }
 
   return null;

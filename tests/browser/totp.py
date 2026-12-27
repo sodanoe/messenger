@@ -71,7 +71,7 @@ def check_axe(page):
 
 def open_privacy(page):
     page.get_by_title("Профиль", exact=True).click()
-    page.get_by_role("button", name="Конфиденциальность").click()
+    page.get_by_role("button", name="Безопасность").click()
     return page.get_by_role("region", name="Двухфакторная аутентификация")
 
 

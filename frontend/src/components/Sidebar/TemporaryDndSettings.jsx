@@ -43,9 +43,9 @@ export default function TemporaryDndSettings() {
   }
 
   return <>
-    <div className={styles.settingRow}>
-      <span className={styles.settingLabel}>{tr("Не беспокоить")}</span>
-      <select className={styles.language} aria-label={tr("Включить «Не беспокоить» на")} value=""
+    <div className={styles.settingField}>
+      <label className={styles.settingLabel} htmlFor="temporary-dnd-duration">{tr("Не беспокоить")}</label>
+      <select className={styles.language} id="temporary-dnd-duration" aria-label={tr("Включить «Не беспокоить» на")} value=""
         disabled={busy} onChange={event=>change(Number(event.target.value))}>
         <option value="" disabled>{tr("Выбрать время")}</option>
         <option value="30">{tr("30 минут")}</option>
@@ -55,11 +55,11 @@ export default function TemporaryDndSettings() {
         <option value="1440">{tr("24 часа")}</option>
       </select>
     </div>
-    {active ? <div className={styles.settingRow}>
+    {active ? <div className={styles.settingField}>
       <span className={styles.fieldHint} role="status">{tr("Не беспокоить до {}",fmtDateTime(me.dnd_until))}</span>
       <button type="button" className={styles.permissionBtn} disabled={busy} onClick={()=>change(0)}>{tr("Выключить")}</button>
     </div> : <div className={styles.fieldHint}>{tr("Временный режим выключен")}</div>}
-    <div className={styles.fieldHint}>{tr("Без звука и всплывающих уведомлений на всех устройствах до выбранного времени; сообщения и непрочитанные сохраняются.")}</div>
+    <div className={styles.fieldHint}>{tr("Без звука и всплывающих уведомлений на всех устройствах. Сообщения и непрочитанные сохраняются.")}</div>
     {error && <div role="alert" className={styles.fieldHint}>{error}</div>}
   </>;
 }

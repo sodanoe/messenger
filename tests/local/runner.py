@@ -326,10 +326,13 @@ def client_checks(source: Path, env: dict, results: Path, *, browser: bool = Fal
         port = sock.getsockname()[1]
     build_env = {**env, "VITE_PROXY_TARGET": env["BASE_URL"].removesuffix("/api/v1"),
                  "WEB_URL": f"http://127.0.0.1:{port}"}
-    if rich_browser or rich_matrix:
+    if run_browser:
+        # The full legacy suite also exercises accessibility in dedicated UI
+        # polish scenarios. Provide the same pinned axe artifact and evidence
+        # directory to every browser profile, rather than inheriting host env.
         axe = Path.home()/".cache/messenger-local-qa/npm/node_modules/axe-core/axe.min.js"
         if not axe.is_file():
-            raise RuntimeError("Install pinned local axe-core to run rich browser QA")
+            raise RuntimeError("Install pinned local axe-core to run browser QA")
         build_env["QA_VISUAL_AXE"] = str(axe)
         build_env["MESSENGER_QA_RESULTS"] = str(results)
         if rich_matrix:

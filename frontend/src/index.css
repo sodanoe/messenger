@@ -233,13 +233,14 @@ button:focus-visible, a:focus-visible, select:focus-visible {
   outline-offset: 2px;
 }
 
-/* Message author bands are neutral in either palette; the selected accent
-   marks a personal mention, while hover affects only the individual row. */
+/* Shared workspace surfaces. Author bands derive from the same base as
+   navigation; the sidebar keeps its restrained accent tint. Selection and
+   hover are semantic overlays, never whole-group highlights. */
 :root {
-  --message-own: #FFFFFF;
-  --message-peer: #ECEEF2;
-}
-[data-theme="dark"] { --message-own: #111111; --message-peer: #1D1D21; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) { --message-own: #111111; --message-peer: #1D1D21; }
+  --work-canvas: var(--bg);
+  --message-own: var(--work-canvas);
+  --message-peer: color-mix(in srgb, var(--work-canvas) 94%, var(--text) 6%);
+  --message-mention-strength: 11%;
+  --message-hover-strength: 6%;
+  --message-mention-edge: var(--accent);
 }

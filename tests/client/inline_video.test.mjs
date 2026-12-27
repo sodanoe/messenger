@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { inlineVideoType, MAX_INLINE_VIDEO_BYTES, videoBlob, videoNameParts } from '../../frontend/src/utils/inlineVideo.js';
+import { inlineVideoType, MAX_INLINE_VIDEO_BYTES, isTechnicalVideoName, videoBlob, videoDimensions, videoNameParts } from '../../frontend/src/utils/inlineVideo.js';
 
 const path='/media/2026/12/26/0123456789abcdef0123456789abcdef.bin';
 const fixture=ext=>readFile(new URL('../fixtures/inline-video.'+ext,import.meta.url));
@@ -36,4 +36,26 @@ test('video display preserves original names and ends with the actual extension'
     assert.equal(start+end,name);
     assert.equal(end,tail);
   }
+});
+
+test('only long opaque video identifiers use a generic display label',()=>{
+  for(const name of [
+    'AQO'+'abcdefghij'.repeat(16)+'LmN.mp4',
+    'AQMBgBhSgoX7FQ3dsAhs5diTE6m_Bptg51pzDGhDldQlQfzbKPX7i5PV64MNA8aL7ZgkksL1fCDrJyAQ1NtViLmDV_kNCGv.mp4',
+    'abcdef0123456789'.repeat(4)+'.webm',
+    'f'.repeat(64)+'.MP4',
+  ])assert.equal(isTechnicalVideoName(name),true,name);
+  for(const name of [
+    'sample.mp4','AQO-short-id.mp4','Отчёт о городской поездке и длинное название видео.mp4',
+    'my_long_and_meaningful_video_filename_for_a_whole_project_review_2026.webm',
+    'A very long meaningful filename with words and a number 2026.mp4',
+    'TheLongReadableCamelCaseVideoNameForTheProjectMeeting.mp4',
+    '🎥_capture_2026.mp4',
+  ])assert.equal(isTechnicalVideoName(name),false,name);
+});
+
+test('aspect dimensions come only from positive intrinsic media metadata',()=>{
+  assert.deepEqual(videoDimensions(144,256),{width:144,height:256});
+  assert.deepEqual(videoDimensions(192,192),{width:192,height:192});
+  for(const bad of [[0,256],[NaN,256],[Infinity,256],[144,-1],[144.5,256],['144',256]])assert.equal(videoDimensions(...bad),null);
 });

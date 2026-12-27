@@ -20,23 +20,27 @@ def single_card(row, name, size, poster):
     expect(download).to_be_visible()
     expect(row.get_by_role("button",name=f"Скачать {name}")).to_have_count(1)
     expect(card.locator("[data-video-name]")).to_have_attribute("title",name)
-    expect(card.locator("[data-video-name]")).to_have_text(name)
+    display=card.locator("[data-video-name]")
+    if name==LONG_NAME:
+        expect(display).to_have_attribute("data-video-technical","true")
+        expect(display).to_have_text("Видео")
+    else:
+        expect(display).to_have_attribute("data-video-technical","false")
+        expect(display).to_have_text(name)
     expect(play.locator("small")).to_have_text(f"{size/1024:.1f} KB")
     assert card.evaluate("""el=> {
       const [play,download]=el.querySelectorAll('button');
       const [c,p,d]=[el,play,download].map(e=>e.getBoundingClientRect());
       const name=el.querySelector('[data-video-name]');
-      const suffix=name.lastElementChild.getBoundingClientRect();
+      const suffix=name.lastElementChild?.getBoundingClientRect();
       return play.parentElement===el && download.parentElement===el &&
         !play.contains(download) && d.bottom<=c.bottom+1 && Math.abs(p.bottom-d.bottom)<=1 &&
-        suffix.right<=name.getBoundingClientRect().right+1 &&
+        (!suffix||suffix.right<=name.getBoundingClientRect().right+1) &&
         c.left>=0 && c.right<=innerWidth+1 && d.width>=40 && d.height>=40 &&
         document.documentElement.scrollWidth<=document.documentElement.clientWidth+1;
     }""")
-    if len(name)>100:
-        assert card.locator("[data-video-name]").evaluate(
-            "el=>el.firstElementChild.scrollWidth>el.firstElementChild.clientWidth && getComputedStyle(el.firstElementChild).textOverflow==='ellipsis' && el.lastElementChild.textContent==='LmN.mp4'"
-        )
+    if name==LONG_NAME:
+        assert card.locator("[data-video-name]").evaluate("el=>el.textContent==='Видео' && el.title.endsWith('LmN.mp4')")
     return play, download
 
 
@@ -115,7 +119,7 @@ def main():
                 row.get_by_role("button",name="Закрыть видео").click()
                 expect(button).to_have_attribute("data-has-poster","true")
                 assert not errors,errors
-                print("PASS: one video card with first frame, legacy fallback, 320/360/desktop truncation, independent keyboard download SHA and zero automatic video requests")
+                print("PASS: one video card with first frame, legacy fallback, 320/360/desktop concise technical label, independent keyboard download SHA and zero automatic video requests")
             finally:
                 browser.close()
     finally:

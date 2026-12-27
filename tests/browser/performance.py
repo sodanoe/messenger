@@ -3,7 +3,7 @@ import os
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import sign_in
+from tests.browser.support import chat_action, sign_in
 from tests.browser.support import account, api, call, photo, users
 
 
@@ -35,7 +35,7 @@ def exercise(browser, alice, a, b, bid):
             if target.endswith(f"/threads/{root}/messages"):
                 thread_requests.append(target)
         page.on("request",track)
-        page.get_by_title("Профиль группы",exact=True).click()
+        chat_action(page, "Профиль группы").click()
         cells=page.get_by_label("Открыть фото")
         expect(cells).to_have_count(100)
         page.wait_for_timeout(1300)

@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright
 
-from tests.browser.support import assert_bounded_history_window, cleanup_users, WEB, account, api, call, photo, user_password, users
+from tests.browser.support import wait_chat_kind, chat_action, assert_bounded_history_window, cleanup_users, WEB, account, api, call, photo, user_password, users
 
 chat_ids = []
 
@@ -140,7 +140,7 @@ def check_page(page):
     page.wait_for_function(
         "el=>!el.innerText.includes('Live QA')", arg=quote.element_handle()
     )
-    page.get_by_title("Профиль группы", exact=True).click()
+    chat_action(page, "Профиль группы").click()
     page.get_by_text("Участники", exact=True).click()
     page.get_by_label("Добавить фото группы").set_input_files(
         {"name": "group.png", "mimeType": "image/png", "buffer": photo.getvalue()}
@@ -195,11 +195,11 @@ def check_page(page):
     editor.fill("Draft for bob")
     sidebar = page.locator("aside")
     sidebar.get_by_text("History QA", exact=True).first.click()
-    page.get_by_title("Профиль группы", exact=True).wait_for()
+    wait_chat_kind(page, "group")
     assert editor.input_value() == ""
     editor.fill("Draft for the group")
     sidebar.get_by_text(bob, exact=True).first.click()
-    page.get_by_title("Профиль пользователя", exact=True).wait_for()
+    wait_chat_kind(page, "direct")
     assert editor.input_value() == "Draft for bob"
 
     # Lose the HTTP request after the user has typed the next message.
@@ -219,7 +219,7 @@ def check_page(page):
     page.unroute(pattern)
     assert editor.input_value() == "Second draft"
     sidebar.get_by_text("History QA", exact=True).first.click()
-    page.get_by_title("Профиль группы", exact=True).wait_for()
+    wait_chat_kind(page, "group")
     assert editor.input_value() == "Draft for the group" and not restore.count()
     sidebar.get_by_text(bob, exact=True).first.click()
     restore.wait_for()
@@ -230,18 +230,21 @@ def check_page(page):
     editor.fill("")
     print("Draft isolation and failed send recovery passed")
     page.get_by_title("Профиль", exact=True).click()
+    page.locator('[data-profile-section="editProfile"]').click()
     page.locator("aside input[type=file]").first.set_input_files(
         {"name": "me.png", "mimeType": "image/png", "buffer": photo.getvalue()}
     )
-    page.get_by_text("Сменить фото", exact=True).wait_for()
+    page.get_by_role("button",name="Сменить фото",exact=True).wait_for()
     page.reload()
     page.locator('button[title="Профиль"] img').wait_for()
     page.get_by_title("Профиль", exact=True).click()
-    page.get_by_text("Конфиденциальность", exact=True).click()
+    page.get_by_text("Безопасность", exact=True).click()
+    page.locator('[data-profile-section="password"]').click()
     new_password = uuid.uuid4().hex
-    for i, pw in enumerate([user_password, new_password, new_password]):
-        page.locator("aside input[type=password]").nth(i).fill(pw)
-    page.get_by_text("Сохранить", exact=True).click()
+    page.get_by_label("Введите старый пароль",exact=True).fill(user_password)
+    page.get_by_label("Введите новый пароль",exact=True).fill(new_password)
+    page.get_by_label("Повторите новый пароль",exact=True).fill(new_password)
+    page.get_by_role("button",name="Изменить пароль",exact=True).click()
     page.get_by_placeholder("admin").wait_for()
     other = page.context.new_page()
     other.set_default_timeout(10000)

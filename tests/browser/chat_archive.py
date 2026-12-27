@@ -3,7 +3,7 @@ import os
 
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser.support import cleanup_users, sign_in
+from tests.browser.support import chat_action, cleanup_users, sign_in
 from tests.browser.support import account, api, call
 
 
@@ -26,7 +26,7 @@ def main():
                     page.locator("aside").get_by_text("Archive UI QA", exact=True).first.click()
                     expect(page.locator("[data-msg-id]").filter(has_text="History retained")).to_be_visible()
                 second.locator(".chat-area textarea").fill("Draft to retain")
-                first.get_by_title("Профиль группы", exact=True).click()
+                chat_action(first, "Профиль группы").click()
                 first.get_by_text("Участники", exact=True).click()
                 modal = first.get_by_role("dialog", name="Archive UI QA")
                 first.once("dialog", lambda dialog: dialog.accept())

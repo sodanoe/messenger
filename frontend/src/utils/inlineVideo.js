@@ -23,6 +23,23 @@ export function videoNameParts(name) {
   return [characters.slice(0,split).join(''), characters.slice(split).join('') + match[2]];
 }
 
+// Keep meaningful filenames as written, even when long. Only hide display
+// noise from a recognizably opaque, long ASCII identifier; the actual filename
+// remains the download name and accessible title/label.
+export function isTechnicalVideoName(name) {
+  const match=/^([A-Za-z0-9_-]+)\.(?:mp4|webm)$/i.exec(name);
+  if(!match||match[1].length<48)return false;
+  const stem=match[1];
+  if(/^[a-f0-9]{48,}$/i.test(stem))return true;
+  return stem.split(/[_-]/).some(part=>part.length>=32&&/[A-Za-z]/.test(part)&&/\d/.test(part)&&
+    (/[A-Z]/.test(part)&&/[a-z]/.test(part)||part.length>=48))||
+    (stem.length>=64&&/[A-Z]{2,}/.test(stem)&&/[a-z]/.test(stem)&&stem.split(/[_-]/).some(part=>part.length>=48));
+}
+
+export function videoDimensions(width,height) {
+  return Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>0&&height>0?{width,height}:null;
+}
+
 export async function videoBlob(attachment, blob) {
   const type = inlineVideoType(attachment);
   if (!type || !(blob instanceof Blob) || blob.size !== attachment.size ||

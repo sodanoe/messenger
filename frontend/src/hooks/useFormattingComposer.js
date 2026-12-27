@@ -1,12 +1,14 @@
-import { useId, useState } from 'react';
+import { useId, useSyncExternalStore } from 'react';
 import { tr } from '../i18n';
 import { formatSelection } from '../utils/composerFormatting';
-import { isTouchLayout } from '../utils/viewport';
+import useAppStore from '../store/useAppStore';
+import { readFormattingPreference, writeFormattingPreference, subscribeFormattingPreference } from '../utils/formattingPreference';
 import { applyComposerEdit, isComposerComposing } from '../utils/composerInput';
 
 export function useFormattingComposer({ inputRef, onChange, isCurrent, disabled = false, onLimit }) {
   const id = useId();
-  const [open, setOpen] = useState(() => !isTouchLayout());
+  const account=useAppStore(state=>state.me?.id);
+  const open=useSyncExternalStore(subscribeFormattingPreference,()=>readFormattingPreference(account),()=>false);
   function apply(action) {
     const input = inputRef.current;
     if (!input || input.disabled || isComposerComposing(input) || disabled || !isCurrent()) return;
@@ -29,6 +31,6 @@ export function useFormattingComposer({ inputRef, onChange, isCurrent, disabled 
     apply(action);
     return true;
   }
-  return { id, open, toggle:() => setOpen(value => !value), apply, handleKey, disabled, inputRef, onLimit,
+  return { id, open, toggle:() => writeFormattingPreference(account,!readFormattingPreference(account)), apply, handleKey, disabled, inputRef, onLimit,
     state:action=>inputRef.current?.rich?inputRef.current.markState(action):null };
 }

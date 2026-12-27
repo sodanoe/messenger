@@ -26,10 +26,18 @@ const buildCommit = resolveBuildCommit();
 const { version } = JSON.parse(readFileSync(new URL("./src/release.json", import.meta.url), "utf8"));
 const releaseNotes = JSON.parse(readFileSync(new URL("./src/changelog.generated.json", import.meta.url), "utf8"));
 const changelog = new URL("../CHANGELOG.md", import.meta.url);
-if (releaseNotes.releases[0]?.version !== version || (
-  existsSync(changelog) && createHash("sha256").update(readFileSync(changelog, "utf8").replace(/\r\n/g, "\n")).digest("hex") !== releaseNotes.source_sha256
-)) {
-  throw new Error("Release notes are stale: run python3 frontend/scripts/sync_changelog.py from the repository root");
+const publicChangelog = new URL("./public/CHANGELOG.txt", import.meta.url);
+const hash = source => createHash("sha256").update(source).digest("hex");
+const validSummary = summary => summary && Object.keys(summary).length === 2 &&
+  Array.isArray(summary.ru) && Array.isArray(summary.en) &&
+  summary.ru.length >= 1 && summary.ru.length <= 3 && summary.ru.length === summary.en.length &&
+  [summary.ru, summary.en].every(items => items.every(item => typeof item === 'string' && item.trim() && Array.from(item).length <= 300));
+if (releaseNotes.releases[0]?.version !== version || !validSummary(releaseNotes.releases[0]?.summary) ||
+  releaseNotes.releases.some(release => Object.hasOwn(release, 'summary') && !validSummary(release.summary)) ||
+  !existsSync(publicChangelog) || hash(readFileSync(publicChangelog)) !== releaseNotes.source_sha256 ||
+  (existsSync(changelog) && hash(readFileSync(changelog, "utf8").replace(/\r\n/g, "\n")) !== releaseNotes.source_sha256)
+) {
+  throw new Error("Release notes or raw changelog are stale: run python3 frontend/scripts/sync_changelog.py from the repository root");
 }
 
 const brand = JSON.parse(readFileSync(new URL("./src/branding.json", import.meta.url), "utf8"));
@@ -62,7 +70,7 @@ const brandPlugin = {
   },
 };
 
-function licenseAssets(bundledModules = []) {
+function publicTextAssets(bundledModules = []) {
   const license = readFileSync(new URL('./LICENSE', import.meta.url), 'utf8');
   const canonical = new URL('../LICENSE', import.meta.url);
   if (existsSync(canonical) && readFileSync(canonical, 'utf8').replace(/\r\n/g, '\n') !== license.replace(/\r\n/g, '\n')) {
@@ -71,20 +79,22 @@ function licenseAssets(bundledModules = []) {
   return new Map([
     ['LICENSE.txt', license],
     ['THIRD_PARTY_NOTICES.txt', buildThirdPartyNotices(fileURLToPath(new URL('.', import.meta.url)), bundledModules)],
+    // A cached older JS bundle must not link to a newer release's raw notes.
+    [`assets/changelog-${releaseNotes.source_sha256}.txt`, readFileSync(publicChangelog)],
   ]);
 }
 
 const licensePlugin = {
-  name: 'messenger-license-notices',
+  name: 'messenger-public-text-assets',
   generateBundle(_options, bundle) {
     const bundledModules = Object.values(bundle).flatMap(item =>
       item.type === 'chunk' ? Object.keys(item.modules) : []);
-    for (const [fileName, source] of licenseAssets(bundledModules)) this.emitFile({ type:'asset', fileName, source });
+    for (const [fileName, source] of publicTextAssets(bundledModules)) this.emitFile({ type:'asset', fileName, source });
   },
   configureServer(server) {
     // Serve the same notices in local Vite development instead of returning
-    // the SPA fallback. Only two fixed paths are exposed; no request-driven files.
-    const assets = licenseAssets();
+    // the SPA fallback. Only fixed paths are exposed; no request-driven files.
+    const assets = publicTextAssets();
     server.middlewares.use((request, response, next) => {
       const name = request.url?.split('?')[0].slice(1);
       const source = assets.get(name);
