@@ -182,3 +182,53 @@ Exact base `337e3de`, три independent fresh runs каждого 10k/100 ра�
 | Actual denied 403 | 48.108 → 47.296 ms | 47.375 → 47.039 ms |
 
 Наблюдается сильная разница около 39–41 ms между first/second request в паре вне зависимости от arm (как и в unchanged control); поэтому анализируем сбалансированный pooled p95 и медианы внутри одинаковой позиции, не misleading median per-pair relative ratios. Authorized history before first-position median 59.24→56.23 ms, second-position 20.91→16.84 ms; after first 69.39→66.09, second 31.16→27.55 ms. В каждой из двух ориентаций authorized history p95 не ухудшился, все тела совпали. Таким образом ранее наблюдавшееся отдельное HTTP ухудшение не воспроизвелось в контролируемом crossover; не обнаружено attributable authorized regression **в данном синтетическом измерении**. Не утверждаем конкретную сетевую причину эффекта порядка без отдельного теста. Это небольшая локальная выборка, не production SLA, не заявка на user-visible ускорение. Разрешение кандидата — на последующий полный regression gate; no new indexes / 100k / глобальных plan settings. Все временные DB/Redis/workers/volumes закрыты.
+
+## 7. Большой синтетический capacity baseline (№56, 27.12.2026)
+
+Messenger 1.2.0 exact `54d60ca`, schema47, PostgreSQL 19.0 / Redis 8.12.2, seed48, 100 групповых чатов, skewed, 10 warm samples на фазу; два отдельных disposable run последовательно. Актуальный seeder совместим с новым auth schema; ни один synthetic account не enrolled в MFA (QA runner разрешает enrollment), factor telemetry выключена. SQL history/chat-list не изменился с 1.1.4, но auth и масштаб/планы отличаются; сравнение с #51 на 10k описательное, не causal speedup. Использована существующая изолированная QA venv с vetted PyOTP 2.12.5, ничего глобально не устанавливалось.
+
+```bash
+# Согласовать локальный слот и ресурсы, один disposable run за раз.
+.venv-local-qa/bin/python -m tests.local.runner postgres-baseline \
+  --seed 48 --pg-messages 100000 --pg-chats 100 --pg-samples 10 \
+  --pg-distribution skewed --pg-query-study
+# Только после успешного меньшего прогона и проверки свободных ресурсов:
+.venv-local-qa/bin/python -m tests.local.runner postgres-baseline \
+  --seed 48 --pg-messages 500000 --pg-chats 100 --pg-samples 10 \
+  --pg-distribution skewed
+```
+
+Фактические прогоны использовали тот же QA stack/guard и отдельный bounded wrapper с существующим resource sampler. Перед стартом 12 CPU, ~21 GiB available RAM и ~162 GiB disk; start guard RAM≥8 GiB, disk≥30 GiB, load1≤6. Остановка своих процессов при RAM<4 GiB, disk<20 GiB, дополнительном swap>2 GiB, load1>10 три последовательные проверки или бюджете 12/15 min для 100k/500k; проверки состояния каждые ~5 s. Пределы не достигнуты, все временные сервисы/контейнеры/тома очищены. 500k намеренно **без** forced query-study (guard ≤100k). Ни одного реального сообщения/медиа, VPS или 100 VU, никаких schema/index/product changes.
+
+| Наблюдение | 100k/100 skewed | 500k/100 skewed |
+|---|---:|---:|
+| Сообщений на чат min–max (synthetic) | 510–49,510 | 2,530–249,510 |
+| Churn изменённых/soft-deleted | 15,421 | 76,827 |
+| Полный baseline elapsed после старта стека | 36.702 s | 60.007 s |
+| Whitelist table/index total до→после churn (MB decimal) | 53.55→66.62 | 258.94→326.31 |
+| Cumulative WAL bytes в конце (MB decimal) | 134.11 | 809.91 |
+| Sampled peak PostgreSQL container memory | 131.1 MiB | 211.4 MiB |
+| Sampled peak Redis/container / API process RSS / probe RSS | 5.80 / 149.03 / 115.85 MiB | 6.03 / 148.36 / 117.33 MiB |
+| Host min available RAM / disk; max load1 | 20.76 / 161.69 GiB; 0.56 | 20.70 / 160.83 GiB; 1.13 |
+| Peak sampled PG CPU (% одного ядра), swap delta | 77.1%, 0 | 97.4%, 0 |
+
+Resource samples 6/9, host samples 7/12, 0 sample errors; значения — наблюдаемые samples, не точный high-water. Whitelist relations не весь размер DB; WAL накоплен за весь прогон, не steady-state storage. В обоих: ноль temp files/deadlocks, 8/8 HTTP ACL denials в каждой фазе, outsider global search restricted, defensive SQL denied строго 0 строк. На 100k также все query-study exact row parity и actual 403/mixed ACL passed. На 500k forced plan/403 timing study не запускался.
+
+| Warm p95 (10 samples/phase), до→после churn, ms | 100k | 500k |
+|---|---:|---:|
+| SQL chat-list | 4.428→3.886 | 5.393→4.732 |
+| SQL hot timeline latest | 6.928→4.420 | 6.962→4.956 |
+| SQL hot timeline cursor | 6.089→6.070 | 6.492→5.081 |
+| SQL defensive history denied | 5.258→4.042 | 3.518→4.717 |
+| SQL thread history page | 3.915→0.699 | 3.920→0.632 |
+| SQL thread-list | 4.418→3.068 | 57.760→58.871 |
+| HTTP chat-list | 72.151→55.614 | 57.251→58.003 |
+| HTTP history | 67.018→71.947 | 62.044→69.207 |
+| HTTP thread history | 102.131→85.170 | 269.044→349.527 |
+| HTTP changes | 87.969→81.178 | 173.283→186.073 |
+
+Actual chat-list custom plan на обоих размерах использует PK probes/latest для доступных чатов, без full scan `chat_messages`; нет новой index justification. На 100k forced generic chat-list после churn p95 145.996 ms и actual full scan 100k rows; auto оставался custom (4.177 ms), не доказано, что generic выбирается в API реальной workload; **не менять** global plan settings. Defensive history gate подтверждён: обычный denied EXPLAIN ~0.11–0.12 ms / 2 shared hits / 0 message scan loops; 100k mixed authorized→denied forced generic p95 0.328/0.330 ms, auto custom 4.117/4.407 ms; actual HTTP hot 403 p95 47.926/46.756 ms. 500k только обычный baseline, не считать forced generic проверенным на нём.
+
+**Отдельное наблюдение масштаба, без causal conclusion для HTTP:** на 500k синтетика даёт один крайне длинный hot thread (35,644 replies против 7,072 на 100k). Actual `thread_list` plan агрегирует все replies одного root через существующий `ix_messages_chat_thread_id` + Bitmap Heap Scan; ~18k shared read blocks на 500k (это промахи PostgreSQL shared buffers, не доказательство физического disk I/O). Эндпоинты thread history/changes имеют более длинный хвост, хотя узкие SQL history page/changes page быстры. Возможны side query `thread_counts`, rendering/decrypt, план/cache, но причинность не измерена. Если это важно для реального использования, отдельный focused follow-up измерить exact count/render/query timing и realistic many-root fixture, сохранив count/ACL/changes semantics. Не менять индекс/schema/denormalized counters на основании этой выборки.
+
+Один run на размер, n=10 nearest-rank p95 является максимумом выборки. Seed/ANALYZE уже прогревают data; true cold cache не измерялся, shared reads не равны physical reads. Fixture только synthetic groups без реальных медиа, одного hot root и почти неизменного числа memberships; это проверка поведения на объёме данных, **не** production capacity, high concurrency, throughput SLA или обещание выдержать 500k сообщений на произвольном сервере.

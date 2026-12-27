@@ -182,3 +182,53 @@ To isolate effect, separate bounded crossover: two fresh disposable stacks (seed
 | Actual denied 403 | 48.108 → 47.296 ms | 47.375 → 47.039 ms |
 
 Strong ~39–41 ms difference between first/second request in a pair independent of arm (including unchanged control), so analyze balanced pooled p95 and same-position medians, not misleading median per-pair relative ratios. Authorized history before first-position median 59.24→56.23 ms, second-position 20.91→16.84 ms; after first 69.39→66.09, second 31.16→27.55 ms. In each of two orientations authorized history p95 did not worsen, all bodies matched. Thus separate-stack HTTP regression did not reproduce in controlled crossover; no attributable authorized regression observed **in this synthetic measurement**. No assertion of specific network cause of position effect without separate test. Small local sample, not production SLA, no claim of user-visible speedup. Candidate clears for subsequent full regression gate; no new indexes / 100k / global plan settings. All temporary DB/Redis/workers/volumes closed.
+
+## 7. Large synthetic capacity baseline (#56, 2026-12-27)
+
+Messenger 1.2.0 exact `54d60ca`, schema47, PostgreSQL 19.0 / Redis 8.12.2, seed48, 100 group chats, skewed, 10 warm samples per phase; two separate disposable runs sequentially. Current seeder is compatible with new auth schema; no synthetic account enrolled in MFA (QA runner permits enrollment), factor telemetry off. SQL history/chat-list unchanged since 1.1.4, but auth and scale/plans differ; comparison to #51 at 10k is descriptive, not causal speedup. Existing isolated QA venv with vetted PyOTP 2.12.5 used, no global installation.
+
+```bash
+# Coordinate local slot and resources, one disposable run at a time.
+.venv-local-qa/bin/python -m tests.local.runner postgres-baseline \
+  --seed 48 --pg-messages 100000 --pg-chats 100 --pg-samples 10 \
+  --pg-distribution skewed --pg-query-study
+# Only after successful smaller run and checking resource headroom:
+.venv-local-qa/bin/python -m tests.local.runner postgres-baseline \
+  --seed 48 --pg-messages 500000 --pg-chats 100 --pg-samples 10 \
+  --pg-distribution skewed
+```
+
+Actual runs used the same QA stack/guard and a separate bounded wrapper with existing resource sampler. Start 12 CPU, ~21 GiB available RAM and ~162 GiB disk; start guard RAM≥8 GiB, disk≥30 GiB, load1≤6. Stop own processes for RAM<4 GiB, disk<20 GiB, additional swap>2 GiB, load1>10 for three consecutive checks or 12/15 min budget for 100k/500k; host checks roughly every 5 s. No limit reached, all temporary services/containers/volumes cleaned. 500k deliberately **without** forced query-study (guard ≤100k). No real messages/media, VPS or 100 VU, no schema/index/product changes.
+
+| Observation | 100k/100 skewed | 500k/100 skewed |
+|---|---:|---:|
+| Messages per chat min–max (synthetic) | 510–49,510 | 2,530–249,510 |
+| Churn edited/soft-deleted | 15,421 | 76,827 |
+| Full baseline elapsed after stack startup | 36.702 s | 60.007 s |
+| Whitelist table/index total before→after churn (MB decimal) | 53.55→66.62 | 258.94→326.31 |
+| Cumulative WAL bytes at end (MB decimal) | 134.11 | 809.91 |
+| Sampled peak PostgreSQL container memory | 131.1 MiB | 211.4 MiB |
+| Sampled peak Redis/container / API process RSS / probe RSS | 5.80 / 149.03 / 115.85 MiB | 6.03 / 148.36 / 117.33 MiB |
+| Host min available RAM / disk; max load1 | 20.76 / 161.69 GiB; 0.56 | 20.70 / 160.83 GiB; 1.13 |
+| Peak sampled PG CPU (% of one core), swap delta | 77.1%, 0 | 97.4%, 0 |
+
+Resource samples 6/9, host samples 7/12, 0 sample errors; values are observed samples, not exact high-water. Whitelist relations are not entire DB size; cumulative WAL covers whole run, not steady-state storage. Both: zero temp files/deadlocks, 8/8 HTTP ACL denials in each phase, outsider global search restricted, defensive SQL denied strictly 0 rows. At 100k also all query-study exact row parity and actual 403/mixed ACL passed. At 500k forced plan/403 timing study not run.
+
+| Warm p95 (10 samples/phase), before→after churn, ms | 100k | 500k |
+|---|---:|---:|
+| SQL chat-list | 4.428→3.886 | 5.393→4.732 |
+| SQL hot timeline latest | 6.928→4.420 | 6.962→4.956 |
+| SQL hot timeline cursor | 6.089→6.070 | 6.492→5.081 |
+| SQL defensive history denied | 5.258→4.042 | 3.518→4.717 |
+| SQL thread history page | 3.915→0.699 | 3.920→0.632 |
+| SQL thread-list | 4.418→3.068 | 57.760→58.871 |
+| HTTP chat-list | 72.151→55.614 | 57.251→58.003 |
+| HTTP history | 67.018→71.947 | 62.044→69.207 |
+| HTTP thread history | 102.131→85.170 | 269.044→349.527 |
+| HTTP changes | 87.969→81.178 | 173.283→186.073 |
+
+Actual chat-list custom plan at both sizes uses PK probes/latest for accessible chats, no full `chat_messages` scan; no new index justification. At 100k forced generic chat-list after churn p95 145.996 ms and actual full scan of 100k rows; auto remained custom (4.177 ms), generic selection in real API workload not demonstrated; **do not change** global plan settings. Defensive history gate confirmed: ordinary denied EXPLAIN ~0.11–0.12 ms / 2 shared hits / 0 message scan loops; 100k mixed authorized→denied forced generic p95 0.328/0.330 ms, auto custom 4.117/4.407 ms; actual HTTP hot 403 p95 47.926/46.756 ms. 500k ordinary baseline only, do not claim forced generic checked there.
+
+**Separate scale observation, no causal conclusion for HTTP:** at 500k the synthetic fixture has one extremely long hot thread (35,644 replies versus 7,072 at 100k). Actual `thread_list` plan aggregates all replies of one root using existing `ix_messages_chat_thread_id` + Bitmap Heap Scan; ~18k shared read blocks at 500k (PostgreSQL shared-buffer misses, not proof of physical disk I/O). Thread history/changes HTTP tails are longer, while narrow SQL history page/changes page are fast. Side query `thread_counts`, rendering/decryption, plan/cache are possibilities, but causality not measured. If important for real use, separate focused follow-up to measure exact count/render/query timing and realistic many-root fixture, preserving count/ACL/changes semantics. Do not change index/schema/denormalized counters based on this sample.
+
+One run per size, n=10 nearest-rank p95 is sample maximum. Seed/ANALYZE already warm data; true cold cache not measured, shared reads not physical reads. Fixture only synthetic groups without real media, one hot root and near-constant membership counts; this tests behavior at data volume, **not** production capacity, high concurrency, throughput SLA or a promise to withstand 500k messages on arbitrary hardware.

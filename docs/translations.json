@@ -74,8 +74,8 @@
   {
     "ru": "docs/POSTGRES_DIAGNOSTICS.md",
     "en": "docs/en/POSTGRES_DIAGNOSTICS.md",
-    "ru_sha256": "14fd4861fada336a884e0544f98cb9f5efe997c66b31029a52274a554870ec37",
-    "en_sha256": "a295e4331f2974c2e231baadbb4318aef6e7ec3363ee4abca4f34369ea4f7cf0"
+    "ru_sha256": "ac94e52e630d2bb9329526034d350e25b04b53eb2cca425d43bb17a51ec73e69",
+    "en_sha256": "40af5a0cb55226450a2038e1b44d8530adc38036d7db604ca0ad884ef8fd8dc1"
   },
   {
     "ru": "docs/STACK_VIEWTRANSITION_1.1.md",
