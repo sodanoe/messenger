@@ -8,6 +8,25 @@ A self-hosted messenger built with FastAPI and React: private and group chats, i
 
 > Messenger 1.0 is the first stable self-hosted web release for personal or team use. The technical release gates passed; extended team pilot and physical-device validation continue. Message text is encrypted on the server (AES-256-GCM), but this is **not** end-to-end encryption (E2EE): the server holds the key alongside the data.
 
+
+## Screenshots
+
+Real Messenger 1.3.2 browser screens from a fictional team workspace. The demo accounts, conversations, avatars and attachments are synthetic.
+
+**Dark theme — channels, reactions, mentions, attachments and rich-text composer**
+
+[![Dark workspace with a group conversation, reactions, an attachment and rich-text editor](docs/screenshots/workspace-dark.png)](docs/screenshots/workspace-dark.png)
+
+| Light theme and image sharing | Threads and reactions |
+| --- | --- |
+| [![Light workspace and a shared design image](docs/screenshots/workspace-light.png)](docs/screenshots/workspace-light.png) | [![Thread with replies and emoji reactions alongside the main conversation](docs/screenshots/threads.png)](docs/screenshots/threads.png) |
+| **Profile and navigation** | **Themes, accents and notifications** |
+| [![Profile with avatar, status, settings and security menu](docs/screenshots/profile.png)](docs/screenshots/profile.png) | [![Appearance settings with three theme options and eight accent colors](docs/screenshots/appearance.png)](docs/screenshots/appearance.png) |
+| **Mobile chat list** | **Mobile conversation** |
+| [![Mobile layout with favorites, channels, groups and direct conversations](docs/screenshots/mobile-chats.png)](docs/screenshots/mobile-chats.png) | [![Mobile direct conversation with online presence, read receipts and reactions](docs/screenshots/mobile-conversation.png)](docs/screenshots/mobile-conversation.png) |
+
+Select any screenshot to view it at full resolution.
+
 ## Features
 
 **Chats and messages**
