@@ -97,14 +97,38 @@ def check_page(page):
         )
         < 3
     )
+    # Automatic prefetch begins before the viewport hits the final pixels.
+    # Hold the real older request so we can sample the actual visible anchor
+    # after virtual mounting, not a row from an already-prepended page.
+    held = []
+    history_pattern = f"**/chats/{group}/messages?*"
+
+    def hold_older(route):
+        if route.request.method == "GET" and "cursor=" in route.request.url:
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route(history_pattern, hold_older)
     for target in [100, 120]:
-        box.evaluate("box=>{box.dispatchEvent(new WheelEvent('wheel',{deltaY:-1000,bubbles:true}));box.scrollTop=115}")
-        page.wait_for_timeout(450)
-        ident, y = rows.first.evaluate("""el=>{
-          const box=el.closest('[data-message-scroll]');
-          box.scrollTop=59;
+        assert not held, "Unexpected duplicate or premature page"
+        with page.expect_request(lambda r: r.method == "GET" and
+                                 urlparse(r.url).path.endswith(f"/chats/{group}/messages") and "cursor=" in r.url):
+            box.evaluate("box=>{box.dispatchEvent(new WheelEvent('wheel',{deltaY:-1000,bubbles:true}));box.scrollTop=59}")
+        page.wait_for_function("""()=>{
+          const box=document.querySelector('[data-message-scroll]'),top=box.getBoundingClientRect().top;
+          return [...box.querySelectorAll('[data-msg-id]')].some(el=>el.getBoundingClientRect().bottom>top+.5&&el.getBoundingClientRect().top<top+box.clientHeight);
+        }""")
+        ident, y = box.evaluate("""async box=>{
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const top=box.getBoundingClientRect().top;
+          const el=[...box.querySelectorAll('[data-msg-id]')].find(row=>{
+            const rect=row.getBoundingClientRect();return rect.bottom>top+.5&&rect.top<top+box.clientHeight;
+          });
           return [el.dataset.msgId,el.getBoundingClientRect().top];
         }""")
+        assert len(held) == 1, "Exactly one automatic older request"
+        held.pop(0).continue_()
         page.wait_for_function(
             "n=>Number(document.querySelector('[data-message-scroll]').dataset.loaded)===n",
             arg=target,
@@ -112,8 +136,10 @@ def check_page(page):
         page.wait_for_timeout(700)
         anchor = page.locator(f'[data-msg-id="{ident}"]')
         delta = anchor.bounding_box()["y"] - y
-        print("rows", target, "anchor delta", delta)
+        print("rows", target, "actual visible anchor", ident, "delta", delta)
         assert abs(delta) < 2
+    assert not held
+    page.unroute(history_pattern, hold_older)
     msg = call(url, b, json={"content": "Live QA"})
     # Workspace has no sidebar message preview. Wait for the loaded timeline
     # state, then verify the actual message after jumping to the tail.

@@ -1,7 +1,8 @@
 // Coordinates in scroll-container pixels. Header, divider and padding match CSS.
 export const DIVIDER = 32;
 const HEADER = 36;
-const estimateRow = row => row.showSender ? 68 : 40;
+const estimateRow = row => (row.showSender ? 68 : 40) +
+  (row.message.media_url && !row.message.attachment ? 160 : row.message.attachment ? 64 : 0);
 const OVERSCAN = 800;
 
 export function layoutRows(rows, heights, hasMore, estimate = estimateRow) {
@@ -18,7 +19,7 @@ export function layoutRows(rows, heights, hasMore, estimate = estimateRow) {
     const fallback = typeof estimate === 'function' ? estimate(row) : estimate;
     offset.push(offset[i] + (day ? DIVIDER : 0) + (measured ?? fallback));
   }
-  return { rows, byId, offset, total: offset.at(-1) + 24 };
+  return { rows, byId, offset, total: offset.at(-1) + 40 };
 }
 
 function rowAt(offset, y) {
@@ -47,7 +48,12 @@ export function windowFor(layout, anchor, height) {
   const y = !anchor ? total - height : index == null
     ? anchor.fallback : messageTop(layout, index) + anchor.delta;
   const top = Math.max(0, Math.min(y, total - height));
-  const first = rowAt(offset, top - OVERSCAN);
-  const end = Math.min(rows.length, rowAt(offset, top + height + OVERSCAN) + 1);
+  // A real DOM anchor can be inside an unmeasured tall image/code row.
+  // Limit only the estimated window coordinate to that row; its exact
+  // signed pixel offset is still used when restoring the actual viewport.
+  const windowTop = anchor?.kind === 'dom' && index != null && anchor.delta >= 0
+    ? Math.max(0, Math.min(top, offset[index + 1] - 0.5)) : top;
+  const first = rowAt(offset, windowTop - OVERSCAN);
+  const end = Math.min(rows.length, rowAt(offset, windowTop + height + OVERSCAN) + 1);
   return { first, end, top, before: offset[first] - offset[0], after: offset.at(-1) - offset[end] };
 }

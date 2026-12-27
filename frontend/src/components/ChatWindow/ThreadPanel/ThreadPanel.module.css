@@ -3,7 +3,7 @@
 .header h2 { flex: 1; margin: 0; font-size: 17px; }
 .header button { background: transparent; color: var(--text2); border: 0; cursor: pointer; font-size: 21px; padding: 6px; }
 .hint, .empty, .deleted { color: var(--text2); font-size: var(--font-caption); }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor:none; padding: 10px 12px; }
 .message { background: var(--bg2); border-radius:var(--radius-panel); padding: 10px; margin: 8px 0; font-size: var(--font-body); overflow-wrap: anywhere; }
 .root { border: 1px solid var(--border); border-left: 3px solid var(--accent); margin-bottom: 18px; }
 .message header { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--font-caption); margin-bottom: 6px; }

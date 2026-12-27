@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import toast from 'react-hot-toast';
 import { tr } from '../i18n';
 import { isComposerComposing, isComposerFocused } from '../utils/composerInput';
@@ -9,7 +9,10 @@ import { isTouchLayout } from '../utils/viewport';
 // still available and editable while the local asset downloads.
 export function useComposerMode(inputRef) {
   const [mode,setMode]=useState({visual:false,snapshot:null,Component:null,loading:false});
-  return {...mode,reset:()=>setMode(previous=>({...previous,visual:false,snapshot:null,loading:false})),async toggle() {
+  const reset=useCallback((snapshot=null)=>setMode(previous=>({
+    visual:false,snapshot,Component:previous.Component,loading:false,
+  })),[]);
+  return {...mode,reset,async toggle() {
     const input=inputRef.current;
     if(!input || input.disabled || mode.loading) return;
     if(isComposerComposing(input)) return;
@@ -32,8 +35,10 @@ export function useComposerMode(inputRef) {
       setMode(previous=>({...previous,loading:false,Component}));
       return;
     }
-    const snapshot={value:input.value,start:input.selectionStart,end:input.selectionEnd,
+    const snapshot={start:input.selectionStart,end:input.selectionEnd,
       focus:isComposerFocused(input) || !isTouchLayout()};
-    setMode({visual:!mode.visual,snapshot,Component,loading:false});
+    // Only the direct CodeMirror -> textarea handoff needs unsaved live text.
+    if(!mode.visual)snapshot.value=input.value;
+    setMode({visual:!mode.visual,snapshot,Component,loading:false,liveSource:mode.visual?input.value:undefined});
   }};
 }

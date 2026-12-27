@@ -1,11 +1,13 @@
 import { tr } from '../../../i18n';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import useAppStore from '../../../store/useAppStore';
 import { timelineIncoming } from '../../../store/chatSlice';
 import { getTimeline, markChatRead } from '../../../services/messages';
 import MessageItem from '../MessageItem/MessageItem';
 import { useHistoryWindow } from './useHistoryWindow';
+import { useAutoHistoryEdge } from '../../../hooks/useAutoHistoryEdge';
+import HistoryLoadEdge from '../../HistoryLoadEdge';
 import styles from './MessageList.module.css';
 
 export default function MessageList({ matchId, query, onOpenThread, jumpNonce, suppressRead = false, senderAvatars, compact = false }) {
@@ -17,6 +19,9 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
   const mergeHistory = useAppStore((s) => s.mergeHistory);
   const chatVersion = useAppStore((s) => s.chatVersion);
   const loading = useRef(null);
+  const failedCursor=useRef(null);
+  const edgeRef=useRef(null);
+  const [paging,setPaging]=useState(null);
   useEffect(() => () => { loading.current?.abort(); loading.current=null; }, []);
   const tailRequest = useAppStore(s => s.tailRequest);
   const { wrapRef, itemsRef, away, before, after, visibleRows, scroll, noteUserScroll, startUserDrag, tail, jump, highlight } =
@@ -86,26 +91,47 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
     };
   }, [chatId, chatVersion, id, latest?.replay, needsRead, manualToClear, away, incoming, unread, isLive, wrapRef, itemsRef, suppressRead, adminCovered]);
 
-  async function loadMore() {
-    if (!hasMore || !nextCursor || !currentChat || loading.current) return;
+  const loadMore=useCallback(async (manual=false) => {
+    const start=useAppStore.getState();
+    if (!hasMore || !nextCursor || !chatId || loading.current ||
+      start.chatVersion!==chatVersion||start.nextCursor!==nextCursor||
+      (!manual&&failedCursor.current===nextCursor)) return;
     const controller = new AbortController();
     loading.current = controller;
+    setPaging({cursor:nextCursor,busy:true,error:false});
     try {
-      const data = await getTimeline(currentChat.id, nextCursor, controller.signal);
-      if (controller.signal.aborted || useAppStore.getState().chatVersion !== chatVersion) return;
+      const data = await getTimeline(chatId, nextCursor, controller.signal);
+      const live=useAppStore.getState();
+      // Search/jump/reconnect may independently advance the history while
+      // this request is in flight. A late older page must not rewind its cursor.
+      if (controller.signal.aborted || live.chatVersion !== chatVersion || live.nextCursor!==nextCursor) return;
+      // A repeated/increasing cursor can never make progress. Respect smaller
+      // server pages (rich document budget), but don't loop on a bad cursor.
+      if(data.next_cursor!=null&&(!Number.isSafeInteger(data.next_cursor)||data.next_cursor<=0||data.next_cursor>=nextCursor)) {
+        throw new Error(tr("Не удалось загрузить историю"));
+      }
+      failedCursor.current=null;
       mergeHistory(chatVersion, data.messages, data.next_cursor);
     } catch (error) {
-      if (!controller.signal.aborted && useAppStore.getState().chatVersion === chatVersion) {
+      const live=useAppStore.getState();
+      if (!controller.signal.aborted && live.chatVersion === chatVersion && live.nextCursor===nextCursor) {
+        failedCursor.current=nextCursor;
+        setPaging({cursor:nextCursor,busy:false,error:true});
         toast.error(error.message || tr("Не удалось загрузить историю"));
       }
     } finally {
-      if (loading.current === controller) loading.current = null;
+      if (loading.current === controller) {
+        loading.current = null;
+        setPaging(previous=>previous?.cursor===nextCursor?{...previous,busy:false}:previous);
+      }
     }
-  }
+  },[hasMore,nextCursor,chatId,chatVersion,mergeHistory]);
+  const probeHistory=useAutoHistoryEdge({boxRef:wrapRef,edgeRef,
+    enabled:Boolean(hasMore&&nextCursor&&!suppressRead&&!adminCovered),onLoad:loadMore});
 
   function onScroll(event) {
-    const box = event.currentTarget;
-    if (scroll(box) && box.scrollTop < 80) loadMore();
+    scroll(event.currentTarget);
+    probeHistory();
   }
 
   return (
@@ -125,9 +151,8 @@ export default function MessageList({ matchId, query, onOpenThread, jumpNonce, s
         }}
         data-message-scroll="" data-loaded={messages.length}>
         {hasMore && (
-          <button type="button" className={styles.loadingMore} onClick={loadMore}>
-            {tr("Показать предыдущие сообщения")}
-          </button>
+          <HistoryLoadEdge edgeRef={edgeRef} busy={paging?.cursor===nextCursor&&paging.busy}
+            error={paging?.cursor===nextCursor&&paging.error} onRetry={()=>loadMore(true)}/>
         )}
         <div aria-hidden="true" style={{ height: before }} />
         <div ref={itemsRef}>

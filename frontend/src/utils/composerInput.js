@@ -1,6 +1,13 @@
 // A small interface shared by the existing textarea and the visual Markdown
 // view. All offsets are UTF-16 offsets into the original Markdown document.
 const composingTextareas=new WeakSet();
+// Previous versions persisted an empty paragraph after sending. It is not a
+// pending message or a format choice. Keep empty *structured* drafts intact.
+export function pendingRichDraft(draft) {
+  const blocks=draft?.rich_content?.blocks;
+  if(draft?.format==='rich-v1' && blocks?.length===1 && blocks[0].type==='paragraph' && blocks[0].runs?.length===0)return null;
+  return draft;
+}
 export function setComposerComposing(input,active) {
   if(active)composingTextareas.add(input);
   else composingTextareas.delete(input);

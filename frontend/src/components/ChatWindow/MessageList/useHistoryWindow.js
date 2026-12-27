@@ -3,11 +3,17 @@ import { useLanguage } from '../../../i18n';
 import { fmtDay, normalizeDate } from '../../../utils/format';
 import { startsSenderGroup } from '../../../utils/chatPresentation';
 import { anchorAt, layoutRows, windowFor, DIVIDER } from './historyLayout';
+import { boundedScrollTop, historyAnchorTarget, historyWasClamped, visibleHistoryAnchor } from '../../../utils/visibleHistoryAnchor';
+
+const MESSAGE_SELECTOR='[data-msg-id]';
+const messageSelector=id=>'[data-msg-id="'+id+'"]';
 
 export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNonce) {
   const wrapRef = useRef(null);
   const itemsRef = useRef(null);
   const applied = useRef(null);
+  const latestAnchor = useRef(null);
+  const observedTop = useRef(null);
   const pinned = useRef(true);
   const userScrollUntil = useRef(0);
   const userDragging = useRef(false);
@@ -22,6 +28,7 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
     if (hasScrollIntent() && box.scrollHeight - box.clientHeight - box.scrollTop > 0.5) return;
     box.scrollTop = box.scrollHeight;
     applied.current = box.scrollTop;
+    observedTop.current = box.scrollTop;
   }, [hasScrollIntent]);
   const noteUserScroll = useCallback(() => {
     userScrollUntil.current = performance.now() + 1500;
@@ -59,6 +66,38 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
   const [height, setHeight] = useState(750);
   const [heights, setHeights] = useState(() => new Map());
   const [anchor, setAnchor] = useState(null);
+  const updateAnchor=useCallback(next=>{
+    latestAnchor.current=next;
+    setAnchor(next);
+  },[]);
+  const compensate=useCallback((box, current, estimatedTarget=null)=>{
+    if(!box||!current||latestAnchor.current!==current)return;
+    // A native touch/wheel/scrollbar movement can update scrollTop before its
+    // scroll event reaches React. Never overwrite that newer movement.
+    const clamped=historyWasClamped(box,observedTop.current);
+    if(current.kind!=='jump'&&!clamped&&hasScrollIntent()&&observedTop.current!==null&&
+      Math.abs(box.scrollTop-observedTop.current)>1)return;
+    if(clamped)observedTop.current=box.scrollTop;
+    const actual=historyAnchorTarget(box,messageSelector,current);
+    const target=actual??estimatedTarget;
+    if(target==null)return;
+    const bounded=boundedScrollTop(box,target);
+    if(Math.abs(box.scrollTop-bounded)>=0.5){
+      const old=box.scrollTop;
+      box.scrollTop=bounded;
+      if(box.scrollTop!==old){
+        applied.current=box.scrollTop;
+        observedTop.current=box.scrollTop;
+      }
+    }
+    // A row near an edge may no longer fit at its old offset after a
+    // resize. Accept the closest real viewport without inventing blank
+    // scroll space or turning a browser clamp into a tail-follow request.
+    if(current.kind==='dom'&&Math.abs(target-bounded)>0.5){
+      const reachable=visibleHistoryAnchor(box,MESSAGE_SELECTOR,'msgId');
+      if(reachable&&(reachable.id!==current.id||Math.abs(reachable.delta-current.delta)>0.5))updateAnchor(reachable);
+    }
+  },[hasScrollIntent,updateAnchor]);
   const [highlight, setHighlight] = useState(null);
   const language = useLanguage();
   const rows = useMemo(() => {
@@ -81,9 +120,9 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
     userScrollUntil.current = 0;
     userDragging.current = false;
     clearTimeout(settleTimer.current);
-    setAnchor(null);
+    updateAnchor(null);
     pin();
-  }, [pin]);
+  }, [pin,updateAnchor]);
 
   useLayoutEffect(() => {
     const frame = requestAnimationFrame(tail);
@@ -93,10 +132,10 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
   const jump = useCallback(id => {
     if (!layout.byId.has(id)) return false;
     pinned.current = false;
-    setAnchor({ id, delta: -Math.round(height / 3), fallback: 0 });
+    updateAnchor({ id, delta: -Math.round(height / 3), fallback: 0, kind:'jump' });
     setHighlight(id);
     return true;
-  }, [height, layout.byId]);
+  }, [height, layout.byId,updateAnchor]);
 
   useEffect(() => {
     if (!highlight) return;
@@ -108,37 +147,30 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
     if (!matchId) return;
     const frame = requestAnimationFrame(() => {
       pinned.current = false;
-      setAnchor({ id: matchId, delta: -Math.round(wrapRef.current.clientHeight / 3), fallback: 0 });
+      updateAnchor({ id: matchId, delta: -Math.round(wrapRef.current.clientHeight / 3), fallback: 0,kind:'jump' });
       setHighlight(matchId);
     });
     return () => cancelAnimationFrame(frame);
-  }, [matchId, jumpNonce]);
+  }, [matchId, jumpNonce,updateAnchor]);
 
-  // Keep the first visible message in place as rows before it resize or are prepended.
+  // Keep the actual first visible message in place as rows before it resize
+  // or are prepended. Skip a render made obsolete by a newer native scroll.
   useLayoutEffect(() => {
-    const box = wrapRef.current;
-    if (!anchor) {
-      pin();
-      return;
-    }
-    let target = top;
-    // Use real DOM positions before ResizeObserver has reported new rows.
-    if (anchor) {
-      const row = box.querySelector('[data-msg-id="' + anchor.id + '"]');
-      if (row && top > 0) {
-        target = box.scrollTop + row.getBoundingClientRect().top - box.getBoundingClientRect().top + anchor.delta;
-      }
-    }
-    if (Math.abs(box.scrollTop - target) < 0.5) return;
-    const old = box.scrollTop;
-    box.scrollTop = target;
-    if (box.scrollTop !== old) applied.current = box.scrollTop;
-  }, [anchor, top, layout, height, first, end, pin]);
+    if(latestAnchor.current!==anchor)return;
+    if (!anchor) { pin(); return; }
+    compensate(wrapRef.current,anchor,top);
+  }, [anchor, top, layout, height, first, end, pin,compensate]);
 
   useLayoutEffect(() => {
     const box = wrapRef.current;
     const observer = new ResizeObserver(entries => {
-      pin();
+      if(pinned.current)pin();
+      else {
+        // ResizeObserver runs before paint. Preserve the known visible row
+        // now, rather than flashing the resized DOM until React commits
+        // the refreshed measurement map. The layout effect reconciles spacers.
+        compensate(box,latestAnchor.current);
+      }
       const updates = [];
       for (const { target } of entries) {
         if (!target.isConnected) continue;
@@ -169,7 +201,7 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
       observer.disconnect();
       box.removeEventListener("load", pin, true);
     };
-  }, [rows, first, end, pin]);
+  }, [rows, first, end, pin,compensate]);
 
   function scroll(box) {
     const expected = applied.current;
@@ -184,11 +216,20 @@ export function useHistoryWindow(messages, hasMore, matchId, tailRequest, jumpNo
       return false;
     }
     if (expected !== null && Math.abs(expected - box.scrollTop) < 1) return false;
+    if(!pinned.current&&latestAnchor.current&&historyWasClamped(box,observedTop.current)){
+      observedTop.current=box.scrollTop;
+      compensate(box,latestAnchor.current);
+      return false;
+    }
+    if(observedTop.current!==null&&Math.abs(observedTop.current-box.scrollTop)<0.5)return false;
+    observedTop.current=box.scrollTop;
     // A native scrollbar/touch gesture can arrive as a series of scroll
     // events with no new wheel event. Keep its grace period through the tail.
     if (hasScrollIntent()) noteUserScroll();
     pinned.current = bottom;
-    setAnchor(bottom ? null : anchorAt(layout, box.scrollTop));
+    // Model coordinates are only a fallback when a fast native scrollbar
+    // move lands inside a virtual spacer with no mounted visible message.
+    updateAnchor(bottom ? null : visibleHistoryAnchor(box,MESSAGE_SELECTOR,'msgId') || anchorAt(layout,box.scrollTop));
     return true;
   }
 

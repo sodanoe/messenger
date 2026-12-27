@@ -45,7 +45,11 @@ export default function ChatPage() {
 }
 
 function Conversation({ currentChat }) {
-  const [showContactPanel, setShowContactPanel] = useState(false);
+  const [contactPanel, setContactPanel] = useState(null);
+  const showContactPanel = contactPanel !== null;
+  const setShowContactPanel = useCallback((open, focusOnOpen = false) => {
+    setContactPanel(open ? {focusOnOpen} : null);
+  }, []);
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -60,7 +64,7 @@ function Conversation({ currentChat }) {
         setSearchOpen={setSearchOpen}
       />
       {showContactPanel && currentChat && !currentChat.draft && (
-        <ContactPanel key={currentChat.id}
+        <ContactPanel key={currentChat.id} focusOnOpen={contactPanel.focusOnOpen}
           onMembers={() => {
             setShowContactPanel(false);
             setShowGroupInfo(true);

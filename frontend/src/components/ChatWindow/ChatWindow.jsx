@@ -223,13 +223,13 @@ export default function ChatWindow({
     return () => cancelAnimationFrame(frame);
   }, [tailRequest, closeSearch, setShowContactPanel, setShowGroupInfo]);
 
-  function handleDotsClick() {
+  function handleDotsClick(event) {
     setPinsOpen(false);
     if (showContactPanel) {
       setShowContactPanel(false);
     } else {
       closeSearch();
-      setShowContactPanel(true);
+      setShowContactPanel(true, event.detail === 0);
     }
   }
 

@@ -1,7 +1,7 @@
 .editor { width: min(100%, var(--prose-width)); max-width: 100%; min-width: 0; padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg); color: var(--text); font: inherit; margin: var(--space-1) 0; }
 .inputRow { position: relative; display: flex; align-items: flex-end; gap: var(--space-1); padding: var(--space-2); min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-control); }
 .inputRow:focus-within { border-color: var(--accent); }
-.inputRow textarea { flex: 1; min-width: 0; color: var(--text); background: transparent; padding: 0; border: 0; outline: 0; resize: none; line-height: var(--prose-line); max-height: min(120px, calc(var(--app-height) * .30)); overflow-y: auto; font: inherit; }
+.inputRow textarea { flex: 1; min-width: 0; color: var(--text); background: transparent; padding: 0; border: 0; outline: 0; resize: none; max-height: min(120px, calc(var(--app-height) * .30)); overflow-y: auto; font: inherit; line-height: 1.5; }
 .actions { display: flex; gap: var(--space-2); justify-content: flex-end; padding: var(--space-1); }
 .actions button { background: var(--bg2); border: 0; border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); font: inherit; color: var(--text); cursor: pointer; min-height: 32px; }
 .actions .save { background: var(--accent); color: var(--on-accent); font-weight: 600; }

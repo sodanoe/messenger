@@ -7,6 +7,7 @@ import { history,undo,redo,closeHistory } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
 import { wrapInList,splitListItem,liftListItem } from 'prosemirror-schema-list';
 import { createRichSchema } from '../../../utils/richPMSchema';
+import { richInputPlugin } from '../../../utils/richInputPlugin';
 import { richToPM,pmToRich } from '../../../utils/richProseMirror';
 import { richMarkState,toggleRichMark,selectionLink } from '../../../utils/richPMCommands';
 import { blankRich,normalizePastedText,safeRichHref,richDraft } from '../../../utils/richContent';
@@ -73,10 +74,12 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
     let view;
     const makeState=wire=>EditorState.create({
       schema,doc:schema.nodeFromJSON(richToPM(wire)),
-      plugins:[history(),keymap({'Mod-z':undo,'Mod-Shift-z':redo,'Ctrl-y':redo,
+      plugins:[history(),richInputPlugin(),keymap({'Mod-z':undo,'Mod-Shift-z':redo,'Ctrl-y':redo,
         Enter:chainCommands(splitListItem(schema.nodes.list_item),liftListItem(schema.nodes.list_item))}),keymap(baseKeymap)],
     });
-    const attrs=options=>({role:'textbox','aria-multiline':'true','aria-label':options.placeholder||tr('Сообщение…'),
+    const attrs=options=>({doc})=>({role:'textbox','aria-multiline':'true','aria-label':options.placeholder||tr('Сообщение…'),
+      'aria-placeholder':options.placeholder||'',
+      'data-empty':String(doc.childCount===1&&doc.firstChild.type===schema.nodes.paragraph&&!doc.firstChild.content.size),
       'aria-disabled':String(options.disabled),spellcheck:'true','data-placeholder':options.placeholder||'',...options.ariaProps});
     const notify=()=>{callbacks.current.onSelection?.();};
     function dispatchTransaction(transaction){

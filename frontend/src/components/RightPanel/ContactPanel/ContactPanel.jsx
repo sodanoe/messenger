@@ -1,6 +1,6 @@
 import { tr, useLanguage } from '../../../i18n';
 import { formatLastActivity } from '../../../utils/presence';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { api } from '../../../services/api';
 import { setUserBlocked } from '../../../services/contacts';
@@ -72,7 +72,7 @@ function MediaViewer({ media, index, select, close }) {
   );
 }
 
-export default function ContactPanel({ onClose, onMembers }) {
+export default function ContactPanel({ onClose, onMembers, focusOnOpen = false }) {
   const language = useLanguage();
   const currentChat = useAppStore(s => s.currentChat);
   const chats = useAppStore(s => s.chats);
@@ -89,6 +89,20 @@ export default function ContactPanel({ onClose, onMembers }) {
   const blocked = currentChat?.contact_status === 'blocked';
   const [blockBusy, setBlockBusy] = useState(false);
   const [closeBusy, setCloseBusy] = useState(false);
+  const panel = useRef(null);
+  const closeButton = useRef(null);
+  const opener = useRef(null);
+
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!opener.current && active?.matches('button') && active !== closeButton.current) opener.current = active;
+    if (focusOnOpen) closeButton.current?.focus({preventScroll: true});
+  }, [focusOnOpen]);
+
+  const closeFromControl = useCallback(() => {
+    onClose();
+    if (opener.current?.isConnected) opener.current.focus({preventScroll: true});
+  }, [onClose]);
 
   const liveChat = chats.find(c => c.id === currentChat?.id);
   const muted = chatMuted(me,liveChat ?? currentChat);
@@ -119,10 +133,14 @@ export default function ContactPanel({ onClose, onMembers }) {
   }
 
   useEffect(() => {
-    function onKey(e) { if (e.key === 'Escape' && index < 0) onClose(); }
+    function onKey(e) {
+      if (e.key !== 'Escape' || index >= 0) return;
+      if (panel.current?.contains(document.activeElement)) closeFromControl();
+      else onClose();
+    }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose, index]);
+  }, [onClose, closeFromControl, index]);
 
   async function handleMute() {
     if (!me?.id || !currentChat?.id || muteBusy) return;
@@ -164,8 +182,11 @@ export default function ContactPanel({ onClose, onMembers }) {
   if (!currentChat) return null;
 
   return (
-    <div className={styles.panel} data-media-panel>
-      <button className={styles.closeBtn} onClick={onClose} title={tr("Закрыть (Esc)")}>✕</button>
+    <div ref={panel} className={styles.panel} data-media-panel>
+      <div className={styles.closeAnchor}>
+        <button type="button" ref={closeButton} className={styles.closeBtn} onClick={closeFromControl}
+          title={tr("Закрыть (Esc)")} aria-label={tr("Закрыть (Esc)")}>✕</button>
+      </div>
 
       <div className={styles.profileCard}>
         <div

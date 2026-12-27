@@ -32,7 +32,7 @@ export default function ComposerInput({inputRef,mode,value,placeholder,disabled,
   }
   return <textarea {...ariaProps} ref={inputRef} rows={1} className={className}
     disabled={disabled} aria-label={placeholder} placeholder={placeholder}
-    {...(value===undefined?{defaultValue:mode.snapshot?.value ?? '',onInput:handle}:{value,onChange:handle})}
+    {...(value===undefined?{defaultValue:mode.liveSource ?? mode.legacyContent ?? '',onInput:handle}:{value,onChange:handle})}
     onKeyDown={onKeyDown} onClick={event=>onClick?.(event.currentTarget.value,event.currentTarget.selectionStart)}
     onCompositionStart={event=>setComposerComposing(event.currentTarget,true)}
     onCompositionEnd={event=>setComposerComposing(event.currentTarget,false)}

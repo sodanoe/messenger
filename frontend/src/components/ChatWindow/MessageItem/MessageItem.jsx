@@ -13,6 +13,7 @@ import { deleteMessage, editMessageContent, copyMessageLink, focusReplyComposer 
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { fmtDateTime, fmtWorkspaceTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
+import DecodedMessagePhoto from '../../DecodedMessagePhoto';
 import { useMessageSaved } from '../../../hooks/useMessageSaved';
 import { useMessagePinned } from '../../../hooks/useMessagePinned';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
@@ -249,12 +250,10 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
               )}
 
               {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={isMe} /> : message.media_url && (
-                <div className={`${styles.media} ${mediaOnly ? styles.mediaOnly : ''}`}>
-                  {mediaUrl ? <>
-                    <div className={styles.mediaBlur} style={{ backgroundImage: `url(${mediaUrl})` }} />
-                    <img src={mediaUrl} alt="photo" loading="lazy" onClick={() => setLightboxUrl(mediaUrl)} />
-                  </> : <div className={styles.mediaPlaceholder} role="img" aria-label={tr("Фото")}>📷</div>}
-                </div>
+                <DecodedMessagePhoto src={mediaUrl} alt="photo" lazy
+                  className={`${styles.media} ${mediaOnly ? styles.mediaOnly : ''}`}
+                  placeholderClassName={styles.mediaPlaceholder} blurClassName={styles.mediaBlur}
+                  onOpen={setLightboxUrl}/>
               )}
 
               {editing && canEditContent ? <>

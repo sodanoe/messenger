@@ -226,7 +226,7 @@
   .removeMedia { width: 32px; height: 32px; }
 }
 
-.textarea::placeholder { opacity: 1; }
+.textarea::placeholder { opacity: 1; white-space: nowrap; text-overflow: ellipsis; }
 .replyPreview { border: 0; border-left: 2px solid var(--accent); background: var(--bg2); }
 :global(:root) .row { padding: var(--space-2); border-radius: var(--radius-control); }
 :global(:root) .sendBtn { border-radius: var(--radius-control); }

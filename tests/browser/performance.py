@@ -47,7 +47,7 @@ def exercise(browser, alice, a, b, bid):
         expect(cells.first.locator("img")).to_be_visible(timeout=10000)
         first_count = len(requested)
         assert 0 <= first_count < 40, first_count
-        panel=page.get_by_title("Закрыть (Esc)").locator("..")
+        panel=page.locator("[data-media-panel]")
         panel.evaluate("el=>el.scrollTop=el.scrollHeight")
         expect(cells.last.locator("img")).to_be_visible(timeout=10000)
         assert first_count < len(requested) < 70, (first_count, len(requested))

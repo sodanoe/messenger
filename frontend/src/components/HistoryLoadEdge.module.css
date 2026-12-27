@@ -1,0 +1,25 @@
+/* Keep the timeline's virtual header height stable through load/error/retry. */
+.edge {
+  height:36px;
+  min-height:36px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:var(--space-2);
+  padding-inline:var(--space-2);
+  color:var(--text2);
+  font-size:var(--font-caption);
+  line-height:1.2;
+}
+.retry {
+  color:var(--text2);
+  background:none;
+  border:0;
+  border-radius:var(--radius-control);
+  font:inherit;
+  padding:var(--space-1);
+  cursor:pointer;
+  white-space:nowrap;
+  min-height:28px;
+}
+.retry:hover,.retry:focus-visible { color:var(--text); background:var(--state-hover); }

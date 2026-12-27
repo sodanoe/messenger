@@ -12,7 +12,7 @@ import { newRequest, postMessage, postDirectMessage } from '../../../services/se
 import { draftStorage } from '../../../utils/draftStorage';
 import ComposerBox from './ComposerBox';
 import { growComposer } from '../../../utils/composerGeometry';
-import { isComposerFocused } from '../../../utils/composerInput';
+import { isComposerFocused,pendingRichDraft } from '../../../utils/composerInput';
 import toast from 'react-hot-toast';
 import styles from './MessageInput.module.css';
 
@@ -34,7 +34,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   const { pendingMedia, isUploading, handleFile, removePending } =
     mediaUpload;
   const chatId = currentChat.id;
-  const richDraft=useAppStore(s=>s.richDrafts[chatId]);
+  const richDraft=useAppStore(s=>pendingRichDraft(s.richDrafts[chatId]));
   const legacyDraft=useAppStore(s=>s.drafts[chatId]||'');
   const richEnabled=useRichCapability();
   const persistRich=(doc,active=true)=>useAppStore.getState().saveRichDraft(chatId,doc,sessionVersion,active);
@@ -69,7 +69,8 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   }, [chatId, sessionVersion, setInputRef]);
 
   useEffect(() => {
-    if (!me?.id || !inputRef.current || inputRef.current.rich || (useAppStore.getState().richDrafts[chatId]&&useAppStore.getState().richDrafts[chatId].active!==false)) return;
+    const stored=pendingRichDraft(useAppStore.getState().richDrafts[chatId]);
+    if (!me?.id || !inputRef.current || inputRef.current.rich || (stored&&stored.active!==false)) return;
     if (edited.current) saveDraft(chatId,inputRef.current.value,sessionVersion);
     else {
       inputRef.current.value = useAppStore.getState().drafts[chatId] || '';
@@ -221,7 +222,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   return (
     <ComposerBox key={`${sessionVersion}:${chatId}`} scope="timeline" inputRef={inputRef} mention={mention} format={format}
       placeholder={tr("Сообщение…")} disabled={starting} sendDisabled={isUploading || starting || Boolean(activeRich&&!richEnabled)}
-      richOptions={{draft:richDraft,enabled:richEnabled,legacyContent:legacyDraft,onChange:persistRich,onSwitch:active=>persistRich(richDraft.rich_content,active),onDiscard:()=>persistRich(null)}}
+      richOptions={{draft:richDraft,enabled:richEnabled,legacyContent:legacyDraft,defer:starting||Boolean(failed&&failed.content_format!==RICH_FORMAT),onChange:persistRich,onSwitch:active=>persistRich(richDraft.rich_content,active),onDiscard:()=>persistRich(null)}}
       pendingMedia={pendingMedia} uploading={isUploading} onRemoveMedia={removePending}
       onChange={persist} onSend={sendMessage} onFile={handleFile}>
       {richDraft&&legacyDraft&&<p role="status">{tr('Форматированный черновик и Markdown-черновик сохранены отдельно.')}</p>}
