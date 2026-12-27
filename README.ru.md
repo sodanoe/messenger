@@ -8,11 +8,15 @@ Messenger — веб-мессенджер для рабочих команд и 
 
 [**Первый запуск**](docs/GETTING_STARTED.md) · [Руководство пользователя](docs/USER_GUIDE.md) · [Безопасность](docs/SECURITY.md) · [История версий](CHANGELOG.md) · [MIT](LICENSE)
 
-[![Messenger: лесная команда обсуждает ремонт плотины, сырный забег, орехи в треде и ночной офис с визуальным редактором](docs/screenshots/forest-overview.webp)](docs/screenshots/forest-overview.webp)
+| Тёмная тема · Ремонт плотины | Светлая тема · Лесные новости |
+| --- | --- |
+| [![Бруно делится планом ремонта плотины](docs/screenshots/forest-dam-dark.webp)](docs/screenshots/forest-dam-dark.webp) | [![Рыжик объявляет сырный забег](docs/screenshots/forest-fox-light.webp)](docs/screenshots/forest-fox-light.webp) |
+| **Треды и реакции** | **Визуальный редактор · 22:30** |
+| [![Лесная команда обсуждает орехи в треде](docs/screenshots/forest-thread.webp)](docs/screenshots/forest-thread.webp) | [![Ночной офис с макетом плотины и форматированным черновиком](docs/screenshots/forest-office-2230.webp)](docs/screenshots/forest-office-2230.webp) |
 
 *В чате решают, как починить плотину. В треде — кто принесёт орехи.*
 
-Это настоящий интерфейс Messenger 1.3.2. Лесная команда, переписка и вложения вымышлены. Нажмите на скриншот, чтобы рассмотреть детали, или [откройте полный вид чата с тредом](docs/screenshots/forest-thread.webp).
+Это настоящий интерфейс Messenger 1.3.2. Лесная команда, переписка и вложения вымышлены. Нажмите на любой скриншот, чтобы открыть его в полном размере.
 
 ## Первый запуск на Linux
 
@@ -36,10 +40,6 @@ bash install.sh
 
 О сырном забеге Рыжика стоит узнать всему лесу. А вот план ремонта нужен только бригаде. В публичный канал можно вступить из каталога. Историю и файлы увидят только участники. Для работы в узком кругу есть приватные каналы, группы и личные диалоги.
 
-| [![Светлая тема: лис Рыжик публикует иллюстрацию и правила забега в канале «Лесные новости»](docs/screenshots/forest-fox-light.webp)](docs/screenshots/forest-fox-light.webp) | [![Тёмная тема: в закрытой группе Бруно показывает плотину, а Ёжик отмечает его в сообщении о проверке берега](docs/screenshots/forest-dam-dark.webp)](docs/screenshots/forest-dam-dark.webp) |
-| --- | --- |
-| **Светлая тема.** Публичный канал `#forest-news`. | **Тёмная тема.** Закрытая группа «Ремонт плотины». |
-
 Интерфейс работает на русском и английском, подстраивается под экран телефона и может следовать системной теме.
 
 ### Четыре ответа про обед. План ремонта всё ещё на виду
@@ -52,8 +52,6 @@ bash install.sh
 
 **На новом сервере по умолчанию используется Markdown** (`RICH_V1_WRITE_ENABLED=false`). После [проверки и включения Rich](docs/DEPLOYMENT.md#rich-v1-schema-48-миграция-отдельно-от-активации) новые сообщения можно набирать сразу в визуальном редакторе, как на скриншотах. Старые Markdown-черновики и сообщения автоматически не конвертируются.
 
-[![Лесной офис в 22:30: макет плотины, отдельный PDF, список дел на завтра и черновик с жирным текстом и курсивом](docs/screenshots/forest-office-2230.webp)](docs/screenshots/forest-office-2230.webp)
-
 *22:30. Сова прислала шестую финальную версию. Ветка №7 просит отпуск.* [Чем закончилось согласование в треде →](docs/screenshots/forest-office-thread.webp)
 
 ### Найти тот самый файл, даже если он снова называется «финал»
@@ -64,16 +62,15 @@ bash install.sh
 
 Выберите светлую, тёмную или системную тему и любой из восьми независимых цветовых акцентов. Измените аватар, статус и настройки уведомлений. Тот же веб-клиент адаптируется к экрану телефона.
 
-| [![Профиль Бруно и меню настроек](docs/screenshots/forest-profile.webp)](docs/screenshots/forest-profile.webp) | [![Восемь цветовых акцентов и настройка тихих часов](docs/screenshots/forest-appearance.webp)](docs/screenshots/forest-appearance.webp) |
+| Профиль и навигация | Темы и цветовые акценты |
 | --- | --- |
-| **Профиль и навигация** | **Темы, акценты и уведомления** |
+| [![Вымышленный профиль Бруно](docs/screenshots/forest-profile.webp)](docs/screenshots/forest-profile.webp) | [![Настройки вида и уведомлений](docs/screenshots/forest-appearance.webp)](docs/screenshots/forest-appearance.webp) |
+| **Меню чата** | **Эмодзи-реакции** |
+| [![Меню лесного чата](docs/screenshots/forest-chat-menu.webp)](docs/screenshots/forest-chat-menu.webp) | [![Выбор реакции](docs/screenshots/forest-reactions.webp)](docs/screenshots/forest-reactions.webp) |
 
-<p align="center">
-  <a href="docs/screenshots/forest-mobile-chats.webp"><img src="docs/screenshots/forest-mobile-chats.webp" alt="Мобильный список лесных чатов" width="210"></a>
-  <a href="docs/screenshots/forest-mobile-conversation.webp"><img src="docs/screenshots/forest-mobile-conversation.webp" alt="Личный диалог Бруно и Рыжика на мобильном экране" width="210"></a>
-</p>
-
-[Посмотреть меню чата](docs/screenshots/forest-chat-menu.webp) · [Выбор реакции](docs/screenshots/forest-reactions.webp)
+| Мобильный список чатов | Мобильная переписка |
+| --- | --- |
+| <a href="docs/screenshots/forest-mobile-chats.webp"><img src="docs/screenshots/forest-mobile-chats.webp" alt="Список лесных чатов на телефоне" width="210"></a> | <a href="docs/screenshots/forest-mobile-conversation.webp"><img src="docs/screenshots/forest-mobile-conversation.webp" alt="Диалог Бруно и Рыжика на телефоне" width="210"></a> |
 
 ### Решать, кто входит и что хранится
 

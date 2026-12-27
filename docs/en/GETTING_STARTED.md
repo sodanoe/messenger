@@ -72,7 +72,7 @@ Our fictional woodland team: Bruno, Sonya and Rusty (usernames `bruno`, `sonya`,
 
 **Profile.** Click your avatar to change your photo and status; regular users can also change their username. Under **Settings**, choose a language, light/dark/system theme and color accent. Configure notification mode, Do Not Disturb if necessary, and browser notification permission. Notifications arrive only while the connected web client is open — server-side Web Push is not implemented.
 
-[![Bruno adjusts the theme, accent and notifications (Russian-language demo)](../screenshots/forest-appearance.webp)](../screenshots/forest-appearance.webp)
+[![Bruno adjusts the theme, accent and notifications](../screenshots/forest-appearance-en.webp)](../screenshots/forest-appearance-en.webp)
 
 **Security.** Open **Security** in the profile to manage your password, active sessions and blocked users. Regular users should create personal password recovery codes and store them outside Messenger. Primary administrator recovery uses a local server utility (see [Operations](OPERATIONS.md)); protect the administrator password. New 2FA enrollment is disabled by default.
 

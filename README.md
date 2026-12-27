@@ -8,11 +8,15 @@ Messenger is self-hosted web chat for teams and private groups. Give each projec
 
 [**Get started**](docs/en/GETTING_STARTED.md) · [User guide](docs/en/USER_GUIDE.md) · [Security](docs/en/SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
 
-[![Messenger: the forest crew discusses dam repairs, a cheese race, an acorn thread and a late-night office with the visual editor](docs/screenshots/forest-overview.webp)](docs/screenshots/forest-overview.webp)
+| Dark theme · Dam Repairs | Light theme · Forest News |
+| --- | --- |
+| [![Bruno shares the dam repair plan](docs/screenshots/forest-dam-dark-en.webp)](docs/screenshots/forest-dam-dark-en.webp) | [![Rusty announces the cheese race](docs/screenshots/forest-fox-light-en.webp)](docs/screenshots/forest-fox-light-en.webp) |
+| **Threads and reactions** | **Rich text editor · 22:30** |
+| [![The forest crew debates who will bring the nuts](docs/screenshots/forest-thread-en.webp)](docs/screenshots/forest-thread-en.webp) | [![Night office with a dam design and formatted draft](docs/screenshots/forest-office-2230-en.webp)](docs/screenshots/forest-office-2230-en.webp) |
 
 *The dam repair plan goes in the group chat. Who’s bringing the nuts? That’s a thread.*
 
-These are real Messenger 1.3.2 screens in Russian, with a fictional forest crew, conversations, and attachments. Click any screenshot for the full-size view or [open the full conversation with its thread](docs/screenshots/forest-thread.webp).
+These are real Messenger 1.3.2 screens with a fictional forest crew, conversations, and attachments. Click any screenshot for the full-size view.
 
 ## First install on Linux
 
@@ -36,10 +40,6 @@ bash install.sh
 
 The fox’s cheese race is news for the whole forest. The dam repair plan is just for the crew. People can join public channels from the directory. Only members can see the history and files. For smaller conversations, use private channels, groups, or direct messages.
 
-| [![Light theme: a fox posts an illustration and race rules in the Forest News channel](docs/screenshots/forest-fox-light.webp)](docs/screenshots/forest-fox-light.webp) | [![Dark theme: Bruno shares an image of the dam and the hedgehog mentions him after inspecting the bank](docs/screenshots/forest-dam-dark.webp)](docs/screenshots/forest-dam-dark.webp) |
-| --- | --- |
-| **Light theme.** The public `#forest-news` channel. | **Dark theme.** The private Dam Repairs group. |
-
 The web app speaks English and Russian, fits phone screens, and can follow your system theme.
 
 ### Four replies about lunch. The repair plan stays in view
@@ -52,9 +52,7 @@ Open **Aa** to make a list, add a link, or insert a code block. In the rich text
 
 **Fresh installations start with Markdown** (`RICH_V1_WRITE_ENABLED=false`). Once an operator [verifies the deployment and enables rich text](docs/en/DEPLOYMENT.md#rich-v1-schema-48-migration-separate-from-activation), new messages start in the visual editor shown in the screenshots. Existing Markdown drafts and messages aren’t converted automatically.
 
-[![Forest Office at 22:30: a dam design, a separate PDF attachment, tomorrow’s list, and a draft with bold and italic text](docs/screenshots/forest-office-2230.webp)](docs/screenshots/forest-office-2230.webp)
-
-*10:30 p.m. The owl has sent the sixth final version. Branch No. 7 has requested leave.* [See how the sign-off went in the thread →](docs/screenshots/forest-office-thread.webp)
+*10:30 p.m. The owl has sent the sixth final version. Branch No. 7 has requested leave.* [See how the sign-off went in the thread →](docs/screenshots/forest-office-thread-en.webp)
 
 ### Find the file, even if it’s called “final” again
 
@@ -64,16 +62,15 @@ Search for `FINAL_6`, or choose **Files only** and narrow the results by sender 
 
 Choose light, dark or system appearance and one of eight independent accent colors. Customize your avatar, status and notification preferences. The same web client adapts to phone screens.
 
-| [![Bruno’s profile and settings menu](docs/screenshots/forest-profile.webp)](docs/screenshots/forest-profile.webp) | [![Eight accent colors and quiet-hours settings](docs/screenshots/forest-appearance.webp)](docs/screenshots/forest-appearance.webp) |
+| Profile and navigation | Themes and accent colors |
 | --- | --- |
-| **Profile and navigation** | **Themes, accents and notifications** |
+| [![Bruno's fictional profile](docs/screenshots/forest-profile-en.webp)](docs/screenshots/forest-profile-en.webp) | [![Appearance and notification settings](docs/screenshots/forest-appearance-en.webp)](docs/screenshots/forest-appearance-en.webp) |
+| **Chat actions** | **Emoji reactions** |
+| [![Conversation menu](docs/screenshots/forest-chat-menu-en.webp)](docs/screenshots/forest-chat-menu-en.webp) | [![Reaction picker](docs/screenshots/forest-reactions-en.webp)](docs/screenshots/forest-reactions-en.webp) |
 
-<p align="center">
-  <a href="docs/screenshots/forest-mobile-chats.webp"><img src="docs/screenshots/forest-mobile-chats.webp" alt="Woodland chat list on a mobile screen" width="210"></a>
-  <a href="docs/screenshots/forest-mobile-conversation.webp"><img src="docs/screenshots/forest-mobile-conversation.webp" alt="Bruno and Rusty’s direct conversation on a phone" width="210"></a>
-</p>
-
-[View chat actions](docs/screenshots/forest-chat-menu.webp) · [Choose an emoji reaction](docs/screenshots/forest-reactions.webp)
+| Mobile chat list | Mobile conversation |
+| --- | --- |
+| <a href="docs/screenshots/forest-mobile-chats-en.webp"><img src="docs/screenshots/forest-mobile-chats-en.webp" alt="Woodland chat list on a phone" width="210"></a> | <a href="docs/screenshots/forest-mobile-conversation-en.webp"><img src="docs/screenshots/forest-mobile-conversation-en.webp" alt="Bruno and Rusty talk on a phone" width="210"></a> |
 
 ### Decide who gets in and what stays
 

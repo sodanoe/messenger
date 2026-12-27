@@ -2,9 +2,11 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/USER_GUIDE.md) ([local](../USER_GUIDE.md)) · [Getting started and signing in](GETTING_STARTED.md)
 
-A guide to everyday work in Messenger. Follow an ordinary day at the woodland team's office: Bruno the beaver repairs the dam, Sonya the owl takes the night shift, and Rusty the fox brings the news. All characters and messages in the illustrations are fictional; screenshots show the Russian-language workspace in 1.3.2. English UI is supported.
+A guide to everyday work in Messenger. Follow an ordinary day at the woodland team's office: Bruno the beaver repairs the dam, Sonya the owl takes the night shift, and Rusty the fox brings the news. All characters and messages in the illustrations are fictional; screenshots show the English-language workspace in 1.3.2.
 
-![Examples of the woodland team's chats, thread and editor](../screenshots/forest-overview.webp)
+| Dark theme | Light theme |
+| --- | --- |
+| [![Dam Repairs](../screenshots/forest-dam-dark-en.webp)](../screenshots/forest-dam-dark-en.webp) | [![Forest News](../screenshots/forest-fox-light-en.webp)](../screenshots/forest-fox-light-en.webp) |
 
 ## 1. Find a conversation and send a message
 
@@ -15,7 +17,7 @@ A guide to everyday work in Messenger. Follow an ordinary day at the woodland te
 
 To message Rusty privately, choose **Create → New conversation**, find him under **People**, open his profile and select **Message**. Sending the first message creates a new direct conversation. If you already have one, it opens instead.
 
-Illustrations: [chat list on a phone](../screenshots/forest-mobile-chats.webp) and [an open conversation](../screenshots/forest-mobile-conversation.webp).
+Illustrations: [chat list on a phone](../screenshots/forest-mobile-chats-en.webp) and [an open conversation](../screenshots/forest-mobile-conversation-en.webp).
 
 ## 2. Channels and private groups
 
@@ -35,7 +37,7 @@ Illustrations: [chat list on a phone](../screenshots/forest-mobile-chats.webp) a
 
 **Create a private space:** choose **Private channel** in the channel form. Alternatively, select **Create → Create a private group** and enter just its name. Then open the chat header's actions menu → **Group info → Members**. If you have permission, find Sonya and Rusty under **Add people** and add them. Private channels cannot be joined like public channels: someone with the appropriate permission must add you.
 
-[Example dam repair team channel](../screenshots/forest-dam-dark.webp) · [Example channel in light theme](../screenshots/forest-fox-light.webp)
+[Example Dam Repairs group](../screenshots/forest-dam-dark-en.webp) · [Example channel in light theme](../screenshots/forest-fox-light-en.webp)
 
 To leave a channel or group, open the members list and select **Leave channel** or **Leave group**. Some actions are limited to chat administrators or the owner. Archived conversations are read-only.
 
@@ -45,11 +47,11 @@ Bruno posts: “The dam is ready. Now we need to issue access badges to the stic
 
 1. Hover over the message (on a phone, open its actions menu). Choose **Reply** to quote it in the main conversation.
 2. Choose **Thread** / **Reply in thread** to discuss that message separately from the main conversation. Write your reply in the panel that opens.
-3. Use the subscription icon in the thread header to **Follow thread** or **Unfollow thread**. A chat's threads are available from its header; followed discussions appear in the sidebar's **Threads** section. [Example reaction picker](../screenshots/forest-reactions.webp).
+3. Use the subscription icon in the thread header to **Follow thread** or **Unfollow thread**. A chat's threads are available from its header; followed discussions appear in the sidebar's **Threads** section. [Example reaction picker](../screenshots/forest-reactions-en.webp).
 4. Select **Add reaction** and choose an emoji. Select your reaction again to remove it. Reactions also work in threads.
 5. If you made a mistake in your own text message, open the message menu and choose **Edit**. Save the changes. The same menu lets you delete your own message when permitted.
 
-![A separate discussion inside a thread](../screenshots/forest-thread.webp)
+![A separate discussion inside a thread](../screenshots/forest-thread-en.webp)
 
 ## 4. Mentions
 
@@ -80,7 +82,7 @@ Shortcuts apply as you type, not when pasting ready-made text or opening an old 
 
 If the server does not allow rich writes, or you have an older draft, the Markdown editor remains available with the **Aa** toolbar. In Markdown mode, raw markers may be visible before sending. The toolbar's mode switch appears when there is a choice to make; Markdown and rich drafts remain separate. Existing text is never automatically converted. If rich writing becomes unavailable, previously saved formatted messages are still readable, but postpone sending the rich draft until writing is available again. Do not discard a draft you intend to keep.
 
-[Example of formatted text and the night shift](../screenshots/forest-office-2230.webp)
+[Example of formatted text and the night shift](../screenshots/forest-office-2230-en.webp)
 
 ## 6. Find, save or pin a message
 
@@ -88,7 +90,7 @@ If the server does not allow rich writes, or you have an older draft, the Markdo
 - **Save for yourself:** choose **Save message** from a message menu. It appears in **Saved**, under the star. This is a personal collection, not a shared pin.
 - **Pin in a chat:** choose **Pin message** when available. Other members can find it through **Pinned messages** (the pin button in the chat header).
 - **Link:** choose **Copy link** from a message menu to share a link with someone who already has access to that chat.
-- **Favorite conversation:** [chat header actions](../screenshots/forest-chat-menu.webp) → **Add to favorites**, for quick access to the conversation. This is different from saving an individual message.
+- **Favorite conversation:** [chat header actions](../screenshots/forest-chat-menu-en.webp) → **Add to favorites** (or **Remove from favorites** if already starred), for quick access to the conversation. This is different from saving an individual message.
 
 Scroll upward to load older history automatically. If a network request fails, you can retry it. The down button returns to the latest messages.
 
@@ -107,9 +109,9 @@ The server sets an upload size limit and may limit storage. If uploading fails, 
 2. Change your photo and any editable name and status fields, then select **Save** for text changes. Sonya's status, for example: “On duty until sunrise. Meetings after sunset only.”
 3. Open **Settings** from the profile menu. Choose a system, dark or light theme and a **Color accent**. The accent changes immediately, independently of the theme. You can also change the language here.
 
-![A woodland character's profile](../screenshots/forest-profile.webp)
+![A woodland character's profile](../screenshots/forest-profile-en.webp)
 
-![Theme and color accent settings](../screenshots/forest-appearance.webp)
+![Theme and color accent settings](../screenshots/forest-appearance-en.webp)
 
 ## 9. Notifications and quiet hours
 
