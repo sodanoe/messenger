@@ -179,11 +179,11 @@ def inspect_poster(row,card,item,locale="ru"):
         expect(card.locator("img")).to_have_count(0)
     else:
         expect(play).to_have_attribute("data-has-poster","true")
-        img=play.locator("img")
+        img=card.locator("img")
         expect(img).to_be_visible()
         img.evaluate("el=>el.decode()")
         check_bounds(img,card,item["shape"])
-        assert img.evaluate("el=>el.getBoundingClientRect().bottom<=el.nextElementSibling.getBoundingClientRect().top+1")
+        assert img.evaluate("el=>el.getBoundingClientRect().bottom<=el.closest('[data-video-card]').querySelector('button[data-has-poster]').getBoundingClientRect().top+1")
     return play,download
 
 
@@ -241,6 +241,7 @@ def play_close(page,row,card,item,play,gets,codec_supported,locale="ru"):
             assert row.evaluate("el=>el.__qaVideoIdentity===true")
             print("  legacy native decoder fallback: original filename and SHA download verified",flush=True)
             return False
+        expect(card).to_have_attribute("data-poster-visible","false")
         native=player.evaluate("v=>({controls:v.controls,inline:v.hasAttribute('playsinline'),duration:v.duration,time:v.currentTime})")
         # Firefox desktop does not expose a playsInline IDL property; the
         # actual inline HTML attribute is present in all engines.

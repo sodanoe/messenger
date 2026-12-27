@@ -89,7 +89,7 @@ def main():
                     peer.set_viewport_size({"width":width,"height":800})
                     button.scroll_into_view_if_needed()
                     single_card(row,LONG_NAME,VIDEO.stat().st_size,True)
-                image=button.locator("img")
+                image=row.locator("[data-video-card] img")
                 image.evaluate("el=>el.decode()")
                 assert image.evaluate("el=>el.naturalWidth===128 && el.naturalHeight===72")
                 assert image.evaluate("""el=>{

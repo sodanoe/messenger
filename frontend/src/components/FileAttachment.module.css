@@ -22,14 +22,21 @@
   padding: 0; border: 0; background: transparent; color: inherit; border-radius: inherit;
   font: inherit; text-align: left; cursor: pointer;
 }
-.videoOpen .poster,.player {
+.videoStage { position:relative; }
+.poster,.player {
   display:block; width:min(100%, var(--video-media-width)); height:auto;
   aspect-ratio:var(--video-ratio); max-height:var(--video-max-height); object-fit:contain;
   border-radius:var(--radius-control) var(--radius-control) 0 0;
   margin-inline:auto;
 }
 /* Decode a private poster Blob without reserving a fake 16:9 rectangle. */
-.videoOpen .poster[data-ready="false"] { position:absolute; width:0; height:0; visibility:hidden; }
+.poster[data-ready="false"] { position:absolute; width:0; height:0; visibility:hidden; }
+/* Poster and player share exactly one media rectangle. Keep the decoded
+   image mounted while the opaque private response and native frame arrive. */
+.player[data-covered="true"] { position:absolute; inset:0; pointer-events:none; }
+.poster[data-ready="true"] { position:relative; }
+.videoOpen { position:static; }
+.videoOpen::before { content:""; position:absolute; inset:0; border-radius:inherit; }
 .videoFooter {
   display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--video-footer-height);
   padding: 5px calc(var(--video-footer-height) + 3px) 5px 8px; box-sizing: border-box;
@@ -42,7 +49,7 @@
 .videoName[data-video-technical="true"] + .videoSize::before { content:"· "; }
 .videoSize { flex: 0 0 auto; white-space: nowrap; color: var(--text2); font-size: 11px; }
 .videoDownload {
-  position: absolute; right: 0; bottom: 0; width: var(--video-footer-height); height: var(--video-footer-height);
+  position: absolute; z-index:1; right: 0; bottom: 0; width: var(--video-footer-height); height: var(--video-footer-height);
   border: 0; border-left: 1px solid var(--border); border-radius: 0 0 var(--radius-control) 0;
   background: var(--bg2); color: inherit; font: inherit; font-size: 19px; cursor: pointer;
 }
@@ -52,3 +59,8 @@
 .player { background:#000; }
 .videoLoading,.videoError { padding: var(--space-2); color: var(--text2); overflow-wrap: anywhere; }
 .videoError { font-size: var(--font-caption); }
+
+.videoLoading[data-overlay="true"] {
+  position:absolute; inset:auto 0 0; padding: 6px 8px; text-align:center;
+  color:#fff; background:rgba(0,0,0,.76); font-size:var(--font-caption);
+}

@@ -52,3 +52,49 @@ export async function videoBlob(attachment, blob) {
   // No HTML/object/embed, URLs or MIME supplied by the uploader are trusted.
   return new Blob([blob], {type});
 }
+
+// The compositor callback is stronger than loadedmetadata/loadeddata: it
+// reports a submitted native frame. Older engines can only expose decoded
+// data; allow a paint opportunity before revealing their video surface.
+export function observeVideoFrame(video,onFrame) {
+  let stopped=false,frameCallback=null,firstPaint=null,secondPaint=null;
+  const events=['loadeddata','canplay','playing','timeupdate'];
+  function stop(){
+    if(stopped)return;
+    stopped=true;
+    if(frameCallback!==null){
+      try { video.cancelVideoFrameCallback?.(frameCallback); } catch { /* The lease still becomes inert. */ }
+    }
+    if(firstPaint!==null)cancelAnimationFrame(firstPaint);
+    if(secondPaint!==null)cancelAnimationFrame(secondPaint);
+    for(const type of events)video.removeEventListener(type,decoded);
+  }
+  function finish(){
+    if(stopped)return;
+    stop();
+    onFrame();
+  }
+  function decoded(){
+    if(stopped||firstPaint!==null||secondPaint!==null||video.readyState<2||
+       !videoDimensions(video.videoWidth,video.videoHeight))return;
+    firstPaint=requestAnimationFrame(()=>{
+      firstPaint=null;
+      secondPaint=requestAnimationFrame(()=>{
+        secondPaint=null;
+        if(video.readyState>=2&&videoDimensions(video.videoWidth,video.videoHeight))finish();
+      });
+    });
+  }
+  if(typeof video.requestVideoFrameCallback==='function'){
+    try {
+      frameCallback=video.requestVideoFrameCallback(()=>{
+        frameCallback=null;
+        finish();
+      });
+      return stop;
+    } catch { /* Older/incomplete implementations can use decoded-data events. */ }
+  }
+  for(const type of events)video.addEventListener(type,decoded);
+  decoded();
+  return stop;
+}
