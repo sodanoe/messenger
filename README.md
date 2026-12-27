@@ -6,24 +6,24 @@
 
 Messenger is self-hosted web chat for teams and private groups. Give each project a channel, discuss the details in threads, and find files by name.
 
-[**Get started**](docs/en/GETTING_STARTED.md) · [User guide](docs/en/USER_GUIDE.md) · [Security](docs/en/SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
+[**Get started**](docs/en/GETTING_STARTED.md) · [User guide](docs/en/USER_GUIDE.md) · [Security](docs/en/SECURITY.md) · [Changelog](CHANGELOG.md) · [Under the hood](#under-the-hood) · [MIT](LICENSE)
 
 | Dark theme · Dam Repairs | Light theme · Forest News |
 | --- | --- |
 | [![Bruno shares the dam repair plan](docs/screenshots/forest-dam-dark-en.webp)](docs/screenshots/forest-dam-dark-en.webp) | [![Rusty announces the cheese race](docs/screenshots/forest-fox-light-en.webp)](docs/screenshots/forest-fox-light-en.webp) |
-| **Threads and reactions** | **Rich text editor · 22:30** |
-| [![The forest crew debates who will bring the nuts](docs/screenshots/forest-thread-en.webp)](docs/screenshots/forest-thread-en.webp) | [![Night office with a dam design and formatted draft](docs/screenshots/forest-office-2230-en.webp)](docs/screenshots/forest-office-2230-en.webp) |
+| **Search across conversations** | **Rich text editor · 22:30** |
+| [![Find cheese-related messages across the forest](docs/screenshots/forest-search-en.webp)](docs/screenshots/forest-search-en.webp) | [![Night office with a dam design and formatted draft](docs/screenshots/forest-office-2230-en.webp)](docs/screenshots/forest-office-2230-en.webp) |
 
 *The dam repair plan goes in the group chat. Who’s bringing the nuts? That’s a thread.*
 
-These are real Messenger 1.3.2 screens with a fictional forest crew, conversations, and attachments. Click any screenshot for the full-size view.
+These are real Messenger 1.3.2 screens with a fictional forest crew, conversations, and attachments. The interface is unchanged in the documentation release 1.3.3. Click any screenshot for the full-size view.
 
 ## First install on Linux
 
 For a **fresh installation**, you’ll need Git, Docker Engine, Compose v2 with `up --wait`, Bash, curl, and OpenSSL. No host installation of Python, Node.js, or Nginx is required.
 
 ```bash
-git clone --branch v1.3.2 https://github.com/sodanoe/messenger.git
+git clone --branch v1.3.3 https://github.com/sodanoe/messenger.git
 cd messenger
 bash install.sh
 ```
@@ -44,7 +44,7 @@ The web app speaks English and Russian, fits phone screens, and can follow your 
 
 ### Four replies about lunch. The repair plan stays in view
 
-Reply in a thread. Each thread has its own attachments and draft. Type `@` and pick a teammate to bring them in. Their **Mentions** list takes them straight to the message. If all you need to say is “got it,” leave a reaction.
+Reply in a thread. Each thread has its own attachments and draft. Type `@` and pick a teammate to bring them in. Their **Mentions** list takes them straight to the message. If all you need to say is “got it,” leave a reaction. [See the forest’s nut-planning thread](docs/screenshots/forest-thread-en.webp).
 
 ### From a rough note to tomorrow’s plan
 
@@ -62,11 +62,16 @@ Search for `FINAL_6`, or choose **Files only** and narrow the results by sender 
 
 Choose light, dark or system appearance and one of eight independent accent colors. Customize your avatar, status and notification preferences. The same web client adapts to phone screens.
 
+<details>
+<summary>More screenshots</summary>
+
 | Profile and navigation | Themes and accent colors |
 | --- | --- |
 | [![Bruno's fictional profile](docs/screenshots/forest-profile-en.webp)](docs/screenshots/forest-profile-en.webp) | [![Appearance and notification settings](docs/screenshots/forest-appearance-en.webp)](docs/screenshots/forest-appearance-en.webp) |
 | **Chat actions** | **Emoji reactions** |
 | [![Conversation menu](docs/screenshots/forest-chat-menu-en.webp)](docs/screenshots/forest-chat-menu-en.webp) | [![Reaction picker](docs/screenshots/forest-reactions-en.webp)](docs/screenshots/forest-reactions-en.webp) |
+
+</details>
 
 | Mobile chat list | Mobile conversation |
 | --- | --- |
@@ -85,9 +90,22 @@ Connect other tools with dedicated bots, scoped API tokens, incoming webhooks, a
 - **Notifications.** Browser notifications and sound work while the tab is open and connected. There’s no Web Push when the tab is closed. Messages and unread counts sync when you return.
 - **Validation.** The extended team pilot and testing on physical Android and iOS devices are not yet complete. [Roadmap](docs/en/ROADMAP.md)
 
-## Operations and development
+## Under the hood
 
-The React client talks to FastAPI over HTTP and WebSocket. PostgreSQL stores history. Redis handles sessions, presence, and events between API workers.
+[![QA](https://github.com/sodanoe/messenger/actions/workflows/qa.yml/badge.svg?branch=master)](https://github.com/sodanoe/messenger/actions/workflows/qa.yml)
+
+| Layer | Locked versions |
+| --- | --- |
+| Web client | React 19.3.1, Vite 8.4.6, Zustand 5.1.1, ProseMirror (view 1.45.0) |
+| API | Python 3.15.3, FastAPI 0.168.5, SQLAlchemy 2.1.10, Alembic 1.20.1 |
+| Data | PostgreSQL 19.0, Redis 8.12.2 |
+| Delivery | HTTP and WebSocket, Docker Compose, Nginx |
+
+PostgreSQL is the source of truth for history; Redis handles sessions, presence and events across API workers. The server and web build use pinned dependency locks and container base images.
+
+**Verification:** GitHub Actions QA runs on pushes and pull requests with disposable PostgreSQL, Redis and two API workers. The completed full local 1.3.2 product gate passed 560 Python tests (plus 112 subtests), 239 Node tests and 74 browser scenarios, alongside the separate browser matrix, backup/restore, extended and fault checks. These are historical verified results for 1.3.2, not a claim that every CI run repeats the full suite. See the [test profiles](docs/en/TESTING.md). The 1.3.3 release changes documentation and version metadata, not runtime behavior.
+
+## Operations and development
 
 | Task | Where to start |
 | --- | --- |

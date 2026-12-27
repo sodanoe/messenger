@@ -4,6 +4,23 @@
 HTTP-контракт API v1 версионируется отдельно. Изменения публикуются после проверки.
 SHA конкретной сборки и номер выпуска доступны в профиле и `/version.json`.
 
+## [1.3.3] — 2026-12-27
+
+### Summary (RU)
+- Два пошаговых руководства на русском и английском: установка нового сервера и повседневная работа в Messenger.
+- Обновлены README, обзор стека и проверок, галерея реальных скриншотов с вымышленной лесной командой.
+- Релиз документации: интерфейс, API, схема данных и зависимости без функциональных изменений.
+
+### Summary (EN)
+- Two step-by-step guides in Russian and English: first server installation and everyday Messenger workflows.
+- Updated READMEs, stack and testing overview, and real screenshots featuring a fictional woodland team.
+- Documentation release: no functional changes to the interface, API, data schema or dependencies.
+
+### Changed
+- Добавлены парные GETTING_STARTED и USER_GUIDE; команды новой установки используют тег v1.3.3, инструкции уточняют возможность rich-записи, состояние 2FA, ограничения уведомлений и безопасное обновление.
+- Обновлены двуязычные README с обзором стека и CI, локализованными скриншотами и сворачиваемой дополнительной галереей. Скриншоты интерфейса сняты на 1.3.2.
+- Уточнена техническая документация и отделены выполненные работы от будущего Roadmap; метаданные версии и встроенный CHANGELOG синхронизированы.
+
 ## [1.3.2] — 2026-12-27
 
 ### Summary (RU)

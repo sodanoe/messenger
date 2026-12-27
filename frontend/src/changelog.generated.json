@@ -1,6 +1,32 @@
 {
-  "source_sha256": "a34998b52a199cefb313108d315741f95342b75fe444b927e938202230fa0cf0",
+  "source_sha256": "de286c19ccc0454233f3afdc1a3427229c9875d70a422c6e91c2f58db2a72dca",
   "releases": [
+    {
+      "version": "1.3.3",
+      "date": "2026-12-27",
+      "sections": [
+        {
+          "heading": "Changed",
+          "items": [
+            "Добавлены парные GETTING_STARTED и USER_GUIDE; команды новой установки используют тег v1.3.3, инструкции уточняют возможность rich-записи, состояние 2FA, ограничения уведомлений и безопасное обновление.",
+            "Обновлены двуязычные README с обзором стека и CI, локализованными скриншотами и сворачиваемой дополнительной галереей. Скриншоты интерфейса сняты на 1.3.2.",
+            "Уточнена техническая документация и отделены выполненные работы от будущего Roadmap; метаданные версии и встроенный CHANGELOG синхронизированы."
+          ]
+        }
+      ],
+      "summary": {
+        "ru": [
+          "Два пошаговых руководства на русском и английском: установка нового сервера и повседневная работа в Messenger.",
+          "Обновлены README, обзор стека и проверок, галерея реальных скриншотов с вымышленной лесной командой.",
+          "Релиз документации: интерфейс, API, схема данных и зависимости без функциональных изменений."
+        ],
+        "en": [
+          "Two step-by-step guides in Russian and English: first server installation and everyday Messenger workflows.",
+          "Updated READMEs, stack and testing overview, and real screenshots featuring a fictional woodland team.",
+          "Documentation release: no functional changes to the interface, API, data schema or dependencies."
+        ]
+      }
+    },
     {
       "version": "1.3.2",
       "date": "2026-12-27",
