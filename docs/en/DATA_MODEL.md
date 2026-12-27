@@ -270,7 +270,7 @@ Redis is not authoritative for history or personal recovery codes. Normal restar
 
 ## 4. Migrations
 
-Linear Alembic chain, current head 47_factor_session_epoch.
+Linear Alembic chain, current head 48_rich_message_content.
 
 | Revision | Change | Note |
 |---|---|---|
@@ -325,7 +325,7 @@ Linear Alembic chain, current head 47_factor_session_epoch.
 
 ### Clean installation
 
-python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 47_factor_session_epoch within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
+python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 48_rich_message_content within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
 
 ### Existing database
 

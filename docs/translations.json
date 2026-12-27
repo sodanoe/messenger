@@ -2,26 +2,26 @@
   {
     "ru": "README.ru.md",
     "en": "README.md",
-    "ru_sha256": "f7ed40658d1947f2d533b74140defd488743d19a29d12e6f0541179356cccee2",
-    "en_sha256": "41060a2628995b6c9fde39152481a3435bca4e6638d93fbc4828942e5923af13"
+    "ru_sha256": "140520f90fb4121a96cfbaceb90e26a3e7d277d15a722e9b8cb20522cedf9362",
+    "en_sha256": "0d9c1bb2738aee68787d904c2ba424ded87b6b1abdc866ad8a5a6b592347f989"
   },
   {
     "ru": "docs/ARCHITECTURE.md",
     "en": "docs/en/ARCHITECTURE.md",
-    "ru_sha256": "4c1a3760f65aee23d92f9127146fc6164ae9ac9e05bc9decce02703f4802b2b8",
-    "en_sha256": "6e11bf94c081f07cb365ba32553d37ad817b6b5d51d2a40350deeb84796705a7"
+    "ru_sha256": "5c4a29e9e1e1a42910a5fa944678ce270ec65e260cf2c2c3a1f016a2cb918c82",
+    "en_sha256": "cdd6161fb2ed67f53c94a77b8566265339c4584b547a89d06f7991b9f09072af"
   },
   {
     "ru": "docs/SECURITY.md",
     "en": "docs/en/SECURITY.md",
-    "ru_sha256": "423ad4d76110bcfc3e7e370227a386706ab67396b06e54221dfb81798e75fd44",
-    "en_sha256": "5663167d907171052b41212891f2e8c92f1f50ad717424c6ac45b64640412577"
+    "ru_sha256": "01afb68a6a0816112f2c44bb6b28d1934241fb6c5bc100a2b7b073da6db3b441",
+    "en_sha256": "5f9b6c620b2ce330c2c6ecfdcdfb2de60708c26b1cb2e821a941cb0f426803d0"
   },
   {
     "ru": "docs/DEPLOYMENT.md",
     "en": "docs/en/DEPLOYMENT.md",
-    "ru_sha256": "ccd2d2419f920dbd4e8d022eb85ee6df591d890e0a2a14b5259a7a22247c621b",
-    "en_sha256": "7be5729952a67cf3f682c64d8ee6b819453e04d578d8fc8b062ecd3d037e64a6"
+    "ru_sha256": "f63615ccd632f7e4ca173744f741f321d563ef9916f55770a8d799cd9ab72c47",
+    "en_sha256": "0cee37d7abe042e776bb8fe2800078947bf02818044802f6129b3f183a4932ad"
   },
   {
     "ru": "docs/OPERATIONS.md",
@@ -32,32 +32,32 @@
   {
     "ru": "docs/DATA_MODEL.md",
     "en": "docs/en/DATA_MODEL.md",
-    "ru_sha256": "3fb2a30e409ee665ce16267c1e594258fdae6a72ed5421a3ca26771ed093789a",
-    "en_sha256": "1c5e809dade141a71e5aa2c790d7318042eb158e6246aac35f26d4e72b120a68"
+    "ru_sha256": "7cb8525df7875eed5c4bebaf765d3f9ad201eecbc1bec99248425d1f0d68816b",
+    "en_sha256": "fdef4005910e193980ac522121588e43b1482e0ddbb197f4a73c9611f7f2800b"
   },
   {
     "ru": "docs/DEVELOPMENT.md",
     "en": "docs/en/DEVELOPMENT.md",
-    "ru_sha256": "4de7fe1ade4d95ee5c1597cc303888c18350fce747ab713f0e34dabbe233082d",
-    "en_sha256": "9193247d025843048d73d13d9f5e5137300d76d1312921e371dfc9896525700a"
+    "ru_sha256": "bfcdea4eb5fe0c5cbf8d57427815e19b3b2063dbdf6edc3b644e3765646b7856",
+    "en_sha256": "4c722c68581cbc9e94f722586814c8a66effe7f9a0e58f30c616d7efe98390a7"
   },
   {
     "ru": "docs/TESTING.md",
     "en": "docs/en/TESTING.md",
-    "ru_sha256": "9c5c2d78bc2a6636d23cd5fcdc570e3351e6e50f024c3a5b0176d545e6145ab1",
-    "en_sha256": "9564ef150f1ef0d7638f7c39d24a6ddd9698ff92f6cbf734f88aae5ffa8f87b4"
+    "ru_sha256": "cc432c8628024cb425e9e8a10d7f90489b86270a550ac0e5b7da6b2b333b93ed",
+    "en_sha256": "b95783f06bb1ba57d6865fd50fe94a36eb134dec65f8c4aa70d8b442b97eaae6"
   },
   {
     "ru": "docs/API.md",
     "en": "docs/en/API.md",
-    "ru_sha256": "f47163109856673256b4292618c4be32031ff77051103bbabf4812f566445e4e",
-    "en_sha256": "d52a1fcf29d04773d79eac489b5e18620843fffe07c5739ac1e837082f11b911"
+    "ru_sha256": "f84134e99a95c125e36d71fbba6aaeffeaee2e7df42268f0bb77edcc52b9ad5d",
+    "en_sha256": "d12355156d8085e386667ebb5a09cee3ef9ddf68bf24e400edafc8a124314ff9"
   },
   {
     "ru": "docs/ROADMAP.md",
     "en": "docs/en/ROADMAP.md",
-    "ru_sha256": "cd52d2868f127eeaf2315132bc5c0008cc87fb432e25bdc870cebe929c7bbce8",
-    "en_sha256": "ef52042cdb09e9b1cefbb4bc110c7bf71266ced99361ef4daedf4ec1255bdfc5"
+    "ru_sha256": "685a3cb6eeb663563cf6230697fd889fbcbda56408f1f3485efe8e4323681bdb",
+    "en_sha256": "308cf93a2b05f4f4f14fc0b0dcde4ed7f4bef3db246b74db2f8ace06c9422b3d"
   },
   {
     "ru": "examples/README.md",
@@ -92,7 +92,19 @@
   {
     "ru": "docs/TOTP_BACKEND.md",
     "en": "docs/en/TOTP_BACKEND.md",
-    "ru_sha256": "f28ccdea978abc6150860b780c2f0c6bce1178a43899784a0ee25ba72f02a659",
-    "en_sha256": "458f3e8a0e0f49213841c1d371e9e88e9292e56729ba00967b273264ddb3c57d"
+    "ru_sha256": "14c0556ca4f0c2ed5bb56c963614b95654a99ccadc0c71980dd0a2628e86d22b",
+    "en_sha256": "9b480e3c181e291e1e4f6c14a6e98e6af5e65b254b6a4f9dded1619389eec60f"
+  },
+  {
+    "ru": "docs/GETTING_STARTED.md",
+    "en": "docs/en/GETTING_STARTED.md",
+    "ru_sha256": "3b7cb677d3d2512ddf3da28e2b4d771daab3e317501b73bb6c2bd4b493e0edab",
+    "en_sha256": "b59350ec3a449cb043725ec0d7fabbd1936500b8d5eb217ddfbf14f056c70c5f"
+  },
+  {
+    "ru": "docs/USER_GUIDE.md",
+    "en": "docs/en/USER_GUIDE.md",
+    "ru_sha256": "e64cc3bfc4870f39970e7b694c8fbe692d1350af5f2f982586e9bb11401eb541",
+    "en_sha256": "973ca0a2de6c463a6a726293e59da08a13213cbd44d6c4086e76e44da57ad902"
   }
 ]

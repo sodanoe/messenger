@@ -1,258 +1,104 @@
-# messenger
+# Messenger
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/README.ru.md) ([local](README.ru.md))
 
-[Changelog (RU)](CHANGELOG.md) · [Roadmap](docs/en/ROADMAP.md)
+**Your team just needs a browser. Your conversations and files stay on your server.**
 
-A self-hosted messenger built with FastAPI and React: private and group chats, images and file sharing, reactions, replies, read receipts, and real-time message delivery.
+Messenger is self-hosted web chat for teams and private groups. Give each project a channel, discuss the details in threads, and find files by name.
 
-> Messenger 1.0 is the first stable self-hosted web release for personal or team use. The technical release gates passed; extended team pilot and physical-device validation continue. Message text is encrypted on the server (AES-256-GCM), but this is **not** end-to-end encryption (E2EE): the server holds the key alongside the data.
+[**Get started**](docs/en/GETTING_STARTED.md) · [User guide](docs/en/USER_GUIDE.md) · [Security](docs/en/SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
 
+[![Messenger: the forest crew discusses dam repairs, a cheese race, an acorn thread and a late-night office with the visual editor](docs/screenshots/forest-overview.webp)](docs/screenshots/forest-overview.webp)
 
-## Screenshots
+*The dam repair plan goes in the group chat. Who’s bringing the nuts? That’s a thread.*
 
-Real Messenger 1.3.2 browser screens from a fictional team workspace. The demo accounts, conversations, avatars and attachments are synthetic.
+These are real Messenger 1.3.2 screens in Russian, with a fictional forest crew, conversations, and attachments. Click any screenshot for the full-size view or [open the full conversation with its thread](docs/screenshots/forest-thread.webp).
 
-**Dark theme — channels, reactions, mentions, attachments and rich-text composer**
+## First install on Linux
 
-[![Dark workspace with a group conversation, reactions, an attachment and rich-text editor](docs/screenshots/workspace-dark.png)](docs/screenshots/workspace-dark.png)
-
-| Light theme and image sharing | Threads and reactions |
-| --- | --- |
-| [![Light workspace and a shared design image](docs/screenshots/workspace-light.png)](docs/screenshots/workspace-light.png) | [![Thread with replies and emoji reactions alongside the main conversation](docs/screenshots/threads.png)](docs/screenshots/threads.png) |
-| **Profile and navigation** | **Themes, accents and notifications** |
-| [![Profile with avatar, status, settings and security menu](docs/screenshots/profile.png)](docs/screenshots/profile.png) | [![Appearance settings with three theme options and eight accent colors](docs/screenshots/appearance.png)](docs/screenshots/appearance.png) |
-| **Mobile chat list** | **Mobile conversation** |
-| [![Mobile layout with favorites, channels, groups and direct conversations](docs/screenshots/mobile-chats.png)](docs/screenshots/mobile-chats.png) | [![Mobile direct conversation with online presence, read receipts and reactions](docs/screenshots/mobile-conversation.png)](docs/screenshots/mobile-conversation.png) |
-
-Select any screenshot to view it at full resolution.
-
-## Features
-
-**Chats and messages**
-- Direct and group chats.
-- Public and private team channels, a channel directory, self-service joining, and invitations.
-- Text, images, access-controlled file attachments, and replies.
-- Threads with their own history, attachments, drafts, and recovery after a root message is deleted.
-- @mentions, username suggestions, and a separate mentions list with links to messages.
-- Editing and deleting your own messages.
-- Emoji reactions, including custom stickers.
-- Clickable links and syntax-highlighted code blocks.
-- Search through encrypted history in accessible chats and threads, with navigation to matching messages.
-- Chat image galleries, attachment storage quotas, and cleanup when the last reference is removed.
-
-**Delivery and synchronization**
-- WebSocket and Redis Pub/Sub, supporting multiple API workers.
-- Idempotent sending via `client_id` and retries after a failure.
-- Catch-up after reconnecting via `/changes`.
-- Read receipts and unread counts.
-- Virtualized message history for large chats.
-
-**Users**
-- Registration with single-use invitation codes.
-- User directory, search, blocking, and hiding conversations without losing history.
-- Compact workspace layout with an independent color theme and quick conversation actions in the sidebar.
-- Profile name, status, avatar, online presence, and last seen with a privacy setting.
-- Change passwords; recover a forgotten password with a single-use code issued by the primary administrator, without SMTP; prepare personal offline backup codes, receive private recovery notices; view and revoke active sessions.
-
-**Administration**
-- Full-screen admin panel for invites, accounts, and sessions; the primary administrator can grant and remove delegated admin roles and issue recovery codes to ordinary users.
-- Deactivate accounts without destroying conversation history.
-- Separate bot accounts, scoped API tokens, incoming webhooks and signed outgoing webhooks (outgoing webhooks are disabled by default).
-- New identical attachments from one account reuse a server-verified physical file, with independent message access and retention; old attachments stay unchanged. Browsers with WebCrypto can skip uploading identical, still-accessible originals from their own account.
-- Storage and media dashboard: database and accounted attachment/avatar size, filesystem capacity and retention, image quality and dimensions, primary-admin upload limit within the installation ceiling.
-
-**Interface**
-- Responsive web client and PWA manifest, with a centralized [display brand configuration](docs/en/DEVELOPMENT.md#preparing-a-rebrand) independent of server/storage identity.
-- Dark, light, and system themes.
-- English and Russian languages.
-- Browser notifications and sound while the web client is open and connected. **No new notifications arrive when the tab is closed or the browser is stopped:** server-side Web Push is not implemented. Messages and unread counts synchronize when the client reopens.
-
-## Technology stack
-
-| Layer | Technologies |
-|---|---|
-| Backend | Python 3.15, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic 2 |
-| Database | PostgreSQL 19.0 |
-| Cache and Pub/Sub | Redis 8.12.2 |
-| Real-time delivery | WebSocket + Redis Pub/Sub |
-| Authentication | JWT (HS256), refresh cookie, bcrypt |
-| Encryption | AES-256-GCM (server-side) |
-| Frontend | React 19, Vite 8, Zustand 5, CSS Modules |
-| Media | Pillow, pillow-heif |
-| Infrastructure | Docker, Docker Compose, Nginx |
-
-## Architecture
-
-```mermaid
-flowchart LR
-    U[Browser] -->|HTTPS / WSS| N[Nginx]
-    N -->|HTTP / WebSocket| A[FastAPI]
-    A --> P[(PostgreSQL)]
-    A --> R[(Redis)]
-    A --> M[(Media directory)]
-```
-
-The backend is a modular monolith organized into `routers → services → repositories → models`. PostgreSQL is the source of truth; Redis handles Pub/Sub, presence, and sessions. See [Architecture](docs/en/ARCHITECTURE.md).
-
-## Quick start
-
-### Self-hosted installation
-
-Requirements: Linux, Docker Engine, Compose v2, Bash, curl, and openssl. Python, Node.js, and Nginx are not required on the host.
+For a **fresh installation**, you’ll need Git, Docker Engine, Compose v2 with `up --wait`, Bash, curl, and OpenSSL. No host installation of Python, Node.js, or Nginx is required.
 
 ```bash
-git clone <repo-url>
+git clone --branch v1.3.2 https://github.com/sodanoe/messenger.git
 cd messenger
 bash install.sh
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in as `admin` with the password you entered during installation. The installation listens on loopback by default. Rerunning the installer preserves keys and data. For maintenance, run `bash install.sh --help` (backup, restore, update). See [Deployment](docs/en/DEPLOYMENT.md) for HTTPS, backups, and networking.
+1. Set a password when prompted. On the same machine, open [127.0.0.1:8080](http://127.0.0.1:8080) and sign in as `admin`.
+2. Go to **Profile → Admin panel → Invitations → Create invite**. Each code registers one account. Try it in a second browser profile.
+3. To connect from another device, keep the service on loopback, set up an HTTPS reverse proxy, set `COOKIE_SECURE=true`, and restart the stack. [Step-by-step setup](docs/en/GETTING_STARTED.md) · [HTTPS and backups](docs/en/DEPLOYMENT.md)
 
-### Local development
+> **Already running Messenger?** Read the [update and restore instructions](docs/en/DEPLOYMENT.md) first. Don’t run the new Compose files over PostgreSQL 16 / Redis 7. Make and verify a backup with the previous release, restore into a separate project, and keep the old volumes for rollback.
 
-Requirements: Linux or macOS, Bash, Python 3.15, Node.js 26 LTS, npm, Docker, and Compose v2. Ports `5432`, `6379`, `8000`, and `5173` must be available.
+## A day at the forest office
 
-```bash
-git clone <repo-url>
-cd messenger
+### A channel for the news, a group for the crew
 
-# Creates .env with random keys, .venv, local PostgreSQL and Redis;
-# initializes an empty database and prompts for an administrator password.
-bash setup_local.sh
-```
+The fox’s cheese race is news for the whole forest. The dam repair plan is just for the crew. People can join public channels from the directory. Only members can see the history and files. For smaller conversations, use private channels, groups, or direct messages.
 
-In a second terminal, start the frontend:
+| [![Light theme: a fox posts an illustration and race rules in the Forest News channel](docs/screenshots/forest-fox-light.webp)](docs/screenshots/forest-fox-light.webp) | [![Dark theme: Bruno shares an image of the dam and the hedgehog mentions him after inspecting the bank](docs/screenshots/forest-dam-dark.webp)](docs/screenshots/forest-dam-dark.webp) |
+| --- | --- |
+| **Light theme.** The public `#forest-news` channel. | **Dark theme.** The private Dam Repairs group. |
 
-```bash
-cd frontend
-npm ci --legacy-peer-deps
-npm run dev -- --host 127.0.0.1
-```
+The web app speaks English and Russian, fits phone screens, and can follow your system theme.
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and sign in as the administrator (default: `admin`). Interactive API v1 documentation is available at [http://127.0.0.1:8000/api/v1/docs](http://127.0.0.1:8000/api/v1/docs). Create an invite in the admin panel to register a second user.
+### Four replies about lunch. The repair plan stays in view
 
-**Existing installations:** do not run the new Compose definitions over a PostgreSQL 16 / Redis 7 project. Create a verified logical backup with the previous release, then restore into a fresh isolated project. Old volumes must be retained for rollback.
+Reply in a thread. Each thread has its own attachments and draft. Type `@` and pick a teammate to bring them in. Their **Mentions** list takes them straight to the message. If all you need to say is “got it,” leave a reaction.
 
-If PostgreSQL 19.0 and Redis 8.12.2 are already running locally, configure `.env` using `.env.example`, then run:
+### From a rough note to tomorrow’s plan
 
-```bash
-bash setup_local.sh --existing-services
-```
+Open **Aa** to make a list, add a link, or insert a code block. In the rich text editor, try typing `**Branch No. 7**`. The final asterisk turns the text bold: **Branch No. 7**. Press Backspace immediately to bring the asterisks back.
 
-## Configuration
+**Fresh installations start with Markdown** (`RICH_V1_WRITE_ENABLED=false`). Once an operator [verifies the deployment and enables rich text](docs/en/DEPLOYMENT.md#rich-v1-schema-48-migration-separate-from-activation), new messages start in the visual editor shown in the screenshots. Existing Markdown drafts and messages aren’t converted automatically.
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `DATABASE_URL` | — | PostgreSQL URL using the `postgresql+asyncpg` driver |
-| `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD` | — | Database container settings; must match `DATABASE_URL` |
-| `REDIS_URL` | `redis://localhost:6379` | Redis for sessions, Pub/Sub, and presence |
-| `JWT_SECRET` | — | JWT signing key |
-| `JWT_EXPIRE_MINUTES` | `15` | Access token lifetime in minutes |
-| `COOKIE_SECURE` | `true` | Set to `false` only for local HTTP |
-| `CRYPTO_KEY` | — | 64 hexadecimal characters (32 bytes) for AES-256-GCM |
-| `ADMIN_USERNAME` | `admin` | Primary administrator username |
-| `MESSAGE_WRITE_LIMIT_PER_MINUTE` | `300` | Shared per-account rate limit for message modifications |
-| `OUTGOING_WEBHOOK_ALLOWED_HOSTS` | empty | Exact allowed public HTTPS hosts; empty disables outgoing webhooks |
-| `MEDIA_DIR` | `/app/media` | Media directory (`./media` locally) |
-| `MEDIA_MAX_UPLOAD_MB` | `20` | Maximum upload size |
-| `MEDIA_STORAGE_LIMIT_MB` | `2048` | Media storage limit |
-| `MEDIA_USER_LIMIT_MB` | `0` | Per-user attachment quota in MiB; 0 disables the check |
-| `MEDIA_MIN_FREE_MB` | `128` | Free disk space reserve for new uploads, in MiB |
-| `MEDIA_MAX_SIZE` | `1024` | Maximum image dimension in pixels |
-| `MEDIA_COLORS` | `64` | Legacy palette parameter; currently unused |
-| `MEDIA_QUALITY` | `55` | JPEG quality |
-| `MEDIA_TTL_DAYS` | `365` | Attachment retention period in days |
-| `MEDIA_UNATTACHED_TTL_HOURS` | `24` | Unattached upload lifetime in hours |
-| `EMOJI_MAX_COUNT` | `1000` | Total sticker limit |
-| `EMOJI_USER_MAX_COUNT` | `100` | Per-user sticker limit; 0 disables the limit |
+[![Forest Office at 22:30: a dam design, a separate PDF attachment, tomorrow’s list, and a draft with bold and italic text](docs/screenshots/forest-office-2230.webp)](docs/screenshots/forest-office-2230.webp)
 
-See [Development](docs/en/DEVELOPMENT.md) for all configuration variables and guidance.
+*10:30 p.m. The owl has sent the sixth final version. Branch No. 7 has requested leave.* [See how the sign-off went in the thread →](docs/screenshots/forest-office-thread.webp)
 
-## Production
+### Find the file, even if it’s called “final” again
 
-For a new standalone installation, use `install.sh`. The interface listens on loopback by default; configure HTTPS for remote access. The existing VPS topology uses `docker-compose.prod.yml` and the `deploy/nginx_vps.conf` template. See [Deployment](docs/en/DEPLOYMENT.md) for installation, migrations, backup and restore, and limitations.
+Search for `FINAL_6`, or choose **Files only** and narrow the results by sender and date. Messenger searches message text and filenames in chats and threads you can access. Open a result to jump back into the conversation. Images also appear in the chat gallery.
 
-Before upgrading, make a consistent database and media backup, verify the new image, and apply migrations from that image before starting the new API. If an upgrade fails after a migration attempt, do not restart the old API against a potentially changed schema.
+### Your workspace, your colors
 
-## Tests
+Choose light, dark or system appearance and one of eight independent accent colors. Customize your avatar, status and notification preferences. The same web client adapts to phone screens.
 
-Quick local checks without a running API:
+| [![Bruno’s profile and settings menu](docs/screenshots/forest-profile.webp)](docs/screenshots/forest-profile.webp) | [![Eight accent colors and quiet-hours settings](docs/screenshots/forest-appearance.webp)](docs/screenshots/forest-appearance.webp) |
+| --- | --- |
+| **Profile and navigation** | **Themes, accents and notifications** |
 
-```bash
-source .venv/bin/activate
-python -m pip install -r requirements-test.txt
-python -m pytest -q tests/unit
-node --experimental-vm-modules --test tests/client/*.test.mjs
-(cd frontend && npm run lint && npm run build)
-```
+<p align="center">
+  <a href="docs/screenshots/forest-mobile-chats.webp"><img src="docs/screenshots/forest-mobile-chats.webp" alt="Woodland chat list on a mobile screen" width="210"></a>
+  <a href="docs/screenshots/forest-mobile-conversation.webp"><img src="docs/screenshots/forest-mobile-conversation.webp" alt="Bruno and Rusty’s direct conversation on a phone" width="210"></a>
+</p>
 
-Integration and browser tests may create and delete data. Run them **only** on a separate disposable test stack with its own PostgreSQL, Redis, ports, credentials, and media directory, never against a working installation. See [Testing](docs/en/TESTING.md) to set up the test stack and verify two concurrent API workers.
+[View chat actions](docs/screenshots/forest-chat-menu.webp) · [Choose an emoji reaction](docs/screenshots/forest-reactions.webp)
 
-## Project structure
+### Decide who gets in and what stays
 
-```text
-├── app/                    # Backend
-│   ├── core/               # Configuration, DB, JWT, Redis
-│   ├── crypto/             # AES-256-GCM
-│   ├── models/             # SQLAlchemy models
-│   ├── repositories/       # Data access
-│   ├── services/           # Business logic
-│   ├── routers/            # HTTP and WebSocket endpoints
-│   ├── schemas/            # Pydantic schemas
-│   ├── scripts/            # Bootstrap and maintenance
-│   └── ws/                 # WebSocket manager and Redis Pub/Sub
-├── alembic/                # PostgreSQL migrations
-├── deploy/                 # VPS template, health check, standalone tooling
-│   └── selfhost/           # Compose and install/backup/restore/update
-├── frontend/               # React client
-│   └── src/
-│       ├── components/     # ChatWindow, Sidebar, MessageItem, panels
-│       ├── hooks/          # WebSocket, media uploads, notifications
-│       ├── pages/          # ChatPage, LoginPage
-│       ├── realtime/       # Transport, events, sync
-│       ├── services/       # API client
-│       ├── store/          # Zustand state slices
-│       └── utils/          # Message formatting
-├── docs/                   # Documentation
-├── examples/               # API client examples
-├── tests/                  # Unit, integration, client, browser, ops, support
-├── install.sh              # Install, backup, restore, update
-├── setup_local.sh          # Local development
-├── Dockerfile              # Multi-stage backend image
-├── docker-compose.yml      # Local development: PostgreSQL and Redis
-└── docker-compose.prod.yml # Existing VPS stack (without SPA)
-```
+Admins manage invitations, accounts, and sessions. Privileged actions are recorded in an administrative audit log. Deactivating an account preserves the team’s history. Check free space in **Storage and media**. Set quotas and retention [on the server](docs/en/DEVELOPMENT.md#4-configuration). Retention limits apply even to files still attached to messages.
 
-## Documentation
+Connect other tools with dedicated bots, scoped API tokens, incoming webhooks, and signed outgoing webhooks. Outgoing webhooks are off by default. [Python examples](examples/README.en.md)
 
-English guides are linked where available; the Russian originals remain accessible from each language switch. Untranslated historical/technical documents are marked below. HTTP API v1 also provides interactive OpenAPI documentation.
+## Before you invite the team
 
-- [Architecture](docs/en/ARCHITECTURE.md): components, data flows, and consistency model.
-- [Data model](docs/en/DATA_MODEL.md): tables, constraints, Redis keys, and migrations.
-- [HTTP API and WebSocket](docs/en/API.md): v1, endpoints, events, and errors.
-- [External client examples](examples/README.en.md): human user, bot, and incoming webhook using Python's standard library.
-- [Roadmap](docs/en/ROADMAP.md): development direction and milestones after 1.0.
-- [1.0 technical audit (RU)](docs/AUDIT_1.0.md): verified fixes, evidence and operational follow-ups.
-- [Security](docs/en/SECURITY.md): authentication, authorization, encryption, and limitations.
-- [Development](docs/en/DEVELOPMENT.md): local setup, configuration, and conventions.
-- [Testing](docs/en/TESTING.md): suites and disposable test stack.
-- [Deployment](docs/en/DEPLOYMENT.md): production, Nginx, migrations, and backup.
-- [Operations](docs/en/OPERATIONS.md): media, cleanup, and troubleshooting.
-- [Architecture decisions (RU)](docs/DECISIONS.md): ADRs and consequences.
+- **Account protection.** Optional TOTP (2FA) is implemented, but new enrollment is off by default. [Safe activation requirements](docs/en/TOTP_BACKEND.md).
+- **Server trust.** Messenger encrypts message text on the server with AES-256-GCM. The server holds the key, so this is **not end-to-end encryption (E2EE)**. The app checks access to attachments but does not encrypt the files themselves. [Data protection, sessions, and account recovery](docs/en/SECURITY.md)
+- **Notifications.** Browser notifications and sound work while the tab is open and connected. There’s no Web Push when the tab is closed. Messages and unread counts sync when you return.
+- **Validation.** The extended team pilot and testing on physical Android and iOS devices are not yet complete. [Roadmap](docs/en/ROADMAP.md)
 
-To maintain the bilingual guides, review both versions when changing a translated document, then run `python3 docs/check_translations.py --refresh` followed by `python3 docs/check_translations.py`.
+## Operations and development
 
-## Security
+The React client talks to FastAPI over HTTP and WebSocket. PostgreSQL stores history. Redis handles sessions, presence, and events between API workers.
 
-- Passwords are hashed with bcrypt; access tokens have a default lifetime of 15 minutes; refresh tokens use an HttpOnly cookie.
-- Sessions can be revoked. Signing out ends the current session; changing or recovering a password invalidates all devices. In the application, only the primary administrator can issue a single-use recovery code for an ordinary user. Users (except the primary administrator) can create five personal backup codes, valid for one year, using their current password; any successfully used code revokes the batch and all sessions. The primary administrator's account is recovered using an interactive server-side tool.
-- Message text is encrypted on the server with AES-256-GCM. This protects against reading a database dump without the key, but it is not E2EE.
-- Private media and files are served after authorization checks. Images are re-encoded with Pillow; other file attachments are delivered for download.
-- Login is limited to five attempts a minute per IP/username pair, with additional overall IP and account limits.
+| Task | Where to start |
+| --- | --- |
+| Deploy, update, or restore a server | [Deployment and migrations](docs/en/DEPLOYMENT.md) · [Operations and troubleshooting](docs/en/OPERATIONS.md) · `bash install.sh --help` |
+| Run the project locally | [Development and configuration](docs/en/DEVELOPMENT.md) · [Rebranding](docs/en/DEVELOPMENT.md#preparing-a-rebrand) · [Testing](docs/en/TESTING.md) |
+| Build a client | [HTTP API v1 and WebSocket](docs/en/API.md) · [Realtime recovery tests](docs/en/REALTIME_RECOVERY.md) |
+| Explore the design | [Architecture](docs/en/ARCHITECTURE.md) · [Data model](docs/en/DATA_MODEL.md) · [Decisions (RU)](docs/DECISIONS.md) · [1.0 audit (RU)](docs/AUDIT_1.0.md) |
 
-See [Security](docs/en/SECURITY.md) for known limitations and recommendations before a public launch.
+Integration and browser tests create and delete data. Run them **only on a separate disposable stack**, never on a live installation.
 
-## License
-
-Project code is available under the [MIT License](LICENSE), copyright Sergey Nogin (sodanoe) and contributors. Third-party components retain their own licenses; see [Third-party notices](THIRD_PARTY_NOTICES.md).
+Project code: [MIT](LICENSE) © Sergey Nogin (sodanoe) and contributors. [Third-party notices](THIRD_PARTY_NOTICES.md)

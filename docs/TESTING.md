@@ -113,7 +113,7 @@ python -m pytest -q tests --qa-seed=312 --qa-no-shuffle --qa-no-retry
 
 ## Клиентские тесты
 
-Node.js 24, без сети и браузера:
+Node.js 26, без сети и браузера:
 
 ```bash
 node --experimental-vm-modules --test tests/client/*.test.mjs
@@ -127,7 +127,7 @@ npm run lint
 npm run build
 ```
 
-В 0.9.48 сохранены 18 клиентских наборов: `auth`, `realtime`, `composer`, `media`, `conversations`, `threads`, `presentation`, `build_update`, `chat_files`, `draft_storage`, `message_permalink`, `notification_preferences`, `notification_target`, `pinned_messages`, `presence`, `saved_messages`, `search_filters`, `viewport`. Актуальный список — файлы `tests/client/*.test.mjs`. `support.mjs` создаёт новый изолированный VM и мок приложения для каждого теста.
+Клиентские наборы включают: `auth`, `realtime`, `composer`, `media`, `conversations`, `threads`, `presentation`, `build_update`, `chat_files`, `draft_storage`, `message_permalink`, `notification_preferences`, `notification_target`, `pinned_messages`, `presence`, `saved_messages`, `search_filters`, `viewport`. Актуальный список — файлы `tests/client/*.test.mjs`. `support.mjs` создаёт новый изолированный VM и мок приложения для каждого теста.
 
 ## Браузерные проверки
 

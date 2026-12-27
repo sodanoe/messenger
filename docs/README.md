@@ -1,56 +1,42 @@
-# Документация messenger
+# Документация messenger / Documentation
 
-Документация обновляется вместе с предрелизной ревизией 0.9.x (2026-12-26). Если вы изменили архитектуру, контракты или процесс деплоя — обновите соответствующий документ в том же changeset.
+Документы описывают текущий код. При изменении архитектуры, контрактов или деплоя обновляйте соответствующий документ вместе с кодом. Для двуязычных пар проверяйте обе версии; релизы — в [CHANGELOG](../CHANGELOG.md).
 
-## С чего начать
+## Начало работы / Start here
 
-- Новый разработчик → [DEVELOPMENT.md](DEVELOPMENT.md)
-- Нужно понять, как устроена система → [ARCHITECTURE.md](ARCHITECTURE.md)
-- Нужен контракт API или WS-событий → [API.md](API.md)
-- Нужна схема БД или ключ Redis → [DATA_MODEL.md](DATA_MODEL.md)
-- Готовите production → [DEPLOYMENT.md](DEPLOYMENT.md)
-- Сопровождаете работающий инстанс → [OPERATIONS.md](OPERATIONS.md)
-- Проверяете безопасность → [SECURITY.md](SECURITY.md)
-- Пишете или запускаете тесты → [TESTING.md](TESTING.md)
-- Ищете, почему принято решение → [DECISIONS.md](DECISIONS.md)
-- План развития → [ROADMAP.md](ROADMAP.md)
+| Русский | English | Когда читать / Purpose |
+|---|---|---|
+| [Быстрый старт](GETTING_STARTED.md) | [Getting started](en/GETTING_STARTED.md) | Установка / Installation |
+| [Руководство пользователя](USER_GUIDE.md) | [User guide](en/USER_GUIDE.md) | Повседневная работа / Daily workflows |
+| [Разработка](DEVELOPMENT.md) | [Development](en/DEVELOPMENT.md) | Локальное окружение и миграции / Local environment and migrations |
+| [Архитектура](ARCHITECTURE.md) | [Architecture](en/ARCHITECTURE.md) | Компоненты и потоки данных / Components and data flow |
+| [API](API.md) | [API](en/API.md) | HTTP, WebSocket, ошибки / HTTP, WebSocket, errors |
+| [Модель данных](DATA_MODEL.md) | [Data model](en/DATA_MODEL.md) | PostgreSQL, Redis, миграции / PostgreSQL, Redis, migrations |
+| [Развёртывание](DEPLOYMENT.md) | [Deployment](en/DEPLOYMENT.md) | Compose, HTTPS, обновления, бэкапы / Compose, HTTPS, upgrades, backups |
+| [Эксплуатация](OPERATIONS.md) | [Operations](en/OPERATIONS.md) | Диагностика, восстановление / Diagnostics and recovery |
+| [Безопасность](SECURITY.md) | [Security](en/SECURITY.md) | Аутентификация, ACL, шифрование, ограничения / Auth, ACL, encryption, limitations |
+| [Контракт TOTP](TOTP_BACKEND.md) | [TOTP contract](en/TOTP_BACKEND.md) | MFA, восстановление и эксплуатация / MFA, recovery and operations |
+| [Тестирование](TESTING.md) | [Testing](en/TESTING.md) | Изолированный QA, CI и browser / Disposable QA, CI and browser |
+| [PostgreSQL](POSTGRES_DIAGNOSTICS.md) | [PostgreSQL](en/POSTGRES_DIAGNOSTICS.md) | Измерения и безопасная диагностика / Measurements and safe diagnostics |
+| [Realtime](REALTIME_RECOVERY.md) | [Realtime](en/REALTIME_RECOVERY.md) | Восстановление после Redis/WS сбоев / Redis/WS fault recovery |
+| [Roadmap](ROADMAP.md) | [Roadmap](en/ROADMAP.md) | Будущие задачи, без обещания сроков / Future work, no schedule commitment |
 
-## Карта документов
+[DECISIONS.md](DECISIONS.md) — ADR (Russian; recent decisions include English summaries).
 
-| Документ | Область |
-|---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Компоненты, потоки данных, консистентность, масштабирование, ограничения |
-| [DATA_MODEL.md](DATA_MODEL.md) | Таблицы PostgreSQL, ключи Redis, миграции, жизненный цикл данных |
-| [API.md](API.md) | HTTP endpoints, WebSocket-события, коды ошибок |
-| [SECURITY.md](SECURITY.md) | Аутентификация, авторизация, шифрование, медиа, известные риски |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Локальный запуск, конфигурация, соглашения, миграции |
-| [TESTING.md](TESTING.md) | Интеграционные, Node и браузерные тесты, изолированный стенд |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Production-топология, Nginx, миграции, бэкапы |
-| [OPERATIONS.md](OPERATIONS.md) | Медиа, Redis, диагностика, инциденты |
-| [POSTGRES_DIAGNOSTICS.md](POSTGRES_DIAGNOSTICS.md) | Локальный baseline запросов и безопасная эксплуатационная диагностика PostgreSQL 19 |
-| [REALTIME_RECOVERY.md](REALTIME_RECOVERY.md) | Локальный baseline восстановления UI при сбоях Redis/WS и проверка ACL |
-| [DECISIONS.md](DECISIONS.md) | ADR и последствия принятых решений |
-| [AUDIT_0.9.md](AUDIT_0.9.md) | Первичная ревизия 0.9 |
-| [AUDIT_1.0.md](AUDIT_1.0.md) | Предрелизные проверки, исправления и оставшиеся риски |
-| [ROADMAP.md](ROADMAP.md) | Критерии готовности и границы 1.0 |
+## Исторические исследования / Historical evidence
 
-## Принципы
+Эти материалы сохраняют результаты конкретных выпусков и экспериментов, а не текущую конфигурацию или гарантию производительности. These are point-in-time records, not current configuration or SLA.
 
-1. **Документация следует коду.** Описывается фактическое состояние, а не желаемое. Найденное несоответствие — повод исправить код или документ.
-2. **Один вопрос — один документ.** ARCHITECTURE объясняет «как устроено», API — «как вызвать», DEPLOYMENT — «как развернуть».
-3. **Явные ограничения.** Если чего-то нет (E2EE, самостоятельный CORS для другого origin), это написано прямо.
-4. **Секреты и личные данные не попадают в документацию.** Используются плейсхолдеры (`messenger.example.com`, `<repo-url>`).
+- [AUDIT 0.9](AUDIT_0.9.md), [AUDIT 1.0](AUDIT_1.0.md) — исторические проверки / Historical reviews (RU).
+- [Stack research RU](STACK_RESEARCH_1.0.md) · [EN](en/STACK_RESEARCH_1.0.md) — исследование PostgreSQL, Redis, React / Stack research.
+- [React ViewTransition RU](STACK_VIEWTRANSITION_1.1.md) · [EN](en/STACK_VIEWTRANSITION_1.1.md) — измеренный отказ от внедрения / Measured decision not to adopt.
 
-## Как обновлять
+## Как обновлять / Maintenance
 
-- Изменили маршрут, схему или событие — обновите `API.md` и, если затронута структура, `DATA_MODEL.md`.
-- Изменили поток или добавили компонент — обновите `ARCHITECTURE.md`.
-- Изменили процесс деплоя — обновите `DEPLOYMENT.md`.
-- Изменили модель угроз или добавили защиту — обновите `SECURITY.md`.
-- Приняли архитектурное решение — добавьте ADR в `DECISIONS.md`.
-- Изменили тестовый стенд — обновите `TESTING.md`.
+- Изменили маршрут, событие или схему — обновите API и DATA_MODEL. / Route, event or schema changes: API and DATA_MODEL.
+- Изменили поток, компонент или решение — ARCHITECTURE и DECISIONS. / Flow, component or decision changes: ARCHITECTURE and DECISIONS.
+- Изменили деплой, восстановление, безопасность или QA — DEPLOYMENT, OPERATIONS, SECURITY или TESTING. / Deployment, recovery, security or QA changes: update the relevant document.
+- Не публикуйте секреты, личные данные, бэкапы или частные operational scripts; используйте плейсхолдеры. / No secrets, personal data, backups or private operational scripts; use placeholders.
+- Проверьте обе версии и ссылки: `python3 docs/check_translations.py --refresh`, затем `python3 docs/check_translations.py`. / Review both language versions and links before refreshing fingerprints.
 
-## Связанные материалы
-
-- [README.md](../README.md) — краткое описание и быстрый старт.
-- [OpenAPI](../app/main.py) — интерактивная документация в рантайме по `/docs`.
+[README (EN)](../README.md) · [README (RU)](../README.ru.md) · [OpenAPI application](../app/main.py) (runtime `/docs`).

@@ -322,6 +322,6 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 - `frontend/.env.production` по умолчанию пуст: клиент использует origin страницы. `VITE_API_URL` позволяет указать адрес API, но сам по себе не настраивает cross-origin доступ.
 
 
-### TOTP backend (до релиза)
+### TOTP: миграция и включение
 
-См. [TOTP_BACKEND](TOTP_BACKEND.md) для обязательной остановки старых workers, guard миграции/rollback/restore и operator recovery. Enrollment по умолчанию выключен; не включать до полного gate и клиента.
+См. [TOTP_BACKEND](TOTP_BACKEND.md) для обязательной остановки старых workers, guard миграции/rollback/restore и operator recovery. TOTP реализован начиная с 1.2.0. Новое подключение факторов по умолчанию выключено; перед включением проверьте совместимый клиент, миграцию и сценарий восстановления.

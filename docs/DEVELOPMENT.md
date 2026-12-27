@@ -8,7 +8,7 @@
 |---|---|
 | OS | Linux или macOS |
 | Python | 3.12+ |
-| Node.js | 22.12+ или 24 |
+| Node.js | 26 (версия CI и локального QA) |
 | npm | из состава Node |
 | Docker | Docker Engine + Compose v2 с поддержкой `--wait` |
 | Порты | `5432` (PostgreSQL), `6379` (Redis), `8000` (API), `5173` (Vite) |
@@ -89,12 +89,13 @@ Rich-v1 — отдельный визуальный режим (ProseMirror, can
 | `DATABASE_URL` | да | — | `postgresql+asyncpg://...` |
 | `REDIS_URL` | нет | `redis://localhost:6379` | Redis |
 | `JWT_SECRET` | да | — | Ключ HS256 |
-| `JWT_EXPIRE_MINUTES` | нет | `15` | Срок access-токена |
+| `JWT_EXPIRE_MINUTES` | нет | `15` (приложение); `60` (production Compose) | Срок access-токена |
 | `COOKIE_SECURE` | нет | `true` | `false` только для локального HTTP |
 | `CRYPTO_KEY` | да | — | 64 hex-символа (32 байта) |
 | `ADMIN_USERNAME` | нет | `admin` | Логин основного администратора |
 | `MESSAGE_WRITE_LIMIT_PER_MINUTE` | нет | `300` | Общий лимит действий с сообщениями на аккаунт в минуту (30–5000) |
 | `OUTGOING_WEBHOOK_ALLOWED_HOSTS` | нет | пусто | Точные публичные HTTPS-домены через запятую, пусто отключает воркер |
+| `TOTP_ENROLLMENT_ENABLED` | нет | `false` | Запрещает новое подключение MFA, не отключает проверку имеющегося фактора |
 | `RICH_V1_WRITE_ENABLED` | нет | `false` | Разрешение только новых v1 rich mutations, чтение не зависит от флага |
 | `MEDIA_DIR` | нет | `/app/media` | Каталог медиа; локально `./media` |
 | `MEDIA_MAX_UPLOAD_MB` | нет | `20` | Лимит загрузки |
@@ -121,6 +122,8 @@ openssl rand -hex 32   # JWT_SECRET (можно любую длинную слу
 Для production также задаётся `MEDIA_HOST_PATH` — путь на хосте, который
 монтируется в контейнер как `/app/media`.
 
+В standalone-установке `.env.selfhost` служит источником настроек Compose. По умолчанию `MESSENGER_BIND=127.0.0.1`, `MESSENGER_PORT=8080`, `COOKIE_SECURE=false` (локальный HTTP); внешний HTTPS — [Deployment](DEPLOYMENT.md). Имя проекта `MESSENGER_PROJECT` (по умолчанию `messenger-selfhost`) и путь env-файла `MESSENGER_ENV_FILE` (по умолчанию `.env.selfhost`) задаются окружением при вызове установщика.
+
 ## 5. База данных
 
 ### Чистая установка
@@ -129,7 +132,7 @@ openssl rand -hex 32   # JWT_SECRET (можно любую длинную слу
 python -m app.scripts.bootstrap_db
 ```
 
-Создаёт таблицы по актуальным моделям и ставит Alembic stamp `47_factor_session_epoch` в одной транзакции. Работает только с пустой БД или с БД, уже находящейся на `47_factor_session_epoch`. Если БД непустая и неизвестной версии, скрипт прекращает работу.
+Создаёт таблицы по актуальным моделям и ставит Alembic stamp `48_rich_message_content` в одной транзакции. Работает только с пустой БД или с БД, уже находящейся на `48_rich_message_content`. Если БД непустая и неизвестной версии, скрипт прекращает работу.
 
 ### Существующая база
 

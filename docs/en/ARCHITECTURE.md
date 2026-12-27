@@ -2,7 +2,7 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/ARCHITECTURE.md) ([local](../ARCHITECTURE.md))
 
-This document describes the messenger architecture at 0.9.48. It reflects implemented code rather than a target design; see [DECISIONS.md (Russian)](../DECISIONS.md) for accepted decisions and their trade-offs.
+This document describes the messenger architecture in the current code rather than a target design; see [DECISIONS.md (Russian)](../DECISIONS.md) for accepted decisions and their trade-offs.
 
 ## 1. Purpose and boundaries
 
@@ -13,7 +13,7 @@ Messenger is a self-hosted web messenger for personal or team use, deployed on o
 - **Storage:** PostgreSQL (source of truth), Redis (Pub/Sub, presence, sessions and auxiliary keys), local media files.
 - **External dependencies:** Nginx, Docker, PostgreSQL and Redis. No third-party SaaS is needed for normal operation. Outgoing HTTPS webhooks are disabled by default and enabled only through an explicit allowlist.
 
-The system does **not** provide E2EE (server holds the key), server-side Web Push when browser is closed, email recovery or 2FA (recovery without SMTP is implemented), object storage or application-level media encryption at rest, full multi-tenancy or billing. Management of users and server roles is implemented.
+The system does **not** provide E2EE (server holds the key), server-side Web Push when browser is closed, email recovery (recovery without SMTP and optional TOTP are implemented), object storage or application-level media encryption at rest, full multi-tenancy or billing. Management of users and server roles is implemented.
 
 ## 2. Overview
 
@@ -181,7 +181,7 @@ sequenceDiagram
     A-->>C: access_token + Set-Cookie refresh_token
 ```
 
-Access token is HS256, sub, exp, type=access, sid (refresh token jti), lifetime 15 minutes by default. Refresh token HS256, sub, exp, type=refresh, jti, lasts 30 days in HttpOnly cookie. Redis stores refresh:{user_id}:{jti} with session:version:{user_id}; session_active checks marker and generation. /auth/refresh returns a fresh access token with unchanged sid, does not rotate refresh. /auth/logout deletes marker and publishes revoke with sid; revoke_all changes generation and publishes revoke without sid, closing all user connections. WS starts with a one-time ticket from POST /auth/ws/ticket (30 seconds, GETDEL on connection) rather than JWT in URL.
+Access token is HS256, sub, exp, type=access, sid (refresh token jti), application default lifetime is 15 minutes; the production Compose template sets 60 minutes. Refresh token HS256, sub, exp, type=refresh, jti, lasts 30 days in HttpOnly cookie. Redis stores refresh:{user_id}:{jti} with session:version:{user_id}; session_active checks marker and generation. /auth/refresh returns a fresh access token with unchanged sid, does not rotate refresh. /auth/logout deletes marker and publishes revoke with sid; revoke_all changes generation and publishes revoke without sid, closing all user connections. WS starts with a one-time ticket from POST /auth/ws/ticket (30 seconds, GETDEL on connection) rather than JWT in URL.
 
 #### Server roles and account recovery
 
@@ -333,11 +333,11 @@ Standard logging covers WS start/stop, Pub/Sub reconnect, publication errors, me
 - Server-side encryption; keys and database are on server; database dump without key is unreadable, server compromise exposes history.
 - Access token in localStorage is JS-readable; XSS remains a risk. Nginx templates include CSP and other headers; actual external private VPS configuration must be checked separately.
 - Public raster stickers accessible anonymously; uploader/admin may delete, unknown-owner legacy assets admin-managed.
-- Full-screen admin panel works, but image processing settings remain API-only; storage diagnostics and admin audit log are planned.
+- The full-screen admin panel includes image processing settings, storage diagnostics and the restricted primary-administrator audit log.
 - Search is restricted to accessible history; bounded decryption without full-text index.
 - No push notifications when tab closed, no service-worker offline caching.
 - No general database message TTL; history grows. Attachment TTL and quota apply.
-- Cross-account filesystem deduplication, video transcoding, 2FA/TOTP/WebAuthn and email recovery are not implemented. See [Roadmap (Russian)](../ROADMAP.md).
+- Cross-account filesystem deduplication, video transcoding, WebAuthn and email recovery are not implemented. See [Roadmap (Russian)](../ROADMAP.md).
 - No CORS; frontend/API require same origin (or appropriate separate proxy configuration).
 - Login rate limit counts all attempts including successful ones, depends on trusted X-Forwarded-For settings.
 - Migrations are not applied automatically on deploy.

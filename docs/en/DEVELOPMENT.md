@@ -8,7 +8,7 @@
 |---|---|
 | OS | Linux or macOS |
 | Python | 3.12+ |
-| Node.js | 22.12+ or 24 |
+| Node.js | 26 (CI and local QA version) |
 | npm | Bundled with Node |
 | Docker | Engine and Compose v2 with --wait support |
 | Ports | 5432 (PostgreSQL), 6379 (Redis), 8000 (API), 5173 (Vite) |
@@ -89,12 +89,13 @@ app/core/config.py reads environment and .env through pydantic-settings with ext
 | DATABASE_URL | yes | — | postgresql+asyncpg://... |
 | REDIS_URL | no | redis://localhost:6379 | Redis |
 | JWT_SECRET | yes | — | HS256 key |
-| JWT_EXPIRE_MINUTES | no | 15 | Access-token lifetime |
+| JWT_EXPIRE_MINUTES | no | 15 (application); 60 (production Compose template) | Access-token lifetime |
 | COOKIE_SECURE | no | true | false only for local HTTP |
 | CRYPTO_KEY | yes | — | 64 hexadecimal characters (32 bytes) |
 | ADMIN_USERNAME | no | admin | Primary administrator username |
 | MESSAGE_WRITE_LIMIT_PER_MINUTE | no | 300 | Per-account shared message write limit per minute (30–5000) |
 | OUTGOING_WEBHOOK_ALLOWED_HOSTS | no | empty | Comma-separated exact public HTTPS hosts; empty disables worker |
+| TOTP_ENROLLMENT_ENABLED | no | false | Gates new MFA enrollment, never bypasses enrolled factors |
 | RICH_V1_WRITE_ENABLED | no | false | Enable new v1 rich mutations only; reads independent of flag |
 | MEDIA_DIR | no | /app/media | Media directory, locally ./media |
 | MEDIA_MAX_UPLOAD_MB | no | 20 | Upload limit |
@@ -110,6 +111,8 @@ app/core/config.py reads environment and .env through pydantic-settings with ext
 | EMOJI_USER_MAX_COUNT | no | 100 | Stickers per uploader; 0 disables limit |
 
 Compose also uses POSTGRES_USER, POSTGRES_DB and POSTGRES_PASSWORD, which must match DATABASE_URL.
+
+For the standalone installer, `.env.selfhost` is the Compose configuration source. Defaults: `MESSENGER_BIND=127.0.0.1`, `MESSENGER_PORT=8080`, `COOKIE_SECURE=false` (local HTTP); see [Deployment](DEPLOYMENT.md) for external HTTPS. Set installer environment variables `MESSENGER_PROJECT` (default `messenger-selfhost`) and `MESSENGER_ENV_FILE` (default `.env.selfhost`) to select a separate project or env file.
 
 Generate independent secrets:
 
@@ -128,7 +131,7 @@ The CRYPTO_KEY requires exactly 64 hexadecimal characters; JWT_SECRET can be a l
 python -m app.scripts.bootstrap_db
 ```
 
-Creates tables from current models and stamps Alembic 47_factor_session_epoch in one transaction. Works only with an empty database or one already at 47_factor_session_epoch. Rejects a nonempty database of unknown revision.
+Creates tables from current models and stamps Alembic 48_rich_message_content in one transaction. Works only with an empty database or one already at 48_rich_message_content. Rejects a nonempty database of unknown revision.
 
 ### Existing database
 

@@ -1,8 +1,8 @@
-# TOTP backend contract, phase 2 (before release)
+# TOTP contract and operations
 
 [Русский](https://github.com/sodanoe/messenger/blob/master/docs/TOTP_BACKEND.md) · [RU local](../TOTP_BACKEND.md)
 
-**Do not enable on a live server until the compatible client and full release gate are complete.** `TOTP_ENROLLMENT_ENABLED=false` by default gates new enrollment only, never bypasses enrolled factors. Existing enrolled users can manage/recover/disable factors regardless of the switch. Human accounts (including the primary administrator) opt in; machine tokens remain separate. Public deployments require HTTPS. TOTP is not phishing resistant. Never use an external QR service: manual key or local QR rendering only.
+**Enable new enrollment only with a compatible client and after the full release gate.** `TOTP_ENROLLMENT_ENABLED=false` by default gates new enrollment only, never bypasses enrolled factors. Existing enrolled users can manage/recover/disable factors regardless of the switch. Human accounts (including the primary administrator) opt in; machine tokens remain separate. Public deployments require HTTPS. TOTP is not phishing resistant. Never use an external QR service: manual key or local QR rendering only.
 
 ## HTTP (shared legacy and v1)
 
@@ -34,7 +34,7 @@ Release gate: actual populated 44→47 upgrade and empty-factor downgrade, refus
 
 For the release gate, run the disposable real epoch rollback/parent cancellation/restore key tests with two API workers, full regression, and a separate realtime-baseline. A/B should use exact 1.1.4 and candidate revisions, separate fresh local stacks, the same seed, engine image IDs, fixtures and host resources, without concurrent load. The standard `runner load` uses one API endpoint; for an actual two-worker comparison stripe VUs across both loopback endpoints with the same test workload. `MESSENGER_QA_WS_FACTOR_TELEMETRY=1` enables redacted counters only at graceful worker shutdown (enabled by default in realtime-baseline); do not publish raw logs, SIDs, accounts or payloads. Do not weaken authorization for throughput. Normal non-enrolled epoch-zero users and bot/webhook workloads must remain correct. These experiments do not replace the full gate of the exact final release tree or a separate enrollment decision.
 
-## Client: phase 3, pre-release
+## Client contract
 
 Profile → Security → Two-factor authentication supports enrollment, authenticator replacement, backup-code rotation and disabling. Manually add the secret to an authenticator (TOTP SHA-1/6/30); no QR service or new npm dependency. Login and last-code recovery are separate screens without a normal session; only 200 access calls the existing onAuthSuccess. Secrets remain in component memory; the password is cleared on submission, new seed and codes are displayed before explicit confirmation. Explicit cancellation calls scoped POST /auth/totp/cancel or /auth/totp/recovery/cancel with setup_ticket; factors remain unchanged. Reload clears the local form; server pending expires or is replaced. Existing password-gated forms show a second factor only for enabled accounts; credential POST is not retried/refreshed. Check status or restart login after an uncertain result rather than retrying automatically. Tree ba38cee passed 65/65 browser scenarios and 5/5 matrix profiles (axe 0); durable epoch and Redis rollback corrections were tested separately. Full browser regression of the exact final tree remains mandatory before enrollment.
 

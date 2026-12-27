@@ -115,7 +115,7 @@ Only explicit disposable loopback API/Redis endpoints on non-default ports enabl
 
 ## Client tests
 
-Node.js 24, without network/browser:
+Node.js 26, without network/browser:
 
 ```bash
 node --experimental-vm-modules --test tests/client/*.test.mjs
@@ -129,7 +129,7 @@ npm run lint
 npm run build
 ```
 
-The 18 suites retained in 0.9.48 are auth, realtime, composer, media, conversations, threads, presentation, build_update, chat_files, draft_storage, message_permalink, notification_preferences, notification_target, pinned_messages, presence, saved_messages, search_filters and viewport. The authoritative list is tests/client/*.test.mjs. support.mjs creates an isolated VM and application mock for each test.
+Client suites include auth, realtime, composer, media, conversations, threads, presentation, build_update, chat_files, draft_storage, message_permalink, notification_preferences, notification_target, pinned_messages, presence, saved_messages, search_filters and viewport. The authoritative list is tests/client/*.test.mjs. support.mjs creates an isolated VM and application mock for each test.
 
 ## Browser checks
 

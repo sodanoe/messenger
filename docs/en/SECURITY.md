@@ -2,14 +2,14 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/SECURITY.md) ([local](../SECURITY.md))
 
-This document describes implemented safeguards and known limitations as of 0.9.48 (personal recovery codes were added in 0.9.48). See the [0.9 audit](../AUDIT_0.9.md) and [pre-release audit](../AUDIT_1.0.md) for verified results and remaining risks. Independent assessment is recommended before public deployment.
+This document describes safeguards and known limitations of the current code. The [0.9 audit](../AUDIT_0.9.md) and [1.0 audit](../AUDIT_1.0.md) are historical results, not a substitute for current risk assessment or independent review.
 
 ## 1. Threat model
 
 | Asset | Risk | Safeguards |
 |---|---|---|
 | Passwords | Stolen DB, brute force | bcrypt, sign-in rate limiting |
-| Access token | XSS, browser theft | Short lifetime (15 minutes by default), Bearer header |
+| Access token | XSS, browser theft | Bounded lifetime (15-minute application default; 60 minutes in the production Compose template), Bearer header |
 | Refresh token | XSS, CSRF | HttpOnly, SameSite=Strict, Path=/api/v1/auth (v1), Path=/auth (legacy), Secure in production |
 | Message history | Database or backup disclosure | Server-side AES-256-GCM (not E2EE) |
 | Media | Unauthorized access | Authorization on every request, image reprocessing |
@@ -43,7 +43,7 @@ Active human users, including delegated administrators, may prepare five random 
 
 Regeneration replaces the previous batch. Users can revoke the batch by reauthenticating with the current password. Successfully redeeming one code changes the password, deletes the entire batch and revokes all sessions; the other codes then cease to work. A password, administrative role or account activation change also invalidates the batch. Generation, redemption and related changes are serialized by an exclusive user-row lock, with account state, expiry and digest rechecked. Management and redemption rate limits are shared across workers. The standard restore procedure removes personal recovery codes from the newly restored stack before starting the API; ordinary updates preserve them.
 
-These codes provide an offline alternative to email recovery, **not a second authentication factor**. TOTP, WebAuthn and email recovery are not implemented. An ordinary user who loses both password and codes may ask the primary administrator for recovery. A delegated administrator cannot receive an administrator-issued code; recovery without an available independent factor is not guaranteed. This policy does not protect against a server operator controlling the database and server secrets.
+These codes provide an offline alternative to email recovery, **not a second authentication factor**. Optional TOTP is implemented separately; WebAuthn and email recovery are not implemented. An ordinary user who loses both password and codes may ask the primary administrator for recovery. A delegated administrator cannot receive an administrator-issued code; recovery without an available independent factor is not guaranteed. This policy does not protect against a server operator controlling the database and server secrets.
 
 ### JWT
 
@@ -197,11 +197,17 @@ Rate limiting uses `request.client.host`. Without appropriate `FORWARDED_ALLOW_I
 
 ### Medium priority
 
-These are limitations or planned work, not implemented promises: refresh token rotation; media-at-rest encryption or encrypted volumes; upload antivirus scanning; administrative audit log; additional authentication factors and optional verified email recovery; tuning quotas/rate limits after real workloads (send/upload limits already exist); database message retention policy; S3-compatible media storage.
+These are limitations or planned work, not implemented promises: refresh token rotation; media-at-rest encryption or encrypted volumes; upload antivirus scanning; WebAuthn and optional verified email recovery; tuning quotas/rate limits after real workloads (send/upload limits already exist); database message retention policy; S3-compatible media storage.
 
 ### If E2EE is required
 
 The architecture uses server-side encryption, server-managed keys, search and media processing, so it is incompatible with E2EE. End-to-end encryption would require separate client-key management, changes to indexing and trust model, and a different architecture.
+
+### Implemented TOTP and administrative audit
+
+TOTP (RFC 6238) is available to human users, including the primary administrator, on an opt-in basis. Self-hosted templates set `TOTP_ENROLLMENT_ENABLED=false`: this gates **new enrollment**, not checking, recovering or managing an enrolled factor. No access/refresh/WS session is issued before the second step; replay protection is persisted in PostgreSQL, the seed is encrypted, and factor backup codes are separate from password-reset codes. The final backup code is recovery-only. TOTP is not phishing resistant. See the [TOTP backend contract](TOTP_BACKEND.md).
+
+Administrative audit (migration 43) is implemented: typed append-only records, `GET /api/v1/admin/audit` restricted to the primary administrator, private no-store, bounded pagination and rate limiting. Records omit passwords, tokens and message text; this does not promise comprehensive operator auditing or protection against root. See [API](API.md) and the [data model](DATA_MODEL.md).
 
 ## 12. Responsible disclosure and privacy controls
 

@@ -1,6 +1,6 @@
 # Архитектурные решения
 
-Статус всех записей — **принято**. Описания соответствуют ревизии 0.9; даты появления решений в репозитории могут отличаться. ADR объясняют, почему выбрано именно такое решение и какие у него последствия.
+Статус всех записей — **принято**. Старые ADR фиксируют первоначальные решения; последующие записи уточняют изменившиеся механизмы. Актуальные контракты находятся в профильных документах. ADR объясняют, почему выбрано именно такое решение и какие у него последствия.
 
 ## ADR-001. Модульный монолит
 
@@ -191,3 +191,23 @@
 **Решение.** `message_threads` хранит неизменяемый ID корневого сообщения и чат; `chat_messages.thread_root_id` имеет составной FK с `chat_id`, который не позволяет связывать разные чаты. Корень не FK на удаляемое сообщение: привязка существует даже после удаления автора корня, а удаление чата удаляет всё. Запись ответа и обновление счётчика корня сериализуются тем же lock чата и change log; после удаления ответа обновляется версия корня. Входной idempotency key учитывает корень.
 
 **Совместимость.** История по умолчанию не меняется. Новый клиент запрашивает `scope=timeline`, показывает ответы отдельно и может открывать каталог тредов даже без корневого сообщения. `/changes` и прежние события содержат все сообщения, `thread_updated` добавочно передаёт количество ответов. ACL остаётся общим для чата, read watermark пока тоже общий.
+
+## ADR-017. Опциональный TOTP и долговечная авторизация сессий / Optional TOTP and durable session authorization
+
+**Контекст.** Нужен второй фактор без внешнего SMTP, с безопасным восстановлением и сохранением совместимости существующих пользователей. Redis — быстрый координатор, но сбой/откат Redis не должен восстанавливать отозванный сеанс.
+
+**Решение.** В релизе 1.2.0 человек добровольно подключает TOTP RFC 6238, секрет шифруется, replay-counter и эпоха авторизации хранятся в PostgreSQL. Первый шаг не выдаёт сессию; второй шаг ограничен ticket, отдельными backup-кодами и лимитами. Последний backup-код — только recovery, не новый сеанс. `TOTP_ENROLLMENT_ENABLED=false` по умолчанию в self-hosted шаблонах запрещает только новое подключение; уже подключённый фактор всегда проверяется. Машинные токены отдельны.
+
+**Последствия.** Не требуется облачный сервис. Дополнительная проверка сессии и защищённое восстановление повышают сложность и стоимость запросов; при сбое проверки авторизация должна отказать. TOTP не phishing-resistant; обязательная MFA/WebAuthn — отдельное решение. См. [контракт TOTP](TOTP_BACKEND.md).
+
+**English.** Human opt-in RFC 6238 TOTP shipped in 1.2.0; the seed is encrypted, replay counter and authorization epoch are durable in PostgreSQL. The password step issues no session for enrolled accounts. The second step uses bounded tickets and separate backup codes, with the final code recovery-only. The self-hosted enrollment flag defaults to false and cannot bypass an enrolled factor; machine tokens remain separate. This avoids an external mail dependency but adds authorization/recovery complexity and must fail closed on dependency failure. TOTP is not phishing resistant. See the [English contract](en/TOTP_BACKEND.md).
+
+## ADR-018. Версионированный rich-v1 без переписывания Markdown / Versioned rich-v1 without rewriting Markdown
+
+**Контекст.** Нужен настоящий визуальный редактор без потери старой истории, серверного поиска, упоминаний и доступа старых read-клиентов.
+
+**Решение.** В 1.3.0 добавлен schema48 и отдельный канонический rich-v1 JSON, зашифрованный на сервере вместе с server-derived plain projection в существующем поле content. Только специальные человеческие v1 write endpoints принимают rich, прежний Markdown остаётся без переписывания. Пределы документа, URL и упоминаний проверяет сервер; HTTP/WS получают дополнительное поле, пагинация и очередь ограничены. `RICH_V1_WRITE_ENABLED=false` по умолчанию в self-hosted шаблонах блокирует только rich-запись, чтение не зависит от флага. Capability объявляет фактический runtime-флаг; оператор отдельно активирует после совместимого API/SPA и preflight.
+
+**Последствия.** Явная версия формата, история и Markdown-протокол сохраняются, но нужна совместимость новых схем и бинарников. Старый backend несовместим со schema48, downgrade запрещён; отключение записи не удаляет rich-сообщения. Новая копия восстанавливается с записью OFF и исходным ключом. Не E2EE; старый SPA может показать только plain projection. См. [API](API.md), [модель](DATA_MODEL.md), [деплой](DEPLOYMENT.md).
+
+**English.** Schema48 in 1.3.0 adds a separately encrypted canonical rich-v1 document and server-generated encrypted plain projection, without rewriting legacy Markdown. Dedicated human v1 write endpoints enforce document/URI/mention limits, while additive HTTP/WS fields carry rich content under bounded pagination and queues. The self-hosted write flag defaults to false, read access is independent, and activation follows compatible backend/SPA and preflight. This preserves existing contracts but old binaries cannot run schema48; downgrade is prohibited. Disabling writes does not remove existing rich content. Restored copies start with writes off and require the original key. Not E2EE; older SPA clients may show plain projection only. See [API](en/API.md), [model](en/DATA_MODEL.md) and [deployment](en/DEPLOYMENT.md).

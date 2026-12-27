@@ -306,6 +306,6 @@ Recommended: disk-capacity alerts, alerts for increasing error logs, and monitor
 - `frontend/.env.production` is empty by default: the client uses the page's origin. `VITE_API_URL` can specify an API location, but does not itself configure cross-origin access.
 
 
-### TOTP backend (before release)
+### TOTP: migration and activation
 
-See [TOTP_BACKEND](TOTP_BACKEND.md) for mandatory old-worker quiescence, migration/rollback/restore guard and operator recovery. Enrollment defaults to disabled; do not activate before full gate and compatible client.
+See [TOTP_BACKEND](TOTP_BACKEND.md) for mandatory old-worker quiescence, migration/rollback/restore guard and operator recovery. TOTP shipped in 1.2.0. New factor enrollment defaults to disabled; verify the compatible client, migration, and recovery workflow before enabling it.
