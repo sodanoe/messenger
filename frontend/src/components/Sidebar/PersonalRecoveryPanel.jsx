@@ -1,3 +1,6 @@
+import { totpError } from '../../services/totp';
+import useTotpStepUp from '../../hooks/useTotpStepUp';
+import { StepUpField } from '../TotpFields';
 import { useEffect, useState } from 'react';
 import { tr } from '../../i18n';
 import { api } from '../../services/api';
@@ -13,6 +16,7 @@ const errors = {
 };
 
 export default function PersonalRecoveryPanel() {
+  const factor=useTotpStepUp();
   const [status, setStatus] = useState(null);
   const [password, setPassword] = useState('');
   const [codes, setCodes] = useState([]);
@@ -38,17 +42,17 @@ export default function PersonalRecoveryPanel() {
   }, []);
 
   async function manage(generate) {
-    if (busy || !password) return;
+    if (busy || !password || !factor.ready) return;
     if (status?.count && !window.confirm(tr(generate ? "Заменить все старые резервные коды?" : "Отозвать все резервные коды?"))) return;
     setBusy(true);
     setError('');
     try {
-      const result = await api('/auth/recovery-codes', generate ? 'POST' : 'DELETE', {password});
+      const result = await api('/auth/recovery-codes', generate ? 'POST' : 'DELETE', {password,...factor.body()},false);
       setStatus({count:result.count, expires_at:result.expires_at});
       setCodes(result.codes || []);
     } catch (err) {
-      setError(tr(errors[err.message] || err.message));
-    } finally { setPassword(''); setBusy(false); }
+      setError(factor.status===true&&[401,403,429].includes(err.status)?tr(totpError(err)):tr(errors[err.message] || err.message));
+    } finally { setPassword(''); factor.clear();setBusy(false); }
   }
 
   return <section className={styles.personalRecovery} aria-label={tr("Резервные коды восстановления")}>
@@ -66,8 +70,9 @@ export default function PersonalRecoveryPanel() {
           <input className={styles.fieldInput} type="password" autoComplete="current-password" value={password}
             onChange={event=>setPassword(event.target.value)} maxLength={128} required disabled={busy}/>
         </label>
-        <button className={styles.saveBtn} type="submit" disabled={!password || busy}>{tr(status.count ? "Заменить резервные коды" : "Создать резервные коды")}</button>
-        {!!status.count && <button className={styles.permissionBtn} type="button" disabled={!password || busy}
+        <StepUpField factor={factor} busy={busy}/>
+        <button className={styles.saveBtn} type="submit" disabled={!password || busy || !factor.ready}>{tr(status.count ? "Заменить резервные коды" : "Создать резервные коды")}</button>
+        {!!status.count && <button className={styles.permissionBtn} type="button" disabled={!password || busy || !factor.ready}
           onClick={()=>manage(false)}>{tr("Отозвать резервные коды")}</button>}
       </form>}
   </section>;

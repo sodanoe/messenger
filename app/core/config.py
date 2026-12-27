@@ -16,6 +16,10 @@ class Settings(BaseSettings):
 
     # Crypto
     CRYPTO_KEY: str  # 32 bytes, hex encoded
+    # Rollout switch gates new enrollment only, never existing factor enforcement.
+    TOTP_ENROLLMENT_ENABLED: bool = False
+    # Opt-in aggregate per-worker QA telemetry (no account, SID or payload data).
+    WS_FACTOR_GATE_TELEMETRY: bool = False
 
     # Shared account-level anti-flood budget across devices and machine keys.
     MESSAGE_WRITE_LIMIT_PER_MINUTE: int = Field(300, ge=30, le=5000)

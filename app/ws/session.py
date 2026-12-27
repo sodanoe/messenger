@@ -12,7 +12,6 @@ from fastapi import WebSocket, WebSocketDisconnect
 from app.core.database import AsyncSessionLocal
 from app.repositories.contact_repo import ContactRepository
 from app.services.presence import online_ids, record_last_activity
-from app.services.token_service import session_active
 from app.ws.manager import manager
 from app.ws.notifier import ChatNotifier
 from app.ws.pubsub import drain_inbox
@@ -70,7 +69,7 @@ class WsSession:
         self.contact_ids = await get_accepted_contact_ids(self.user_id)
 
         await manager.connect(self.user_id, self.ws)
-        if not await session_active(self.redis, self.user_id, self.ws.state.sid):
+        if not await manager.session_can_send(self.user_id, self.ws):
             raise WebSocketDisconnect()
         count = await self._presence()
         await self._record_activity(force=True)
@@ -159,7 +158,7 @@ class WsSession:
             await record_last_activity(self.user_id, self.last_active_at)
 
     async def _on_heartbeat(self) -> None:
-        if not await session_active(self.redis, self.user_id, self.ws.state.sid):
+        if not await manager.session_can_send(self.user_id, self.ws):
             raise WebSocketDisconnect()
         await self._presence()
         await self._record_activity()

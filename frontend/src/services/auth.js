@@ -1,11 +1,11 @@
-import { api } from './api';
+import { api, credentialExchange } from './api';
 
-export async function login(username, password) {
-  return api('/auth/login', 'POST', { username, password });
+export async function login(username, password, signal) {
+  return credentialExchange('/auth/login', { username, password }, signal);
 }
 
-export async function register(username, password, invite_code) {
-  return api('/auth/register', 'POST', { username, password, invite_code });
+export async function register(username, password, invite_code, signal) {
+  return credentialExchange('/auth/register', { username, password, invite_code }, signal);
 }
 
 export async function resetPassword(username, code, new_password) {

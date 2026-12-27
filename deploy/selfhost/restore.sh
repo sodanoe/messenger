@@ -45,7 +45,7 @@ bind=127.0.0.1
 port=${MESSENGER_PORT:-8080}
 [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )) || fail 'Недопустимый порт'
 umask 077
-(set -o noclobber; { grep -vE '^[[:space:]]*(export[[:space:]]+)?(MESSENGER_BIND|MESSENGER_PORT|COOKIE_SECURE|OUTGOING_WEBHOOK_ALLOWED_HOSTS)[[:space:]]*=' "$source_dir/installation.env"; printf 'MESSENGER_BIND=%s\nMESSENGER_PORT=%s\nCOOKIE_SECURE=false\nOUTGOING_WEBHOOK_ALLOWED_HOSTS=\n' "$bind" "$port"; } > "$env_file") || fail 'Не удалось создать файл установки'
+(set -o noclobber; { grep -vE '^[[:space:]]*(export[[:space:]]+)?(MESSENGER_BIND|MESSENGER_PORT|COOKIE_SECURE|OUTGOING_WEBHOOK_ALLOWED_HOSTS|TOTP_ENROLLMENT_ENABLED)[[:space:]]*=' "$source_dir/installation.env"; printf 'MESSENGER_BIND=%s\nMESSENGER_PORT=%s\nCOOKIE_SECURE=false\nTOTP_ENROLLMENT_ENABLED=false\nOUTGOING_WEBHOOK_ALLOWED_HOSTS=\n' "$bind" "$port"; } > "$env_file") || fail 'Не удалось создать файл установки'
 unset MESSENGER_BIND MESSENGER_PORT
 "${compose[@]}" config -q
 "${compose[@]}" up -d --wait --no-build --pull never db redis
@@ -59,6 +59,30 @@ unset MESSENGER_BIND MESSENGER_PORT
 BEGIN;
 DO $$
 BEGIN
+    -- Never resurrect a previously redeemed login ticket or backup code from
+    -- an older snapshot. Keep the enrolled factor and replay counter.
+    IF to_regclass('public.totp_pending') IS NOT NULL THEN
+        DELETE FROM public.totp_pending;
+    END IF;
+    IF to_regclass('public.totp_login_tickets') IS NOT NULL THEN
+        DELETE FROM public.totp_login_tickets;
+    END IF;
+    IF to_regclass('public.totp_backup_codes') IS NOT NULL THEN
+        DELETE FROM public.totp_backup_codes;
+    END IF;
+    IF to_regclass('public.user_totp') IS NOT NULL THEN
+        -- A snapshot can predate an accepted current-window TOTP. Close
+        -- the entire ±1 validity window on the restored copy (wait for a
+        -- new code) instead of resurrecting a recently accepted counter.
+        UPDATE public.user_totp SET last_step = GREATEST(last_step,
+            floor(extract(epoch FROM clock_timestamp()) / 30)::bigint + 1);
+    END IF;
+    -- A restored copy never accepts any source session, even if stale Redis state
+    -- is accidentally supplied later. Old revisions may lack this durable floor.
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+               AND table_name='users' AND column_name='factor_session_epoch') THEN
+        UPDATE public.users SET factor_session_epoch = factor_session_epoch + 1;
+    END IF;
     IF to_regclass('public.recovery_codes') IS NOT NULL THEN
         DELETE FROM public.recovery_codes;
     END IF;

@@ -1,15 +1,18 @@
 from uuid import UUID
+from typing import Literal
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import bearer_scheme, get_admin_user, get_current_user
-from app.core.jwt import decode_access_token
+from app.core.jwt import decode_access_token, decode_access_token_with_epoch
 from app.core.redis_client import get_redis
 from app.core.rate_limit import rate_limit
+from app.core.totp_exchange_route import TotpExchangeRoute
 from app.models.user import User
 from app.repositories.user_repo import UserRepository
 from app.schemas.common import InviteResponse, TokenResponse, WsTicketResponse
@@ -17,13 +20,17 @@ from app.schemas.identity import normalize_username
 from app.schemas.sessions import SessionListResponse
 from app.services.session_store import SessionStore
 from app.services.auth_service import AuthService
+from app.schemas.totp import (TotpChallenge, TotpLoginRequest, TotpCancelRequest, TotpRecoveryChallenge,
+                              TotpStatus, TotpPrepare, TotpSetup, TotpStepUp, TotpConfirm, TotpRecoveryConfirm, TotpSetupCancel)
+from app.services.totp_management_service import TotpManagementService
+from app.services.totp_login_service import TotpLoginService
 from app.schemas.password_recovery import (
     PasswordRecoveryRequest, PersonalRecoveryPassword, PersonalRecoveryStatus, PersonalRecoveryIssue,
 )
 from app.services.password_recovery_service import PasswordRecoveryService
 from app.services.token_service import TokenService
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/auth", tags=["auth"], route_class=TotpExchangeRoute)
 
 REFRESH_COOKIE = "refresh_token"
 COOKIE_OPTS = dict(
@@ -81,7 +88,11 @@ async def register(
     return {"access_token": access, "token_type": "bearer"}
 
 
-@router.post("/login", response_model=TokenResponse)
+def _auth_audience(request: Request) -> str:
+    return "v1" if request.scope.get("root_path", "").rstrip("/").endswith("/api/v1") else "legacy"
+
+
+@router.post("/login", response_model=TokenResponse, responses={202: {"model": TotpChallenge}})
 async def login(
     body: LoginRequest,
     request: Request,
@@ -95,9 +106,96 @@ async def login(
 
     service = AuthService(db)
     await service.check_rate_limit(ip, body.username, redis)
-    access, refresh = await service.login(body.username, body.password, redis, request.headers.get("user-agent"))
+    result = await service.login(body.username, body.password, redis, request.headers.get("user-agent"),
+                                 audience=_auth_audience(request))
+    if isinstance(result, TotpChallenge):
+        return JSONResponse(status_code=202, content=result.model_dump())
+    access, refresh = result
     _set_refresh_cookie(request, response, refresh)
     return {"access_token": access, "token_type": "bearer"}
+
+
+@router.post("/login/totp", response_model=TokenResponse, responses={202: {"model": TotpRecoveryChallenge}})
+async def login_totp(body: TotpLoginRequest, request: Request, response: Response,
+                     db: AsyncSession = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    result = await TotpLoginService(db, get_redis()).complete(
+        body.login_ticket, body.method, body.code, ip, _auth_audience(request), request.headers.get("user-agent"), prelimited=True,
+    )
+    if isinstance(result, TotpRecoveryChallenge):
+        return JSONResponse(status_code=202, content=result.model_dump())
+    access, refresh = result
+    _set_refresh_cookie(request, response, refresh)
+    return {"access_token": access, "token_type": "bearer"}
+
+
+@router.post("/login/totp/cancel", status_code=204)
+async def cancel_totp_login(body: TotpCancelRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    await TotpLoginService(db, get_redis()).cancel(body.login_ticket, ip, _auth_audience(request), prelimited=True)
+
+
+@router.get("/totp", response_model=TotpStatus)
+async def totp_status(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await TotpManagementService(db, get_redis()).status(user)
+
+
+@router.post("/totp/setup", response_model=TotpSetup, status_code=201)
+async def totp_setup(body: TotpPrepare, request: Request,
+                     credentials=Depends(bearer_scheme), user: User = Depends(get_current_user),
+                     db: AsyncSession = Depends(get_db)):
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
+    ip = request.client.host if request.client else "unknown"
+    return await TotpManagementService(db, get_redis()).prepare(
+        user.id, sid, body.password, body.method, body.code, body.purpose, _auth_audience(request), ip, factor_epoch=factor_epoch,
+    )
+
+
+@router.post("/totp/confirm", status_code=204)
+async def totp_confirm(body: TotpConfirm, request: Request, response: Response,
+                       credentials=Depends(bearer_scheme), user: User = Depends(get_current_user),
+                       db: AsyncSession = Depends(get_db)):
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
+    ip = request.client.host if request.client else "unknown"
+    await TotpManagementService(db, get_redis()).confirm(
+        body.setup_ticket, body.code, _auth_audience(request), ip, uid=user.id, sid=sid, prelimited=True, factor_epoch=factor_epoch,
+    )
+    _clear_refresh_cookie(request, response)
+
+
+@router.post("/totp/disable", status_code=204)
+async def totp_disable(body: TotpStepUp, request: Request, response: Response,
+                       credentials=Depends(bearer_scheme), user: User = Depends(get_current_user),
+                       db: AsyncSession = Depends(get_db)):
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
+    ip = request.client.host if request.client else "unknown"
+    await TotpManagementService(db, get_redis()).disable(
+        user.id, sid, body.password, body.method, body.code, _auth_audience(request), ip, factor_epoch=factor_epoch,
+    )
+    _clear_refresh_cookie(request, response)
+
+
+@router.post("/totp/cancel", status_code=204)
+async def totp_setup_cancel(body: TotpSetupCancel, request: Request,
+                            credentials=Depends(bearer_scheme), user: User = Depends(get_current_user),
+                            db: AsyncSession = Depends(get_db)):
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
+    await TotpManagementService(db, get_redis()).cancel(
+        body.setup_ticket, _auth_audience(request), uid=user.id, sid=sid, factor_epoch=factor_epoch,
+    )
+
+
+@router.post("/totp/recovery/cancel", status_code=204)
+async def totp_recovery_cancel(body: TotpSetupCancel, request: Request, db: AsyncSession = Depends(get_db)):
+    await TotpManagementService(db, get_redis()).cancel(body.setup_ticket, _auth_audience(request))
+
+
+@router.post("/totp/recovery/confirm", status_code=204)
+async def totp_recovery_confirm(body: TotpRecoveryConfirm, request: Request, db: AsyncSession = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    await TotpManagementService(db, get_redis()).confirm(
+        body.setup_ticket, body.code, _auth_audience(request), ip, action=body.action, prelimited=True,
+    )
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -113,9 +211,9 @@ async def refresh_token(
         )
     redis = get_redis()
     access = await TokenService().refresh(refresh, redis, request.headers.get("user-agent"))
-    user_id, _ = decode_access_token(access)
+    user_id, _, factor_epoch = decode_access_token_with_epoch(access)
     user = await UserRepository(db).get_by_id(user_id)
-    if user is None or not user.is_active or user.is_bot:
+    if user is None or not user.is_active or user.is_bot or user.factor_session_epoch != factor_epoch:
         raise HTTPException(401,"Refresh token revoked")
     return {"access_token": access, "token_type": "bearer"}
 
@@ -136,6 +234,8 @@ async def logout(
 class PasswordChange(BaseModel):
     old_password: str
     new_password: str = Field(min_length=6, max_length=72)
+    mfa_method: Literal["totp", "backup"] | None = None
+    mfa_code: str | None = Field(default=None, max_length=128, repr=False)
 
 
 @router.post("/change-password", status_code=204)
@@ -143,11 +243,14 @@ async def change_password(
     body: PasswordChange,
     request: Request,
     response: Response,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user), credentials=Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ):
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
+    ip = request.client.host if request.client else "unknown"
     await AuthService(db).change_password(
-        current_user.id, body.old_password, body.new_password, get_redis()
+        current_user.id, body.old_password, body.new_password, get_redis(), sid=sid, ip=ip,
+        method=body.mfa_method, code=body.mfa_code, factor_epoch=factor_epoch,
     )
     _clear_refresh_cookie(request, response)
 
@@ -172,27 +275,29 @@ async def personal_recovery_status(
 
 @router.post("/recovery-codes", response_model=PersonalRecoveryIssue, status_code=201)
 async def generate_personal_recovery(
-    body: PersonalRecoveryPassword, response: Response,
+    body: PersonalRecoveryPassword, request: Request, response: Response,
     current_user: User = Depends(get_current_user), credentials=Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "private, no-store"
-    _, sid = decode_access_token(credentials.credentials)
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
     return await PasswordRecoveryService(db, get_redis()).manage_personal(
-        current_user.id, sid, body.password, generate=True,
+        current_user.id, sid, body.password, generate=True, method=body.mfa_method, code=body.mfa_code,
+        ip=request.client.host if request.client else "unknown", factor_epoch=factor_epoch,
     )
 
 
 @router.delete("/recovery-codes", response_model=PersonalRecoveryStatus)
 async def revoke_personal_recovery(
-    body: PersonalRecoveryPassword, response: Response,
+    body: PersonalRecoveryPassword, request: Request, response: Response,
     current_user: User = Depends(get_current_user), credentials=Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "private, no-store"
-    _, sid = decode_access_token(credentials.credentials)
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
     return await PasswordRecoveryService(db, get_redis()).manage_personal(
-        current_user.id, sid, body.password, generate=False,
+        current_user.id, sid, body.password, generate=False, method=body.mfa_method, code=body.mfa_code,
+        ip=request.client.host if request.client else "unknown", factor_epoch=factor_epoch,
     )
 
 
@@ -233,9 +338,10 @@ async def revoke_session(session_id: UUID,request: Request,response: Response,
 
 
 @router.post("/sessions/revoke-others",status_code=204)
-async def revoke_other_sessions(credentials=Depends(bearer_scheme),current_user: User = Depends(get_current_user)):
-    _, sid = decode_access_token(credentials.credentials)
-    await TokenService().revoke_others(current_user.id,sid,get_redis())
+async def revoke_other_sessions(credentials=Depends(bearer_scheme),current_user: User = Depends(get_current_user),
+                                db: AsyncSession = Depends(get_db)):
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
+    await AuthService(db).revoke_others(current_user.id,sid,get_redis(),factor_epoch)
 
 
 @router.post("/ws/ticket", response_model=WsTicketResponse)
@@ -246,6 +352,6 @@ async def get_ws_ticket(
     """Выдаёт одноразовый короткоживущий токен для WS-подключения."""
     redis = get_redis()
     await rate_limit(redis, f"ws:ticket-requests:{current_user.id}", 60)
-    _, sid = decode_access_token(credentials.credentials)
-    ticket = await TokenService().create_ws_ticket(current_user.id, sid, redis)
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
+    ticket = await TokenService().create_ws_ticket(current_user.id, sid, redis, factor_epoch)
     return {"ticket": ticket}

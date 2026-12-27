@@ -111,6 +111,7 @@ class RuntimeGuards(unittest.IsolatedAsyncioTestCase):
             session.return_value.__aenter__.return_value = self.db
             self.db.scalar.side_effect = [health.REVISION, 1, "outgoing_webhooks", None]
             self.db.scalars.return_value = []
+            self.db.execute.return_value = Mock(all=Mock(return_value=[]))
             redis.return_value.ping = AsyncMock(return_value=True)
             self.assertEqual(
                 await request("/health/ready"), (200, b'{"status":"ready"}')

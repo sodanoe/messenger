@@ -13,6 +13,10 @@ export function receive(msg, sync, notifyUser) {
     sync.refresh();
     return;
   }
+  if (msg.type === 'totp_security_updated') {
+    if (msg.user_id === myId) window.dispatchEvent(new Event('msng:totp-security-updated'));
+    return;
+  }
   if (['password_recovery_requested','password_recovery_used','password_recovery_cancelled'].includes(msg.type)) {
     if (msg.user_id === myId) {
       if (msg.type === 'password_recovery_requested') toast.error(tr("Владелец сервера выдал код восстановления вашего пароля. Проверьте профиль."));

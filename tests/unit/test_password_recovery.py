@@ -28,8 +28,8 @@ class PasswordRecoveryUnavailableTests(IsolatedAsyncioTestCase):
         from types import SimpleNamespace
         from unittest.mock import patch
 
-        user = SimpleNamespace(id=42, username="member", is_active=True, is_bot=False, password_hash="hash")
-        db = Mock(commit=AsyncMock())
+        user = SimpleNamespace(id=42, username="member", is_active=True, is_bot=False, factor_session_epoch=0, password_hash="hash")
+        db = Mock(commit=AsyncMock(), scalar=AsyncMock(return_value=None))
         service = PasswordRecoveryService(db, Mock())
         with (
             patch.object(service, "lock_users", AsyncMock(return_value={42: user})),

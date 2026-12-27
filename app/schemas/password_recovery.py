@@ -1,4 +1,5 @@
 """Password recovery request bodies; never echo credentials in validation."""
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.common import ApiResponse, IsoDateTime
@@ -7,6 +8,8 @@ from app.schemas.common import ApiResponse, IsoDateTime
 class PasswordRecoveryIssueRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     admin_password: str = Field(min_length=1, max_length=128)
+    mfa_method: Literal["totp", "backup"] | None = None
+    mfa_code: str | None = Field(default=None, max_length=128, repr=False)
 
 
 class PasswordRecoveryIssueResponse(ApiResponse):
@@ -24,6 +27,8 @@ class PasswordRecoveryRequest(BaseModel):
 class PersonalRecoveryPassword(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=1, max_length=128)
+    mfa_method: Literal["totp", "backup"] | None = None
+    mfa_code: str | None = Field(default=None, max_length=128, repr=False)
 
 
 class PersonalRecoveryStatus(ApiResponse):

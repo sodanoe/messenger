@@ -54,7 +54,10 @@ export default function App() {
   useEffect(() => {
     function onStorage(event) {
       if (event.key === languageKey || event.key === null) setLanguage(event.newValue, false);
-      if (event.key === 'msng_token' || event.key === null) useAppStore.getState().syncSession();
+      if (event.key === 'msng_token' || event.key === null) {
+        useAppStore.getState().invalidateAuthAttempt();
+        useAppStore.getState().syncSession();
+      }
     }
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);

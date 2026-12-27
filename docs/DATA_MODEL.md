@@ -2,7 +2,7 @@
 
 [English](https://github.com/sodanoe/messenger/blob/master/docs/en/DATA_MODEL.md) ([локально](en/DATA_MODEL.md)) · **Русский**
 
-Актуально для ревизии 0.9.69, схема `44_video_posters`. Источник истины — PostgreSQL 19.0. Redis хранит временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox, настройки медиа, групповые позиции чтения и статусы профилей. Постоянные личные резервные коды с 0.9.48 хранятся в PostgreSQL в виде дайджестов.
+Актуально для ревизии 0.9.69, схема `47_factor_session_epoch` (TOTP backend до релиза). Источник истины — PostgreSQL 19.0. Redis хранит временные и служебные данные: сессии, presence, Pub/Sub, offline-inbox, настройки медиа, групповые позиции чтения и статусы профилей. Постоянные личные резервные коды с 0.9.48 хранятся в PostgreSQL в виде дайджестов.
 
 ## 1. ER-диаграмма (основные связи)
 
@@ -41,7 +41,8 @@ erDiagram
 |---|---|---|---|
 | `id` | integer | PK | Идентификатор |
 | `username` | varchar(64) | UNIQUE, INDEX | Логин |
-| `password_hash` | varchar(256) | NOT NULL | bcrypt |
+| `password_hash_mfa` | varchar(256) | NOT NULL | bcrypt, ORM password_hash |
+| `auth_epoch` | bigint | NOT NULL, >=0 | поколение credential changes |
 | `last_seen` | timestamptz | NOT NULL, default `now()`, on update | Устаревший timestamp обновления профиля |
 | `last_activity_at` | timestamptz | nullable | Реальное последнее присутствие, без выдуманной истории |
 | `show_last_seen` | boolean | NOT NULL, default true | Личная настройка показа последнего присутствия |
@@ -52,7 +53,7 @@ erDiagram
 | `is_active` | boolean | NOT NULL, default true | Аккаунт может входить и пользоваться API |
 | `deactivated_at` | timestamptz | nullable, CHECK состояния | Дата текущей деактивации |
 | `is_admin` | boolean | NOT NULL, default false, CHECK активного аккаунта | Дополнительный серверный администратор; основной определяется ADMIN_USERNAME |
-| `is_bot` | boolean | NOT NULL, default false, CHECK не одновременно admin | Машинная учётная запись |
+| `is_bot_mfa` (ORM is_bot) | boolean | NOT NULL, default false, CHECK не одновременно admin | Машинная учётная запись |
 | `recovery_requested_at` | timestamptz | nullable | Последняя выдача временного кода восстановления, видна только владельцу |
 | `recovery_used_at` | timestamptz | nullable | Последнее успешное восстановление пароля, видно только владельцу |
 
@@ -276,7 +277,7 @@ Redis не является источником истины для истор�
 
 ## 4. Миграции
 
-Цепочка Alembic линейная, текущая head — `44_video_posters`.
+Цепочка Alembic линейная, текущая head — `47_factor_session_epoch`.
 
 | Ревизия | Что делает | Примечание |
 |---|---|---|
@@ -324,13 +325,16 @@ Redis не является источником истины для истор�
 | `42_group_mentions` | Снимки массовых упоминаний | Nullable тип, приватные получатели по членству, downgrade защищает историю |
 | `43_admin_audit` | Неизменяемый журнал администрирования | Типизированные записи; downgrade запрещён, если журнал непустой |
 | `44_video_posters` | Обложки видео | Один ограниченный JPEG на blob, downgrade непустых данных запрещён |
+| `45_totp_login_core` | TOTP core | private user_totp, backup digests, login tickets; auth_epoch; два физических auth-поля переименованы, downgrade guard |
+| `46_totp_management` | TOTP management | pending proof и private audit, downgrade guard |
+| `47_factor_session_epoch` | Durable factor epoch | подписанный epoch сессии и точная связь recovery proof с родительским ticket |
 
 ### Чистая установка
 
 `python -m app.scripts.bootstrap_db`:
 
 1. Проверяет, что `CRYPTO_KEY` — 64 hex-символа.
-2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `44_video_posters` в одной транзакции.
+2. Если БД пустая, создаёт таблицы по актуальным моделям и ставит stamp `47_factor_session_epoch` в одной транзакции.
 3. Если БД непустая:
    - при предыдущей ревизии требуется штатный `alembic upgrade head`, а не bootstrap;
    - при неизвестной ревизии или отсутствии ожидаемых таблиц прекращает работу.

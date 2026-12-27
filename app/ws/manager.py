@@ -6,17 +6,22 @@ thread-safe, coroutine-safe менеджер WebSocket соединений.
 """
 
 import asyncio
+from collections import Counter
 import logging
 from typing import Dict, Set
 
 from fastapi import WebSocket
 from starlette.websockets import WebSocketState
 
+from app.ws.factor_gate import Decision, FactorEpochBatcher
+
 logger = logging.getLogger(__name__)
 
-# Leave capacity in the shared Redis pool for HTTP, presence and Pub/Sub.
+# Bound frames awaiting sealed authorization; dependency batches separately
+# cap Redis/PG concurrent reads, leaving headroom for HTTP and presence.
 _SEND_SESSION_CHECK_CONCURRENCY = 32
 _SEND_SESSION_CHECK_TIMEOUT = 3.0
+# The sealed batcher has independent Redis and PG dependency deadlines.
 
 
 class SocketWrapper:
@@ -91,26 +96,54 @@ class ConnectionManager:
         self._connections: Dict[int, Set[SocketWrapper]] = {}
         self._lock = asyncio.Lock()
         self._session_checks = asyncio.BoundedSemaphore(_SEND_SESSION_CHECK_CONCURRENCY)
+        self._factor_gate = FactorEpochBatcher()
+        self.factor_gate_counts: Counter[str] = Counter()
 
     async def session_can_send(self, user_id: int, ws: WebSocket) -> bool:
         """Authorize this socket immediately before egress, never cache success."""
-        from app.core.redis_client import get_redis
-        from app.services.token_service import session_active
-
+        self.factor_gate_counts["checks"] += 1
         sid = getattr(ws.state, "sid", None)
         if not sid:
+            self.factor_gate_counts["missing_sid"] += 1
             return False
         try:
-            # Bound both waiting for a slot and executing Redis authorization.
-            # Do not hold the manager lock or block the Pub/Sub listener.
+            # Bound waiting and execution. Do not hold the manager lock,
+            # database rows, or block the Pub/Sub listener during socket IO.
             async with asyncio.timeout(_SEND_SESSION_CHECK_TIMEOUT):
                 async with self._session_checks:
-                    return await session_active(get_redis(), user_id, sid)
-        except Exception as exc:
-            # Unavailable authorization must not disclose queued data. Do not
-            # log credentials, payloads, or Redis connection details.
-            logger.debug("WS send authorization unavailable: %s", type(exc).__name__)
+                    # Each writer joins only a future sealed operation;
+                    # exact Redis SID authority is read first, durable PG
+                    # factor authority second. Legacy tickets mean epoch 0.
+                    decision = await self._factor_gate.check(
+                        user_id, sid, getattr(ws.state, "factor_epoch", 0),
+                    )
+                    self.factor_gate_counts[decision.value] += 1
+                    return decision is Decision.ALLOWED
+        except TimeoutError:
+            self.factor_gate_counts["timeout"] += 1
             return False
+        except asyncio.CancelledError:
+            self.factor_gate_counts["cancelled"] += 1
+            raise
+        except Exception:
+            # Unavailable authorization must not disclose queued data. Aggregate
+            # counts only; no per-frame logs, credentials or account IDs.
+            self.factor_gate_counts["unavailable"] += 1
+            return False
+
+    def start_factor_gate(self) -> None:
+        if self._factor_gate.closed:
+            self._factor_gate = FactorEpochBatcher()
+            self.factor_gate_counts.clear()
+
+    async def close_factor_gate(self) -> None:
+        await self._factor_gate.close()
+
+    def log_factor_gate_totals(self) -> None:
+        totals = self.factor_gate_counts | self._factor_gate.stats
+        # This opt-in single shutdown line is visible with Uvicorn's normal
+        # log config, which does not enable INFO on arbitrary app modules.
+        logging.getLogger("uvicorn.error").info("WS durable factor gate aggregate: %s", dict(sorted(totals.items())))
 
     # ── connect / disconnect ──────────────────────────────────────────
 

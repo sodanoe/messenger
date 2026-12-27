@@ -17,6 +17,9 @@ from app.core.jwt import (
     decode_refresh_token,
 )
 from app.models.user import User
+from app.models.totp import TotpCredential
+from app.schemas.totp import TotpChallenge
+from app.services.totp_login_service import TotpLoginService
 from app.repositories.invite_repo import InviteRepository
 from app.services.invite_service import InviteService
 from app.services.session_store import SessionStore
@@ -46,10 +49,10 @@ class AuthService:
         self.users = UserRepository(db)
         self.invites = InviteRepository(db)
 
-    def _make_tokens(self, user_id: int) -> tuple[str, str]:
+    def _make_tokens(self, user_id: int, factor_epoch: int = 0) -> tuple[str, str]:
         """Возвращает (access_token, refresh_token)."""
-        refresh = create_refresh_token(user_id)
-        return create_access_token(user_id, decode_refresh_token(refresh)[1]), refresh
+        refresh = create_refresh_token(user_id, factor_epoch)
+        return create_access_token(user_id, decode_refresh_token(refresh)[1], factor_epoch), refresh
 
     async def _store_refresh(self, redis, user_id: int, refresh_token: str, user_agent: str | None = None, *, fresh_account: bool = False) -> None:
         try:
@@ -98,11 +101,12 @@ class AuthService:
         await self.invites.mark_used(invite, user.id)
         await self.db.commit()
 
-        access, refresh = self._make_tokens(user.id)
+        access, refresh = self._make_tokens(user.id, user.factor_session_epoch)
         await self._store_refresh(redis, user.id, refresh, user_agent,fresh_account=True)
         return access, refresh
 
-    async def login(self, username: str, password: str, redis, user_agent: str | None = None) -> tuple[str, str]:
+    async def login(self, username: str, password: str, redis, user_agent: str | None = None,
+                    *, audience: str = "legacy") -> tuple[str, str] | TotpChallenge:
         user = await self.db.scalar(
             select(User).where(User.username == username).with_for_update(read=True)
         )
@@ -115,12 +119,20 @@ class AuthService:
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
             )
 
-        access, refresh = self._make_tokens(user.id)
+        credential = await self.db.scalar(select(TotpCredential).where(TotpCredential.user_id == user.id))
+        if credential is not None:
+            return await TotpLoginService(self.db, redis).start(user, credential, audience)
+
+        access, refresh = self._make_tokens(user.id, user.factor_session_epoch)
         await self._store_refresh(redis, user.id, refresh, user_agent)
         return access, refresh
 
-    async def change_password(self, user_id: int, old: str, new: str, redis) -> None:
-        from app.services.token_service import revoke_all
+    async def change_password(self, user_id: int, old: str, new: str, redis, *, sid: str, ip: str,
+                              method: str | None = None, code: str | None = None, factor_epoch: int = 0) -> None:
+        from app.services.token_service import revoke_all, session_active
+        from app.services.totp_management_service import require_fresh_factor
+        from app.services.session_store import version_key
+        from app.ws.pubsub import publish
 
         user = await self.db.scalar(
             select(User)
@@ -132,12 +144,36 @@ class AuthService:
             _verify_password, old, user.password_hash
         ):
             raise HTTPException(400, "Неверный текущий пароль")
+        if user.factor_session_epoch != factor_epoch or not await session_active(redis, user_id, sid):
+            raise HTTPException(401, "Invalid token")
+        generation = await redis.get(version_key(user_id)) or "1"
+        mfa = await require_fresh_factor(self.db, redis, user, method, code, ip)
         user.password_hash = await asyncio.to_thread(_hash_password, new)
+        user.auth_epoch += 1
         await RecoveryCodeRepository(self.db).clear(user_id)
         await PasswordRecoveryStore(redis).invalidate(user_id)
         await self.db.flush()
         # Логин берёт разделяемую блокировку этой строки до выдачи сессии.
-        await revoke_all(redis, user_id)
+        if mfa:
+            if not await SessionStore(redis).revoke_all_if_current(user_id, generation, sid):
+                raise HTTPException(401, "Invalid token")
+            await self.db.commit()
+            await publish(user_id, {"type": "revoke"})
+        else:
+            await revoke_all(redis, user_id)
+            await self.db.commit()
+
+    async def revoke_others(self, user_id: int, sid: str, redis, factor_epoch: int = 0) -> None:
+        from app.services.token_service import TokenService
+
+        user = await self.db.scalar(
+            select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True)
+        )
+        if user is None or not user.is_active or user.is_bot or user.factor_session_epoch != factor_epoch:
+            raise HTTPException(401, "Invalid token")
+        user.auth_epoch += 1
+        await self.db.flush()
+        await TokenService().revoke_others(user_id, sid, redis)
         await self.db.commit()
 
     async def generate_invite(self, admin_user_id: int) -> dict:

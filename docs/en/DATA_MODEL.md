@@ -2,7 +2,7 @@
 
 **English** · [Русский](https://github.com/sodanoe/messenger/blob/master/docs/DATA_MODEL.md) ([local](../DATA_MODEL.md))
 
-Current at 0.9.69, schema `44_video_posters`. PostgreSQL 19.0 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
+Current at 0.9.69, schema `47_factor_session_epoch` (TOTP backend before release). PostgreSQL 19.0 is the source of truth. Redis stores temporary/auxiliary data: sessions, presence, Pub/Sub, offline inbox, media settings, group read positions, and profile status. Starting with 0.9.48, durable personal recovery codes are stored as digests in PostgreSQL.
 
 ## 1. ER diagram (main relationships)
 
@@ -41,7 +41,8 @@ erDiagram
 |---|---|---|---|
 | id | integer | PK | Identifier |
 | username | varchar(64) | UNIQUE, INDEX | Login |
-| password_hash | varchar(256) | NOT NULL | bcrypt |
+| password_hash_mfa | varchar(256) | NOT NULL | bcrypt, ORM password_hash |
+| auth_epoch | bigint | NOT NULL, >=0 | credential change generation |
 | last_seen | timestamptz | NOT NULL, default now(), on update | Legacy profile update timestamp |
 | last_activity_at | timestamptz | nullable | Actual last presence, no fabricated history |
 | show_last_seen | boolean | NOT NULL, default true | Privacy preference |
@@ -52,7 +53,7 @@ erDiagram
 | is_active | boolean | NOT NULL, default true | Account can use API and sign in |
 | deactivated_at | timestamptz | nullable, CHECK state | Current deactivation time |
 | is_admin | boolean | NOT NULL, default false, CHECK active account | Delegated admin; primary determined by ADMIN_USERNAME |
-| is_bot | boolean | NOT NULL, default false, CHECK not also admin | Machine account |
+| is_bot_mfa (ORM is_bot) | boolean | NOT NULL, default false, CHECK not also admin | Machine account |
 | recovery_requested_at | timestamptz | nullable | Last temporary-code issuance; private |
 | recovery_used_at | timestamptz | nullable | Last successful password recovery; private |
 
@@ -263,7 +264,7 @@ Redis is not authoritative for history or personal recovery codes. Normal restar
 
 ## 4. Migrations
 
-Linear Alembic chain, current head 44_video_posters.
+Linear Alembic chain, current head 47_factor_session_epoch.
 
 | Revision | Change | Note |
 |---|---|---|
@@ -311,10 +312,13 @@ Linear Alembic chain, current head 44_video_posters.
 | 42_group_mentions | Group mention snapshots | Nullable kind, private membership-bound recipients, downgrade protects recorded broadcasts |
 | 43_admin_audit | Append-only administrative audit | Typed events; downgrade refuses loss of existing audit |
 | 44_video_posters | Video posters | One bounded JPEG per blob, refuses destructive downgrade |
+| 45_totp_login_core | TOTP core | private user_totp, backup digests, login tickets; auth_epoch; two physical auth columns renamed, downgrade guard |
+| 46_totp_management | TOTP management | pending proof and private audit, downgrade guard |
+| 47_factor_session_epoch | Durable factor epoch | signed session epoch and exact recovery parent association |
 
 ### Clean installation
 
-python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 43_admin_audit within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
+python -m app.scripts.bootstrap_db checks CRYPTO_KEY format (64 hex). On empty DB creates models and stamps 47_factor_session_epoch within one transaction. Existing previous revision requires proper alembic upgrade head, not bootstrap; unknown revision or missing tables stops script. Creates ADMIN_USERNAME if no users; password from ADMIN_PASSWORD or interactive prompt.
 
 ### Existing database
 

@@ -4,7 +4,7 @@ Admin API — приглашения и настройки медиа (Redis ove
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import Request, APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +19,7 @@ from app.services.admin_audit import AuditPage, audit_page
 from app.schemas.invites import AdminInviteResponse, AdminInvitesResponse, InviteCreateRequest, InviteFilter, InviteRevokeResponse, InviteCleanupRequest, InviteCleanupResponse
 from app.services.invite_service import InviteService
 from app.core.deps import bearer_scheme, get_admin_user, get_primary_admin
-from app.core.jwt import decode_access_token
+from app.core.jwt import decode_access_token, decode_access_token_with_epoch
 from app.schemas.password_recovery import PasswordRecoveryIssueRequest, PasswordRecoveryIssueResponse
 from app.services.password_recovery_service import PasswordRecoveryService
 from app.core.redis_client import get_redis
@@ -115,13 +115,16 @@ async def media_maintenance_preview(
 
 @router.post("/storage/orphan-execute", response_model=MediaMaintenanceExecuteResponse)
 async def media_maintenance_execute(
-    body: MediaMaintenanceExecuteRequest, response: Response,
+    body: MediaMaintenanceExecuteRequest, request: Request, response: Response,
     credentials=Depends(bearer_scheme), admin: User = Depends(get_primary_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    _, sid = decode_access_token(credentials.credentials)
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
     response.headers["Cache-Control"] = "private, no-store"
-    return await MediaMaintenanceService(db,get_redis()).execute(admin.id,sid,body.action,body.ticket,body.password)
+    return await MediaMaintenanceService(db,get_redis()).execute(
+        admin.id,sid,body.action,body.ticket,body.password, method=body.mfa_method, code=body.mfa_code,
+        ip=request.client.host if request.client else "unknown", factor_epoch=factor_epoch,
+    )
 
 
 @router.patch("/storage-policy", response_model=UploadPolicyResponse)
@@ -195,13 +198,16 @@ async def revoke_user_sessions(user_id: PathId,admin: User = Depends(get_admin_u
 
 @router.post("/users/{user_id}/password-reset", status_code=201, response_model=PasswordRecoveryIssueResponse)
 async def issue_password_reset(
-    user_id: PathId, body: PasswordRecoveryIssueRequest,
+    user_id: PathId, body: PasswordRecoveryIssueRequest, request: Request,
     credentials=Depends(bearer_scheme), admin: User = Depends(get_primary_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """Primary owner only; issue a one-use recovery code for an active ordinary account."""
-    _, sid = decode_access_token(credentials.credentials)
-    return await PasswordRecoveryService(db, get_redis()).issue(admin.id, sid, user_id, body.admin_password)
+    _, sid, factor_epoch = decode_access_token_with_epoch(credentials.credentials)
+    return await PasswordRecoveryService(db, get_redis()).issue(
+        admin.id, sid, user_id, body.admin_password, method=body.mfa_method, code=body.mfa_code,
+        ip=request.client.host if request.client else "unknown", factor_epoch=factor_epoch,
+    )
 
 
 @router.patch("/users/{user_id}/role",response_model=AdminUserResponse)

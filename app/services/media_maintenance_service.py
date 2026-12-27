@@ -27,6 +27,8 @@ from app.services.admin_audit import audit_durable
 from app.repositories.media_reference_repo import MediaReferenceRepository
 from app.schemas.storage import MediaMaintenanceAction
 from app.services.auth_service import _verify_password
+from app.services.totp_management_service import require_fresh_factor
+from app.services.token_service import session_active
 from app.services.media_diagnostics_service import SCAN_EXECUTOR
 from app.services.media_orphan_scan import discover
 from app.services.media_quarantine import (
@@ -138,7 +140,7 @@ class MediaMaintenanceService:
             raise HTTPException(410, INVALID_TICKET) from None
 
     async def execute(self, user_id: int, sid: str, action: MediaMaintenanceAction, token: str,
-                      password: str) -> dict:
+                      password: str, *, method: str | None = None, code: str | None = None, ip: str = "unknown", factor_epoch: int = 0) -> dict:
         started = False
         key = ticket_key(token)
         operation_id = key[-64:][:12]
@@ -158,6 +160,19 @@ class MediaMaintenanceService:
             ):
                 raise HTTPException(400,"Incorrect current password")
 
+            # Durable factor consumption must happen before any filesystem
+            # mutation, without committing away the later storage lock.
+            owner = await self.db.scalar(select(User).where(User.id == user_id)
+                .with_for_update().execution_options(populate_existing=True))
+            if (owner is None or not owner.is_active or owner.is_bot or not is_primary_admin(owner)
+                    or owner.password_hash != password_hash):
+                raise HTTPException(403,"Primary administrator reauthentication required")
+            if owner.factor_session_epoch != factor_epoch or not await session_active(self.redis, user_id, sid):
+                raise HTTPException(401,"Invalid token")
+            await require_fresh_factor(self.db, self.redis, owner, method, code, ip)
+            auth_epoch = owner.auth_epoch
+            await self.db.commit()
+
             async with asyncio.timeout(5):
                 await self.db.execute(text("SET LOCAL statement_timeout = '2500ms'"))
                 locked = await self.db.scalar(select(func.pg_try_advisory_xact_lock(0x4D534743)))
@@ -166,7 +181,8 @@ class MediaMaintenanceService:
                 owner = await self.db.scalar(select(User).where(User.id==user_id)
                     .with_for_update(read=True).execution_options(populate_existing=True))
                 if (owner is None or not owner.is_active or owner.is_bot or not is_primary_admin(owner)
-                        or owner.password_hash != password_hash):
+                        or owner.password_hash != password_hash or owner.auth_epoch != auth_epoch
+                        or owner.factor_session_epoch != factor_epoch):
                     raise HTTPException(403,"Primary administrator reauthentication required")
                 # Query the same conservative reference set as the CLI,
                 # while holding the upload/cleanup lock, before any changes.

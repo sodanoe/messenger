@@ -8,6 +8,7 @@ const labels = {
   'user.activate': 'Аккаунт активирован',
   'user.deactivate': 'Аккаунт отключён',
   'user.revoke_sessions': 'Сеансы пользователя завершены',
+  'user.mfa_owner_recover': 'Локальное восстановление 2FA владельца',
   'user.issue_reset': 'Выдан код сброса пароля',
   'invite.create': 'Приглашение создано',
   'invite.revoke': 'Приглашение отозвано',

@@ -24,7 +24,7 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(settings, "MEDIA_DIR", str(self.root)))
         self.request = Request({"type": "http", "path": "/media/test.jpg", "headers": []})
         self.db = AsyncMock()
-        self.user = SimpleNamespace(id=1,is_active=True,is_bot=False)
+        self.user = SimpleNamespace(id=1,is_active=True,is_bot=False,factor_session_epoch=0)
 
     async def test_authorized_media_releases_db_and_reports_timing(self):
         from app.routers.media import download_media
@@ -97,7 +97,7 @@ class MediaAccessPerformance(unittest.IsolatedAsyncioTestCase):
         from app.core.deps import get_current_user
 
         with (
-            patch("app.core.deps.decode_access_token", return_value=(1, "sid")),
+            patch("app.core.deps.decode_access_token_with_epoch", return_value=(1, "sid", 0)),
             patch("app.core.deps.session_active", AsyncMock(return_value=True)),
             patch("app.core.deps.get_redis"),
             patch("app.core.deps.UserRepository") as repository,

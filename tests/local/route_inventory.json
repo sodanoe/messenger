@@ -2,6 +2,10 @@
   "credential_exchange": [
     "POST /auth/register",
     "POST /auth/login",
+    "POST /auth/login/totp",
+    "POST /auth/login/totp/cancel",
+    "POST /auth/totp/recovery/confirm",
+    "POST /auth/totp/recovery/cancel",
     "POST /auth/refresh",
     "POST /auth/logout",
     "POST /auth/reset-password"
@@ -12,6 +16,11 @@
   ],
   "self": [
     "POST /auth/change-password",
+    "GET /auth/totp",
+    "POST /auth/totp/setup",
+    "POST /auth/totp/confirm",
+    "POST /auth/totp/cancel",
+    "POST /auth/totp/disable",
     "GET /auth/recovery-codes",
     "POST /auth/recovery-codes",
     "DELETE /auth/recovery-codes",

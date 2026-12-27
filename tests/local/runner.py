@@ -158,6 +158,8 @@ def stack(root: Path, source: Path, results: Path, *, coverage: bool, seed: int,
         "MEDIA_DIR": str(media), "OUTGOING_WEBHOOK_ALLOWED_HOSTS": "", "MESSENGER_LOCAL_QA": "1",
         "MESSENGER_LOCAL_QA_ROOT": str(root), "MESSENGER_LOCAL_QA_NONCE": nonce,
         "MESSENGER_QA_SEED": str(seed),
+        "TOTP_ENROLLMENT_ENABLED": "true",  # disposable QA only
+        "WS_FACTOR_GATE_TELEMETRY": "true" if realtime or os.environ.get("MESSENGER_QA_WS_FACTOR_TELEMETRY") == "1" else "false",
     })
     for name in ("CHROMIUM_PATH",):
         if name in os.environ:

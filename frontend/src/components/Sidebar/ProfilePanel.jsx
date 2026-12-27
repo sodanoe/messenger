@@ -1,3 +1,6 @@
+import { totpError } from '../../services/totp';
+import useTotpStepUp from '../../hooks/useTotpStepUp';
+import { StepUpField } from '../TotpFields';
 import { tr, useLanguage, setLanguage } from '../../i18n';
 import { ACCENTS } from '../../utils/appearance';
 import TemporaryDndSettings from './TemporaryDndSettings';
@@ -19,6 +22,7 @@ import { ChevronLeft, ChevronRight } from './SidebarIcons';
 import toast from 'react-hot-toast';
 import styles from './Sidebar.module.css';
 
+const TotpPanel = lazy(() => import('./TotpPanel'));
 const PersonalRecoveryPanel = lazy(() => import('./PersonalRecoveryPanel'));
 const BlockedUsersPanel = lazy(() => import('./BlockedUsersPanel'));
 const AboutPanel = lazy(() => import('./AboutPanel'));
@@ -61,6 +65,8 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
   const [oldPass, setOldPass] = useState('');
   const [newPass, setNewPass] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
+  const factor=useTotpStepUp(screen==='privacy');
+  const [passwordBusy,setPasswordBusy]=useState(false);
   const [showOld, setShowOld] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -128,6 +134,7 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
   }
 
   async function savePassword() {
+    if(passwordBusy||!factor.ready)return;
     if (!oldPass || newPass.length < 6 || new TextEncoder().encode(newPass).length > 72) {
       toast.error(tr("Укажите старый пароль и новый от 6 символов до 72 байт"));
       return;
@@ -136,16 +143,17 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
       toast.error(tr("Пароли не совпадают"));
       return;
     }
+    setPasswordBusy(true);
     try {
       await api('/auth/change-password', 'POST', {
         old_password: oldPass,
-        new_password: newPass,
-      });
+        new_password: newPass,...factor.body(),
+      },false);
       toast.success(tr("Пароль изменён. Войдите заново"));
       useAppStore.getState().logout();
     } catch (e) {
-      toast.error(e.message);
-    }
+      toast.error(factor.status===true&&[401,403,429].includes(e.status)?tr(totpError(e)):e.message);
+    } finally {setPasswordBusy(false);setOldPass('');factor.clear();}
   }
 
   function renderProfileSummary(editable = false) {
@@ -441,7 +449,9 @@ export default function ProfilePanel({ screen, setScreen, theme, setTheme, accen
                 </div>
               </div>
               <p className={styles.fieldHint}>{tr("После смены пароля нужно войти заново на всех устройствах.")}</p>
-              <button className={styles.saveBtn} onClick={savePassword}>{tr("Сохранить")}</button>
+              <StepUpField factor={factor} busy={passwordBusy}/>
+              <button className={styles.saveBtn} disabled={passwordBusy||!factor.ready} onClick={savePassword}>{tr("Сохранить")}</button>
+              <DeferredPanel><TotpPanel /></DeferredPanel>
               {!me?.can_manage_roles && <DeferredPanel><PersonalRecoveryPanel key={me?.id} /></DeferredPanel>}
               <DeferredPanel><BlockedUsersPanel /></DeferredPanel>
             </div>

@@ -9,7 +9,7 @@ from app.models.base import Base
 
 AuditAction = Literal[
     "user.promote", "user.demote", "user.activate", "user.deactivate",
-    "user.revoke_sessions", "user.issue_reset", "invite.create", "invite.revoke",
+    "user.revoke_sessions", "user.issue_reset", "user.mfa_owner_recover", "invite.create", "invite.revoke",
     "invite.delete", "invite.cleanup", "bot.create", "bot.activate", "bot.deactivate",
     "token.issue", "token.revoke", "incoming.issue", "incoming.revoke",
     "outgoing.issue", "outgoing.revoke", "storage.limit", "storage.reset", "media.update",

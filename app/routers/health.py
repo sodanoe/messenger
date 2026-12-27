@@ -12,9 +12,26 @@ from app.core.database import AsyncSessionLocal
 from app.core.redis_client import get_redis
 from app.crypto.service import decrypt_text, validate_key
 from app.models import ChatMessage, OutgoingWebhook, User
+from app.models.totp import TotpCredential
+from app.crypto.totp import decrypt_seed
 from app.scripts.bootstrap_db import REVISION
 
 router = APIRouter(prefix="/health", tags=["health"])
+
+
+class SchemaCompatibilityError(RuntimeError):
+    pass
+
+
+async def check_schema_before_start(db):
+    # Startup, not just readiness: a running candidate must never serve an
+    # incompatible schema. A genuinely empty database is permitted for bootstrap.
+    if not await db.scalar(text("SELECT to_regclass('alembic_version')")):
+        if await db.scalar(text("SELECT to_regclass('users')")):
+            raise SchemaCompatibilityError("Unknown initialized database revision; do not start an older API over this database")
+        return
+    if await db.scalar(text("SELECT version_num FROM alembic_version")) != REVISION:
+        raise SchemaCompatibilityError("Unexpected database revision; do not start an older API over this database")
 
 
 async def check_key(db, *, allow_empty_schema=False):
@@ -52,10 +69,37 @@ async def check_key(db, *, allow_empty_schema=False):
                 raise RuntimeError("Cannot read signing key sample. Verify CRYPTO_KEY before starting") from None
 
 
-async def check_dependencies():
+async def check_totp_keys(db, *, full=False, allow_empty_schema=False):
+    """Bounded live probe; complete, read-only batched candidate/restore proof."""
+    if allow_empty_schema and not await db.scalar(text("SELECT to_regclass('user_totp')")):
+        return
+    base = select(TotpCredential.user_id, TotpCredential.credential_id, TotpCredential.ciphertext)
+    cursor = 0
+    readable = False
+    while True:
+        rows = (await db.execute(base.where(TotpCredential.user_id > cursor)
+                                  .order_by(TotpCredential.user_id).limit(128 if full else 3))).all()
+        if not rows:
+            return
+        for uid, credential_id, ciphertext in rows:
+            try:
+                decrypt_seed(uid, credential_id, ciphertext)
+                readable = True
+            except Exception:
+                # Report no account identifiers, values or cryptographic errors.
+                if full:
+                    raise RuntimeError("Cannot read an enrolled TOTP factor; verify backup and CRYPTO_KEY") from None
+        if not full:
+            if not readable:
+                raise RuntimeError("Cannot read TOTP factor sample; verify CRYPTO_KEY") from None
+            return
+        cursor = rows[-1][0]
+
+
+async def check_dependencies(*, full_totp=False):
     async with AsyncSessionLocal() as db:
         if await db.scalar(text("SELECT version_num FROM alembic_version")) != REVISION:
-            raise RuntimeError("Unexpected database revision")
+            raise SchemaCompatibilityError("Unexpected database revision; do not start an older API over this database")
         # A migrated but uninitialized database must not receive client traffic.
         # The primary owner is identified by the configured username, not is_admin.
         if await db.scalar(select(User.id).where(
@@ -65,6 +109,7 @@ async def check_dependencies():
         )) is None:
             raise RuntimeError("Primary owner unavailable")
         await check_key(db)
+        await check_totp_keys(db, full=full_totp)
     if not await get_redis().ping():
         raise RuntimeError("Redis unavailable")
     directory = Path(settings.MEDIA_DIR)

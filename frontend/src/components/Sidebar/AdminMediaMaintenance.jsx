@@ -1,3 +1,6 @@
+import { totpError } from '../../services/totp';
+import useTotpStepUp from '../../hooks/useTotpStepUp';
+import { StepUpField } from '../TotpFields';
 import { useEffect, useRef, useState } from 'react';
 import { tr, useLanguage } from '../../i18n';
 import useAppStore from '../../store/useAppStore';
@@ -33,6 +36,7 @@ export default function AdminMediaMaintenance() {
   const previewAbort = useRef(null);
   const [busy,setBusy] = useState(false);
   const [preview,setPreview] = useState(null);
+  const factor=useTotpStepUp(Boolean(preview?.ticket));
   const [password,setPassword] = useState('');
   const [purgeConfirmed,setPurgeConfirmed] = useState(false);
   const [result,setResult] = useState(null);
@@ -50,7 +54,7 @@ export default function AdminMediaMaintenance() {
   if (!canManage) return null;
 
   function resetPreview() {
-    setPreview(null);setPassword('');setPurgeConfirmed(false);
+    setPreview(null);setPassword('');factor.clear();setPurgeConfirmed(false);
   }
   async function prepare(action) {
     if (working.current) return;
@@ -70,12 +74,12 @@ export default function AdminMediaMaintenance() {
 
   async function execute(event) {
     event.preventDefault();
-    if (working.current || !preview?.ticket || !password || (preview.action==='purge' && !purgeConfirmed)) return;
+    if (working.current || !preview?.ticket || !password || !factor.ready || (preview.action==='purge' && !purgeConfirmed)) return;
     working.current=true;setBusy(true);setError('');setResult(null);
-    const body={action:preview.action,ticket:preview.ticket,confirm:true,password};
-    setPassword('');setPurgeConfirmed(false);
+    const body={action:preview.action,ticket:preview.ticket,confirm:true,password,...factor.body()};
+    setPassword('');factor.clear();setPurgeConfirmed(false);
     try {
-      const data=await api('/admin/storage/orphan-execute','POST',body);
+      const data=await api('/admin/storage/orphan-execute','POST',body,false);
       if (!mounted.current) return;
       resetPreview();setResult(data);
     } catch (err) {
@@ -83,6 +87,7 @@ export default function AdminMediaMaintenance() {
       // Bad password or pre-consume busy lock can retry explicitly; other
       // errors may have consumed the ticket or changed files. Never auto-retry.
       if (err.status===400) setError(tr('Неверный текущий пароль'));
+      else if (factor.status===true&&[401,403,429].includes(err.status)) setError(tr(totpError(err)));
       else if (err.status===409) setError(tr('Хранилище занято, попробуйте ещё раз'));
       else {
         resetPreview();
@@ -112,13 +117,14 @@ export default function AdminMediaMaintenance() {
           <input type="password" autoComplete="current-password" required className={styles.search}
             maxLength={72} value={password} onChange={event=>setPassword(event.target.value)} disabled={busy}/>
         </label>
+        <StepUpField factor={factor} busy={busy}/>
         {preview.action==='purge' && <label>
           <input type="checkbox" checked={purgeConfirmed} disabled={busy}
             onChange={event=>setPurgeConfirmed(event.target.checked)} required/>
           {tr('Понимаю, что удаление необратимо')}
         </label>}
         <div className={styles.actions}>
-          <button type="submit" disabled={busy || !password || (preview.action==='purge'&&!purgeConfirmed)}
+          <button type="submit" disabled={busy || !password || !factor.ready || (preview.action==='purge'&&!purgeConfirmed)}
             className={preview.action==='purge'?styles.danger:undefined}>{tr('Подтвердить действие')}</button>
           <button type="button" disabled={busy} onClick={resetPreview}>{tr('Отмена')}</button>
         </div>

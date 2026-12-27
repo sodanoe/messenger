@@ -58,6 +58,36 @@ export async function logoutSession() {
   if (!response.ok) throw new Error(tr("Не удалось завершить сессию на сервере"));
 }
 
+// Public credential exchange deliberately cannot use a bearer from another
+// tab/account. Return the HTTP status with the JSON, even when the local
+// session moved: the caller must revoke an exact late result, not lose it.
+const publicCredentialPaths = new Set(['/auth/login','/auth/register','/auth/login/totp',
+  '/auth/login/totp/cancel','/auth/totp/recovery/confirm','/auth/totp/recovery/cancel']);
+export async function credentialExchange(path,body,signal) {
+  if(!publicCredentialPaths.has(path))throw new Error('Unsupported credential exchange');
+  if(pendingLogout&&(path==='/auth/login'||path==='/auth/register'))await pendingLogout.catch(()=>{});
+  const response=await fetch(API_BASE()+path,{
+    method:'POST',signal,cache:'no-store',
+    credentials:['/auth/login','/auth/register','/auth/login/totp'].includes(path)?'include':'omit',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
+  });
+  const data=response.status===204?null:await response.json().catch(()=>null);
+  if(!response.ok){
+    const detail=typeof data?.detail==='string'?data.detail:`HTTP ${response.status}`;
+    throw Object.assign(new Error(detail),{status:response.status,code:data?.error?.code});
+  }
+  return {status:response.status,data};
+}
+
+// Revoke only the late bearer, never the current browser's refresh cookie.
+// Omit credentials so Set-Cookie on logout cannot erase another tab's session.
+export async function revokeLateBearer(token) {
+  return fetch(API_BASE()+'/auth/logout',{
+    method:'POST',credentials:'omit',cache:'no-store',
+    headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000),
+  });
+}
+
 export async function api(path, method = 'GET', body = null, _retry = true, signal = undefined) {
   if (pendingLogout && (path === '/auth/login' || path === '/auth/register')) {
     await pendingLogout.catch(() => {});

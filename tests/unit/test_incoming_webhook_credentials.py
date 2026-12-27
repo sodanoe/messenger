@@ -26,7 +26,7 @@ class IncomingWebhookCredentialsTest(IsolatedAsyncioTestCase):
         self.assertNotIn(token,sql)
         self.assertIn("incoming_webhooks.revoked_at IS NULL",sql)
         self.assertIn("incoming_webhooks.expires_at >",sql)
-        self.assertIn("users.is_bot IS true",sql)
+        self.assertIn("users.is_bot_mfa IS true",sql)
         self.assertIn("users.is_active IS true",sql)
 
     def test_delivery_id_is_stable_and_distinct_per_hook_or_event(self):

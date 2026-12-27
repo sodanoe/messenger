@@ -100,7 +100,7 @@ Refresh cookie set. Errors: 400 invalid/used invite, 409 username unavailable, 4
 }
 ```
 
-200, same response. 401 invalid credentials; 429 five attempts/60 seconds per IP/username pair, 30 per username or 60 per IP.
+200, same response for accounts without MFA. Optional TOTP backend (before release): enrolled account returns a 202 challenge; see [TOTP_BACKEND](TOTP_BACKEND.md) for contract and gates. 401 invalid credentials; 429 five attempts/60 seconds per IP/username pair, 30 per username or 60 per IP.
 
 ### POST /auth/refresh
 

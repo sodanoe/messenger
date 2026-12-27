@@ -161,12 +161,15 @@ def test_execute_reauth_races_do_not_consume_ticket_or_touch_files(tmp_path):
             db,redis=AsyncMock(),AsyncMock()
             redis.get.return_value=raw
             redis.eval.return_value=-1
-            owner=SimpleNamespace(username=settings.ADMIN_USERNAME,is_active=True,is_bot=False,
-                                  password_hash="new hash" if scenario=="password changed" else "old hash")
-            db.scalar.side_effect=["old hash",scenario!="busy",owner]
+            owner=SimpleNamespace(username=settings.ADMIN_USERNAME,is_active=True,is_bot=False,factor_session_epoch=0,
+                                  password_hash="new hash" if scenario=="password changed" else "old hash", auth_epoch=7)
+            preflight=SimpleNamespace(username=settings.ADMIN_USERNAME,is_active=True,is_bot=False,factor_session_epoch=0,password_hash="old hash",auth_epoch=7)
+            db.scalar.side_effect=["old hash",preflight,scenario!="busy",owner]
             with (
                 patch("app.services.media_maintenance_service.rate_limit",AsyncMock()),
                 patch("app.services.media_maintenance_service._verify_password",Mock(return_value=True)),
+                patch("app.services.media_maintenance_service.session_active",AsyncMock(return_value=True)),
+                patch("app.services.media_maintenance_service.require_fresh_factor",AsyncMock(return_value=False)),
                 patch("app.services.media_maintenance_service.MediaReferenceRepository.known_basenames",AsyncMock(return_value=set())),
                 patch("app.services.media_maintenance_service.apply_batch") as mutate,
             ):

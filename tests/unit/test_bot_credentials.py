@@ -27,7 +27,7 @@ class BotCredentialsTest(IsolatedAsyncioTestCase):
         self.assertIn(token_digest(secret), sql)
         self.assertIn("bot_tokens.revoked_at IS NULL", sql)
         self.assertIn("bot_tokens.expires_at >", sql)
-        self.assertIn("users.is_bot IS true", sql)
+        self.assertIn("users.is_bot_mfa IS true", sql)
         self.assertIn("users.is_active IS true", sql)
 
     def test_expired_metadata_and_scope_fail_closed(self):

@@ -1,3 +1,6 @@
+import { totpError } from '../../services/totp';
+import useTotpStepUp from '../../hooks/useTotpStepUp';
+import { StepUpField } from '../TotpFields';
 import { useState } from 'react';
 import { tr } from '../../i18n';
 import { api } from '../../services/api';
@@ -13,6 +16,7 @@ const errors = {
 };
 
 export default function PasswordRecoveryForm({user, onClose}) {
+  const factor=useTotpStepUp();
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,16 +24,16 @@ export default function PasswordRecoveryForm({user, onClose}) {
 
   async function issue(event) {
     event.preventDefault();
-    if (busy || !password) return;
+    if (busy || !password || !factor.ready) return;
     setBusy(true);
     setError('');
     try {
-      const result = await api(`/admin/users/${user.id}/password-reset`, 'POST', {admin_password:password});
+      const result = await api(`/admin/users/${user.id}/password-reset`, 'POST', {admin_password:password,...factor.body()},false);
       setCode(result.code);
     } catch (e) {
-      setError(tr(errors[e.message] || e.message));
+      setError(factor.status===true&&[401,403,429].includes(e.status)?tr(totpError(e)):tr(errors[e.message] || e.message));
     } finally {
-      setPassword('');
+      setPassword('');factor.clear();
       setBusy(false);
     }
   }
@@ -44,10 +48,11 @@ export default function PasswordRecoveryForm({user, onClose}) {
           <input type="password" className={styles.search} value={password} autoComplete="current-password"
             onChange={event => setPassword(event.target.value)} maxLength={128} required disabled={busy}/>
         </label>
+        <StepUpField factor={factor} busy={busy}/>
         {error && <p role="alert" className={styles.empty}>{error}</p>}
         <div className={styles.actions}>
           <button type="button" disabled={busy} onClick={onClose}>{tr("Отмена")}</button>
-          <button type="submit" disabled={busy || !password}>{tr("Выдать код восстановления")}</button>
+          <button type="submit" disabled={busy || !password || !factor.ready}>{tr("Выдать код восстановления")}</button>
         </div>
       </form>}
   </section>;

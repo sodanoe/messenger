@@ -56,6 +56,7 @@ def metadata(agent: str | None,issued: bool) -> str:
 
 _ISSUE = """
 local generation = redis.call('GET', KEYS[1]) or '1'
+if ARGV[6] ~= '' and ARGV[6] ~= generation then return 0 end
 redis.call('SET', KEYS[2], generation, 'EX', ARGV[1])
 redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', ARGV[3])
 redis.call('ZADD', KEYS[3], tonumber(ARGV[3]) + tonumber(ARGV[1]) * 1000, ARGV[2])
@@ -119,6 +120,17 @@ return 1
 """
 
 
+_REVOKE_ALL_IF_CURRENT = """
+local generation = redis.call('GET', KEYS[1]) or '1'
+if generation ~= ARGV[1] then return 0 end
+if ARGV[2] == '1' and redis.call('GET', KEYS[4]) ~= generation then return 0 end
+redis.call('SET', KEYS[1], ARGV[3])
+redis.call('DEL', KEYS[2])
+redis.call('SET', KEYS[3], 'done', 'EX', ARGV[4])
+return 1
+"""
+
+
 def valid_sid(sid: str) -> bool:
     try:
         return str(UUID(sid)) == sid
@@ -150,8 +162,8 @@ class SessionStore:
     def __init__(self,redis):
         self.redis=redis
 
-    async def issue(self,uid: int,sid: str,agent: str | None = None,*,fresh_account: bool = False):
-        await self.redis.eval(_ISSUE,5,version_key(uid),refresh_key(uid,sid),index_key(uid),meta_key(uid,sid),scan_key(uid),TTL,sid,now_ms(),metadata(agent,True),int(fresh_account))
+    async def issue(self,uid: int,sid: str,agent: str | None = None,*,fresh_account: bool = False, expected_generation: str | None = None) -> bool:
+        return bool(await self.redis.eval(_ISSUE,5,version_key(uid),refresh_key(uid,sid),index_key(uid),meta_key(uid,sid),scan_key(uid),TTL,sid,now_ms(),metadata(agent,True),int(fresh_account),expected_generation or ''))
 
     async def touch(self,uid: int,sid: str,agent: str | None = None) -> bool:
         return bool(await self.redis.eval(_TOUCH,4,version_key(uid),refresh_key(uid,sid),index_key(uid),meta_key(uid,sid),sid,now_ms(),metadata(agent,False),TTL))
@@ -164,6 +176,11 @@ class SessionStore:
 
     async def revoke_all(self,uid: int):
         await self.redis.eval(_REVOKE_ALL,3,version_key(uid),index_key(uid),scan_key(uid),secrets.token_hex(16),TTL)
+
+    async def revoke_all_if_current(self, uid: int, generation: str, sid: str | None = None) -> bool:
+        return bool(await self.redis.eval(_REVOKE_ALL_IF_CURRENT, 4,
+            version_key(uid), index_key(uid), scan_key(uid), refresh_key(uid, sid or ""),
+            generation, int(sid is not None), secrets.token_hex(16), TTL))
 
     async def discover_legacy(self,uid: int) -> bool:
         # Bounded migration for sessions issued before the index existed.

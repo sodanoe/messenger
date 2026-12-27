@@ -36,6 +36,7 @@ These are declarations from wheel metadata for the exact versions in [requiremen
 | pydantic-settings | 2.16.4 | MIT |
 | pydantic_core | 2.50.5 | MIT |
 | PyJWT | 2.15.1 | MIT |
+| pyotp | 2.12.5 | MIT |
 | python-dotenv | 1.2.5 | BSD-3-Clause |
 | python-multipart | 0.0.37 | Apache-2.0 |
 | PyYAML | 6.0.5 | MIT |

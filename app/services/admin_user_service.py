@@ -75,6 +75,8 @@ class AdminUserService:
             await RecoveryCodeRepository(self.db).clear(user_id)
             await PasswordRecoveryStore(get_redis()).invalidate(user_id)
         user.is_active = active
+        if not user.is_bot:
+            user.auth_epoch += 1
         user.deactivated_at = None if active else datetime.now(timezone.utc)
         await self.db.flush()
         if not active:
@@ -105,6 +107,7 @@ class AdminUserService:
         if is_server_admin(target) and not is_primary_admin(admin):
             raise HTTPException(403,"Only the primary administrator can revoke another administrator's sessions")
         audit(self.db, admin.id, "user.revoke_sessions", user_id)
+        target.auth_epoch += 1
         await self.db.flush()
         await PasswordRecoveryStore(get_redis()).invalidate(user_id)
         await revoke_all(get_redis(),user_id)
@@ -124,6 +127,7 @@ class AdminUserService:
         if user.is_admin != desired:
             audit(self.db, actor_id, "user.promote" if desired else "user.demote", user_id)
             user.is_admin = desired
+            user.auth_epoch += 1
             await self.db.flush()
             await RecoveryCodeRepository(self.db).clear(user_id)
             await PasswordRecoveryStore(get_redis()).invalidate(user_id)

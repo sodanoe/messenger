@@ -4,7 +4,7 @@ import { dndClockOffset, sameDndSchedule } from '../utils/notificationPreference
 
 // Проверяем только совпадение сессии между вкладками.
 // Подлинность токена и права доступа проверяет сервер.
-function sessionIdentity(token) {
+export function sessionIdentity(token) {
   try {
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     const { sub, sid } = JSON.parse(atob(payload));
@@ -27,6 +27,8 @@ export const authSlice = (set, get) => ({
   adminWorkspaceOpen: false,
   setAdminWorkspaceOpen: open => set(state => ({adminWorkspaceOpen: Boolean(open && state.isAdmin)})),
   sessionVersion: 0,
+  authAttemptVersion:0,
+  invalidateAuthAttempt:()=>set(state=>({authAttemptVersion:state.authAttemptVersion+1})),
   chatVersion: 0,
   galleryVersion: 0,
   filesVersion: 0,
@@ -50,7 +52,7 @@ export const authSlice = (set, get) => ({
 
   setToken: (token) => {
     localStorage.setItem('msng_token', token);
-    set({ token });
+    set(state=>({token,authAttemptVersion:state.authAttemptVersion+1}));
   },
 
   setMe: (me) => set(state => {
@@ -129,6 +131,7 @@ export const authSlice = (set, get) => ({
       ...emptyChat,
       drafts: {}, failedSends: {}, retries: {}, directDraftSends: {}, composerOperations: 0, readThrough: {}, threadDrafts: {},
       sessionVersion: state.sessionVersion + 1,
+      authAttemptVersion:state.authAttemptVersion+1,
       chatVersion: state.chatVersion + 1,
       token: null, me: null, isAdmin: false, adminWorkspaceOpen: false, filesVersion: 0, mentionRevision: 0, threadInboxRevision: 0, savedInboxRevision: 0, pinRevision: 0, contactRevision: 0, membershipRevision: 0, notificationRevision:0, dndRevision:0, dndScheduleRevision:0,
       currentChat: null, onlineIds: null, chats: [], chatsLoaded:false,

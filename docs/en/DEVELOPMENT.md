@@ -125,7 +125,7 @@ The CRYPTO_KEY requires exactly 64 hexadecimal characters; JWT_SECRET can be a l
 python -m app.scripts.bootstrap_db
 ```
 
-Creates tables from current models and stamps Alembic 44_video_posters in one transaction. Works only with an empty database or one already at 44_video_posters. Rejects a nonempty database of unknown revision.
+Creates tables from current models and stamps Alembic 47_factor_session_epoch in one transaction. Works only with an empty database or one already at 47_factor_session_epoch. Rejects a nonempty database of unknown revision.
 
 ### Existing database
 

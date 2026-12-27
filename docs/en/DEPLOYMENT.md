@@ -292,3 +292,8 @@ Recommended: disk-capacity alerts, alerts for increasing error logs, and monitor
 - No CORS: frontend and API require a common origin.
 - Media uses one local volume; multiple hosts require shared storage or S3.
 - `frontend/.env.production` is empty by default: the client uses the page's origin. `VITE_API_URL` can specify an API location, but does not itself configure cross-origin access.
+
+
+### TOTP backend (before release)
+
+See [TOTP_BACKEND](TOTP_BACKEND.md) for mandatory old-worker quiescence, migration/rollback/restore guard and operator recovery. Enrollment defaults to disabled; do not activate before full gate and compatible client.

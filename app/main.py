@@ -62,31 +62,39 @@ async def _media_cleanup_loop() -> None:
 async def lifespan(app: FastAPI):
     from app.core.database import AsyncSessionLocal
     from app.ws.pubsub import start_listener
+    from app.ws.manager import manager
 
     async with AsyncSessionLocal() as db:
+        await health.check_schema_before_start(db)
         await health.check_key(db, allow_empty_schema=True)
+        await health.check_totp_keys(db, allow_empty_schema=True)
+    manager.start_factor_gate()
     ready = asyncio.Event()
     pubsub_task = asyncio.create_task(start_listener(ready))
     try:
         await asyncio.wait_for(ready.wait(), timeout=10)
     except BaseException:
         pubsub_task.cancel()
+        await manager.close_factor_gate()
         raise
     tasks = [asyncio.create_task(_media_cleanup_loop()), pubsub_task]
     if settings.OUTGOING_WEBHOOK_ALLOWED_HOSTS:
         from app.services.outgoing_webhook_worker import outgoing_loop
         tasks.append(asyncio.create_task(outgoing_loop()))
 
-    yield
-
-    for task in tasks:
-        task.cancel()
     try:
-        await asyncio.gather(*tasks, return_exceptions=True)
-    except asyncio.CancelledError:
-        pass
-
-    await close_redis()
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        try:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        except asyncio.CancelledError:
+            pass
+        await manager.close_factor_gate()
+        if settings.WS_FACTOR_GATE_TELEMETRY:
+            manager.log_factor_gate_totals()
+        await close_redis()
 
 
 # Both API surfaces share the same routers, services and root lifespan.

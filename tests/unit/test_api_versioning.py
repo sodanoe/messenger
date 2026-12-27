@@ -28,18 +28,18 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
             target.dependency_overrides[get_db] = lambda: None
             self.addCleanup(target.dependency_overrides.pop, get_db, None)
 
-    async def request(self, method, path, body=None):
+    async def request(self, method, path, body=None, *, raw=None, extra_headers=()):
         path, _, query = path.partition("?")
         send = AsyncMock()
         receive = AsyncMock(return_value={
-            "type": "http.request", "body": json.dumps(body).encode() if body else b"",
+            "type": "http.request", "body": raw if raw is not None else (json.dumps(body).encode() if body else b""),
             "more_body": False,
         })
         await self.app({
             "type": "http", "asgi": {"version": "3.0"}, "method": method,
             "path": path, "root_path": "", "query_string": query.encode(), "scheme": "http",
             "server": ("test", 80), "client": ("127.0.0.1", 12345), "http_version": "1.1",
-            "headers": [(b"content-type", b"application/json"), (b"host", b"test")],
+            "headers": [(b"content-type", b"application/json"), (b"host", b"test"), *extra_headers],
         }, receive, send)
         events = [call.args[0] for call in send.await_args_list]
         start = events[0]
@@ -76,6 +76,24 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         self.assertIn(b"/api/v1/docs/assets/redoc.standalone.js", page)
         self.assertNotIn(b"fonts.googleapis", page)
 
+    async def test_v1_route_inventory_matches_credential_exchange_contract(self):
+        status, _, body = await self.request("GET", "/api/v1/openapi.json")
+        self.assertEqual(status, 200)
+        schema = json.loads(body)
+        policy = json.loads(Path("tests/local/route_inventory.json").read_text())
+        inventory = {key: category for category, keys in policy.items() for key in keys}
+        actual = {
+            f"{method.upper()} {path}": operation
+            for path, methods in schema["paths"].items()
+            for method, operation in methods.items() if method in {"get", "post", "patch", "put", "delete"}
+        }
+        self.assertEqual(set(actual), set(inventory))
+        for key, operation in actual.items():
+            self.assertEqual(bool(operation.get("security")), inventory[key] not in {"public", "credential_exchange"}, key)
+        for route in ("/auth/totp/setup", "/auth/totp/confirm", "/auth/totp/disable"):
+            self.assertTrue(schema["paths"][route]["post"]["security"])
+        self.assertFalse(schema["paths"]["/auth/totp/recovery/confirm"]["post"].get("security"))
+
     async def test_login_and_logout_cookies_have_matching_path(self):
         with (
             patch("app.routers.auth.AuthService") as service,
@@ -98,6 +116,125 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
                 cookie = next(v for k, v in headers if k == b"set-cookie")
                 self.assertIn(("Path=" + prefix + "/auth").encode(), cookie)
                 self.assertIn(b"Max-Age=0", cookie)
+
+    async def test_totp_challenge_never_sets_cookie_both_api_surfaces(self):
+        from app.schemas.totp import TotpChallenge
+
+        challenge = TotpChallenge(login_ticket="synthetic-ticket", expires_in=300)
+        with (
+            patch("app.routers.auth.AuthService") as auth,
+            patch("app.routers.auth.TotpLoginService") as totp,
+            patch("app.routers.auth.get_redis"),
+            patch("app.core.totp_exchange_route.get_redis"),
+            patch("app.core.totp_exchange_route.rate_limit", new_callable=AsyncMock),
+        ):
+            auth.return_value.check_rate_limit = AsyncMock()
+            auth.return_value.login = AsyncMock(return_value=challenge)
+            totp.return_value.complete = AsyncMock(return_value=("access", "refresh"))
+            totp.return_value.cancel = AsyncMock()
+            for prefix, audience in (("", "legacy"), ("/api/v1", "v1")):
+                status, headers, body = await self.request("POST", prefix + "/auth/login", {
+                    "username": "alice", "password": "dummy",
+                })
+                self.assertEqual(status, 202)
+                self.assertEqual(json.loads(body), challenge.model_dump())
+                self.assertNotIn(b"set-cookie", dict(headers))
+                self.assertEqual(dict(headers)[b"cache-control"], b"private, no-store")
+                self.assertEqual(auth.return_value.login.await_args.kwargs["audience"], audience)
+                status, headers, body = await self.request("POST", prefix + "/auth/login/totp", {
+                    "login_ticket": "synthetic-ticket", "method": "totp", "code": "000001",
+                })
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body), {"access_token": "access", "token_type": "bearer"})
+                self.assertIn(("Path=" + prefix + "/auth").encode(), dict(headers)[b"set-cookie"])
+                self.assertEqual(totp.return_value.complete.await_args.args[-2], audience)
+                status, headers, _ = await self.request("POST", prefix + "/auth/login/totp/cancel", {
+                    "login_ticket": "synthetic-ticket",
+                })
+                self.assertEqual(status, 204)
+                self.assertNotIn(b"set-cookie", dict(headers))
+                self.assertEqual(totp.return_value.cancel.await_args.args[-1], audience)
+
+    async def test_totp_schema_and_validation_are_private(self):
+        for prefix in ("", "/api/v1"):
+            status, _, schema = await self.request("GET", prefix + "/openapi.json")
+            self.assertEqual(status, 200)
+            spec = json.loads(schema)
+            login = spec["paths"]["/auth/login"]["post"]["responses"]
+            self.assertIn("202", login)
+            self.assertIn("TokenResponse", json.dumps(login["200"]))
+            self.assertIn("TotpChallenge", json.dumps(login["202"]))
+            for route in ("/auth/login/totp", "/auth/login/totp/cancel"):
+                self.assertFalse(spec["paths"][route]["post"].get("security"))
+            with patch("app.core.totp_exchange_route.get_redis"), patch("app.core.totp_exchange_route.rate_limit", new_callable=AsyncMock):
+                status, _, body = await self.request("POST", prefix + "/auth/login/totp", {
+                    "login_ticket": "ticket-should-not-echo", "method": "totp",
+                    "code": {"secret": "secret-should-not-echo"},
+                })
+            self.assertEqual(status, 422)
+            self.assertNotIn(b"secret-should-not-echo", body)
+            self.assertNotIn(b"ticket-should-not-echo", body)
+
+    async def test_totp_scoped_pre_body_limit_and_no_double_count(self):
+        from fastapi import HTTPException
+
+        for prefix in ("", "/api/v1"):
+            with (
+                patch("app.core.totp_exchange_route.get_redis"),
+                patch("app.core.totp_exchange_route.rate_limit", new_callable=AsyncMock) as limit,
+                patch("app.routers.auth.TotpLoginService") as service,
+                patch("app.routers.auth.get_redis"),
+            ):
+                service.return_value.complete = AsyncMock(return_value=("access", "refresh"))
+                path = prefix + "/auth/login/totp"
+                for raw, expected in ((b"{", 422), (b"x" * 4097, 413)):
+                    code, _, _ = await self.request("POST", path, raw=raw)
+                    self.assertEqual(code, expected)
+                code, _, _ = await self.request("POST", path, raw=b"{}", extra_headers=((b"content-length", b"9999"),))
+                self.assertEqual(code, 413)
+                code, _, _ = await self.request("POST", path, {"login_ticket": "test", "method": "totp", "code": "000001", "extra": 1})
+                self.assertEqual(code, 422)
+                self.assertEqual(limit.await_count, 4)
+                service.return_value.complete.assert_not_awaited()
+                limit.side_effect = HTTPException(429, "Too many requests", headers={"Retry-After": "30"})
+                code, headers, _ = await self.request("POST", path, raw=b"{")
+                self.assertEqual(code, 429)
+                self.assertEqual(dict(headers)[b"retry-after"], b"30")
+                limit.side_effect = None
+                code, _, _ = await self.request("POST", path, {"login_ticket": "test", "method": "totp", "code": "000001"})
+                self.assertEqual(code, 200)
+                self.assertTrue(service.return_value.complete.await_args.kwargs["prelimited"])
+                self.assertEqual(limit.await_count, 6)
+
+    async def test_last_backup_response_has_only_scoped_setup_proof(self):
+        from app.schemas.totp import TotpRecoveryChallenge
+        answer = TotpRecoveryChallenge(setup_ticket="pending", purpose="recovery", expires_in=600,
+                                       seed="synthetic", backup_codes=["dummy"])
+        for prefix in ("", "/api/v1"):
+            with (
+                patch("app.core.totp_exchange_route.get_redis"),
+                patch("app.core.totp_exchange_route.rate_limit", new_callable=AsyncMock) as limiter,
+                patch("app.routers.auth.get_redis"),
+                patch("app.routers.auth.TotpLoginService") as service,
+                patch("app.routers.auth.TotpManagementService") as management,
+            ):
+                service.return_value.complete = AsyncMock(return_value=answer)
+                management.return_value.confirm = AsyncMock()
+                status, headers, body = await self.request("POST", prefix + "/auth/login/totp", {
+                    "login_ticket": "test", "method": "backup", "code": "dummy",
+                })
+                self.assertEqual(status, 202)
+                self.assertNotIn(b"set-cookie", dict(headers))
+                self.assertEqual(dict(headers)[b"cache-control"], b"private, no-store")
+                self.assertEqual(json.loads(body), answer.model_dump())
+                self.assertNotIn("access_token", json.loads(body))
+                status, headers, _ = await self.request("POST", prefix + "/auth/totp/recovery/confirm", {
+                    "setup_ticket": "pending", "acknowledged": True, "action": "disable",
+                })
+                self.assertEqual(status, 204)
+                self.assertNotIn(b"set-cookie", dict(headers))
+                self.assertTrue(management.return_value.confirm.await_args.kwargs["prelimited"])
+                self.assertEqual(limiter.await_count, 2)
 
     async def test_private_media_is_not_served_without_bearer(self):
         for prefix in ("", "/api/v1"):

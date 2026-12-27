@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, WebSocket
 
 from app.core.redis_client import get_redis
 from app.core.database import AsyncSessionLocal
+from app.core.jwt import valid_factor_epoch
 from app.repositories.user_repo import UserRepository
 from app.schemas.ws import server_event_schema
 from app.services.token_service import session_active
@@ -35,13 +36,25 @@ async def websocket_endpoint(
         await ws.close(code=1008)
         return
 
-    uid, ws.state.sid = user_id_str.split(":", 1)
+    parts = user_id_str.split(":")
+    if len(parts) not in (2, 3):
+        await ws.close(code=1008)
+        return
+    uid, ws.state.sid = parts[:2]
+    raw_epoch = parts[2] if len(parts) == 3 else "0"
+    if (not re.fullmatch(r"[1-9][0-9]{0,9}", uid) or int(uid) > 2147483647
+            or not ws.state.sid or len(ws.state.sid) > 128
+            or not re.fullmatch(r"0|[1-9][0-9]{0,18}", raw_epoch)
+            or not valid_factor_epoch(int(raw_epoch))):
+        await ws.close(code=1008)
+        return
+    ws.state.factor_epoch = int(raw_epoch)
     if not await session_active(redis, int(uid), ws.state.sid):
         await ws.close(code=1008)
         return
     async with AsyncSessionLocal() as db:
         user = await UserRepository(db).get_by_id(int(uid))
-        if user is None or not user.is_active or user.is_bot:
+        if user is None or not user.is_active or user.is_bot or user.factor_session_epoch != ws.state.factor_epoch:
             await ws.close(code=1008)
             return
     session = WsSession(int(uid), ws, redis)

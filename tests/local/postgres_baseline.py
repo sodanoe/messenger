@@ -294,10 +294,10 @@ async def seed(engine, config, users):
         aux = []
         for i in range(24):
             aux.append(await conn.scalar(text("""
-                INSERT INTO users(username,password_hash) VALUES (:name,:pw) RETURNING id
+                INSERT INTO users(username,password_hash_mfa) VALUES (:name,:pw) RETURNING id
             """), {"name": f"pg48_aux_{i}", "pw": secrets.token_hex(32)}))
         bot = await conn.scalar(text("""
-            INSERT INTO users(username,password_hash,is_bot)
+            INSERT INTO users(username,password_hash_mfa,is_bot_mfa)
             VALUES ('pg48_fixture_bot',:pw,true) RETURNING id
         """), {"pw": secrets.token_hex(32)})
         chat_ids = []

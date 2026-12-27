@@ -1,9 +1,10 @@
 import { tr } from '../../i18n';
 import brand from '../../branding.json';
-import { draftStorage } from '../../utils/draftStorage';
 import BuildVersion from '../../components/BuildVersion';
 import ForgotPasswordForm from './ForgotPasswordForm';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { loginResult, captureLoginAttempt, loginAttemptCurrent, acceptLogin, cancelLoginResult, withCredentialCommit } from '../../services/totp';
+import TotpLogin from './TotpLogin';
 import { login, register } from '../../services/auth';
 import useAppStore from '../../store/useAppStore';
 import { useNotificationPermission } from '../../hooks/useNotifications';
@@ -14,68 +15,109 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [ticket,setTicket]=useState(null);
+  const [lUser,setLUser]=useState('');
+  const [lPass,setLPass]=useState('');
+  const request=useRef(null);
+  const live=useRef(true);
+  const committing=useRef(false);
+  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
+  const current=c=>live.current&&request.current===c&&loginAttemptCurrent(c.attempt);
+  // Observe storage changes even when this tab's store token is null.
+  useEffect(()=>{
+    const invalidate=()=>{
+      if(committing.current)return;
+      if(ticket&&!loginAttemptCurrent(ticket.attempt)){
+        cancelLoginResult({status:202,data:ticket.data});
+        setTicket(null);setLPass('');setError(tr('Сессия изменилась'));
+      }
+      if(request.current&&!loginAttemptCurrent(request.current.attempt)){
+        request.current=null;setLoading(false);setLPass('');setError(tr('Сессия изменилась'));
+      }
+    };
+    return useAppStore.subscribe(invalidate);
+  },[ticket]);
 
-  const [lUser, setLUser] = useState('');
-  const [lPass, setLPass] = useState('');
+
+
 
   const [rUser, setRUser] = useState('');
   const [rPass, setRPass] = useState('');
   const [rInvite, setRInvite] = useState('');
 
-  const { setToken } = useAppStore.getState();
   const { requestPermission } = useNotificationPermission();
 
-  async function onAuthSuccess(accessToken) {
-    // Explicit login starts a fresh local session, unlike a page reload or
-    // access-token refresh. Block any queued drafts from the old session.
-    draftStorage.purgeStored();
-    setToken(accessToken);
-    requestPermission();
-    // Чаты загрузит Sidebar сам после монтирования
+  async function onAuthSuccess(response,attempt) {
+    committing.current=true;
+    try {if(acceptLogin(attempt,response)){requestPermission();return true;}}
+    finally {committing.current=false;}
+    await cancelLoginResult(response);return false;
   }
 
   async function doLogin() {
     if (!lUser || !lPass) return setError(tr("Заполни все поля"));
+    if(request.current)return;
+    const c=new AbortController();c.attempt=captureLoginAttempt();
+    if(!loginAttemptCurrent(c.attempt)){setError(tr('Сессия изменилась'));return;}
+    request.current=c;
     setError('');
     setLoading(true);
     try {
-      const r = await login(lUser, lPass);
-      await onAuthSuccess(r.access_token);
+      const password=lPass;setLPass('');
+      await withCredentialCommit(c.attempt,async()=>{
+      const r = await login(lUser,password,AbortSignal.timeout(20000));
+      if(!current(c)){await cancelLoginResult(r);return;}
+      if(loginResult(r)==='challenge')setTicket({data:r.data,attempt:c.attempt});
+      else if(loginResult(r)==='session')await onAuthSuccess(r,c.attempt);
+      else {await cancelLoginResult(r);if(current(c))setError(tr('Неожиданный ответ сервера. Начните вход заново.'));}
+      });
     } catch (e) {
-      setError(e.message);
+      if(current(c))setError(tr(e.message==='Invalid credentials'?'Неверный логин или пароль':e.status===429?'Слишком много попыток. Повторите позже.':e.status===409?'В другой вкладке выполняется вход. Повторите позже.':'Не удалось выполнить вход. Попробуйте позже.'));
     } finally {
-      setLoading(false);
+      if(request.current===c){request.current=null;if(live.current)setLoading(false);}
     }
   }
 
   async function doRegister() {
     if (!rUser || !rPass || !rInvite) return setError(tr("Заполни все поля"));
+    if(request.current)return;
+    const c=new AbortController();c.attempt=captureLoginAttempt();
+    if(!loginAttemptCurrent(c.attempt)){setError(tr('Сессия изменилась'));return;}
+    request.current=c;
     setError('');
     setLoading(true);
     try {
-      const r = await register(rUser, rPass, rInvite);
-      await onAuthSuccess(r.access_token);
+      await withCredentialCommit(c.attempt,async()=>{
+      const r = await register(rUser,rPass,rInvite,AbortSignal.timeout(20000));
+      if(!current(c)){await cancelLoginResult(r);return;}
+      if(loginResult(r)==='session')await onAuthSuccess(r,c.attempt);
+      else {await cancelLoginResult(r);if(current(c))setError(tr('Неожиданный ответ сервера. Начните вход заново.'));}
+      });
     } catch (e) {
-      setError(e.message);
+      if(current(c))setError(e.message);
     } finally {
-      setLoading(false);
+      if(request.current===c){request.current=null;if(live.current)setLoading(false);}
     }
   }
 
+  if(ticket)return <main className={styles.screen}><div className={styles.logo}>{brand.wordmark}</div>
+    <TotpLogin ticket={ticket.data} attempt={ticket.attempt} onSuccess={onAuthSuccess} onRestart={message=>{setTicket(null);setError('');setNotice(message);}}/>
+    <BuildVersion/>
+  </main>;
   return (
-    <div className={styles.screen}>
+    <main className={styles.screen}>
       <div className={styles.logo}>{brand.wordmark}</div>
 
       {tab !== 'reset' && <div className={styles.tabs}>
         <button
           className={`${styles.tab} ${tab === 'login' ? styles.active : ''}`}
-          onClick={() => { setTab('login'); setError(''); setNotice(''); }}
+          disabled={loading} onClick={() => { setTab('login'); setError(''); setNotice(''); }}
         >
           {tr("Вход")}
         </button>
         <button
           className={`${styles.tab} ${tab === 'register' ? styles.active : ''}`}
-          onClick={() => { setTab('register'); setError(''); setNotice(''); }}
+          disabled={loading} onClick={() => { setTab('register'); setError(''); setNotice(''); }}
         >
           {tr("Регистрация")}
         </button>
@@ -154,6 +196,6 @@ export default function LoginPage() {
 
       {error && <div className={styles.error}>{error}</div>}
       <BuildVersion />
-    </div>
+    </main>
   );
 }

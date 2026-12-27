@@ -20,8 +20,8 @@
   {
     "ru": "docs/DEPLOYMENT.md",
     "en": "docs/en/DEPLOYMENT.md",
-    "ru_sha256": "1a380c048e4886ec04f62985a19031efb88d356cbf4f332fd3443e8ae79b0a7b",
-    "en_sha256": "9ab43da072fb46c80a64b5fae86a5d94efd3035a9d97b67b10147484fd09a9ee"
+    "ru_sha256": "a3c083395818940a3954e397c860367874c599846d9eec4760417d15d2c408ee",
+    "en_sha256": "5d42194bdb2489156abfd8ffe590972524983a26ac2ccaafe52192c692bf3635"
   },
   {
     "ru": "docs/OPERATIONS.md",
@@ -32,14 +32,14 @@
   {
     "ru": "docs/DATA_MODEL.md",
     "en": "docs/en/DATA_MODEL.md",
-    "ru_sha256": "94ac44b95c97a1fd7fa1415cb79d19ab61098c4e54109e24fc8a4f649554a7fc",
-    "en_sha256": "3a2b5e64e219f3945ab025b24016b516f071a39b97bf2480c473ae888715093a"
+    "ru_sha256": "40c0b41003b71efc4117163d3ab901304b1f6c0eab91cf1d3d822bfb082fd3d0",
+    "en_sha256": "c79633a7e1a074390504be5397b15d254a88c8f2976a99920a8ab1e254086465"
   },
   {
     "ru": "docs/DEVELOPMENT.md",
     "en": "docs/en/DEVELOPMENT.md",
-    "ru_sha256": "a5dd82db725597364825e0d663115ea8bc72931e87dc3416b9f25ce180e4b170",
-    "en_sha256": "4958ec97a2a17942eba1d0b3245cdcb7e36626276d364b7c430e0dfc34a417c5"
+    "ru_sha256": "b3b3121b94da65560029250acc56e64f23e9e049ac2fc5ec747b9982812abaa7",
+    "en_sha256": "ab3727a7f941d5af997f35329b051719955356b6b637280d5646f06921ba1c21"
   },
   {
     "ru": "docs/TESTING.md",
@@ -50,8 +50,8 @@
   {
     "ru": "docs/API.md",
     "en": "docs/en/API.md",
-    "ru_sha256": "209e26b0d064af97fad210fd4ab2f6b2f69048fe1d09b9c0ae7aaca6fb70ceb5",
-    "en_sha256": "6f7ef88a79dbf0d28b4d6fc68b3830aa736f38e380061b4fa39fe646e4b752e0"
+    "ru_sha256": "403a280f365767052dd3a1c0e2f55bb686f46540eb2c08c55f3d6fb92d9c6525",
+    "en_sha256": "14b81b1c9de1d41f3bd230befcade47931f4d0c5696c5139a74370de9924c59d"
   },
   {
     "ru": "docs/ROADMAP.md",
@@ -88,5 +88,11 @@
     "en": "docs/en/REALTIME_RECOVERY.md",
     "ru_sha256": "aaa57913f6cb1f2902ed2a733551d61dae15c8963c41fbac492b195fe7a6bbfb",
     "en_sha256": "c7c2e1e015e6afe4e512226c7f4079c723243923debba38718d9199e95d05412"
+  },
+  {
+    "ru": "docs/TOTP_BACKEND.md",
+    "en": "docs/en/TOTP_BACKEND.md",
+    "ru_sha256": "985429b57aadbe03f1f64b412ebf7731c87abb8327d44a5a6939cd809e21d529",
+    "en_sha256": "447b09bf6bc8640851efafb0d4eb4362d2ea71768b3e274d71c4bb10ea3ca08f"
   }
 ]

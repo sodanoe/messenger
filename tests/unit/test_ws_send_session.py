@@ -21,12 +21,14 @@ def test_egress_rechecks_every_queued_event_and_preserves_sibling(monkeypatch):
         redis = object()
         monkeypatch.setattr(redis_client, "get_redis", lambda: redis)
 
-        async def active(client, uid, sid):
-            assert client is redis and uid == 17
-            calls.append(sid)
-            return sid in allowed
+        async def active(client, pairs):
+            assert client is redis
+            assert all(uid == 17 for uid, _ in pairs)
+            calls.extend(sid for _, sid in pairs)
+            return {(uid, sid) for uid, sid in pairs if sid in allowed}
 
-        monkeypatch.setattr(token_service, "session_active", active)
+        monkeypatch.setattr(token_service, "active_egress_sessions", active)
+        monkeypatch.setattr(token_service, "active_factor_epochs", AsyncMock(side_effect=lambda ids: {uid: 0 for uid in ids}))
         first_started, release = asyncio.Event(), asyncio.Event()
         first_messages, sibling_messages = [], []
 
@@ -92,7 +94,7 @@ def test_egress_fails_closed_on_missing_sid_error_and_timeout(monkeypatch):
                     await asyncio.sleep(10)
                 raise AssertionError("missing sid must not query Redis")
             check = AsyncMock(side_effect=active)
-            monkeypatch.setattr(token_service, "session_active", check)
+            monkeypatch.setattr(token_service, "active_egress_sessions", check)
             ws = SimpleNamespace(state=SimpleNamespace(sid=sid),
                                  client_state=WebSocketState.CONNECTED,
                                  accept=AsyncMock(), send_json=AsyncMock(), close=AsyncMock())
@@ -104,6 +106,7 @@ def test_egress_fails_closed_on_missing_sid_error_and_timeout(monkeypatch):
             ws.close.assert_awaited_once()
             assert not await manager.has_connection(17)
             assert check.await_count == (0 if sid is None else 1)
+        await manager.close_factor_gate()
 
     asyncio.run(exercise())
 
@@ -123,27 +126,28 @@ def test_egress_concurrency_cap_does_not_hold_manager_lock(monkeypatch):
         gate, entered = asyncio.Event(), asyncio.Event()
         active, peak = 0, 0
 
-        async def check(redis, uid, sid):
+        async def check(redis, pairs):
             nonlocal active, peak
-            active += 1
+            active += len(pairs)
             peak = max(peak, active)
             if active == 4:
                 entered.set()
             try:
                 await gate.wait()
-                return True
+                return set(pairs)
             finally:
-                active -= 1
+                active -= len(pairs)
 
-        monkeypatch.setattr(token_service, "session_active", check)
+        monkeypatch.setattr(token_service, "active_egress_sessions", check)
+        monkeypatch.setattr(token_service, "active_factor_epochs", AsyncMock(side_effect=lambda ids: {uid: 0 for uid in ids}))
         sockets = [SimpleNamespace(state=SimpleNamespace(sid=str(uid)),
                                   client_state=WebSocketState.CONNECTED,
                                   accept=AsyncMock(), send_json=AsyncMock(), close=AsyncMock())
-                   for uid in range(20)]
+                   for uid in range(1,21)]
         try:
-            for uid, ws in enumerate(sockets):
+            for uid, ws in enumerate(sockets,1):
                 await manager.connect(uid, ws)
-            await manager.send_to_many(list(range(20)), {"type": "resync_required"})
+            await manager.send_to_many(list(range(1,21)), {"type": "resync_required"})
             await asyncio.wait_for(entered.wait(), 1)
             assert peak == 4
             assert await asyncio.wait_for(manager.has_connection(19), .1)
@@ -156,7 +160,7 @@ def test_egress_concurrency_cap_does_not_hold_manager_lock(monkeypatch):
                 ws.close.assert_not_awaited()
         finally:
             gate.set()
-            for uid, ws in enumerate(sockets):
+            for uid, ws in enumerate(sockets,1):
                 await manager.disconnect(uid, ws)
 
     asyncio.run(exercise())

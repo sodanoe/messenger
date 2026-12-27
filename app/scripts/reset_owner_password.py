@@ -27,6 +27,7 @@ async def reset_owner(db, redis, password: str) -> None:
     if user is None or user.is_bot or not user.is_active:
         raise RuntimeError("Основной администратор не найден или отключён")
     user.password_hash = await asyncio.to_thread(_hash_password, password)
+    user.auth_epoch += 1
     user.recovery_used_at = datetime.now(timezone.utc)
     await PasswordRecoveryStore(redis).invalidate(user.id)
     await db.flush()

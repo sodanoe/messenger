@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, SmallInteger, String, false, func, true
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, SmallInteger, String, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -18,10 +18,16 @@ class User(Base):
     username: Mapped[str] = mapped_column(
         String(64), unique=True, nullable=False, index=True
     )
-    password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
+    password_hash: Mapped[str] = mapped_column("password_hash_mfa", String(256), nullable=False)
     last_seen: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    # Invalidates password-verified login challenges across durable auth changes.
+    # Durable revocation floor for MFA factor changes, independent of login challenge epoch.
+    factor_session_epoch: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+
+    auth_epoch: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
 
     # Real connection activity, separate from the legacy profile-update last_seen.
     last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -42,8 +48,10 @@ class User(Base):
     deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The configured primary administrator is always protected separately.
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
-    is_bot: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    is_bot: Mapped[bool] = mapped_column("is_bot_mfa", Boolean, nullable=False, default=False, server_default=false())
     __table_args__ = (
+        CheckConstraint("auth_epoch >= 0", name="ck_user_auth_epoch"),
+        CheckConstraint("factor_session_epoch >= 0", name="ck_user_factor_session_epoch"),
         CheckConstraint(
             "(dnd_schedule_start IS NULL AND dnd_schedule_end IS NULL AND dnd_schedule_timezone IS NULL) OR "
             "(dnd_schedule_start IS NOT NULL AND dnd_schedule_end IS NOT NULL AND dnd_schedule_timezone IS NOT NULL "
@@ -51,7 +59,7 @@ class User(Base):
             "AND dnd_schedule_start <> dnd_schedule_end AND length(dnd_schedule_timezone) > 0)",
             name="ck_user_dnd_schedule",
         ),
-        CheckConstraint("NOT is_bot OR NOT is_admin", name="ck_bot_not_admin"),
+        CheckConstraint("NOT is_bot_mfa OR NOT is_admin", name="ck_bot_not_admin"),
         CheckConstraint("notification_level IN ('all', 'mentions', 'off')", name="ck_user_notification_level"),
         CheckConstraint("(is_active AND deactivated_at IS NULL) OR (NOT is_active AND deactivated_at IS NOT NULL)", name="ck_user_activation_state"),
         CheckConstraint("NOT is_admin OR is_active", name="ck_delegated_admin_active"),

@@ -100,6 +100,8 @@ class MediaMaintenanceExecuteRequest(BaseModel):
     ticket: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", min_length=43, max_length=43)
     confirm: Literal[True]
     password: str = Field(min_length=1, max_length=72)
+    mfa_method: Literal["totp", "backup"] | None = None
+    mfa_code: str | None = Field(default=None, max_length=128, repr=False)
 
 
 class MediaMaintenanceExecuteResponse(ApiResponse):

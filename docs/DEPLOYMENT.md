@@ -308,3 +308,8 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 - Нет CORS: frontend и API должны быть на одном origin.
 - Медиа — один локальный том; для нескольких хостов нужна общая ФС или S3.
 - `frontend/.env.production` по умолчанию пуст: клиент использует origin страницы. `VITE_API_URL` позволяет указать адрес API, но сам по себе не настраивает cross-origin доступ.
+
+
+### TOTP backend (до релиза)
+
+См. [TOTP_BACKEND](TOTP_BACKEND.md) для обязательной остановки старых workers, guard миграции/rollback/restore и operator recovery. Enrollment по умолчанию выключен; не включать до полного gate и клиента.

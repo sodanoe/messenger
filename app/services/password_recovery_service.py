@@ -19,6 +19,7 @@ from app.services.admin_audit import audit
 from app.services.auth_service import _hash_password, _verify_password
 from app.services.password_recovery_store import PasswordRecoveryStore, RECOVERY_TTL, recovery_digest, password_fingerprint
 from app.services.token_service import revoke_all, session_active
+from app.services.totp_management_service import require_fresh_factor
 from app.ws.pubsub import publish
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,8 @@ class PasswordRecoveryService:
             raise HTTPException(403, "Personal recovery is not available for this account")
         return await RecoveryCodeRepository(self.db).status(user.id, datetime.now(timezone.utc))
 
-    async def manage_personal(self, user_id: int, sid: str, password: str, *, generate: bool) -> dict:
+    async def manage_personal(self, user_id: int, sid: str, password: str, *, generate: bool,
+                              method: str | None = None, code: str | None = None, ip: str = "unknown", factor_epoch: int = 0) -> dict:
         try:
             await rate_limit(self.redis, f"password-reset:personal:manage:{user_id}", 5, seconds=RECOVERY_TTL)
             user = (await self.lock_users(user_id)).get(user_id)
@@ -70,8 +72,9 @@ class PasswordRecoveryService:
                 raise HTTPException(403, "Personal recovery is not available for this account")
             if not await asyncio.to_thread(_verify_password, password, user.password_hash):
                 raise HTTPException(400, "Incorrect current password")
-            if not await session_active(self.redis, user_id, sid):
+            if user.factor_session_epoch != factor_epoch or not await session_active(self.redis, user_id, sid):
                 raise HTTPException(401, "Invalid token")
+            await require_fresh_factor(self.db, self.redis, user, method, code, ip)
             repo = RecoveryCodeRepository(self.db)
             if generate:
                 codes = [PERSONAL_PREFIX + secrets.token_urlsafe(32) for _ in range(PERSONAL_COUNT)]
@@ -81,6 +84,8 @@ class PasswordRecoveryService:
             else:
                 await repo.clear(user_id)
                 result = {"count": 0, "expires_at": None}
+            if not await session_active(self.redis, user_id, sid):
+                raise HTTPException(401, "Invalid token")
             await self.db.commit()
             return result
         except RedisError:
@@ -98,6 +103,7 @@ class PasswordRecoveryService:
         if not await repo.contains(target_id, recovery_digest(code), datetime.now(timezone.utc)):
             raise HTTPException(400, INVALID_CODE)
         target.password_hash = hashed
+        target.auth_epoch += 1
         target.recovery_used_at = datetime.now(timezone.utc)
         await repo.clear(target_id)
         await self.store.invalidate(target_id)
@@ -107,7 +113,8 @@ class PasswordRecoveryService:
         await self.db.commit()
         logger.info("Personal password recovery redeemed target_id=%d", target_id)
 
-    async def issue(self, issuer_id: int, issuer_sid: str, target_id: int, admin_password: str) -> dict:
+    async def issue(self, issuer_id: int, issuer_sid: str, target_id: int, admin_password: str, *,
+                    method: str | None = None, code: str | None = None, ip: str = "unknown", factor_epoch: int = 0) -> dict:
         if issuer_id == target_id:
             raise HTTPException(403, "Recovery is not available for administrators")
         try:
@@ -122,13 +129,19 @@ class PasswordRecoveryService:
                 raise HTTPException(403, "Recovery is not available for this account")
             if not await asyncio.to_thread(_verify_password, admin_password, issuer.password_hash):
                 raise HTTPException(400, "Incorrect administrator password")
-            if not await session_active(self.redis, issuer_id, issuer_sid):
+            if issuer.factor_session_epoch != factor_epoch or not await session_active(self.redis, issuer_id, issuer_sid):
                 raise HTTPException(401, "Invalid token")
+            await require_fresh_factor(self.db, self.redis, issuer, method, code, ip)
             await rate_limit(self.redis, f"password-reset:issue:target:{target_id}", 5, seconds=RECOVERY_TTL)
             target.recovery_requested_at = datetime.now(timezone.utc)
             audit(self.db, issuer_id, "user.issue_reset", target_id)
             await self.db.flush()
-            code = await self.store.issue(target_id, issuer_id, password_fingerprint(target.password_hash), password_fingerprint(issuer.password_hash))
+            code = await self.store.issue(
+                target_id, issuer_id, password_fingerprint(target.password_hash),
+                password_fingerprint(issuer.password_hash), issuer_sid=issuer_sid,
+            )
+            if code is None:
+                raise HTTPException(401, "Invalid token")
             try:
                 await self.db.commit()
             except Exception:
@@ -173,6 +186,7 @@ class PasswordRecoveryService:
                 raise HTTPException(400, INVALID_CODE)
             await RecoveryCodeRepository(self.db).clear(target_id)
             target.password_hash = hashed
+            target.auth_epoch += 1
             target.recovery_used_at = datetime.now(timezone.utc)
             await self.db.flush()
             # Inform any still-connected device that a code has been consumed
