@@ -39,3 +39,62 @@ test('pinch zoom stays browser-controlled and old browsers use layout fallback',
   assert.deepEqual(visibleViewport(win),{height:800,width:360,top:0});
   assert.equal(isTouchLayout({matchMedia:() => ({matches:true})}),true);
 });
+
+test('touch focus pairs delayed visual-only height/pan once, with bounded zero-offset fallback', () => {
+  const visual=Object.assign(new EventTarget(),{height:844,width:390,scale:1,offsetTop:0});
+  const win=Object.assign(new EventTarget(),{visualViewport:visual,innerHeight:844,innerWidth:390,matchMedia:()=>({matches:true})});
+  const frames=new Map(), timers=new Map(), props=new Map();
+  let nonce=0;
+  win.requestAnimationFrame=fn=>{frames.set(++nonce,fn);return nonce;};
+  win.cancelAnimationFrame=id=>frames.delete(id);
+  win.setTimeout=(fn,ms)=>{assert.equal(ms,64);timers.set(++nonce,fn);return nonce;};
+  win.clearTimeout=id=>timers.delete(id);
+  const flush=()=>{for(const [id,fn] of [...frames]){frames.delete(id);fn();}};
+  const expire=()=>{for(const [id,fn] of [...timers]){timers.delete(id);fn();}flush();};
+  const focus=()=>{const event=new Event('focusin');Object.defineProperty(event,'target',{value:{matches:()=>true}});win.dispatchEvent(event);};
+  const set=(height,top,event='resize')=>{Object.assign(visual,{height,offsetTop:top});visual.dispatchEvent(new Event(event));flush();};
+  const dispose=installViewport(win,{style:{setProperty:(key,value)=>props.set(key,value)}});
+  focus();set(417,0);
+  assert.equal(props.get('--app-height'),'844px');
+  assert.equal(timers.size,1);
+  set(417,380,'scroll');
+  assert.equal(props.get('--app-height'),'417px');
+  assert.equal(props.get('--app-top'),'380px');
+  assert.equal(timers.size,0);
+
+  win.dispatchEvent(new Event('focusout'));set(844,0);
+  focus();set(417,0); // genuine zero offset: same single bounded delay
+  expire();
+  assert.equal(props.get('--app-height'),'417px');
+  assert.equal(props.get('--app-top'),'0px');
+
+  win.dispatchEvent(new Event('focusout'));set(844,0);
+  focus();set(417,0);visual.offsetTop=380; // silent WebKit top correction
+  expire();
+  assert.equal(props.get('--app-top'),'380px');
+  assert.equal(props.get('--app-height'),'417px');
+
+  win.dispatchEvent(new Event('focusout'));set(844,0);
+  focus();win.innerHeight=417;set(417,0); // layout-resizing keyboard
+  assert.equal(props.get('--app-height'),'417px');
+  assert.equal(timers.size,0);
+
+  win.innerHeight=844;win.dispatchEvent(new Event('focusout'));set(844,0);
+  focus();set(417,0);assert.equal(timers.size,1);
+  win.dispatchEvent(new Event('orientationchange'));flush();
+  assert.equal(timers.size,0);
+  assert.equal(props.get('--app-height'),'417px');
+
+  win.dispatchEvent(new Event('focusout'));set(844,0);
+  focus();set(417,48); // a paired pan is immediate
+  assert.equal(props.get('--app-height'),'417px');
+  assert.equal(props.get('--app-top'),'48px');
+  assert.equal(timers.size,0);
+
+  win.dispatchEvent(new Event('focusout'));set(844,0);
+  focus();set(417,0);
+  assert.equal(timers.size,1);
+  dispose();
+  assert.equal(frames.size,0);
+  assert.equal(timers.size,0);
+});
