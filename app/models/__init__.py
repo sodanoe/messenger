@@ -23,6 +23,7 @@ from app.models.mention import MessageMention
 from app.models.thread import MessageThread, ThreadFollow
 from app.models.saved_message import SavedMessage
 from app.models.pinned_message import PinnedMessage
+from app.models.push_subscription import PushSubscription
 from app.models.recovery_code import RecoveryCode
 from app.models.totp import TotpCredential, TotpBackupCode, TotpLoginTicket, TotpPending, TotpAudit
 from app.models.user import User
@@ -40,6 +41,7 @@ __all__ = [
     "ThreadFollow",
     "SavedMessage",
     "PinnedMessage",
+    "PushSubscription",
     "MessageMention",
     "User",
     "TotpCredential",

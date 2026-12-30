@@ -57,3 +57,17 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil(openNotification(event.notification.data));
 });
+
+// Background push is a deliberately generic, versioned signal. Ignore any
+// supplied title, body, URL, sender or chat identity; only the app's own auth
+// may reveal messages after the user opens it.
+self.addEventListener('push', event => {
+  let payload;
+  try { payload = event.data?.json(); } catch { return; }
+  if (payload?.type !== 'messenger_push_v1') return;
+  event.waitUntil(self.registration.showNotification('Messenger', {
+    body: 'Новое сообщение',
+    tag: 'messenger-background',
+    renotify: false,
+  }));
+});

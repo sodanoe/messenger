@@ -30,6 +30,7 @@ from app.routers import (
     messages,
     reactions,
     rich_messages,
+    push,
     saved,
     pins,
     search,
@@ -56,6 +57,14 @@ async def _media_cleanup_loop() -> None:
                     logger.info("Media cleanup: removed %s files", deleted)
         except Exception:
             logger.exception("Media cleanup error")
+        try:
+            from app.core.database import AsyncSessionLocal
+            from app.services.push_enrollment import cleanup_expired_subscriptions
+
+            async with AsyncSessionLocal() as db:
+                await cleanup_expired_subscriptions(db)
+        except Exception:
+            logger.exception("Push enrollment cleanup error")
         await asyncio.sleep(3600)
 
 
@@ -126,4 +135,5 @@ _include_application_routes(api_v1)
 api_v1.include_router(bots.router)
 api_v1.include_router(incoming_webhooks.router)
 api_v1.include_router(rich_messages.router)
+api_v1.include_router(push.router)
 app.mount("/api/v1", api_v1, name="api-v1")

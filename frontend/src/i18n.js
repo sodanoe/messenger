@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 
 const english = {
+  "Фоновые уведомления": "Background notifications",
+  "Подключить устройство": "Connect device",
+  "Не настроены": "Not configured",
+  "Доставка в закрытое приложение пока не настроена.": "Background delivery is not configured yet.",
+  "Только общий сигнал о новом сообщении, без текста и имени отправителя.": "Only a generic new-message alert; no message text or sender name.",
+  "Подписка до {}": "Subscription until {}",
+  "Не удалось изменить фоновые уведомления.": "Could not update background notifications.",
   "GIF слишком большой: максимум 500 кадров и 50 млн пикселей во всех кадрах. Уменьшите размер или число кадров.": "GIF animation is too large: maximum 500 frames and 50 million total decoded pixels. Reduce dimensions or frames.",
   "Размер текста": "Text size",
   "По умолчанию": "Default",

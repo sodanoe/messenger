@@ -20,6 +20,23 @@ class Settings(BaseSettings):
     TOTP_ENROLLMENT_ENABLED: bool = False
     # Gates rich writes only; authorized reads never depend on this switch.
     RICH_V1_WRITE_ENABLED: bool = False
+    # Enrollment candidate only; actual provider delivery is not wired.
+    WEB_PUSH_ENROLLMENT_ENABLED: bool = False
+    WEB_PUSH_PUBLIC_KEY: str = ""
+    WEB_PUSH_PROVIDER_HOSTS: str = ""
+
+    @field_validator("WEB_PUSH_PUBLIC_KEY")
+    @classmethod
+    def valid_push_key(cls, value: str) -> str:
+        from app.core.push_enrollment import validate_public_key
+        return validate_public_key(value) if value else ""
+
+    @field_validator("WEB_PUSH_PROVIDER_HOSTS")
+    @classmethod
+    def valid_push_hosts(cls, value: str) -> str:
+        from app.core.push_enrollment import allowed_providers
+        return ",".join(sorted(allowed_providers(value)))
+
     # Opt-in aggregate per-worker QA telemetry (no account, SID or payload data).
     WS_FACTOR_GATE_TELEMETRY: bool = False
 

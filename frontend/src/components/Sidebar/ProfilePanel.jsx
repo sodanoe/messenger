@@ -2,6 +2,7 @@ import { tr, useLanguage, setLanguage } from '../../i18n';
 import { ACCENTS, FONT_SIZES, fontSize } from '../../utils/appearance';
 import TemporaryDndSettings from './TemporaryDndSettings';
 import ScheduledDndSettings from './ScheduledDndSettings';
+import BackgroundPushSettings from './BackgroundPushSettings';
 import { lazy, Suspense, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { notificationLevel } from '../../utils/notificationPreferences';
 import { setAccountNotifications } from '../../services/notificationPreferences';
@@ -437,6 +438,7 @@ export default function ProfilePanel({ screen, setScreen, onBack, theme, setThem
                     : <span className={styles.permissionState}>{tr(permission === 'granted' ? "Разрешены" : permission === 'denied' ? "Запрещены браузером" : "Недоступны")}</span>}
                 </div>
                 <div className={styles.fieldHint}>{tr(permission === 'denied' ? "Разрешение можно изменить в настройках сайта в браузере." : "Только для этого браузера, пока приложение открыто.")}</div>
+                <BackgroundPushSettings key={`${sessionVersion}:${me?.id}`}/>
               </div>
               <div className={styles.fieldGroup}>
                 <label className={styles.fieldLabel} htmlFor="settings-language">{tr("Язык")}</label>
