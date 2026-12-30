@@ -58,7 +58,7 @@ class MediaRepository:
     async def lock_chat_files(self, chat_id: int) -> list[int]:
         rows = await self.db.scalars(
             select(MediaFile.id).where(
-                select(ChatMessage.id).where(ChatMessage.chat_id == chat_id, media_reference()).exists()
+                select(ChatMessage.id).where(ChatMessage.chat_id == chat_id, media_reference()).correlate(MediaFile).exists()
             ).order_by(MediaFile.id).with_for_update()
         )
         return list(rows)
@@ -111,7 +111,7 @@ class MediaRepository:
             query = query.where(ChatMessage.id < cursor)
         page = query.order_by(ChatMessage.id.desc()).limit(limit).cte("gallery_page")
         refs = select(ChatMessage.id.label("id"), MediaFile.path, MediaFile.id.label("attachment_id"),
-                      func.coalesce(MessageAttachment.position, 0).label("position")).join(
+                      func.coalesce(MessageAttachment.position, 0).label("position")).select_from(ChatMessage).join(
             page, page.c.id == ChatMessage.id
         ).join(
             MediaFile, media_reference()

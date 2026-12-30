@@ -309,3 +309,7 @@ Recommended: disk-capacity alerts, alerts for increasing error logs, and monitor
 ### TOTP: migration and activation
 
 See [TOTP_BACKEND](TOTP_BACKEND.md) for mandatory old-worker quiescence, migration/rollback/restore guard and operator recovery. TOTP shipped in 1.2.0. New factor enrollment defaults to disabled; verify the compatible client, migration, and recovery workflow before enabling it.
+
+### Updating to 1.3.4: albums and rich images
+
+Migrations 49–51 add account font size, ordered message attachments, and channel posting policy. The legacy single attachment is preserved without rewriting old rows. Stop writes and keep a verified complete backup before updating. Migration 50 cannot be downgraded through Alembic because doing so would lose extra image references. After a migration failure, fix forward or restore the verified matching backup in a separate project. Do not start older API workers against the new schema.

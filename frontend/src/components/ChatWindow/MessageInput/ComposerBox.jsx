@@ -1,6 +1,6 @@
 import {pendingMediaItems,isPendingImage} from '../../../utils/pendingMedia';
 import {usePrivateImage} from '../../../hooks/usePrivateImage';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ATTACHMENT_ACCEPT } from '../../../services/api';
 import { tr } from '../../../i18n';
 import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
@@ -29,6 +29,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
   pendingMedia, uploading, onRemoveMedia, onChange, onSend, onFile, onDropFile,
   children, richOptions }) {
   const fileRef = useRef(null);
+  const stagedAttachments = useMemo(()=>pendingMediaItems(pendingMedia),[pendingMedia]);
   const [emojiPosition, setEmojiPosition] = useState(null);
   const mode=useRichComposerMode(inputRef,richOptions);
   const [,bumpSelection]=useState(0);
@@ -110,7 +111,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
     <form onSubmit={submit}>
       {children}
       {(pendingMedia||uploading)&&<div className={styles.mediaPreviewGroup}>
-        {pendingMediaItems(pendingMedia).map(item=><PendingPreview key={item.id} item={item}
+        {stagedAttachments.map(item=><PendingPreview key={item.id} item={item}
           disabled={disabled||attachmentDisabled||uploading} rich={mode.rich}
           onInsert={()=>inputRef.current?.insertRichImage?.(item.id)}
           onRemove={()=>{inputRef.current?.removeRichImage?.(item.id);onRemoveMedia(item.id);}}/>)}
@@ -128,7 +129,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
         <input ref={fileRef} type="file" multiple accept={ATTACHMENT_ACCEPT} hidden onChange={changeFile} disabled={disabled || attachmentDisabled} />
         <div className={styles.inputArea}>
           <MentionSuggestions composer={mention} />
-          <ComposerInput attachments={pendingMediaItems(pendingMedia)} mode={mode} inputRef={inputRef} className={styles.textarea}
+          <ComposerInput attachments={stagedAttachments} mode={mode} inputRef={inputRef} className={styles.textarea}
             ariaProps={mention.inputProps} disabled={disabled} placeholder={placeholder} value={value}
             onInput={handleChange} onRichInput={richInput} onRichSelection={richSelection} onLimit={format.onLimit} onKeyDown={handleKey} onClick={mention.update} onBlur={mention.close} />
           <FormattingToggle format={format} />

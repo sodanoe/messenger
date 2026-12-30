@@ -77,6 +77,8 @@ def test_album_acl_retention_and_gallery_sql():
             refs = session.scalars(select(MediaFile.id).where(media._live_reference())).all()
             assert sorted(refs) == [1, 2, 3, 4]
             assert await media.lock_chat_files(11) == [1, 2, 3, 4]
+            assert await media.lock_chat_files(12) == [6]
+            assert await media.lock_chat_files(999) == []
             gallery = await media.gallery(11, 2, None, 1)
             assert [(r.id, r.attachment_id) for r in gallery] == [(10, 1), (10, 3), (10, 2)]
             more = await media.gallery(11, 2, 10, 1)
