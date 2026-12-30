@@ -45,7 +45,9 @@ export default function ChatPage() {
       <div ref={workspace} style={{"--sidebar-width":width.width+"px"}} className={`${styles.app} ${currentChat ? styles.chatOpen : ''} ${showAdmin ? styles.adminOpen : ''}`}
         inert={showAdmin || undefined} aria-hidden={showAdmin || undefined}>
         <Sidebar onOpenAdmin={openAdmin} onNavigateChat={closeAdmin} />
-        {width.enabled&&<div role="separator" aria-orientation="vertical" aria-label={tr("Ширина списка чатов")} aria-valuemin={width.min} aria-valuemax={width.max} aria-valuenow={width.width} tabIndex={0} className={styles.sidebarSplitter} {...width.props}/> }
+        {width.enabled&&<div role="region" aria-label={tr("Ширина списка чатов")} className={styles.sidebarSplitterRegion}>
+          <div role="separator" aria-orientation="vertical" aria-label={tr("Ширина списка чатов")} aria-valuemin={width.min} aria-valuemax={width.max} aria-valuenow={width.width} tabIndex={0} className={styles.sidebarSplitter} {...width.props}/>
+        </div>}
         <Conversation key={version} currentChat={currentChat} onRightPanel={onRightPanel} />
       </div>
       {showAdmin && <AdminWorkspace onClose={closeAdmin} />}
