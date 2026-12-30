@@ -6,10 +6,16 @@ export const GIF_SEARCH_PAGE_SIZE = 12;
 const QUERY_LIMIT = 100;
 const RESULT_LIMIT = 48;
 const CURSOR_LIMIT = 256;
-const CONTROL = /[\u0000-\u001f\u007f]/;
+function containsControl(value) {
+  for (const character of value) {
+    const code = character.codePointAt(0);
+    if (code < 32 || (code >= 127 && code <= 159)) return true;
+  }
+  return false;
+}
 
 function safeText(value,limit) {
-  return typeof value === 'string' && value.length > 0 && value.length <= limit && !CONTROL.test(value);
+  return typeof value === 'string' && value.length > 0 && value.length <= limit && !containsControl(value);
 }
 function allowedHttpsUrl(value,origins) {
   if (!safeText(value,2048)) return null;

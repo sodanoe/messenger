@@ -41,7 +41,7 @@ test('disabled by default; explicit consent and explicit bounded query are prere
   assert.equal(calls.length,0);
   assert.equal(session.acceptDisclosure(),true);
   assert.equal(calls.length,0);
-  for(const query of [null,'',' '.repeat(5),'a'.repeat(101),'bad\u0000query']) {
+  for(const query of [null,'',' '.repeat(5),'a'.repeat(101),'bad\u0000query','bad\u0085query']) {
     assert.equal(await session.submit(query),false);
   }
   assert.equal(calls.length,0);
@@ -77,6 +77,7 @@ test('filter moderation and origins, retain plain text and original authorized U
     result('relative',{sourceUrl:'/local'}),
     result('cross',{sourceUrl:'https://preview.example.invalid/a.gif'}),
     result('title',{title:'bad\u0000title'}),
+    result('c1',{title:'bad\u0085title'}),
     result('html',{title:'<b>untrusted text</b>'}),
   ],nextCursor:'opaque'});
   assert.equal(await pending,true);
