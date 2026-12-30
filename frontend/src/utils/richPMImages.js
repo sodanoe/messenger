@@ -1,4 +1,4 @@
-import { Fragment } from 'prosemirror-model';
+import { Fragment,Slice } from 'prosemirror-model';
 import { NodeSelection,Selection } from 'prosemirror-state';
 import { canonicalizeRich } from './richContent.js';
 import { pmToRich } from './richProseMirror.js';
@@ -53,4 +53,33 @@ export function moveRichImage(state,id,direction){
   const tr=state.tr.replaceWith(from,from+adjacent.nodeSize+found.node.nodeSize,Fragment.fromArray(nodes));
   const pos=findRichImage(tr.doc,id).pos;
   return checked(tr.setSelection(NodeSelection.create(tr.doc,pos)));
+}
+
+/** PM slices are an internal clipboard transport only, never persisted or
+ * accepted as HTML. The final candidate is checked against the exact wire
+ * model, and every copied image must be in the recipient's current media. */
+export function imageClipboardSlice(state){
+  const slice=state.selection.content();
+  let hasImage=false;
+  slice.content.descendants(node=>{if(node.type.name==='image')hasImage=true;});
+  return hasImage?slice.toJSON():null;
+}
+export function pasteImageClipboardSlice(state,json,allowedId){
+  // Bound clipboard JSON independently of the final document.
+  if(!json||JSON.stringify(json).length>196608||
+    !Number.isInteger(json.openStart??0)||!Number.isInteger(json.openEnd??0)||
+    (json.openStart??0)<0||(json.openEnd??0)<0||(json.openStart??0)>3||(json.openEnd??0)>3)return null;
+  const slice=Slice.fromJSON(state.schema,json);
+  let count=0,authorized=true;
+  slice.content.descendants(node=>{
+    if(node.type.name==='image'){
+      count++;if(!allowedId(node.attrs.attachment_id))authorized=false;
+    }
+  });
+  if(!authorized||!count||count>10)return null;
+  // Validate node attrs/content before fitting; open slices may contain
+  // partial list items, which only the resulting wire document can validate.
+  const tr=state.tr.replaceSelection(slice);
+  if(tr.doc.lastChild.type.name==='image')tr.insert(tr.doc.content.size,state.schema.nodes.paragraph.create());
+  return checked(tr);
 }

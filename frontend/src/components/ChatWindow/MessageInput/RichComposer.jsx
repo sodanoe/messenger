@@ -11,7 +11,7 @@ import { wrapInList,splitListItem,liftListItem } from 'prosemirror-schema-list';
 import { createRichSchema } from '../../../utils/richPMSchema';
 import { richInputPlugin } from '../../../utils/richInputPlugin';
 import { richToPM,pmToRich } from '../../../utils/richProseMirror';
-import { insertRichImage,removeRichImage,updateRichImage,moveRichImage } from '../../../utils/richPMImages';
+import { insertRichImage,removeRichImage,updateRichImage,moveRichImage,imageClipboardSlice,pasteImageClipboardSlice } from '../../../utils/richPMImages';
 import { richMarkState,toggleRichMark,selectionLink } from '../../../utils/richPMCommands';
 import { blankRich,normalizePastedText,safeRichHref,richDraft,richImageAttachment } from '../../../utils/richContent';
 import { tr } from '../../../i18n';
@@ -229,6 +229,12 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
           if(clipboardFile(event)){event.preventDefault();return true;}
           event.preventDefault();event.stopPropagation();
           try{
+            const serialized=event.clipboardData?.getData('application/x-messenger-rich-image-slice');
+            if(serialized&&serialized.length<=196608){
+              const data=JSON.parse(serialized);
+              const success=applyImage(()=>pasteImageClipboardSlice(view.state,data,allowedId));
+              if(success)return true;
+            }
             const internal=JSON.parse(event.clipboardData?.getData('application/x-messenger-rich-image')||'null');
             if(internal&&allowedId(internal.attachment_id)){applyImage(()=>insertRichImage(view.state,internal));return true;}
           }catch{/* External data remains plain text. */}
@@ -241,6 +247,8 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
           if(!view.state.selection.empty&&event.clipboardData){
             const {from,to}=view.state.selection;
             const chosen=view.state.selection;
+            const slice=imageClipboardSlice(view.state);
+            if(slice)event.clipboardData.setData('application/x-messenger-rich-image-slice',JSON.stringify(slice));
             if(chosen instanceof NodeSelection&&chosen.node.type===schema.nodes.image){
               event.clipboardData.setData('application/x-messenger-rich-image',JSON.stringify(chosen.node.attrs));
             }
@@ -253,6 +261,8 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
           if(!adapter.disabled&&!view.composing&&!view.state.selection.empty&&event.clipboardData){
             const {from,to}=view.state.selection;
             const chosen=view.state.selection;
+            const slice=imageClipboardSlice(view.state);
+            if(slice)event.clipboardData.setData('application/x-messenger-rich-image-slice',JSON.stringify(slice));
             if(chosen instanceof NodeSelection&&chosen.node.type===schema.nodes.image){
               event.clipboardData.setData('application/x-messenger-rich-image',JSON.stringify(chosen.node.attrs));
             }

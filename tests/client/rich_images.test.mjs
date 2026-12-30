@@ -64,3 +64,16 @@ test('image-only doc is safe to remove; append leaves an editable paragraph',()=
   assert.equal(state.doc.lastChild.type.name,'paragraph');
   assert.equal(pmToRich(state.doc).doc.blocks.some(b=>b.attachment_id===43),true);
 });
+
+test('mixed rich clipboard keeps image order and styles only for staged IDs',async()=>{
+  const {imageClipboardSlice,pasteImageClipboardSlice}=await import('../../frontend/src/utils/richPMImages.js');
+  const {AllSelection}=await import(new URL('./index.js','file://'+require.resolve('prosemirror-state')).href);
+  const input=wire(paragraph('start'),image(42,{caption:'x'}),{type:'paragraph',runs:[{text:'after',marks:[{type:'bold'}]}]});
+  let source=EditorState.create({schema,doc:schema.nodeFromJSON(richToPM(input))});
+  source=source.apply(source.tr.setSelection(new AllSelection(source.doc)));
+  const slice=imageClipboardSlice(source);
+  const destination=EditorState.create({schema,doc:schema.nodeFromJSON(richToPM(wire(paragraph(''))))});
+  assert.equal(pasteImageClipboardSlice(destination,slice,()=>false),null);
+  const result=destination.apply(pasteImageClipboardSlice(destination,slice,id=>id===42));
+  assert.deepEqual(pmToRich(result.doc),canonicalizeRich(input));
+});
