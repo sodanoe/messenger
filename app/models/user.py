@@ -33,6 +33,8 @@ class User(Base):
     last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     show_last_seen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 
+    font_size: Mapped[str] = mapped_column(String(8), nullable=False, default="default", server_default="default")
+
     # Null means the backend has not received a preference yet (legacy clients).
     notification_level: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # Absolute UTC expiry; does not affect message delivery/read state.
@@ -60,6 +62,7 @@ class User(Base):
             name="ck_user_dnd_schedule",
         ),
         CheckConstraint("NOT is_bot_mfa OR NOT is_admin", name="ck_bot_not_admin"),
+        CheckConstraint("font_size IN ('default', 'smaller', 'smallest')", name="ck_user_font_size"),
         CheckConstraint("notification_level IN ('all', 'mentions', 'off')", name="ck_user_notification_level"),
         CheckConstraint("(is_active AND deactivated_at IS NULL) OR (NOT is_active AND deactivated_at IS NOT NULL)", name="ck_user_activation_state"),
         CheckConstraint("NOT is_admin OR is_active", name="ck_delegated_admin_active"),

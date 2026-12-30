@@ -27,3 +27,18 @@ test('theme and accent migrate independently and invalid values fall back',()=>{
   applyAppearance({theme:'system',accent:'matcha'},win,doc);assert.equal(dom.get('data-accent'),'matcha');assert.ok(!dom.has('data-theme'));assert.equal(vars.get('--accent'),ACCENTS.matcha.dark);assert.equal(storage.getItem('theme'),null);
   applyAppearance({theme:'light',accent:'matcha'},win,doc);assert.equal(dom.get('data-theme'),'light');assert.equal(vars.get('--accent'),ACCENTS.matcha.light);assert.equal(storage.getItem('messenger:accent'),'matcha');
 });
+
+test('font preferences are validated and reset independently of local theme',async()=>{
+  const {FONT_SIZES,fontSize,applyFontSize}=await import('../../frontend/src/utils/appearance.js');
+  const attrs=new Map(), doc={documentElement:{setAttribute:(k,v)=>attrs.set(k,v)}};
+  assert.deepEqual(Object.keys(FONT_SIZES),['default','smaller','smallest']);
+  for(const size of Object.keys(FONT_SIZES)){
+    applyFontSize(size,doc);
+    assert.equal(attrs.get('data-font-size'),size);
+  }
+  for(const invalid of [null,undefined,'bad','__proto__',42]){
+    assert.equal(fontSize(invalid),'default');
+    applyFontSize(invalid,doc);
+    assert.equal(attrs.get('data-font-size'),'default');
+  }
+});

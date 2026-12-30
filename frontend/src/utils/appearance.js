@@ -10,6 +10,11 @@ export const ACCENTS = Object.freeze({
   amber: {label:'Янтарь',dark:'#F4C66F',light:'#805000'},
   red: {label:'Красный',dark:'#F3A0A3',light:'#A52B34'},
 });
+export const FONT_SIZES = Object.freeze({default:'По умолчанию', smaller:'Меньше', smallest:'Ещё меньше'});
+export function fontSize(value) {return Object.hasOwn(FONT_SIZES,value)?value:'default';}
+export function applyFontSize(value,doc=document) {
+  doc.documentElement.setAttribute('data-font-size',fontSize(value));
+}
 export const DEFAULT_ACCENT = 'ai';
 const KEY='messenger:accent';
 const THEMES=new Set(['system','light','dark']);

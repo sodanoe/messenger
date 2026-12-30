@@ -39,6 +39,8 @@
     "GET /users/me",
     "DELETE /users/me",
     "PATCH /users/me",
+    "GET /users/me/appearance",
+    "PATCH /users/me/appearance",
     "PATCH /users/me/presence",
     "GET /users/me/notifications",
     "PATCH /users/me/notifications",

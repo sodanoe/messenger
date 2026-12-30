@@ -144,7 +144,7 @@
 @media (max-width:767px),(pointer:coarse) {
   .item { min-height: 44px; padding: 4px 8px; gap: 10px; }
   .avatar { width: 32px; height: 32px; font-size: 13px; }
-  .name { font-size: 16px; line-height: 1.25; }
+  .name { font-size: var(--font-heading); line-height: 1.25; }
   .onlineDot { width: 10px; height: 10px; }
   .unreadDot { width: 9px; height: 9px; }
   .mentionBadge { min-width: 20px; font-size: 11px; line-height: 17px; }

@@ -127,6 +127,10 @@ export async function api(path, method = 'GET', body = null, _retry = true, sign
     } catch {
       // intentional
     }
+    if (r.status === 400 && msg === 'GIF animation is too large: maximum 500 frames and 50 million total decoded pixels. Reduce dimensions or frames.') {
+      code = 'GIF_ANIMATION_LIMIT';
+      msg = tr('GIF слишком большой: максимум 500 кадров и 50 млн пикселей во всех кадрах. Уменьшите размер или число кадров.');
+    }
     if (r.status === 429 && ['Message write rate limit exceeded','Group mention sender limit exceeded','Group mention chat limit exceeded'].includes(msg)) {
       const remaining = Number(r.headers.get('Retry-After'));
       msg = Number.isFinite(remaining) && remaining > 0

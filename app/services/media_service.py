@@ -23,7 +23,7 @@ from app.repositories.media_blob_repo import MediaBlobRepository
 from app.models.media_blob import MediaBlob
 from app.core.media_types import FILE_EXTENSION
 from app.services.attachment import attachment_name, check_file_content
-from app.services.image_processing import IMAGE_EXECUTOR, process_image_sync, read_image
+from app.services.image_processing import AnimationLimitError, GIF_LIMIT_DETAIL, IMAGE_EXECUTOR, process_image_sync, read_image
 from app.services.file_cleanup import check_disk_space, commit_upload, enforce_media_quota, lock_media_storage, remove_files
 
 logger = logging.getLogger(__name__)
@@ -112,6 +112,9 @@ class MediaService:
                 max_size,
                 quality,
             )
+        except AnimationLimitError:
+            logger.warning("Image processing rejected (AnimationLimitError)")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, GIF_LIMIT_DETAIL) from None
         except Exception as e:
             logger.warning("Image processing rejected (%s)", type(e).__name__)
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid image") from None

@@ -2,7 +2,7 @@ import { tr, useLanguage } from '../../i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import brand from '../../branding.json';
 import { useSidebarBadges } from '../../hooks/useSidebarBadges';
-import { readAppearance, applyAppearance } from '../../utils/appearance';
+import { readAppearance, applyAppearance, applyFontSize } from '../../utils/appearance';
 import { isTouchLayout } from '../../utils/viewport';
 import { createGroup } from '../../services/groups';
 import ActionMenu from '../ActionMenu/ActionMenu';
@@ -165,6 +165,8 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
   },[screen]);
 
   useEffect(()=>{applyAppearance({theme,accent});},[theme,accent]);
+  useEffect(()=>{applyFontSize(me?.font_size);},[me?.font_size]);
+  useEffect(()=>()=>applyFontSize(null),[]);
 
   const openChatFromDirectory = useCallback(async (id, signal, messageTarget = null, expectedChatVersion = null) => {
     const { onlineIds, sessionVersion } = useAppStore.getState();

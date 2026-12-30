@@ -13,7 +13,7 @@ from app.models.avatar import ChatAvatar, UserAvatar
 from app.repositories.media_repo import MediaRepository
 from app.repositories.avatar_repo import ChatAvatarRepo, UserAvatarRepo
 from app.services.file_cleanup import commit_upload, enforce_media_quota, remove_files, reserve_upload
-from app.services.image_processing import IMAGE_EXECUTOR, process_image_sync, read_image
+from app.services.image_processing import AnimationLimitError, GIF_LIMIT_DETAIL, IMAGE_EXECUTOR, process_image_sync, read_image
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +115,8 @@ class AvatarService:
                 AVATAR_MAX_SIZE,
                 AVATAR_QUALITY,
             )
+        except AnimationLimitError:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, GIF_LIMIT_DETAIL) from None
         except Exception:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid image") from None
 

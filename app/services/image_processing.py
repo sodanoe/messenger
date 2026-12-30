@@ -14,6 +14,13 @@ IMAGE_EXECUTOR = ThreadPoolExecutor(max_workers=2)
 register_heif_opener()
 
 
+class AnimationLimitError(ValueError):
+    """The GIF is valid enough to decode, but exceeds animation protection."""
+
+
+GIF_LIMIT_DETAIL = "GIF animation is too large: maximum 500 frames and 50 million total decoded pixels. Reduce dimensions or frames."
+
+
 async def read_image(file: UploadFile, max_mb: int | None = None) -> tuple[bytes, str]:
     max_mb = settings.MEDIA_MAX_UPLOAD_MB if max_mb is None else max_mb
     limit = max_mb * 1024**2
@@ -44,6 +51,8 @@ def process_image_sync(
 ) -> tuple[bytes, str]:
     with Image.open(io.BytesIO(content), formats=("JPEG", "PNG", "WEBP", "GIF", "HEIF")) as img:
         if img.width * img.height > 50_000_000:
+            if img.format == "GIF":
+                raise AnimationLimitError(GIF_LIMIT_DETAIL)
             raise ValueError("Image too large")
 
         # 1. ОБРАБОТКА GIF (отдельная логика для сохранения анимации)
@@ -59,7 +68,7 @@ def process_image_sync(
                     len(frames) >= 500
                     or (len(frames) + 1) * img.width * img.height > 50_000_000
                 ):
-                    raise ValueError("Animation too large")
+                    raise AnimationLimitError(GIF_LIMIT_DETAIL)
                 curr = frame.copy()
 
                 # Ресайз кадра, если он превышает лимит

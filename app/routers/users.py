@@ -22,7 +22,7 @@ from app.schemas.text import NO_NUL_PATTERN
 from app.schemas.ids import PathId
 from app.schemas.identity import normalize_username
 from app.schemas.common import (
-    AvatarResponse, AvatarUploadResponse, BlockedUserResponse, UserDirectoryResponse, UserProfileResponse, UserSearchResponse,
+    FontSize, AvatarResponse, AvatarUploadResponse, BlockedUserResponse, UserDirectoryResponse, UserProfileResponse, UserSearchResponse,
 )
 from app.schemas.notifications import (
     DndPreferencesResponse, NotificationPreferenceRequest, NotificationPreferenceResponse,
@@ -70,6 +70,7 @@ async def get_me(
         "username": current_user.username,
         "last_seen": current_user.last_seen,
         "show_last_seen": current_user.show_last_seen,
+        "font_size": current_user.font_size,
         "notification_level": current_user.notification_level,
         "dnd_until": current_user.dnd_until,
         "dnd_schedule": user_schedule(current_user),
@@ -83,6 +84,35 @@ async def get_me(
         "can_manage_roles": is_primary_admin(current_user),
         "status": status_text or "",
     }
+
+
+class AppearancePreference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    font_size: FontSize
+
+
+@router.get("/me/appearance", response_model=AppearancePreference)
+async def get_appearance_preference(response: Response, current_user: User = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"font_size": current_user.font_size}
+
+
+@router.patch("/me/appearance", response_model=AppearancePreference)
+async def update_appearance_preference(
+    body: AppearancePreference, response: Response,
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    await rate_limit(get_redis(), f"appearance:write:{current_user.id}", 20)
+    current_user.font_size = body.font_size
+    await db.commit()
+    try:
+        await publish_to_many([current_user.id], {
+            "type": "appearance_preferences_updated", "user_id": current_user.id,
+        })
+    except RedisError:
+        logging.getLogger(__name__).exception("Appearance preference saved but live refresh failed")
+    return {"font_size": body.font_size}
 
 
 class PresencePrivacy(BaseModel):

@@ -41,6 +41,10 @@ export function receive(msg, sync, notifyUser) {
     }
     return;
   }
+  if (msg.type === 'appearance_preferences_updated') {
+    if (msg.user_id === myId) sync.reloadAppearancePreference();
+    return;
+  }
   if (msg.type === 'notification_preferences_updated') {
     if (msg.user_id === myId) sync.reloadNotificationPreferences();
     return;

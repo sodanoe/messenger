@@ -1,5 +1,5 @@
 import { tr, useLanguage, setLanguage } from '../../i18n';
-import { ACCENTS } from '../../utils/appearance';
+import { ACCENTS, FONT_SIZES, fontSize } from '../../utils/appearance';
 import TemporaryDndSettings from './TemporaryDndSettings';
 import ScheduledDndSettings from './ScheduledDndSettings';
 import { lazy, Suspense, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -136,7 +136,7 @@ export default function ProfilePanel({ screen, setScreen, onBack, theme, setThem
       setMe({...live,avatar_url:data.url,avatar_id:data.id});
       toast.success(tr("Аватар обновлён"),profileToastOptions);
     } catch (err) {
-      if(task.isCurrent())toast.error([400,415].includes(err.status)?tr("Не удалось прочитать изображение"):
+      if(task.isCurrent())toast.error(err.code==="GIF_ANIMATION_LIMIT"?err.message:[400,415].includes(err.status)?tr("Не удалось прочитать изображение"):
         err.status===413?tr("Файл слишком большой"):err.message,profileToastOptions);
     } finally {task.finish();}
   }
@@ -182,6 +182,19 @@ export default function ProfilePanel({ screen, setScreen, onBack, theme, setThem
     } catch (e) {
       if(task.isCurrent())toast.error(e.status===409?tr("Имя уже занято"):
         e.status===422?tr("Проверьте имя и статус"):tr(e.message),profileToastOptions);
+    } finally {task.finish();}
+  }
+
+  async function changeFontSize(value) {
+    const task=profileMutation.begin('appearance',identity);
+    if(!task)return;
+    try {
+      const result=await api('/users/me/appearance','PATCH',{font_size:value});
+      if(!task.isCurrent())return;
+      if(!Object.hasOwn(FONT_SIZES,result?.font_size))throw new Error(tr("Некорректный ответ сервера"));
+      setMe({...useAppStore.getState().me,font_size:result.font_size});
+    } catch (error) {
+      if(task.isCurrent())toast.error(error.message,profileToastOptions);
     } finally {task.finish();}
   }
 
@@ -395,6 +408,14 @@ export default function ProfilePanel({ screen, setScreen, onBack, theme, setThem
                   </button>)}
                 </div>
                 <span className={styles.fieldHint}>{tr('Акцент применяется сразу и не зависит от темы.')}</span>
+              </div>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel} htmlFor="settings-font-size">{tr("Размер текста")}</label>
+                <select className={styles.language} id="settings-font-size" value={fontSize(me?.font_size)}
+                  aria-busy={profileBusy==="appearance"} disabled={!me?.id || Boolean(profileBusy)} onChange={event=>changeFontSize(event.target.value)}>
+                  {Object.entries(FONT_SIZES).map(([id,label])=><option key={id} value={id}>{tr(label)}</option>)}
+                </select>
+                <span className={styles.fieldHint}>{tr("На всех устройствах аккаунта.")}</span>
               </div>
               <div className={styles.fieldGroup}>
                 <div className={styles.fieldLabel}>{tr("Уведомления")}</div>

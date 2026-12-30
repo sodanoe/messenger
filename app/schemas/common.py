@@ -32,6 +32,7 @@ class WsTicketResponse(ApiResponse):
     ticket: str
 
 
+FontSize = Literal["default", "smaller", "smallest"]
 NotificationLevel = Literal["all", "mentions", "off"]
 
 
@@ -52,6 +53,7 @@ class UserProfileResponse(ApiResponse):
     username: str
     last_seen: IsoDateTime | None
     show_last_seen: bool = True
+    font_size: FontSize = "default"
     notification_level: NotificationLevel | None = None
     dnd_until: IsoDateTime | None = None
     dnd_server_time: IsoDateTime | None = None

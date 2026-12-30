@@ -1,6 +1,7 @@
 import { api } from '../services/api';
 import { getTimeline } from '../services/messages';
 import useAppStore from '../store/useAppStore';
+import { FONT_SIZES } from '../utils/appearance';
 
 const fetchPage = path => api(path, 'GET', null, true, AbortSignal.timeout(20000));
 
@@ -10,6 +11,7 @@ export function createSync() {
   let refreshId = 0;
   let notificationId = 0;
   let dndId = 0;
+  let appearanceId = 0;
   let retryTimer;
   let delay = 2000;
 
@@ -58,6 +60,23 @@ export function createSync() {
       if (Object.hasOwn(data,'dnd_schedule') && live.dndScheduleRevision === dndScheduleRevision)
         live.setScheduledDndPreference(data);
     } catch { /* periodic sync or realtime hint will retry */ }
+  }
+
+  async function reloadAppearancePreference(retry = true) {
+    const {me,sessionVersion}=useAppStore.getState();
+    if (!me?.id || !Object.hasOwn(me,'font_size')) return;
+    const run=++appearanceId;
+    try {
+      const data=await fetchPage('/users/me/appearance');
+      const live=useAppStore.getState();
+      if (cancelled || run!==appearanceId || live.sessionVersion!==sessionVersion
+          || live.me?.id!==me.id || !Object.hasOwn(FONT_SIZES,data?.font_size)) return;
+      if (live.me.font_size!==me.font_size) {
+        if(retry)reloadAppearancePreference(false);
+        return;
+      }
+      live.setMe({...live.me,font_size:data.font_size});
+    } catch { /* reconnect or a realtime hint will retry */ }
   }
 
   async function reloadNotificationPreferences() {
@@ -142,6 +161,7 @@ export function createSync() {
     useAppStore.getState().refreshContacts();
     reloadChats();
     reloadNotificationPreferences();
+    reloadAppearancePreference();
     restoreHistory();
   }
 
@@ -150,12 +170,13 @@ export function createSync() {
     refreshId++;
     notificationId++;
     dndId++;
+    appearanceId++;
     clearTimeout(retryTimer);
     retryTimer = null;
   }
 
   return {
-    refresh, reloadChats, reloadNotificationPreferences, restoreHistory, pause,
+    refresh, reloadChats, reloadNotificationPreferences, reloadAppearancePreference, restoreHistory, pause,
     invalidateList: () => { refreshId++; },
     close() { cancelled = true; pause(); },
   };

@@ -244,3 +244,17 @@ button:focus-visible, a:focus-visible, select:focus-visible {
   --message-hover-strength: 6%;
   --message-mention-edge: var(--accent);
 }
+
+/* Private, account-wide typography; leave form input zoom safeguards intact. */
+:root[data-font-size="smaller"] {
+  --font-caption: 11px;
+  --font-body: 13px;
+  --font-heading: 15px;
+  --font-title: 18px;
+}
+:root[data-font-size="smallest"] {
+  --font-caption: 10px;
+  --font-body: 12px;
+  --font-heading: 14px;
+  --font-title: 17px;
+}

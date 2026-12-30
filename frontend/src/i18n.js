@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 
 const english = {
+  "GIF слишком большой: максимум 500 кадров и 50 млн пикселей во всех кадрах. Уменьшите размер или число кадров.": "GIF animation is too large: maximum 500 frames and 50 million total decoded pixels. Reduce dimensions or frames.",
+  "Размер текста": "Text size",
+  "По умолчанию": "Default",
+  "Меньше": "Smaller",
+  "Ещё меньше": "Smallest",
+  "На всех устройствах аккаунта.": "Across all account devices.",
   "Удалить повреждённый форматированный черновик?": "Delete the corrupted rich text draft?",
   "Форматированный текст не принят сервером. Черновик сохранён.": "The server rejected the rich text. Your draft is preserved.",
   "В форматированном сообщении не более 256 упоминаний.": "Rich text messages can contain at most 256 mentions.",
