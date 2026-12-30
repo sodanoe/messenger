@@ -9,7 +9,7 @@ const CURSOR_LIMIT = 256;
 function containsControl(value) {
   for (const character of value) {
     const code = character.codePointAt(0);
-    if (code < 32 || (code >= 127 && code <= 159)) return true;
+    if (code < 32 || (code >= 127 && code <= 159) || /\p{Cf}/u.test(character)) return true;
   }
   return false;
 }
@@ -18,7 +18,7 @@ function safeText(value,limit) {
   return typeof value === 'string' && value.length > 0 && value.length <= limit && !containsControl(value);
 }
 function allowedHttpsUrl(value,origins) {
-  if (!safeText(value,2048)) return null;
+  if (!safeText(value,2048) || value!==value.trim() || !value.startsWith('https://') || value.includes('\\')) return null;
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password || !origins.has(url.origin)) return null;
@@ -54,11 +54,12 @@ function readPage(raw,previewOrigins,sourceOrigins) {
   // An opaque continuation is never an endpoint or URL. Adapters encode it
   // as a provider parameter, not a destination.
   const cursor = raw.nextCursor == null || raw.nextCursor === '' ? null : raw.nextCursor;
-  if (cursor !== null && !safeText(cursor,CURSOR_LIMIT)) throw new Error('invalid GIF provider cursor');
+  if (cursor !== null && (!safeText(cursor,CURSOR_LIMIT) || !cursor.trim())) throw new Error('invalid GIF provider cursor');
   return {items,cursor};
 }
 
 export function createOnlineGifSearch({adapter=null,policy=null,onChange=()=>{}}={}) {
+  if (Boolean(adapter)!==Boolean(policy)) throw new TypeError('GIF adapter and policy must be configured together');
   const available=Boolean(adapter && policy);
   if (available && typeof adapter.search !== 'function') throw new TypeError('missing GIF search adapter');
   const previewOrigins=available?fixedOrigins(policy.previewOrigins):new Set();
@@ -69,7 +70,8 @@ export function createOnlineGifSearch({adapter=null,policy=null,onChange=()=>{}}
   let state=Object.freeze({status:available?'consent-required':'disabled',items:Object.freeze([]),hasMore:false,attribution});
   function publish(status,items=[],hasMore=false) {
     state=Object.freeze({status,items:Object.freeze(items),hasMore,attribution});
-    onChange(state);
+    // A view observer cannot interrupt consent/abort or transport state.
+    try { onChange(state); } catch { /* do not expose observer errors or queries */ }
   }
   function cancel() {
     operation++;
@@ -92,12 +94,16 @@ export function createOnlineGifSearch({adapter=null,policy=null,onChange=()=>{}}
     const requestCursor=append?cursor:null;
     cancel();
     const id=operation;
+    const requestQuery=query;
     const signal=(controller=new AbortController()).signal;
     publish('searching',previousItems);
+    // An observer may synchronously close/revoke or start a new search.
+    // Never invoke a transport after that invalidates this operation.
+    if (closed || !accepted || id!==operation) return false;
     try {
       // Only the explicit query, bounded page parameters and abort signal
       // reach the adapter. No Messenger tokens, cookie context or account id.
-      const raw=await adapter.search({query,cursor:requestCursor,limit:GIF_SEARCH_PAGE_SIZE,signal});
+      const raw=await adapter.search({query:requestQuery,cursor:requestCursor,limit:GIF_SEARCH_PAGE_SIZE,signal});
       if (closed || !accepted || id!==operation) return false;
       const page=readPage(raw,previewOrigins,sourceOrigins);
       const seen=new Set(previousItems.map(item=>item.id));

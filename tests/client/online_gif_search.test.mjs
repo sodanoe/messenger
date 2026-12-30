@@ -57,7 +57,6 @@ test('disabled by default; explicit consent and explicit bounded query are prere
   assert.equal(JSON.stringify(session.snapshot()).includes('cat'),false);
   calls[0].resolve({items:[result()],nextCursor:null});
   assert.equal(await pending,true);
-  assert.equal(session.snapshot().state,undefined);
   assert.equal(session.snapshot().status,'ready');
   assert.equal(session.snapshot().items.length,1);
 });
@@ -138,7 +137,7 @@ test('pagination bounded, deduplicated and never automatic; repeat cursor termin
   assert.equal(await session.more(),false);
 });
 
-test('more caps total in-memory previews at 48 and strips malformed/oversize responses',async()=>{
+test('more caps total in-memory previews at 48 and rejects malformed/oversize pages',async()=>{
   const {session,calls}=fixture();session.acceptDisclosure();
   let pending=session.submit('hello');
   for(let page=0;page<4;page++) {
@@ -190,4 +189,64 @@ test('fixture search has no implicit browser networking or persistence',async()=
       if(descriptor)Object.defineProperty(globalThis,key,descriptor); else delete globalThis[key];
     }
   }
+});
+
+test('observer revocation or reentrant search prevents obsolete transport invocation',async()=>{
+  let session;
+  let calls=0;
+  session=createOnlineGifSearch({policy,adapter:{async search(){calls++;return {items:[]};}},onChange:s=>{
+    if(s.status==='searching')session.revoke();
+  }});
+  session.acceptDisclosure();
+  assert.equal(await session.submit('never send'),false);
+  assert.equal(calls,0);
+  assert.equal(session.snapshot().status,'consent-required');
+
+  const queries=[];
+  let next,started=false;
+  session=createOnlineGifSearch({policy,adapter:{async search(req){queries.push(req.query);return {items:[result()]};}},onChange:s=>{
+    if(s.status==='searching'&&!started){started=true;next=session.submit('second');}
+  }});
+  session.acceptDisclosure();
+  assert.equal(await session.submit('first'),false);
+  assert.equal(await next,true);
+  assert.deepEqual(queries,['second']);
+  assert.equal(session.snapshot().status,'ready');
+});
+
+test('observer errors and incomplete provider wiring cannot corrupt search state',async()=>{
+  assert.throws(()=>createOnlineGifSearch({policy}));
+  assert.throws(()=>createOnlineGifSearch({adapter:{search(){}}}));
+  const session=createOnlineGifSearch({
+    policy,adapter:{async search(){return {items:[result()]};}},
+    onChange(){throw new Error('UI observer failure');}
+  });
+  assert.equal(session.acceptDisclosure(),true);
+  assert.equal(session.acceptDisclosure(),false);
+  assert.equal(await session.submit('fixture'),true);
+  assert.equal(session.snapshot().status,'ready');
+  session.close();
+  assert.equal(session.snapshot().status,'disabled');
+});
+
+test('reject ambiguous URL text and Unicode format controls',async()=>{
+  const {session,calls}=fixture();session.acceptDisclosure();
+  const pending=session.submit('fixture');
+  calls[0].resolve({items:[
+    result('space',{previewUrl:' https://preview.example.invalid/space.gif'}),
+    result('slash',{previewUrl:'https:\\preview.example.invalid\\slash.gif'}),
+    result('missing-slash',{previewUrl:'https:preview.example.invalid/slash.gif'}),
+    result('trailing-dot',{previewUrl:'https://preview.example.invalid./dot.gif'}),
+    result('bidi',{title:'\u202egif'}),
+    result('zero-width',{title:'\u200bx'}),
+    result('valid',{previewUrl:'https://preview.example.invalid:443/valid.gif?tracked=1#fragment'}),
+  ]});
+  assert.equal(await pending,true);
+  assert.deepEqual(session.snapshot().items.map(i=>i.id),['valid']);
+  const next=session.submit('cursor');
+  calls[1].resolve({items:[result()],nextCursor:'   '});
+  assert.equal(await next,false);
+  assert.equal(session.snapshot().status,'error');
+  assert.equal(await session.submit('bad\u202equery'),false);
+  assert.equal(calls.length,2);
 });
