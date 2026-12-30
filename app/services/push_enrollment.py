@@ -50,7 +50,7 @@ class PushEnrollmentService:
         ).order_by(PushSubscription.created_at).limit(MAX_DEVICES))
         return [public_record(row) for row in rows]
 
-    async def register(self, user_id: int, session_id: str, data: PushEnrollment):
+    async def register(self, user_id: int, session_id: str, data: PushEnrollment, factor_epoch: int = 0):
         if not enrollment_enabled():
             raise HTTPException(503, "Web Push enrollment is disabled")
         try:
@@ -78,6 +78,7 @@ class PushEnrollmentService:
             row = PushSubscription(id=uuid4(), user_id=user_id, endpoint_digest=digest, created_at=now)
             self.db.add(row)
         row.session_id = session_id
+        row.factor_epoch = factor_epoch
         row.expires_at = expiry
         row.subscription_cipher = encrypt_subscription(user_id, row.id, data.model_dump(mode="json"))
         try:

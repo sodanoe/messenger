@@ -33,8 +33,8 @@ async def push_status(actor: User = Depends(get_current_user), db: AsyncSession 
 async def subscribe(data: PushEnrollment, actor: User = Depends(get_current_user),
                     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme), db: AsyncSession = Depends(get_db)):
     await rate_limit(get_redis(), f"push:enroll:{actor.id}", 10)
-    _, sid, _ = decode_access_token_with_epoch(credentials.credentials)
-    return await PushEnrollmentService(db).register(actor.id, sid, data)
+    _, sid, epoch = decode_access_token_with_epoch(credentials.credentials)
+    return await PushEnrollmentService(db).register(actor.id, sid, data, epoch)
 
 
 @router.delete("/subscriptions/{subscription_id}", status_code=204)

@@ -21,8 +21,8 @@ as owner-bound encrypted data and a keyed endpoint digest. Subscription
 records expire after at most 90 days and hourly housekeeping removes expired
 records even if enrollment was disabled in the meantime.
 
-A separate pure policy and mockable single-attempt interface cover current
-authorization, session validity, recipient status, block/mute, self-message,
+A separate pure policy and bounded explicitly-invoked mock dispatch interface cover current
+authorization, session validity and durable factor epoch, recipient status, block/mute, self-message,
 thread eligibility, DND and mention preferences. Delivery is generic and the
 service worker ignores arbitrary payload body/sender/link data.
 
@@ -32,9 +32,9 @@ Before activating closed-app delivery:
    adapter; configure operator-owned credentials through the normal secret
    management process. Do not send messages until approved.
 2. Connect a bounded durable dispatcher to committed message events and
-   derive all policy inputs from fresh server-side membership, mention and
-   session state, including thread decisions. Recheck the endpoint/provider
-   policy immediately before dispatch.
+   use the mock-tested server-side eligibility query, refreshing membership,
+   mention, read and session state immediately before each external send.
+   Recheck the endpoint/provider policy immediately before dispatch.
 3. Persist bounded retry and expiration/revocation decisions, deduplicate
    event/device delivery, and prevent stale jobs after logout or revocation.
 4. Verify real notification delivery and permission UX on consenting test

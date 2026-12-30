@@ -100,7 +100,7 @@ def test_enrollment_scoped_and_encrypted(monkeypatch):
     data = enrollment()
     public = asyncio.run(service.register(17, "opaque-session", data))
     row = db.add.call_args.args[0]
-    assert row.user_id == 17 and row.session_id == "opaque-session" and row.id == public.id
+    assert row.user_id == 17 and row.session_id == "opaque-session" and row.id == public.id and row.factor_epoch == 0
     assert decrypt_subscription(17, row.id, row.subscription_cipher) == data.model_dump()
     assert set(public.model_dump()) == {"id", "created_at", "expires_at"}
     db.commit.assert_awaited_once()
@@ -162,3 +162,44 @@ def test_single_mock_delivery_attempt_is_bounded_and_generic():
     assert asyncio.run(attempt_delivery(provider, synthetic, replace(base, authorized=False), NOW, 1)) == DeliveryResult.SUPPRESSED
     provider.send.assert_not_awaited()
     assert GENERIC_PAYLOAD == b'{"type":"messenger_push_v1"}'
+
+
+def test_mock_dispatch_end_to_end_enrollment_membership_session_and_revocation(monkeypatch):
+    from app.models.chat import ChatType
+    from app.services.push_dispatch import candidate_query, dispatch_for_message
+
+    monkeypatch.setattr(settings, "WEB_PUSH_ENROLLMENT_ENABLED", True)
+    monkeypatch.setattr(settings, "WEB_PUSH_PUBLIC_KEY", public_key())
+    monkeypatch.setattr(settings, "WEB_PUSH_PROVIDER_HOSTS", "fcm.googleapis.com")
+    # Exercise actual encryption/storage service then candidate dispatch
+    # without any database/network/provider service credentials.
+    db = SimpleNamespace(execute=AsyncMock(), scalar=AsyncMock(side_effect=[None,0]),
+                         commit=AsyncMock(), rollback=AsyncMock(), add=Mock())
+    data = enrollment()
+    asyncio.run(PushEnrollmentService(db).register(17, "opaque-session", data))
+    sub = db.add.call_args.args[0]
+    sub.expires_at = NOW+timedelta(days=1)
+    sub2 = SimpleNamespace(id=uuid4(), user_id=18, session_id="revoked", expires_at=sub.expires_at)
+    def row(device, level, muted=False, mentioned=False):
+        return (
+            device, level, None, None, None, None, muted, None, None, None, ChatType.group, None, None, mentioned, False,
+        )
+    provider = SimpleNamespace(send=AsyncMock(return_value=410))
+    session = AsyncMock(side_effect=lambda uid,sid:sid=="opaque-session")
+    db.commit.reset_mock()
+    db.execute = AsyncMock(side_effect=[SimpleNamespace(all=lambda:[row(sub,"all"),row(sub2,"all")]),None])
+    result = asyncio.run(dispatch_for_message(db,provider,77,session,now=NOW))
+    assert result == {sub.id:DeliveryResult.REVOKE,sub2.id:DeliveryResult.SUPPRESSED}
+    provider.send.assert_awaited_once_with(data.model_dump(mode="json"), GENERIC_PAYLOAD)
+    db.commit.assert_awaited_once()
+    deletion = db.execute.call_args.args[0].compile().params
+    assert deletion["id_1"] == sub.id and deletion["user_id_1"] == 17 and deletion["session_id_1"] == "opaque-session" and deletion["factor_epoch_1"] == 0
+    sql = str(candidate_query(77,NOW))
+    assert "content_encrypted" not in sql and "chat_members" in sql and "user_blocks" in sql and "thread_follows" in sql
+    # Flag OFF produces no selection and no call.
+    monkeypatch.setattr(settings, "WEB_PUSH_ENROLLMENT_ENABLED", False)
+    db.execute.reset_mock()
+    provider.send.reset_mock()
+    assert asyncio.run(dispatch_for_message(db,provider,77,session,now=NOW)) == {}
+    db.execute.assert_not_awaited()
+    provider.send.assert_not_awaited()

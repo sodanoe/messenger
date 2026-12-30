@@ -16,6 +16,7 @@ def upgrade():
         sa.Column("endpoint_digest", sa.String(64), unique=True, nullable=False),
         sa.Column("subscription_cipher", sa.Text(), nullable=False),
         sa.Column("session_id", sa.String(128), nullable=False),
+        sa.Column("factor_epoch", sa.BigInteger(), nullable=False, server_default="0"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
     )

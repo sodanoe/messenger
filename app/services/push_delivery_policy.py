@@ -4,6 +4,7 @@ There is deliberately no queue, event hook, task loop or concrete network
 transport. A future adapter must derive all context from fresh server-side
 authorization state, never from a client request.
 """
+import asyncio
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -79,7 +80,7 @@ async def attempt_delivery(provider: PushProvider, subscription: dict, context: 
     if not 1 <= attempt <= MAX_ATTEMPTS:
         return DeliveryResult.DISCARDED
     try:
-        status = await provider.send(subscription, GENERIC_PAYLOAD)
+        status = await asyncio.wait_for(provider.send(subscription, GENERIC_PAYLOAD), timeout=5)
     except (TimeoutError, ConnectionError):
         status = 503
     if 200 <= status < 300:
