@@ -314,8 +314,8 @@ export default function ChatWindow({
     e.preventDefault();
     dragCounterRef.current = 0;
     setIsDragging(false);
-    const f = e.dataTransfer?.files?.[0];
-    if (f && !writeDisabled)
+    const f = Array.from(e.dataTransfer?.files || []);
+    if (f.length && !writeDisabled)
       mediaUpload.handleFile(f);
   }
 

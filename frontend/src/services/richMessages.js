@@ -1,3 +1,5 @@
+import * as richContent from '../utils/richContent';
+import {mediaWire,requestMedia,sameMediaReference} from '../utils/pendingMedia';
 import { api } from './api';
 import { RICH_FORMAT,RICH_LIMITS,canonicalizeRich,canonicalStringify } from '../utils/richContent';
 import { postWithRetry,requestId } from './sendMessage';
@@ -11,20 +13,29 @@ export async function fetchRichCapability(signal) {
   }catch{return false;}
 }
 const sameDoc=(a,b)=>canonicalStringify(a)===canonicalStringify(b);
+export function richMediaReferencesValid(doc,reference){
+  try{
+    const refs=Reflect.get(richContent,'richImageAttachmentIds')?.(doc) ?? new Set();
+    const allowed=new Set(Array.isArray(reference)?reference:reference==null?[]:[reference]);
+    return [...refs].every(id=>allowed.has(id));
+  }catch{return false;}
+}
 export function newRichRequest(input,mediaId=null,replyId=null,prior=null,threadRootId=null){
   const {doc,content}=canonicalizeRich(input);
   if(!content.trim()&&!mediaId)throw new TypeError('Empty rich-v1 message');
-  if(prior?.content_format===RICH_FORMAT&&sameDoc(prior.rich_content,doc)&&prior.media_id===mediaId&&
+  if(!richMediaReferencesValid(doc,mediaId))throw new TypeError('Missing rich image attachment');
+  if(prior?.content_format===RICH_FORMAT&&sameDoc(prior.rich_content,doc)&&sameMediaReference(requestMedia(prior),mediaId)&&
     prior.reply_to_id===replyId&&(prior.thread_root_id??null)===threadRootId)return prior;
   // Projection kept locally for previews/failed send, never transmitted.
-  return {content_format:RICH_FORMAT,rich_content:doc,content,media_id:mediaId,reply_to_id:replyId,
+  return {content_format:RICH_FORMAT,rich_content:doc,content,...mediaWire(mediaId),reply_to_id:replyId,
     client_id:requestId(),...(threadRootId==null?{}:{thread_root_id:threadRootId})};
 }
 function wire(request){
   if(request.content_format!==RICH_FORMAT)throw new TypeError('Invalid rich-v1 request');
   const {doc,content}=canonicalizeRich(request.rich_content);
-  if(!content.trim()&&!request.media_id)throw new TypeError('Empty rich-v1 message');
-  return {content_format:RICH_FORMAT,rich_content:doc,client_id:request.client_id,media_id:request.media_id??null};
+  if(!content.trim()&&!requestMedia(request))throw new TypeError('Empty rich-v1 message');
+  if(!richMediaReferencesValid(doc,requestMedia(request)))throw new TypeError('Missing rich image attachment');
+  return {content_format:RICH_FORMAT,rich_content:doc,client_id:request.client_id,...mediaWire(requestMedia(request))};
 }
 export function postRichMessage(chatId,request){
   return postWithRetry('/chats/'+chatId+'/messages/rich',{...wire(request),reply_to_id:request.reply_to_id??null,

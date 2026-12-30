@@ -1,3 +1,4 @@
+import {mediaReference,pendingMediaItems,packPendingMedia,requestMedia} from '../../../utils/pendingMedia';
 import { isFormattedMessage,quoteContent,blankRich,RICH_FORMAT } from '../../../utils/richContent';
 import { useMentionComposer } from '../../../hooks/useMentionComposer';
 import { useFormattingComposer } from '../../../hooks/useFormattingComposer';
@@ -7,7 +8,7 @@ import { useRef, useEffect } from 'react';
 import useAppStore from '../../../store/useAppStore';
 import { ensureContact } from '../../../services/contacts';
 import useRichCapability from '../../../hooks/useRichCapability';
-import { newRichRequest,postRichMessage,postRichDirectMessage,richWriteError } from '../../../services/richMessages';
+import { richMediaReferencesValid,newRichRequest,postRichMessage,postRichDirectMessage,richWriteError } from '../../../services/richMessages';
 import { newRequest, postMessage, postDirectMessage } from '../../../services/sendMessage';
 import { draftStorage } from '../../../utils/draftStorage';
 import ComposerBox from './ComposerBox';
@@ -108,7 +109,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
 
   async function sendMessage() {
     if (!currentChat || useAppStore.getState().chatVersion !== chatVersion) return;
-    if (isUploading || starting) return;
+    if (useAppStore.getState().isUploading || starting) return;
     const input=inputRef.current;
     if(!input)return;
     const rich=input.rich?input.getSnapshot():null;
@@ -118,7 +119,8 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
     if ([...content].length > 32768) return toast.error(tr("В сообщении больше 32 768 символов"));
     if (!content.trim() && !pendingMedia) return;
     const state = useAppStore.getState();
-    const request = rich?newRichRequest(rich.rich_content,pendingMedia?.id??null,replyTo?.id??null,state.retries[chatId]):newRequest(content, pendingMedia?.id, replyTo?.id, state.retries[chatId]);
+    if(rich&&!richMediaReferencesValid(rich.rich_content,mediaReference(pendingMedia)))return toast.error(tr("Удалите из текста фотографии, которых больше нет среди вложений"));
+    const request = rich?newRichRequest(rich.rich_content,mediaReference(pendingMedia),replyTo?.id??null,state.retries[chatId]):newRequest(content, mediaReference(pendingMedia), replyTo?.id, state.retries[chatId]);
     if (draft && !state.beginDirectSend(chatId, sessionVersion)) return;
     state.setRetry(chatId, null);
 
@@ -130,7 +132,8 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
       if (!isTouchLayout() || isComposerFocused(inputRef.current)) inputRef.current.focus({preventScroll:true});
     }
 
-    const sentMedia = pendingMedia ? { ...pendingMedia } : null;
+    const sentMedia = packPendingMedia(pendingMediaItems(pendingMedia).map(item=>({...item})));
+    const primaryMedia=pendingMediaItems(sentMedia)[0];
     clearReplyTo();
     removePending();
 
@@ -144,10 +147,10 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
       }
       const result = rich
         ? (draft?await postRichDirectMessage(currentChat.other_user_id,request):await postRichMessage(chatId,request))
-        : (draft?await postDirectMessage(currentChat.other_user_id, request.content, request.media_id, request.client_id)
-          : await postMessage(chatId, request.content, request.media_id, request.reply_to_id, request.client_id));
+        : (draft?await postDirectMessage(currentChat.other_user_id, request.content, requestMedia(request), request.client_id)
+          : await postMessage(chatId, request.content, requestMedia(request), request.reply_to_id, request.client_id));
       if (draft) {
-        useAppStore.getState().completeDirectDraft(currentChat, result, chatVersion, sessionVersion, sentMedia?.id ?? null);
+        useAppStore.getState().completeDirectDraft(currentChat, result, chatVersion, sessionVersion, primaryMedia?.id ?? null);
         return;
       }
 
@@ -158,14 +161,14 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
             content: result.content ?? content,
             sender_id: result.sender_id ?? me?.id,
             created_at: result.created_at || new Date().toISOString(),
-            media_url: result.media_url || sentMedia?.url || null,
+            media_url: result.media_url || primaryMedia?.url || null,
             reply_to: result.reply_to || null,
             reactions: result.reactions || [],
           });
         }
         updateChatLastMessage(
           currentChat.id,
-          sentMedia && !content ? (sentMedia.url?.endsWith(".bin") ? "📎 " + sentMedia.original_name : tr("🖼 Фотография")) : content,
+          sentMedia && !content ? (primaryMedia.url?.endsWith(".bin") ? "📎 " + primaryMedia.original_name : tr("🖼 Фотография")) : content,
           result.created_at || new Date().toISOString(),
           result.id,
           result.sender_id ?? me?.id,

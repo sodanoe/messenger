@@ -1,6 +1,6 @@
 import useRichCapability from '../../../hooks/useRichCapability';
 import { pendingRichDraft } from '../../../utils/composerInput';
-import { newRichRequest,postRichMessage,editRichMessage,richWriteError } from '../../../services/richMessages';
+import { richMediaReferencesValid,newRichRequest,postRichMessage,editRichMessage,richWriteError } from '../../../services/richMessages';
 import { isFormattedMessage,blankRich,canonicalStringify,RICH_FORMAT } from '../../../utils/richContent';
 import RichMessageContent from '../MessageItem/RichMessageContent';
 import { displayMentions } from '../../../services/mentions';
@@ -12,13 +12,13 @@ import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
 import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { differentMessageDay, messageMentionsViewer, startsSenderGroup } from '../../../utils/chatPresentation';
-import { checkUploadPolicy, uploadMedia } from '../../../services/api';
+import {uploadMediaBatch} from '../../../services/uploadMediaBatch';
+import {mediaReference,samePendingMedia,removeMediaItem} from '../../../utils/pendingMedia';
 import { getThread, listThreads, setThreadFollow, markThreadRead } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
 import { deleteMessage, editMessageContent, copyMessageLink } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
-import { usePrivateImage } from '../../../hooks/usePrivateImage';
-import DecodedMessagePhoto from '../../DecodedMessagePhoto';
+import AlbumPhotos from '../MessageItem/AlbumPhotos';
 import HistoryLoadEdge from '../../HistoryLoadEdge';
 import { useAutoHistoryEdge } from '../../../hooks/useAutoHistoryEdge';
 import { boundedScrollTop,historyAnchorTarget,historyWasClamped,visibleHistoryAnchor } from '../../../utils/visibleHistoryAnchor';
@@ -48,7 +48,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
   const chatId = useAppStore(s => s.currentChat?.id);
   const me = useAppStore(s => s.me);
   const customEmojis = useAppStore(s => s.customEmojis);
-  const image = usePrivateImage(message?.attachment ? null : message?.media_url);
+  const [lightboxUrl,setLightboxUrl]=useState(null);
   const [picker, setPicker] = useState(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState({top:0,left:0});
@@ -111,10 +111,10 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
       {showSender && <strong>{message.sender_username || tr('Неизвестный')}{message.sender_is_bot && ' · '+tr('Бот')}</strong>}
       <time title={fmtDateTime(message.created_at)}>{fmtWorkspaceTime(message.created_at)}</time></header>
     {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {(isFormattedMessage(message.reply_to)?message.reply_to.content:formatContent(message.reply_to.content, true)) || message.reply_to.attachment?.name || tr('Фото')}</div>}
-    {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={message.sender_id===me?.id} /> : message.media_url && <DecodedMessagePhoto src={image} alt={tr('Фото')} imageClassName={styles.image} placeholderClassName={styles.placeholder}/>}
+    {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={message.sender_id===me?.id} /> : <AlbumPhotos message={message} onOpen={setLightboxUrl}/>}
     {editing && canEditContent ? <InlineMessageEditor key={message.id} chatId={chatId} message={message}
       onSave={(content,original)=>onEdit(message,content,original)} onCancel={()=>setEditing(false)} /> : message.content && <div className={styles.content}>
-      {isFormattedMessage(message)?<RichMessageContent {...{message,customEmojis}} emojiClass={styles.emoji} mentionClass={styles.mention}/>:splitCodeBlocks(message.content).map((part, i) => part.type === 'code'
+      {isFormattedMessage(message)?<RichMessageContent {...{message,customEmojis}} emojiClass={styles.emoji} mentionClass={styles.mention} onOpenImage={setLightboxUrl}/>:splitCodeBlocks(message.content).map((part, i) => part.type === 'code'
         ? <CodeBlock key={i} lang={part.lang} code={part.content} />
         : <Fragment key={i}>{formatContent(part.content)}</Fragment>)}
     </div>}
@@ -136,6 +136,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
       </>}
     </footer>}
     {actionsOpen && actions.length > 0 && <ActionMenu compact={compact} position={menuPosition} title={tr("Действия с сообщением")} actions={actions} onClose={() => setActionsOpen(false)} />}
+    {lightboxUrl&&<div role="dialog" aria-modal="true" style={{position:"fixed",inset:0,zIndex:10000,background:"#000d",display:"grid",placeItems:"center"}} onClick={()=>setLightboxUrl(null)}><button type="button" aria-label={tr("Закрыть")} style={{position:"absolute",top:20,right:20}} onClick={()=>setLightboxUrl(null)}>✕</button><img src={lightboxUrl} alt={tr("Фото")} style={{maxWidth:"95vw",maxHeight:"95vh"}} onClick={event=>event.stopPropagation()}/></div>}
     {picker && !archived && <ReactionPicker position={picker} onReact={handleReact} onClose={() => setPicker(null)} />}
   </article>;
 }
@@ -202,7 +203,8 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
   const saveRich=(doc,active=true)=>useAppStore.getState().saveRichThreadDraft(draftKey,doc,sessionVersion,active);
   const activeRich=richDraft&&richDraft.active!==false;
 
-  const preview = usePrivateImage(draft.media?.url);
+  const uploadLock=useRef(false);
+  const sendLock=useRef(false);
   const saveDraft = patch => useAppStore.getState().saveThreadDraft(draftKey, patch, sessionVersion);
   const mention = useMentionComposer(chatId, draftKey, composerRef, value => saveDraft({content:value}));
   const format = useFormattingComposer({ inputRef:composerRef, disabled:busy || uploading || rootId == null,
@@ -414,18 +416,20 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
     if(activeRich&&!rich)return;
     if(rich&&!richEnabled)return toast.error(tr('Отправка форматированных сообщений пока недоступна на сервере.'));
     const content = rich?rich.content:(draft.content?.trim() || '');
-    if (writeDisabled || busy || uploading || rootId == null || (!content.trim() && !draft.media)) return;
+    if (writeDisabled || sendLock.current || uploadLock.current || busy || uploading || rootId == null || (!content.trim() && !draft.media)) return;
     if ([...content].length > 32768) return toast.error(tr('В сообщении больше 32 768 символов'));
-    const request = rich?newRichRequest(rich.rich_content,draft.media?.id??null,null,draft.retry,rootId):newRequest(content, draft.media?.id ?? null, null, draft.retry, rootId);
+    if(rich&&!richMediaReferencesValid(rich.rich_content,mediaReference(draft.media)))return toast.error(tr("Удалите из текста фотографии, которых больше нет среди вложений"));
+    const request = rich?newRichRequest(rich.rich_content,mediaReference(draft.media),null,draft.retry,rootId):newRequest(content, mediaReference(draft.media), null, draft.retry, rootId);
     saveDraft({ retry: request });
     // An unconfirmed send keeps its retry state in memory only. Do not turn
     // an in-flight reply into a duplicate after a browser restart.
     if(rich)draftStorage.writeRich(useAppStore.getState().me?.id,'thread',draftKey,null);
     else draftStorage.write(useAppStore.getState().me?.id,'thread',draftKey,'');
+    sendLock.current=true;
     setBusy(true);
     useAppStore.getState().beginComposerOperation(sessionVersion);
     try {
-      const msg = rich?await postRichMessage(chatId,request):await postMessage(chatId, content, draft.media?.id ?? null, null, request.client_id, rootId);
+      const msg = rich?await postRichMessage(chatId,request):await postMessage(chatId, content, mediaReference(draft.media), null, request.client_id, rootId);
       const state = useAppStore.getState();
       if (state.sessionVersion !== sessionVersion) return;
       const latest = state.threadDrafts[draftKey] || EMPTY_DRAFT;
@@ -433,15 +437,15 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
       // Its successfully sent attachment/retry must not leak into the next reply.
       if(rich){
         const currentRich=state.richThreadDrafts[draftKey];
-        if(currentRich?.rich_content&&canonicalStringify(currentRich.rich_content)===canonicalStringify(rich.rich_content)&&latest.media?.id===draft.media?.id){
+        if(currentRich?.rich_content&&canonicalStringify(currentRich.rich_content)===canonicalStringify(rich.rich_content)&&samePendingMedia(latest.media,draft.media)){
           state.saveRichThreadDraft(draftKey,blankRich(),sessionVersion,currentRich.active!==false);
         }
-        state.saveThreadDraft(draftKey,{retry:null,media:latest.media?.id===draft.media?.id?null:latest.media},sessionVersion);
-      }else if ((latest.content || '') === (draft.content || '') && latest.media?.id === draft.media?.id) {
+        state.saveThreadDraft(draftKey,{retry:null,media:samePendingMedia(latest.media,draft.media)?null:latest.media},sessionVersion);
+      }else if ((latest.content || '') === (draft.content || '') && samePendingMedia(latest.media,draft.media)) {
         state.clearThreadDraft(draftKey, sessionVersion);
       } else {
         state.saveThreadDraft(draftKey, {content:latest.content || '', retry:null,
-          media:latest.media?.id === draft.media?.id ? null : latest.media}, sessionVersion);
+          media:samePendingMedia(latest.media,draft.media) ? null : latest.media}, sessionVersion);
       }
       mention.close();
       state.updateChatLastMessage(chatId, msg.content || (msg.attachment ? '📎 ' + msg.attachment.name : tr('🖼 Фотография')), msg.created_at, msg.id, msg.sender_id, rootId);
@@ -452,24 +456,23 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
         draftStorage.writeRich(state.me?.id,'thread',draftKey,state.richThreadDrafts[draftKey]);
       if(mounted.current)toast.error(rich&&richWriteError(e)?tr(richWriteError(e)):e.message);
     }
-    finally { useAppStore.getState().endComposerOperation(sessionVersion); if (mounted.current) setBusy(false); }
+    finally { sendLock.current=false; useAppStore.getState().endComposerOperation(sessionVersion); if (mounted.current) setBusy(false); }
   }
 
   async function attach(file) {
-    if (writeDisabled || !file || uploading || busy) return;
+    if (writeDisabled || !file || uploadLock.current || sendLock.current || uploading || busy) return;
+    uploadLock.current=true;
     setUploading(true);
     useAppStore.getState().beginComposerOperation(sessionVersion);
+    const isCurrent=()=> {
+      const live=useAppStore.getState();
+      return mounted.current&&live.sessionVersion===sessionVersion&&live.chatVersion===chatVersion;
+    };
     try {
-      const policy = await checkUploadPolicy(file);
-      const state = useAppStore.getState();
-      if (!mounted.current || state.sessionVersion !== sessionVersion || state.chatVersion !== chatVersion) return;
-      const media = await uploadMedia(file, policy, () => {
-        const live = useAppStore.getState();
-        return mounted.current && live.sessionVersion === sessionVersion && live.chatVersion === chatVersion;
-      });
-      saveDraft({ media, retry: null });
-    } catch (e) { if (mounted.current) toast.error(e.message); }
-    finally { useAppStore.getState().endComposerOperation(sessionVersion); if (mounted.current) setUploading(false); }
+      const media=await uploadMediaBatch(file,draft.media,isCurrent);
+      if(isCurrent())saveDraft({media,retry:null});
+    } catch (e) { if(isCurrent())toast.error(e.message); }
+    finally {uploadLock.current=false;useAppStore.getState().endComposerOperation(sessionVersion);if(mounted.current)setUploading(false);}
   }
 
   async function mutate(action) {
@@ -546,8 +549,8 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
         richOptions={{draft:richDraft,enabled:richEnabled,legacyContent:draft.content||'',defer:Boolean(draft.retry&&draft.retry.content_format!==RICH_FORMAT),onChange:saveRich,onSwitch:active=>saveRich(richDraft.rich_content,active),onDiscard:()=>saveRich(null)}}
         sendDisabled={busy || uploading || (activeRich?(!richEnabled||(!richDraft.content?.trim()&&!draft.media)):(!draft.content?.trim() && !draft.media))}
         attachmentDisabled={uploading || busy} uploading={uploading}
-        pendingMedia={draft.media ? {...draft.media,previewUrl:preview} : null}
-        onRemoveMedia={()=>saveDraft({media:null,retry:null})}
+        pendingMedia={draft.media}
+        onRemoveMedia={id=>saveDraft({media:removeMediaItem(draft.media,id),retry:null})}
         onChange={content=>saveDraft({content})} onSend={send} onFile={attach} onDropFile={attach}>
         {richDraft&&draft.content&&<p role="status">{tr('Форматированный черновик и Markdown-черновик сохранены отдельно.')}</p>}
         {activeRich&&!richEnabled&&<p role="status">{tr('Отправка форматированных сообщений пока недоступна на сервере.')}</p>}

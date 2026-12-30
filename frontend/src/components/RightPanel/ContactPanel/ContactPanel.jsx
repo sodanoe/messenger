@@ -43,6 +43,8 @@ function BlockIcon() {
   );
 }
 
+const galleryItemKey=item=>`${item.id}:${item.attachment_id??""}`;
+
 function MediaViewer({ media, index, select, close }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -52,7 +54,7 @@ function MediaViewer({ media, index, select, close }) {
   }, []);
   const item = media[index];
   function move(delta) {
-    select(media[(index + delta + media.length) % media.length].id);
+    select(galleryItemKey(media[(index + delta + media.length) % media.length]));
   }
   return (
     <dialog ref={ref} className={styles.viewer} aria-label={tr("Просмотр медиа")}
@@ -83,7 +85,7 @@ export default function ContactPanel({ onClose, onMembers, focusOnOpen = false }
   const [loadingMore, setLoadingMore] = useState(false);
   const [gallery, setGallery] = useState(null);
   const media = gallery?.media || [];
-  const index = media.findIndex(item => item.id === selected);
+  const index = media.findIndex(item => galleryItemKey(item) === selected);
   const galleryVersion = useAppStore(s => s.galleryVersion);
   const [muteBusy, setMuteBusy] = useState(false);
   const blocked = currentChat?.contact_status === 'blocked';
@@ -253,8 +255,8 @@ export default function ContactPanel({ onClose, onMembers, focusOnOpen = false }
         ) : (
           <div className={styles.mediaGrid}>
             {media.map(item => (
-              <button key={item.id} className={styles.mediaCell} aria-label={tr("Открыть фото")}
-                onClick={() => select(item.id)}>
+              <button key={galleryItemKey(item)} className={styles.mediaCell} aria-label={tr("Открыть фото")}
+                onClick={() => select(galleryItemKey(item))}>
                 <PrivateImage path={item.url} alt={tr("Фото")} lazy loading="lazy" />
               </button>
             ))}

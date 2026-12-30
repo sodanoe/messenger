@@ -1,3 +1,5 @@
+import {pendingMediaItems,isPendingImage} from '../../../utils/pendingMedia';
+import {usePrivateImage} from '../../../hooks/usePrivateImage';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ATTACHMENT_ACCEPT } from '../../../services/api';
 import { tr } from '../../../i18n';
@@ -10,6 +12,15 @@ import FormattingToolbar, { FormattingToggle } from '../FormattingToolbar/Format
 import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
 import styles from './MessageInput.module.css';
+
+function PendingPreview({item,disabled,rich,onInsert,onRemove}) {
+  const image=usePrivateImage(isPendingImage(item)?item.url:null);
+  return <div className={styles.mediaPreview}>
+    {image?<img src={image} alt={item.original_name||tr('Фото')}/>:<div className={styles.filePreview}>📎 <span>{item.original_name||tr('Файл')}</span></div>}
+    <button type="button" className={styles.removeMedia} onClick={onRemove} disabled={disabled} aria-label={tr('Удалить')}>✕</button>
+    {rich&&isPendingImage(item)&&<button type="button" className={styles.insertMedia} disabled={disabled} onClick={onInsert}>{tr('В текст')}</button>}
+  </div>;
+}
 
 // Shared presentation and interaction rules. The two controllers retain their
 // own drafts, upload state, retry keys, permissions and transport.
@@ -68,25 +79,25 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
     growComposer(input);
   }
   function changeFile(event) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files||[]);
     event.target.value = '';
-    if (file && !disabled && !attachmentDisabled) onFile(file);
+    if (files.length && !disabled && !attachmentDisabled) onFile(files);
   }
   function drop(event) {
     if (!onDropFile || !event.dataTransfer?.files?.length) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!disabled && !attachmentDisabled) onDropFile(event.dataTransfer.files[0]);
+    if (!disabled && !attachmentDisabled) onDropFile(Array.from(event.dataTransfer.files));
   }
   function paste(event) {
-    if (!onDropFile) return;
-    const image = [...(event.clipboardData?.items || [])].find(item=>item.type.startsWith('image/'));
-    if (!image) return;
+    const accept=onDropFile||onFile;
+    if (!accept) return;
+    const files = Array.from(event.clipboardData?.items || []).filter(item=>item.type.startsWith('image/')).map(item=>item.getAsFile()).filter(Boolean);
+    if (!files.length) return;
     // The main chat's document-level paste handler must never take a thread attachment.
     event.preventDefault();
     event.stopPropagation();
-    const file = image.getAsFile();
-    if (file && !disabled && !attachmentDisabled) onDropFile(file);
+    if (!disabled && !attachmentDisabled) accept(files);
   }
   function submit(event) {
     event.preventDefault();
@@ -98,11 +109,12 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
   }} onDrop={drop} onPaste={paste}>
     <form onSubmit={submit}>
       {children}
-      {pendingMedia && <div className={styles.mediaPreview}>
-        {pendingMedia.previewUrl ? <img src={pendingMedia.previewUrl} alt="preview" style={{opacity:uploading ? 0.5 : 1}} />
-          : <div className={styles.filePreview}>📎 <span>{pendingMedia.original_name || tr('Файл')}</span></div>}
-        {uploading ? <div className={styles.uploadingOverlay}><div className={styles.spinner} /></div>
-          : <button type="button" className={styles.removeMedia} onClick={onRemoveMedia} disabled={disabled || attachmentDisabled}>✕</button>}
+      {(pendingMedia||uploading)&&<div className={styles.mediaPreviewGroup}>
+        {pendingMediaItems(pendingMedia).map(item=><PendingPreview key={item.id} item={item}
+          disabled={disabled||attachmentDisabled||uploading} rich={mode.rich}
+          onInsert={()=>inputRef.current?.insertRichImage?.(item.id)}
+          onRemove={()=>{inputRef.current?.removeRichImage?.(item.id);onRemoveMedia(item.id);}}/>)}
+        {uploading&&<span role="status">{tr('Загрузка…')}</span>}
       </div>}
       <FormattingToolbar format={format} mode={mode} />
       <div className={styles.row} data-composer-row="">
@@ -113,10 +125,10 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66L9.41 17.41a2 2 0 01-2.83-2.83l8.49-8.48" />
           </svg>
         </button>
-        <input ref={fileRef} type="file" accept={ATTACHMENT_ACCEPT} hidden onChange={changeFile} disabled={disabled || attachmentDisabled} />
+        <input ref={fileRef} type="file" multiple accept={ATTACHMENT_ACCEPT} hidden onChange={changeFile} disabled={disabled || attachmentDisabled} />
         <div className={styles.inputArea}>
           <MentionSuggestions composer={mention} />
-          <ComposerInput mode={mode} inputRef={inputRef} className={styles.textarea}
+          <ComposerInput attachments={pendingMediaItems(pendingMedia)} mode={mode} inputRef={inputRef} className={styles.textarea}
             ariaProps={mention.inputProps} disabled={disabled} placeholder={placeholder} value={value}
             onInput={handleChange} onRichInput={richInput} onRichSelection={richSelection} onLimit={format.onLimit} onKeyDown={handleKey} onClick={mention.update} onBlur={mention.close} />
           <FormattingToggle format={format} />

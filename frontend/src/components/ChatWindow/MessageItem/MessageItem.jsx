@@ -13,7 +13,7 @@ import { deleteMessage, editMessageContent, copyMessageLink, focusReplyComposer 
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import { fmtDateTime, fmtWorkspaceTime } from '../../../utils/format';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
-import DecodedMessagePhoto from '../../DecodedMessagePhoto';
+import AlbumPhotos from './AlbumPhotos';
 import { useMessageSaved } from '../../../hooks/useMessageSaved';
 import { useMessagePinned } from '../../../hooks/useMessagePinned';
 import { formatMessageContent, splitCodeBlocks } from '../../../utils/messageContent';
@@ -180,7 +180,6 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     openContextMenu(event.clientX,event.clientY);
   }
 
-  const mediaUrl = usePrivateImage(message.attachment ? null : message.media_url);
   const replyTo = message.reply_to;
   const replyAuthor = replyTo
     ? replyTo.sender_id === me?.id ? tr("Вы") : replyTo.sender_username ||
@@ -197,7 +196,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
     {read?'✓✓':'✓'}
   </span>:null;
   const textContent=!(editing&&canEditContent)&&message.content&&<div className={styles.text}>
-    {isFormattedMessage(message)?<RichMessageContent {...{message,query,selected,customEmojis}} emojiClass={styles.inlineEmoji} mentionClass={styles.mention}/>:splitCodeBlocks(message.content).map((seg,i)=>
+    {isFormattedMessage(message)?<RichMessageContent {...{message,query,selected,customEmojis}} emojiClass={styles.inlineEmoji} mentionClass={styles.mention} onOpenImage={setLightboxUrl}/>:splitCodeBlocks(message.content).map((seg,i)=>
       seg.type==='code'?<CodeBlock key={i} lang={seg.lang} code={seg.content} query={query} selected={selected}/>:
         <Fragment key={i}>{formatContent(seg.content)}</Fragment>,
     )}
@@ -249,12 +248,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                 </div>
               )}
 
-              {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={isMe} /> : message.media_url && (
-                <DecodedMessagePhoto src={mediaUrl} alt="photo" lazy
-                  className={`${styles.media} ${mediaOnly ? styles.mediaOnly : ''}`}
-                  placeholderClassName={styles.mediaPlaceholder} blurClassName={styles.mediaBlur}
-                  onOpen={setLightboxUrl}/>
-              )}
+              {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={isMe} /> : <AlbumPhotos message={message} onOpen={setLightboxUrl} lazy/>}
 
               {editing && canEditContent ? <>
                 <InlineMessageEditor key={message.id} chatId={currentChat.id} message={message} onSave={saveEdit} onCancel={()=>setEditing(false)} />
