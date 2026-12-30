@@ -18,5 +18,5 @@ export default function AlbumPhotos({message,onOpen,lazy=false,singlePhotoProps}
     :message.media_url?[{id:'legacy',url:message.media_url}]:[];
   if(!items.length)return null;
   if(items.length===1)return <Photo item={items[0]} onOpen={onOpen} lazy={lazy} photoProps={singlePhotoProps}/>;
-  return <div className={styles.album}>{items.map(item=><Photo key={item.id} item={item} onOpen={onOpen} lazy={lazy} {...photoProps}/>)}</div>;
+  return <div className={styles.album}>{items.map(item=><Photo key={item.id} item={item} onOpen={onOpen} lazy={lazy}/>)}</div>;
 }
