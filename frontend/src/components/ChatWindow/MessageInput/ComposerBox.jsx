@@ -148,6 +148,9 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
         </button>
       </div>
     </form>
-    {emojiPosition && <QuickEmojiBar position={emojiPosition} onSelect={insertEmoji} onClose={()=>setEmojiPosition(null)} />}
+    {emojiPosition && <QuickEmojiBar key={scope} position={emojiPosition} onSelect={insertEmoji} onClose={()=>setEmojiPosition(null)}
+      gifDisabled={disabled || attachmentDisabled || uploading} onGif={file=>{
+        if(!disabled && !attachmentDisabled && !uploading)onFile?.([file]);
+      }}/>}
   </div>;
 }
