@@ -111,7 +111,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
       {showSender && <strong>{message.sender_username || tr('Неизвестный')}{message.sender_is_bot && ' · '+tr('Бот')}</strong>}
       <time title={fmtDateTime(message.created_at)}>{fmtWorkspaceTime(message.created_at)}</time></header>
     {message.reply_to && <div className={styles.quote}>{message.reply_to.sender_username}: {(isFormattedMessage(message.reply_to)?message.reply_to.content:formatContent(message.reply_to.content, true)) || message.reply_to.attachment?.name || tr('Фото')}</div>}
-    {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={message.sender_id===me?.id} /> : <AlbumPhotos message={message} onOpen={setLightboxUrl}/>}
+    {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={message.sender_id===me?.id} /> : <AlbumPhotos message={message} onOpen={setLightboxUrl} singlePhotoProps={{alt:tr("Фото"),className:undefined,imageClassName:styles.image,placeholderClassName:styles.placeholder}}/>}
     {editing && canEditContent ? <InlineMessageEditor key={message.id} chatId={chatId} message={message}
       onSave={(content,original)=>onEdit(message,content,original)} onCancel={()=>setEditing(false)} /> : message.content && <div className={styles.content}>
       {isFormattedMessage(message)?<RichMessageContent {...{message,customEmojis}} emojiClass={styles.emoji} mentionClass={styles.mention} onOpenImage={setLightboxUrl}/>:splitCodeBlocks(message.content).map((part, i) => part.type === 'code'

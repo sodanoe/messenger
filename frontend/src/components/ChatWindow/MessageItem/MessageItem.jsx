@@ -248,7 +248,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
                 </div>
               )}
 
-              {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={isMe} /> : <AlbumPhotos message={message} onOpen={setLightboxUrl} lazy/>}
+              {message.attachment ? <FileAttachment attachment={message.attachment} inlineVideo posterOwner={isMe} /> : <AlbumPhotos message={message} onOpen={setLightboxUrl} lazy singlePhotoProps={{alt:"photo",className:`${styles.media} ${mediaOnly?styles.mediaOnly:""}`,placeholderClassName:styles.mediaPlaceholder,blurClassName:styles.mediaBlur}}/>}
 
               {editing && canEditContent ? <>
                 <InlineMessageEditor key={message.id} chatId={currentChat.id} message={message} onSave={saveEdit} onCancel={()=>setEditing(false)} />
