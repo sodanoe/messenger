@@ -30,7 +30,7 @@ def test_password_change_advances_durable_session_floor(mfa):
         user = account()
         db = Mock(scalar=AsyncMock(return_value=user), flush=AsyncMock(), commit=AsyncMock())
         normal_commit(db, user)
-        redis = Mock(get=AsyncMock(return_value="generation"))
+        redis = Mock(get=AsyncMock(return_value="generation"), eval=AsyncMock(return_value=[1, 60]))
         with (
             patch("app.services.auth_service._verify_password", return_value=True),
             patch("app.services.auth_service._hash_password", return_value="new-hash"),
