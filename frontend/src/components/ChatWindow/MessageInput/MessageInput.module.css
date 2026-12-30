@@ -249,3 +249,22 @@
 .mediaOrder { display:flex; justify-content:space-between; gap:4px; }
 .mediaOrder button { min-width:32px; min-height:28px; }
 .mediaOrder button:disabled { opacity:.4; }
+
+/* A soft keyboard can leave only a few hundred CSS pixels while the
+   layout viewport is unchanged. Let the attachment scroller yield before
+   the editor/send row overflows the actual visible chat or thread. */
+@media (max-width: 767px) {
+  .wrap { display: flex; flex-direction: column; flex-shrink: 1; min-height: 0; }
+  .wrap form { display: flex; flex-direction: column; min-height: 0; }
+  .wrap form > :not(.mediaPreviewGroup) { flex-shrink: 0; }
+  .mediaPreviewGroup { min-height: 0; flex: 0 1 auto; overscroll-behavior: contain; }
+  /* When the keyboard leaves under 300px and multiple composer sections
+     are open, let the editor scroll internally rather than consume every
+     remaining pixel of the attachment tray. Full-size drafts keep the
+     existing cap. */
+  .mediaPreviewGroup ~ .row .textarea,
+  .mediaPreviewGroup ~ .row :global(.ProseMirror),
+  .mediaPreviewGroup ~ .row :global(.cm-editor) {
+    max-height: min(120px, calc(var(--app-height) * .30), max(44px, calc(var(--app-height) - 216px)));
+  }
+}
