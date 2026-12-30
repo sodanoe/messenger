@@ -10,7 +10,7 @@ adapter = TypeAdapter(NewPassword)
 
 
 @pytest.mark.parametrize("value", [
-    "a"*12, "a"*72, "😀"*12, "😀"*18, "é"*36, " abcdefghij ", "e\u0301"*6,
+    "a"*8, "a"*72, "😀"*8, "😀"*18, "é"*36, " abcdefghij ", "e\u0301"*4,
 ])
 def test_new_password_exactly_preserved(value):
     assert validate_new_password(value) is value
@@ -18,7 +18,7 @@ def test_new_password_exactly_preserved(value):
 
 
 @pytest.mark.parametrize("value", [
-    "a"*11, "a"*73, "😀"*11, "😀"*19, "é"*37, "a"*12+"\ud800", None, 123,
+    "a"*7, "a"*73, "😀"*7, "😀"*19, "é"*37, "a"*12+"\ud800", None, 123,
 ])
 def test_new_password_limits(value):
     with pytest.raises(NewPasswordPolicyError):

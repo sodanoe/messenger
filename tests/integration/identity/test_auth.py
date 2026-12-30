@@ -87,7 +87,7 @@ def test_new_password_policy_invite_and_change_preserve_whitespace(client, admin
     code = client.post("/auth/invite", headers=auth(admin_token)).raise_for_status().json()["code"]
     username = "policy_" + uuid.uuid4().hex[:12]
     body = {"username": username, "invite_code": code}
-    for invalid in ("short-test!", "😀" * 19):
+    for invalid in ("short7!", "😀" * 19):
         rejected = client.post("/auth/register", json={**body, "password": invalid})
         assert rejected.status_code == 422 and invalid not in rejected.text
     original = " " + "x" * 10 + " "
@@ -95,9 +95,9 @@ def test_new_password_policy_invite_and_change_preserve_whitespace(client, admin
     headers = auth(accepted.json()["access_token"])
     try:
         rejected = client.post("/auth/change-password", headers=headers, json={
-            "old_password": original, "new_password": "short-test!",
+            "old_password": original, "new_password": "short7!",
         })
-        assert rejected.status_code == 422 and "short-test!" not in rejected.text
+        assert rejected.status_code == 422 and "short7!" not in rejected.text
         assert client.get("/users/me", headers=headers).status_code == 200
         new_password = "😀" * 18
         client.post("/auth/change-password", headers=headers, json={

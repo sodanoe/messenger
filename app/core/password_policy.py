@@ -1,8 +1,8 @@
 """One policy for newly selected human passwords; existing hashes are untouched."""
 
-MIN_NEW_PASSWORD_SCALARS = 12
+MIN_NEW_PASSWORD_SCALARS = 8
 MAX_PASSWORD_UTF8_BYTES = 72
-NEW_PASSWORD_POLICY_MESSAGE = "Пароль: минимум 12 символов Unicode, максимум 72 байта UTF-8"
+NEW_PASSWORD_POLICY_MESSAGE = "Пароль: минимум 8 символов Unicode, максимум 72 байта UTF-8"
 
 
 class NewPasswordPolicyError(ValueError):

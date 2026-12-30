@@ -185,7 +185,7 @@ def plain(browser,fixture,label,viewport,device=None,accents=False,extra=False,f
         assert not posts
         fill(fields,fixture["password"],"😀"*19)
         activate(page,form.get_by_role("button",name="Изменить пароль",exact=True))
-        expect(form.get_by_role("alert")).to_have_text("Пароль: минимум 12 символов Unicode, максимум 72 байта UTF-8")
+        expect(form.get_by_role("alert")).to_have_text("Пароль: минимум 8 символов Unicode, максимум 72 байта UTF-8")
         assert not posts
         fill(fields,"incorrect-old",new)
         with page.expect_response(lambda r:r.url.endswith(PATH)) as wrong:

@@ -90,8 +90,8 @@ def test_recovery_reauth_reissue_and_revokes_two_workers(client, admin_token, ma
     assert current["expires_in"] == 900 and code != old_code and code.startswith("msng_reset_")
     assert len(code) == len("msng_reset_") + 43
     assert redeem(client,user,old_code).status_code == 400
-    too_short = redeem(client,user,code,new="short-test!")
-    assert too_short.status_code == 422 and "short-test!" not in too_short.text
+    too_short = redeem(client,user,code,new="short7!")
+    assert too_short.status_code == 422 and "short7!" not in too_short.text
     too_long = redeem(client,user,code,new="я"*40)
     assert too_long.status_code == 422 and "я"*40 not in too_long.text
     invalid = redeem(client,{"username":"no_such_recovery_account"},code)

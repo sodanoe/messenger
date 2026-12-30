@@ -188,7 +188,7 @@ const english = {
   "Для администраторов этот способ восстановления недоступен": "This recovery method is unavailable for administrators",
   "Восстановление пароля временно недоступно": "Password recovery is temporarily unavailable",
   "Неверный или истёкший код восстановления": "Invalid or expired recovery code",
-  "Пароль: минимум 12 символов Unicode, максимум 72 байта UTF-8": "Password: at least 12 Unicode characters, at most 72 UTF-8 bytes",
+  "Пароль: минимум 8 символов Unicode, максимум 72 байта UTF-8": "Password: at least 8 Unicode characters, at most 72 UTF-8 bytes",
   "Укажите текущий пароль": "Enter your current password",
   "Повторите пароль": "Repeat password",
   "Вернуться ко входу": "Return to sign in",

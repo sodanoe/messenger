@@ -33,7 +33,7 @@ The script:
 6. Runs `python -m app.scripts.bootstrap_db`.
 7. Starts Uvicorn with --reload on 127.0.0.1:8000.
 
-On first startup bootstrap prompts for an administrator password (at least 12 Unicode characters and no more than 72 UTF-8 bytes). Sign-in name is ADMIN_USERNAME, default admin. Automation can temporarily pass ADMIN_PASSWORD through the environment; never put the password in shell history or a file. For routine setup use the interactive prompt. Example in Bash:
+On first startup bootstrap prompts for an administrator password (at least 8 Unicode characters and no more than 72 UTF-8 bytes). Sign-in name is ADMIN_USERNAME, default admin. Automation can temporarily pass ADMIN_PASSWORD through the environment; never put the password in shell history or a file. For routine setup use the interactive prompt. Example in Bash:
 
 ```bash
 read -rsp "Local administrator password: " ADMIN_PASSWORD

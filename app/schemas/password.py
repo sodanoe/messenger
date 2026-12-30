@@ -23,6 +23,6 @@ NewPassword = Annotated[
     AfterValidator(_new_password),
     Field(json_schema_extra={
         "minLength": MIN_NEW_PASSWORD_SCALARS, "maxLength": MAX_PASSWORD_UTF8_BYTES,
-        "description": "At least 12 Unicode scalars and at most 72 UTF-8 bytes; no normalization.",
+        "description": "At least 8 Unicode scalars and at most 72 UTF-8 bytes; no normalization.",
     }),
 ]

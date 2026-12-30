@@ -14,8 +14,8 @@
   {
     "ru": "docs/SECURITY.md",
     "en": "docs/en/SECURITY.md",
-    "ru_sha256": "a460e878a3610b9e23a10649989b7fe15ef10ce33ebb450b0ae44c60bd7223a0",
-    "en_sha256": "622a8567febde38aed653328cdf8ce91d8214496cb2b6bcd4bbb90ecd263cc96"
+    "ru_sha256": "bd5160f1895c73d8deacd4715430ed15b50fd38b5dbe511ac36458e00cfc488c",
+    "en_sha256": "c65569d9e31b6a849df0703757f233eee4b4bed37d805b04e667f67d19508b19"
   },
   {
     "ru": "docs/DEPLOYMENT.md",
@@ -38,8 +38,8 @@
   {
     "ru": "docs/DEVELOPMENT.md",
     "en": "docs/en/DEVELOPMENT.md",
-    "ru_sha256": "09a9f962c9bfb7d5acc48f78b8f858fa9e2d283fa71b8d41e45a659cbcaa41a6",
-    "en_sha256": "41117baad59017965dee24cff492ea082e3be631b863ca00bcdcd8e2f852cca8"
+    "ru_sha256": "4aa7ff326df2dfbcef24799fefdf3748c85a492067582bb9b28103e3b3049e24",
+    "en_sha256": "ea17ef2e5fecf5d4bfb036c2d6a7dab6781946f7c8f433eaf63cf6f865802dfb"
   },
   {
     "ru": "docs/TESTING.md",
@@ -50,8 +50,8 @@
   {
     "ru": "docs/API.md",
     "en": "docs/en/API.md",
-    "ru_sha256": "d466c8b7a864b7320f23c16780a4fc146e1992f42d52845f25f984074db3dfb7",
-    "en_sha256": "95da542958519dc51aba4038be79cb823adbe47b663983e619d6bd4f4e9d1a25"
+    "ru_sha256": "5e3b9a35b76fcf99421bd931f36b4c6d650b90d3ffade6e4dd6bf2827bb5ad6a",
+    "en_sha256": "378d840a1fa5cb65cacf60fde1da3bc04ae68eb10d711184c40d82cf849b8c1e"
   },
   {
     "ru": "docs/ROADMAP.md",
@@ -98,8 +98,8 @@
   {
     "ru": "docs/GETTING_STARTED.md",
     "en": "docs/en/GETTING_STARTED.md",
-    "ru_sha256": "af993ea820d264af33404dac9b01d80270176d496c6235876cdef22fcd1aec67",
-    "en_sha256": "ee7f54c929d4fe4dca3ad9fad2adb33f5ac50f4b0727991c22ba65a0aeb51d2b"
+    "ru_sha256": "9e2c11d79b66f76a57e6179cc64fac21e7770aad8b76e0403e8a2cea4fbc7a1f",
+    "en_sha256": "648c03f81d9354555d32f9b611c1ad9772c55c002a6d8a6b907eb67655b1b978"
   },
   {
     "ru": "docs/USER_GUIDE.md",
