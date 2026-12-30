@@ -7,7 +7,7 @@ from typing import Literal
 from app.core.branding import BRAND_NAME
 from pydantic import TypeAdapter
 
-from app.schemas.chat import AttachmentResponse, ReactionResponse, ReplyResponse
+from app.schemas.chat import AlbumAttachmentResponse, AttachmentResponse, ReactionResponse, ReplyResponse
 from app.schemas.common import ApiResponse, IsoDateTime
 from app.schemas.mention import GroupMention, MentionResponse
 from app.schemas.rich import RichMessageFields
@@ -24,6 +24,7 @@ class MessageEvent(RichMessageFields):
     created_at: IsoDateTime
     media_url: str | None
     attachment: AttachmentResponse | None = None
+    attachments: list[AlbumAttachmentResponse] | None = None
     thread_root_id: int | None = None
     mentions: list[MentionResponse] | None = None
     group_mention: GroupMention | None = None

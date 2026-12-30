@@ -1,7 +1,9 @@
+from app.repositories.message_attachment_repo import media_reference
 from sqlalchemy import select, delete, func, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime
 from app.models.media_file import MediaFile
+from app.models.message_attachment import MessageAttachment
 from app.models.media_blob import MediaBlob
 from app.models.video_poster import VideoPoster
 from app.repositories.media_blob_repo import MediaBlobRepository
@@ -40,7 +42,7 @@ class MediaRepository:
     @staticmethod
     def _live_reference():
         return select(ChatMessage.id).where(
-            ChatMessage.media_id == MediaFile.id, ChatMessage.is_deleted.is_(False)
+            media_reference(), ChatMessage.is_deleted.is_(False)
         ).exists()
 
     async def lock_files(self, ids: list[int]) -> list[int]:
@@ -56,7 +58,7 @@ class MediaRepository:
     async def lock_chat_files(self, chat_id: int) -> list[int]:
         rows = await self.db.scalars(
             select(MediaFile.id).where(
-                MediaFile.id.in_(select(ChatMessage.media_id).where(ChatMessage.chat_id == chat_id))
+                select(ChatMessage.id).where(ChatMessage.chat_id == chat_id, media_reference()).exists()
             ).order_by(MediaFile.id).with_for_update()
         )
         return list(rows)
@@ -73,7 +75,7 @@ class MediaRepository:
     async def prune_expired(self, cutoff: datetime, abandoned_cutoff: datetime) -> list[str]:
         # Old uploads with no messages and historical soft-deleted messages
         # can be reclaimed faster than the retention of live attachments.
-        had_reference = select(ChatMessage.id).where(ChatMessage.media_id == MediaFile.id).exists()
+        had_reference = select(ChatMessage.id).where(media_reference()).exists()
         eligible = or_(
             MediaFile.created_at < cutoff,
             and_(~self._live_reference(), or_(had_reference, MediaFile.created_at < abandoned_cutoff)),
@@ -97,15 +99,27 @@ class MediaRepository:
         return legacy + await self.blobs.collect_unused(blobs)
 
     async def gallery(self, chat_id: int, user_id: int, cursor: int | None, limit: int):
-        query = select(ChatMessage.id, MediaFile.path).join(
-            MediaFile, MediaFile.id == ChatMessage.media_id
-        ).join(ChatMember, and_(ChatMember.chat_id == ChatMessage.chat_id, ChatMember.user_id == user_id)).where(
+        # Page whole messages, not attachment rows, so a cursor cannot cut
+        # through an album and silently drop its remaining photos.
+        query = select(ChatMessage.id).join(
+            ChatMember, and_(ChatMember.chat_id == ChatMessage.chat_id, ChatMember.user_id == user_id)
+        ).where(
             ChatMessage.chat_id == chat_id, ChatMessage.is_deleted.is_(False),
-            ~MediaFile.path.endswith(FILE_EXTENSION),
+            select(MediaFile.id).where(media_reference(), ~MediaFile.path.endswith(FILE_EXTENSION)).correlate(ChatMessage).exists(),
         )
         if cursor is not None:
             query = query.where(ChatMessage.id < cursor)
-        return (await self.db.execute(query.order_by(ChatMessage.id.desc()).limit(limit))).all()
+        page = query.order_by(ChatMessage.id.desc()).limit(limit).cte("gallery_page")
+        refs = select(ChatMessage.id.label("id"), MediaFile.path, MediaFile.id.label("attachment_id"),
+                      func.coalesce(MessageAttachment.position, 0).label("position")).join(
+            page, page.c.id == ChatMessage.id
+        ).join(
+            MediaFile, media_reference()
+        ).outerjoin(MessageAttachment, and_(MessageAttachment.message_id == ChatMessage.id,
+                                            MessageAttachment.media_id == MediaFile.id)).where(
+            ~MediaFile.path.endswith(FILE_EXTENSION)
+        )
+        return (await self.db.execute(refs.order_by(ChatMessage.id.desc(), "position"))).all()
 
     async def list_files(self, chat_id: int, user_id: int, cursor: int | None, limit: int, q: str):
         query = (

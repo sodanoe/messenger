@@ -15,6 +15,7 @@ from app.repositories.chat.mention_repo import MentionRepo
 from app.repositories.chat.message_repo import MessageRepo
 from app.repositories.chat.reaction_repo import ReactionRepo
 from app.services.attachment import attachment_fields
+from app.repositories.message_attachment_repo import MessageAttachmentRepo, descriptor
 from app.services.reaction_presenter import render_reactions
 
 REPLY_PREVIEW_LEN = 120
@@ -27,6 +28,7 @@ async def decrypt_preview(content_encrypted: str | None) -> str:
 class MessageRenderer:
     def __init__(self, db: AsyncSession):
         self.messages = MessageRepo(db)
+        self.attachments = MessageAttachmentRepo(db)
         self.mentions = MentionRepo(db)
         self.reactions = ReactionRepo(db)
 
@@ -41,7 +43,15 @@ class MessageRenderer:
         if thread_counts is None:
             roots = [row[0].id for row in rows if row[0].thread_root_id is None]
             thread_counts = await self.messages.thread_counts(rows[0][0].chat_id, roots)
+        extras = await self.attachments.additional([row[0].id for row in rows])
         for item, row in zip(messages, rows):
+            attached = []
+            if getattr(row[0], "media_id", None) is not None and row.media_path:
+                attached.append(descriptor(row[0].media_id, row.media_path, row.media_name, row.media_size))
+            attached.extend(descriptor(file.id, file.path, file.original_name, file.size)
+                            for file in extras.get(row[0].id, []))
+            if attached:
+                item["attachments"] = attached
             if item["id"] in mentions_by_message:
                 item["mentions"] = mentions_by_message[item["id"]]
             if row[0].thread_root_id is not None:

@@ -106,6 +106,7 @@ async def send_message(
         body.reply_to_id,
         body.client_id,
         body.thread_root_id,
+        **({"media_ids": body.media_ids} if body.media_ids is not None else {}),
     )
 
 

@@ -1,4 +1,5 @@
 """Blob lifetime coordination; caller owns the surrounding transaction."""
+from app.repositories.message_attachment_repo import media_reference
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,10 +35,10 @@ class MediaBlobRepository:
         # row, in the same order as cleanup, then recheck in a fresh statement.
         visible = (
             select(ChatMessage.id).join(ChatMember, ChatMember.chat_id == ChatMessage.chat_id)
-            .where(ChatMessage.media_id == MediaFile.id, ChatMessage.is_deleted.is_(False),
+            .where(media_reference(), ChatMessage.is_deleted.is_(False),
                    ChatMember.user_id == owner_id).exists()
         )
-        unattached = ~select(ChatMessage.id).where(ChatMessage.media_id == MediaFile.id).exists()
+        unattached = ~select(ChatMessage.id).where(media_reference()).exists()
         predicate = (MediaFile.blob_id == blob_id, MediaFile.uploader_id == owner_id, visible | unattached)
         source = await self.db.scalar(
             select(MediaFile.id).where(*predicate).order_by(MediaFile.id).limit(1).with_for_update(read=True)

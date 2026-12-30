@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from app.schemas.channel import ChannelSummary
 from app.schemas.common import ApiResponse, IsoDateTime
 from app.schemas.ids import EntityId
+from app.schemas.rich import StrictEntityId
 from app.schemas.mention import GroupMention, MentionResponse
 from app.schemas.rich import RichMessageFields
 
@@ -53,11 +54,14 @@ class DirectChatVisibilityRequest(BaseModel):
 class MessageContentRequest(BaseModel):
     content: str | None = Field(default=None, max_length=32768)
     media_id: EntityId | None = None
+    media_ids: list[StrictEntityId] | None = Field(default=None, min_length=1, max_length=10)
 
     @model_validator(mode="after")
     def check_content_or_media(self) -> Self:
         content_is_empty = not self.content or not self.content.strip()
-        if content_is_empty and self.media_id is None:
+        if self.media_ids is not None and (self.media_id is not None or len(set(self.media_ids)) != len(self.media_ids)):
+            raise ValueError("Provide either media_id or distinct media_ids")
+        if content_is_empty and self.media_id is None and not self.media_ids:
             raise ValueError(
                 "Сообщение не может быть пустым. Введите текст или прикрепите файл."
             )
@@ -157,6 +161,7 @@ class ChatListResponse(ApiResponse):
 class GalleryItem(ApiResponse):
     id: int
     url: str
+    attachment_id: int
 
 
 class GalleryResponse(ApiResponse):
@@ -199,6 +204,13 @@ class ReplyResponse(ApiResponse):
     attachment: AttachmentResponse | None = None
 
 
+class AlbumAttachmentResponse(ApiResponse):
+    id: int
+    url: str
+    original_name: str
+    size: int
+
+
 class MessageFields(RichMessageFields):
     sender_is_bot: bool = False
     id: int
@@ -210,6 +222,7 @@ class MessageFields(RichMessageFields):
     reply_to: ReplyResponse | None
     media_url: str | None
     attachment: AttachmentResponse | None = None
+    attachments: list[AlbumAttachmentResponse] | None = None
     thread_root_id: int | None = None
     thread_reply_count: int | None = None
     mentions: list[MentionResponse] | None = None

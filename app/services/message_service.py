@@ -1,3 +1,4 @@
+from pathlib import Path
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -6,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import rate_limit
+from app.core.media_types import IMAGE_EXTENSIONS
 from app.core.redis_client import get_redis
 from app.crypto.service import async_decrypt_text, async_encrypt_text
 from app.crypto.rich import RichIntegrityError
@@ -25,6 +27,7 @@ from app.repositories.chat.mention_repo import MAX_RESOLVED_MENTIONS, MentionRep
 from app.repositories.chat.message_repo import MessageRepo
 from app.repositories.contact_repo import ContactRepository
 from app.repositories.media_repo import MediaRepository
+from app.repositories.message_attachment_repo import MessageAttachmentRepo, descriptor
 from app.repositories.user_repo import UserRepository
 from app.services import group_reads
 from app.services.attachment import attachment_fields
@@ -51,6 +54,7 @@ class MessageService:
         self.contacts = ContactRepository(db)
         self.contact_service = ContactService(db)
         self.media = MediaRepository(db)
+        self.attachments = MessageAttachmentRepo(db)
         self.notifier = ChatNotifier()
 
     # ── shared helpers (used by send_message AND get_history) ──────────────
@@ -74,7 +78,10 @@ class MessageService:
         client_id: UUID | None = None,
         thread_root_id: int | None = None,
         *, establish_direct: bool = False, rich: RichDocument | None = None,
+        media_ids: list[int] | None = None,
     ) -> dict:
+        ordered_media_ids = self._normalize_media_ids(media_id, media_ids)
+        media_id = ordered_media_ids[0] if ordered_media_ids else None
         chat = await self.chats.lock(chat_id)
         members, member_ids = await self._require_membership(chat_id, sender_id)
 
@@ -101,7 +108,7 @@ class MessageService:
                         reply_to_id,
                         client_id,
                         thread_root_id,
-                        rich=rich,
+                        rich=rich, media_ids=ordered_media_ids,
                     )
                 finally:
                     await self.db.rollback()
@@ -110,14 +117,8 @@ class MessageService:
         if thread_root_id is not None:
             await ensure_thread_anchor(self.db, chat_id, thread_root_id)
         orig = await self._validate_reply_target(chat_id, reply_to_id)
-        if media_id is not None:
-            media = await self.db.scalar(
-                select(MediaFile)
-                .where(MediaFile.id == media_id, MediaFile.uploader_id == sender_id)
-                .with_for_update(read=True)
-            )
-            if not media:
-                raise HTTPException(404, "Media not found")
+        files = await self._owned_media(sender_id, ordered_media_ids, images_only=media_ids is not None)
+        self._require_rich_attachments(rich, files)
         # A marker of a conversation whose entire history was deleted should
         # not reappear when a completely new conversation starts.
         stale_markers = [member for member in members if member.manual_unread_token]
@@ -145,6 +146,9 @@ class MessageService:
             group_mention=group,
         )
 
+        if len(ordered_media_ids) > 1:
+            self.attachments.add(msg.id, ordered_media_ids)
+            await self.db.flush()
         extra_content = {}
         if rich is not None:
             revision = await write_rich_message(msg, encrypted, rich)
@@ -169,6 +173,9 @@ class MessageService:
         file = media_map.get(media_id) if media_id else None
         media_url = file.path if file else None
         attachment = attachment_fields(media_url, file.original_name, file.size) if file else {}
+        if ordered_media_ids:
+            attachment["attachments"] = [descriptor(mid, files[mid].path, files[mid].original_name, files[mid].size)
+                                         for mid in ordered_media_ids]
 
         if chat.type == ChatType.direct and other_id:
             for member in members:
@@ -250,6 +257,39 @@ class MessageService:
     # ── send_message: steps ─────────────────────────────────────────────
 
     @staticmethod
+    def _normalize_media_ids(media_id: int | None, media_ids: list[int] | None) -> list[int]:
+        if media_ids is None:
+            return [media_id] if media_id is not None else []
+        if (media_id is not None or not 1 <= len(media_ids) <= 10
+                or len(set(media_ids)) != len(media_ids)
+                or any(type(mid) is not int or mid <= 0 for mid in media_ids)):
+            raise HTTPException(422, "Provide one to ten distinct media IDs, without media_id")
+        return list(media_ids)
+
+    async def _owned_media(self, sender_id: int, ids: list[int], *, images_only: bool):
+        if not ids:
+            return {}
+        rows = await self.db.scalars(
+            select(MediaFile).where(MediaFile.id.in_(ids), MediaFile.uploader_id == sender_id)
+            .order_by(MediaFile.id).with_for_update(read=True)
+        )
+        files = {file.id: file for file in rows}
+        if len(files) != len(ids):
+            raise HTTPException(404, "Media not found")
+        if images_only and any(Path(file.path).suffix.lower() not in IMAGE_EXTENSIONS for file in files.values()):
+            raise HTTPException(422, "Album accepts images only")
+        return files
+
+    @staticmethod
+    def _require_rich_attachments(rich: RichDocument | None, files):
+        if rich is None:
+            return
+        image_ids = (block.attachment_id for block in rich.blocks if block.type == "image")
+        if any(mid not in files or Path(files[mid].path).suffix.lower() not in IMAGE_EXTENSIONS
+               for mid in image_ids):
+            raise HTTPException(422, "Inline images must reference attached images")
+
+    @staticmethod
     def _mention_names(content: str, rich: RichDocument | None, *, group_chat: bool) -> tuple[set[str], set[str]]:
         if rich is None:
             return parse_mentions(content, group_chat=group_chat)
@@ -288,7 +328,7 @@ class MessageService:
         reply_to_id: int | None,
         client_id: UUID,
         thread_root_id: int | None = None,
-        *, rich: RichDocument | None = None,
+        *, rich: RichDocument | None = None, media_ids: list[int] | None = None,
     ) -> dict:
         rows = await self.messages.get_history_with_details(
             chat_id, None, 1, ids=[message_id]
@@ -302,9 +342,9 @@ class MessageService:
             "rich_content" not in item or canonical_rich_bytes(RichDocument.model_validate(item["rich_content"])) != canonical_rich_bytes(rich)
         )):
             raise HTTPException(409, "Эта отправка уже сохранена с другим содержимым")
-        if (item["content"], msg.media_id, msg.reply_to_id, msg.thread_root_id) != (
+        if (item["content"], [attachment["id"] for attachment in item.get("attachments", [])], msg.reply_to_id, msg.thread_root_id) != (
             content,
-            media_id,
+            media_ids if media_ids is not None else ([media_id] if media_id is not None else []),
             reply_to_id,
             thread_root_id,
         ):
@@ -620,7 +660,7 @@ class MessageService:
             # Уже удалено — идемпотентно, повторно не уведомляем.
             return
 
-        locked_media = await self.media.lock_files([msg.media_id]) if msg.media_id is not None else []
+        locked_media = await self.media.lock_files(await self.attachments.ids(msg))
         await self.messages.soft_delete(msg.id)
         if msg.group_mention:
             await self.mentions.clear_group(msg.id)
@@ -674,6 +714,8 @@ class MessageService:
                 raise HTTPException(409, "Сообщение уже изменилось. Отмените и откройте его заново.")
             old_rich, old_content = decoded.document, decoded.projection
             new_content = plain_projection(rich)
+            files = await self._owned_media(user_id, await self.attachments.ids(msg), images_only=False)
+            self._require_rich_attachments(rich, files)
         else:
             old_content = await async_decrypt_text(msg.content_encrypted)
         if expected_content is not None and old_content != expected_content:

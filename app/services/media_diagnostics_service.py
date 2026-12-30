@@ -1,4 +1,5 @@
 """Read-only administrative media diagnostics; no content or paths disclosed."""
+from app.repositories.message_attachment_repo import media_reference
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -23,9 +24,9 @@ class MediaDiagnosticsService:
 
     async def _retention(self, now: datetime) -> dict:
         live = select(ChatMessage.id).where(
-            ChatMessage.media_id == MediaFile.id, ChatMessage.is_deleted.is_(False)
+            media_reference(), ChatMessage.is_deleted.is_(False)
         ).exists()
-        had_reference = select(ChatMessage.id).where(ChatMessage.media_id == MediaFile.id).exists()
+        had_reference = select(ChatMessage.id).where(media_reference()).exists()
         cutoff = now - timedelta(days=settings.MEDIA_TTL_DAYS)
         abandoned_cutoff = now - timedelta(hours=settings.MEDIA_UNATTACHED_TTL_HOURS)
         expired_live = and_(MediaFile.created_at < cutoff, live)

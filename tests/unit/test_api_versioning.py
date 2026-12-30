@@ -499,7 +499,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         page = {"messages": [message], "next_cursor": 5, "sync_cursor": None}
         delta = {"messages": [message], "deleted_ids": [4], "sync_cursor": 42, "through": 42, "has_more": False}
         member_list = {"members": [{"id": 1, "avatar_url": None, "username": "alice", "role": "admin", "is_active": True}]}
-        gallery = {"media": [{"id": 6, "url": "/media/photo.jpg"}], "next_cursor": None}
+        gallery = {"media": [{"id": 6, "url": "/media/photo.jpg", "attachment_id": 13}], "next_cursor": None}
         read = {"has_unread": False, "read_through": 6}
         direct_created = {"id": 8, "type": "direct", "created_at": now}
         group_created = {"id": 7, "type": "group", "name": "Team", "created_at": now}
@@ -517,7 +517,7 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         member_service.get_members.return_value = member_list
         member_service.add_member.return_value = None
         database = AsyncMock()
-        database.execute.return_value = Mock(all=lambda: [(6, "/media/photo.jpg")])
+        database.execute.return_value = Mock(all=lambda: [SimpleNamespace(id=6, path="/media/photo.jpg", attachment_id=13)])
         dependencies = {
             get_current_user: lambda: SimpleNamespace(id=1),
             get_message_writer: lambda: SimpleNamespace(id=1),

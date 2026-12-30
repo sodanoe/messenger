@@ -1,4 +1,5 @@
 """Single indexed ACL query for each kind of private media."""
+from app.repositories.message_attachment_repo import media_reference
 from sqlalchemy import case, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,14 +42,14 @@ class MediaAccessRepository:
                 select(ChatMessage.id)
                 .join(ChatMember, ChatMember.chat_id == ChatMessage.chat_id)
                 .where(
-                    ChatMessage.media_id == MediaFile.id,
+                    media_reference(),
                     ChatMessage.is_deleted.is_(False),
                     ChatMember.user_id == user_id,
                 )
                 .exists()
             )
             unattached = (
-                ~select(ChatMessage.id).where(ChatMessage.media_id == MediaFile.id).exists()
+                ~select(ChatMessage.id).where(media_reference()).exists()
             )
             # Keep the public logical URL as the ACL key; only after authorization
             # select the managed physical target. Unknown blob references fail closed.

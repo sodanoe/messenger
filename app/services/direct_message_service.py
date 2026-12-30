@@ -18,7 +18,7 @@ class DirectMessageService:
         self.chat_service = ChatService(db)
         self.messages = MessageService(db)
 
-    async def send(self, sender: int, recipient: int, content: str, media_id: int | None, client_id: UUID, *, rich: RichDocument | None = None):
+    async def send(self, sender: int, recipient: int, content: str, media_id: int | None, client_id: UUID, *, rich: RichDocument | None = None, media_ids: list[int] | None = None):
         await self.contacts.lock_pair(sender, recipient)
         await self.chat_service.validate_direct_peer(sender, recipient)
         existing = await self.chats.find_direct(sender, recipient)
@@ -33,5 +33,5 @@ class DirectMessageService:
             chat_id = (await self.chats.create_direct(sender, recipient)).id
         return await self.messages.send_message(
             chat_id, sender, content, media_id=media_id, client_id=client_id,
-            establish_direct=True, **({"rich": rich} if rich is not None else {}),
+            establish_direct=True, **({"media_ids": media_ids} if media_ids is not None else {}), **({"rich": rich} if rich is not None else {}),
         )

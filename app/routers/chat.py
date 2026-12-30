@@ -41,9 +41,12 @@ async def gallery(
     db: AsyncSession = Depends(get_db)
 ):
     rows = await MediaRepository(db).gallery(chat_id, current_user.id, cursor, limit + 1)
+    message_ids = list(dict.fromkeys(row.id for row in rows))
+    page = set(message_ids[:limit])
     return {
-        "media": [{"id": mid, "url": path} for mid, path in rows[:limit]],
-        "next_cursor": rows[limit - 1].id if len(rows) > limit else None,
+        "media": [{"id": row.id, "url": row.path, "attachment_id": row.attachment_id}
+                  for row in rows if row.id in page],
+        "next_cursor": message_ids[limit - 1] if len(message_ids) > limit else None,
     }
 
 
@@ -93,6 +96,7 @@ async def send_direct_message(
 ):
     return await DirectMessageService(db).send(
         current_user.id, body.user_id, body.content or "", body.media_id, body.client_id,
+        **({"media_ids": body.media_ids} if body.media_ids is not None else {}),
     )
 
 

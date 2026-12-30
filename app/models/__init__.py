@@ -17,6 +17,7 @@ from app.models.incoming_webhook import IncomingWebhook
 from app.models.outgoing_webhook import OutgoingWebhook, OutgoingDelivery
 from app.models.media_blob import MediaBlob
 from app.models.media_file import MediaFile
+from app.models.message_attachment import MessageAttachment
 from app.models.video_poster import VideoPoster
 from app.models.mention import MessageMention
 from app.models.thread import MessageThread, ThreadFollow
@@ -51,6 +52,7 @@ __all__ = [
     "Contact",
     "InviteCode",
     "MediaFile",
+    "MessageAttachment",
     "MediaBlob",
     "VideoPoster",
     "Chat",

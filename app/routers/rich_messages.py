@@ -61,6 +61,7 @@ async def send_direct_rich(
     require_rich_write_enabled()
     return await DirectMessageService(db).send(
         current_user.id, body.user_id, "", body.media_id, body.client_id, rich=body.rich_content,
+        **({"media_ids": body.media_ids} if body.media_ids is not None else {}),
     )
 
 
@@ -76,6 +77,7 @@ async def send_rich(
     return await MessageService(db).send_message(
         chat_id, current_user.id, "", body.media_id, body.reply_to_id, body.client_id,
         body.thread_root_id, rich=body.rich_content,
+        **({"media_ids": body.media_ids} if body.media_ids is not None else {}),
     )
 
 

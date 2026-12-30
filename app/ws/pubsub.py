@@ -81,6 +81,7 @@ async def drain_inbox(user_id: int) -> None:
     from app.services.rich_message import render_message_content
     from app.services.rich_budget import MAX_FULL_RICH_DOCUMENTS
     from app.repositories.chat.mention_repo import MentionRepo
+    from app.repositories.message_attachment_repo import MessageAttachmentRepo, descriptor
     from app.services.attachment import attachment_fields
     from app.ws.manager import manager
 
@@ -107,8 +108,11 @@ async def drain_inbox(user_id: int) -> None:
             )
             rows = rows.all()
             mentions_by_message = await MentionRepo(db).for_messages([row[0].id for row in rows])
+            extras = await MessageAttachmentRepo(db).additional([row[0].id for row in rows])
             payloads = []
             for msg, username, is_bot, path, name, size, chat_type in rows:
+                attached = [descriptor(msg.media_id, path, name, size)] if msg.media_id is not None and path else []
+                attached.extend(descriptor(file.id, file.path, file.original_name, file.size) for file in extras.get(msg.id, []))
                 payloads.append({
                         "type": "new_message",
                         "id": msg.id,
@@ -120,6 +124,7 @@ async def drain_inbox(user_id: int) -> None:
                         "created_at": msg.created_at.isoformat(),
                         "media_url": path,
                         **attachment_fields(path, name, size),
+                        **({"attachments": attached} if attached else {}),
                         "replay": True,
                         **({"group_mention": msg.group_mention} if msg.group_mention else {}),
                         **({"mentions": mentions_by_message[msg.id]} if msg.id in mentions_by_message else {}),
