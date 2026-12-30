@@ -16,6 +16,9 @@
     "GET /capabilities"
   ],
   "self": [
+    "GET /push/subscriptions",
+    "POST /push/subscriptions",
+    "DELETE /push/subscriptions/{subscription_id}",
     "POST /auth/change-password",
     "GET /auth/totp",
     "POST /auth/totp/setup",

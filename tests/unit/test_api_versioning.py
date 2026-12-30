@@ -54,7 +54,8 @@ class ApiVersioning(unittest.IsolatedAsyncioTestCase):
         bot_paths = {"/bot/chats", "/bot/chats/{chat_id}/messages"}
         hook_path = "/hooks/incoming"
         integration_paths = bot_paths | {hook_path, "/capabilities", "/chats/direct/messages/rich",
-                                        "/chats/{chat_id}/messages/rich", "/chats/{chat_id}/messages/{message_id}/rich"}
+                                        "/chats/{chat_id}/messages/rich", "/chats/{chat_id}/messages/{message_id}/rich",
+                                        "/push/subscriptions", "/push/subscriptions/{subscription_id}"}
         self.assertEqual(set(v1["paths"]) - set(legacy["paths"]), integration_paths)
         self.assertEqual(set(v1["paths"]) - integration_paths, {p for p in legacy["paths"] if not p.startswith("/health/")})
         for path in bot_paths:

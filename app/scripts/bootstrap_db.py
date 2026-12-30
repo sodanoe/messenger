@@ -17,7 +17,7 @@ from app.models import Base, User
 from app.models.rich_constraints import RICH_WRITE_FUNCTION, RICH_WRITE_TRIGGER
 from app.services.auth_service import _hash_password
 
-REVISION = "51_channel_posting_policy"
+REVISION = "52_web_push_subscriptions"
 
 
 def initialize(conn):
