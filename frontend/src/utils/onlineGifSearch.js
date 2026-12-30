@@ -38,18 +38,24 @@ function fixedOrigins(values) {
   return result;
 }
 
-function readPage(raw,previewOrigins,sourceOrigins) {
+function readPage(raw,previewOrigins,sourceOrigins,preserveOrder) {
   if (!raw || !Array.isArray(raw.items) || raw.items.length > GIF_SEARCH_PAGE_SIZE)
     throw new Error('invalid GIF provider page');
   const items = [];
   for (const item of raw.items) {
-    if (!item || !safeText(item.id,128) || !safeText(item.title,200) || item.safe !== true) continue;
+    if (!item || !safeText(item.id,128) || !safeText(item.title,200) || item.safe !== true) {
+      if(preserveOrder)throw new Error('invalid GIF provider page');
+      continue;
+    }
     const previewUrl=allowedHttpsUrl(item.previewUrl,previewOrigins);
     const sourceUrl=allowedHttpsUrl(item.sourceUrl,sourceOrigins);
-    if (!previewUrl || !sourceUrl) continue;
+    if (!previewUrl || !sourceUrl || (item.credit != null&&!safeText(item.credit,200))) {
+      if(preserveOrder)throw new Error('invalid GIF provider page');
+      continue;
+    }
     // Never preserve adapter-private metadata, user identifiers, binary
     // payloads, HTML markup, or arbitrary request destinations.
-    items.push(Object.freeze({id:item.id,title:item.title,previewUrl,sourceUrl}));
+    items.push(Object.freeze({id:item.id,title:item.title,previewUrl,sourceUrl,...(item.credit!=null?{credit:item.credit}:{})}));
   }
   // An opaque continuation is never an endpoint or URL. Adapters encode it
   // as a provider parameter, not a destination.
@@ -65,6 +71,9 @@ export function createOnlineGifSearch({adapter=null,policy=null,onChange=()=>{}}
   const previewOrigins=available?fixedOrigins(policy.previewOrigins):new Set();
   const sourceOrigins=available?fixedOrigins(policy.sourceOrigins):new Set();
   if (available && !safeText(policy.attribution,100)) throw new TypeError('missing GIF attribution');
+  const preserveOrder=available&&policy.preserveProviderOrder===true;
+  const queryLimit=available?policy.queryLimit??QUERY_LIMIT:QUERY_LIMIT;
+  if(!Number.isInteger(queryLimit)||queryLimit<1||queryLimit>QUERY_LIMIT)throw new TypeError('invalid GIF query bound');
   let accepted=false,closed=false,operation=0,controller=null,query='',cursor=null;
   const attribution=available?policy.attribution:null;
   let state=Object.freeze({status:available?'consent-required':'disabled',items:Object.freeze([]),hasMore:false,attribution});
@@ -105,18 +114,19 @@ export function createOnlineGifSearch({adapter=null,policy=null,onChange=()=>{}}
       // reach the adapter. No Messenger tokens, cookie context or account id.
       const raw=await adapter.search({query:requestQuery,cursor:requestCursor,limit:GIF_SEARCH_PAGE_SIZE,signal});
       if (closed || !accepted || id!==operation) return false;
-      const page=readPage(raw,previewOrigins,sourceOrigins);
+      const page=readPage(raw,previewOrigins,sourceOrigins,preserveOrder);
+      if(preserveOrder&&previousItems.length+page.items.length>RESULT_LIMIT)throw new Error('GIF page too large');
       const seen=new Set(previousItems.map(item=>item.id));
       const items=[...previousItems];
       for(const item of page.items) {
-        if(!seen.has(item.id)&&items.length<RESULT_LIMIT) {
+        if((preserveOrder||!seen.has(item.id))&&items.length<RESULT_LIMIT) {
           seen.add(item.id);
           items.push(item);
         }
       }
       // Stop an empty/repeating page (including all filtered results), or a
       // repeated cursor; never loop a provider continuation automatically.
-      cursor=items.length>previousItems.length && items.length<RESULT_LIMIT && page.cursor!==requestCursor ? page.cursor:null;
+      cursor=items.length>previousItems.length && (preserveOrder?items.length<=RESULT_LIMIT-GIF_SEARCH_PAGE_SIZE:items.length<RESULT_LIMIT) && page.cursor!==requestCursor ? page.cursor:null;
       publish(items.length?'ready':'empty',items,Boolean(cursor));
       return true;
     } catch {
@@ -143,12 +153,12 @@ export function createOnlineGifSearch({adapter=null,policy=null,onChange=()=>{}}
     async submit(value) {
       if (!accepted || closed) return false;
       reset();
-      const trimmed=typeof value==='string'?value.trim():'';
-      if (!safeText(trimmed,QUERY_LIMIT)) {
+      const normalized=typeof value==='string'?(policy?.preserveQuery===true?value:value.trim()):'';
+      if (!normalized.trim()||!safeText(normalized,queryLimit)) {
         publish('idle');
         return false;
       }
-      query=trimmed;
+      query=normalized;
       return fetchPage(false);
     },
     async more() {

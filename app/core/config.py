@@ -39,6 +39,9 @@ class Settings(BaseSettings):
         from app.core.push_enrollment import allowed_providers
         return ",".join(sorted(allowed_providers(value)))
 
+    # GIPHY readiness gate. Key entry alone never enables browser disclosure.
+    GIPHY_SEARCH_ENABLED: bool = False
+
     # Opt-in aggregate per-worker QA telemetry (no account, SID or payload data).
     WS_FACTOR_GATE_TELEMETRY: bool = False
 

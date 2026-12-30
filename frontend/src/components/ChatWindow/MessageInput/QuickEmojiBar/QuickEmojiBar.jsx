@@ -5,6 +5,7 @@ import { api } from '../../../../services/api';
 import { refreshCustomEmojis } from '../../../../services/customEmojis';
 import EmojiPicker from '../../../EmojiPicker';
 import LocalGifPicker from '../../../LocalGifPicker/LocalGifPicker';
+import GiphySearchPanel from '../../../LocalGifPicker/GiphySearchPanel';
 import { pickerCustomEmojis, pickerEmojiValue } from '../../../../utils/emojiPicker';
 import styles from './QuickEmojiBar.module.css';
 import toast from 'react-hot-toast';
@@ -16,6 +17,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position, onGif, gifD
   const rawEmojis = useAppStore(s => s.customEmojis);
   const accountId = useAppStore(s => s.me?.id);
   const [showGifs, setShowGifs] = useState(false);
+  const [showGiphy,setShowGiphy]=useState(false);
   const customEmojis = pickerCustomEmojis(rawEmojis, tr("Стикеры"));
   useEffect(() => { refreshCustomEmojis().catch(() => {}); }, []);
   const [showManager, setShowManager] = useState(false);
@@ -95,13 +97,14 @@ export default function QuickEmojiBar({ onSelect, onClose, position, onGif, gifD
       style={{ "--picker-top": position.top + "px", "--picker-left": position.left + "px" }}
     >
       <div className={styles.pickerHeader}><strong>{tr("Эмодзи")}</strong><button type="button" aria-label={tr("Закрыть эмодзи")} onClick={onClose}>✕</button></div>
-      {showGifs ? <LocalGifPicker accountId={accountId} disabled={gifDisabled} onPick={file => {
+      {showGiphy ? <GiphySearchPanel onClose={()=>setShowGiphy(false)}/> : showGifs ? <LocalGifPicker accountId={accountId} disabled={gifDisabled} onPick={file => {
         if (!gifDisabled && onGif) { onGif(file); onClose(); }
       }} onClose={()=>setShowGifs(false)} /> : !showManager ? (
         <>
           <EmojiPicker key={language} language={language} custom={customEmojis} onSelect={handleSelect} />
           <div className={styles.uploadRow}>
             {onGif && accountId && <button type="button" className={styles.uploadBtn} disabled={gifDisabled} onClick={()=>setShowGifs(true)}>{tr('Мои GIF')}</button>}
+            {onGif && accountId && <button type="button" className={styles.uploadBtn} disabled={gifDisabled} onClick={()=>setShowGiphy(true)}>{tr('Поиск GIPHY')}</button>}
             <button className={styles.uploadBtn} onClick={() => setShowManager(true)}>
               {tr("+ Управление стикерами")}
             </button>

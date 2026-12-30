@@ -63,7 +63,7 @@ function AccountGifPicker({ accountId, onPick, onClose, disabled = false }) {
       <strong>{tr('Мои GIF')}</strong>
       <button type="button" onClick={onClose} aria-label={tr('Закрыть')}>✕</button>
     </header>
-    <p className={styles.note}>{tr('Только GIF с этого устройства. Поиск в интернете не подключён.')}</p>
+    <p className={styles.note}>{tr('Только GIF с этого устройства. Онлайн-поиск GIPHY находится в отдельном разделе.')}</p>
     <input type="search" className={styles.search} value={query} onChange={event => setQuery(event.target.value)} placeholder={tr('Поиск среди моих GIF')} aria-label={tr('Поиск среди моих GIF')} />
     <div className={styles.grid}>
       {visible.map(item => <GifTile key={item.id} item={item} disabled={unavailable}

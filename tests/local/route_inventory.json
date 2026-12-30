@@ -42,6 +42,8 @@
     "GET /users/me",
     "DELETE /users/me",
     "PATCH /users/me",
+    "GET /users/me/giphy",
+    "POST /users/me/giphy/consent",
     "GET /users/me/appearance",
     "PATCH /users/me/appearance",
     "PATCH /users/me/presence",
@@ -102,6 +104,8 @@
     "POST /admin/users/{user_id}/revoke-sessions"
   ],
   "primary_admin": [
+    "GET /admin/giphy",
+    "PATCH /admin/giphy",
     "POST /admin/storage/orphan-preview",
     "POST /admin/storage/orphan-execute",
     "PATCH /admin/storage-policy",

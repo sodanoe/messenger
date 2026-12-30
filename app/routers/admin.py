@@ -32,6 +32,7 @@ from app.services.storage_service import StorageService
 from app.services.media_diagnostics_service import MediaDiagnosticsService
 from app.services.media_maintenance_service import MediaMaintenanceService
 from app.schemas.common import MediaSettingsResponse
+from app.services.giphy_settings import GiphySettingsRequest, GiphySettingsResponse, giphy_settings, update_giphy_settings
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -42,6 +43,24 @@ async def list_audit(response: Response, cursor: CursorId = None, limit: int = Q
     await rate_limit(get_redis(), f"admin:audit:read:{admin.id}", 60)
     response.headers["Cache-Control"] = "private, no-store"
     return await audit_page(db, cursor, limit)
+
+
+@router.get("/giphy", response_model=GiphySettingsResponse)
+async def read_giphy_settings(response: Response, admin: User = Depends(get_primary_admin)):
+    redis = get_redis()
+    await rate_limit(redis, f"admin:giphy:read:{admin.id}", 30)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await giphy_settings(redis)
+
+
+@router.patch("/giphy", response_model=GiphySettingsResponse)
+async def save_giphy_settings(
+    body: GiphySettingsRequest, response: Response, admin: User = Depends(get_primary_admin),
+):
+    redis = get_redis()
+    await rate_limit(redis, f"admin:giphy:write:{admin.id}", 10)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await update_giphy_settings(redis, body)
 
 
 class MediaSettings(BaseModel):

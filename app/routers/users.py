@@ -35,6 +35,8 @@ from app.services.user_service import UserService
 from app.services.user_directory import UserDirectoryService
 from app.ws.pubsub import publish_to_many
 
+from app.services.giphy_settings import GiphyPublicStatus, GiphyConsentRequest, GiphyBrowserKey, giphy_public_status, giphy_browser_key
+
 router = APIRouter(prefix="/users", tags=["users"])
 
 
@@ -84,6 +86,24 @@ async def get_me(
         "can_manage_roles": is_primary_admin(current_user),
         "status": status_text or "",
     }
+
+
+@router.get("/me/giphy", response_model=GiphyPublicStatus)
+async def read_giphy_status(response: Response, current_user: User = Depends(get_current_user)):
+    redis = get_redis()
+    await rate_limit(redis, f"giphy:status:{current_user.id}", 30)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await giphy_public_status(redis)
+
+
+@router.post("/me/giphy/consent", response_model=GiphyBrowserKey)
+async def accept_giphy_disclosure(
+    body: GiphyConsentRequest, response: Response, current_user: User = Depends(get_current_user),
+):
+    redis = get_redis()
+    await rate_limit(redis, f"giphy:consent:{current_user.id}", 10)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await giphy_browser_key(redis)
 
 
 class AppearancePreference(BaseModel):
