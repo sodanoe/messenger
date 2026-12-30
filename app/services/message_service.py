@@ -15,7 +15,7 @@ from app.schemas.rich import MARKDOWN_FORMAT, RICH_FORMAT, RichDocument, plain_p
 from app.services.rich_content import scan_rich_mentions, rich_trigger_token
 from app.services.rich_message import read_rich_message, rich_fields, write_rich_message
 from app.services.rich_budget import MAX_FULL_RICH_DOCUMENTS, rich_prefix
-from app.services.chat_policy import require_active_chat
+from app.services.chat_policy import require_active_chat, require_channel_post
 from app.models.chat import ChatMember, ChatMessage, ChatRole, ChatType
 from app.models.media_file import MediaFile
 from app.models.thread import MessageThread, ThreadFollow
@@ -114,6 +114,7 @@ class MessageService:
                     await self.db.rollback()
 
         require_active_chat(chat)
+        await require_channel_post(self.db, chat, sender_id, thread_root_id, members)
         if thread_root_id is not None:
             await ensure_thread_anchor(self.db, chat_id, thread_root_id)
         orig = await self._validate_reply_target(chat_id, reply_to_id)

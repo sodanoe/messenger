@@ -5,10 +5,12 @@ import { removeMediaItem } from '../utils/pendingMedia';
 import useAppStore from '../store/useAppStore';
 import toast from 'react-hot-toast';
 
+const newsReadOnly = chat => chat?.channel?.posting_policy === 'news' && chat.channel.can_post === false;
+
 async function handleFile(file) {
   const state = useAppStore.getState();
   const {setPendingMedia, setIsUploading} = state;
-  if (!file || !state.currentChat || state.currentChat.archived || state.currentChat.peer_active === false || state.isUploading || state.directDraftSends[state.currentChat.id]) return;
+  if (!file || !state.currentChat || state.currentChat.archived || state.currentChat.peer_active === false || newsReadOnly(state.currentChat) || state.isUploading || state.directDraftSends[state.currentChat.id]) return;
   const isCurrent = () => {
     const live = useAppStore.getState();
     return live.sessionVersion === state.sessionVersion && live.chatVersion === state.chatVersion;
@@ -37,7 +39,7 @@ export function useMediaUpload() {
 
   useEffect(() => {
     function onPaste(e) {
-      if (!currentChat || currentChat.archived || currentChat.peer_active === false) return;
+      if (!currentChat || currentChat.archived || currentChat.peer_active === false || newsReadOnly(currentChat)) return;
       const items = e.clipboardData?.items;
       if (!items) return;
       if(e.defaultPrevented)return;

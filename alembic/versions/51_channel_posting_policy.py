@@ -3,8 +3,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "51_channel_posting_policy"
-# Integration must stitch this to album migration 50.
-down_revision = "48_rich_message_content"
+down_revision = "50_message_attachments"
 branch_labels = None
 depends_on = None
 

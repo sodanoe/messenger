@@ -16,14 +16,14 @@ from app.models import Base, User
 from app.models.rich_constraints import RICH_WRITE_FUNCTION, RICH_WRITE_TRIGGER
 from app.services.auth_service import _hash_password
 
-REVISION = "50_message_attachments"
+REVISION = "51_channel_posting_policy"
 
 
 def initialize(conn):
     ctx = MigrationContext.configure(conn)
     tables = set(inspect(conn).get_table_names())
     if tables:
-        if ctx.get_current_revision() in {"12_add_avatars", "13_delivery", "14_read_positions", "15_media_access_indexes", "16_channels", "17_message_threads", "18_message_mentions", "19_emoji_ownership", "20_direct_visibility", "21_user_blocks", "22_chat_archive", "23_chat_favorites", "24_manual_unread", "25_thread_follows", "26_thread_reads", "27_last_seen", "28_saved_messages", "29_pinned_messages", "30_notification_preferences", "31_invite_management", "32_account_activation", "33_server_roles", "34_bot_tokens", "35_incoming_webhooks", "36_outgoing_webhooks", "37_recovery_notices", "38_personal_recovery", "39_media_blobs", "40_temporary_dnd", "41_scheduled_dnd", "42_group_mentions", "43_admin_audit", "44_video_posters", "45_totp_login_core", "46_totp_management", "47_factor_session_epoch", "48_rich_message_content", "49_user_font_size"}:
+        if ctx.get_current_revision() in {"12_add_avatars", "13_delivery", "14_read_positions", "15_media_access_indexes", "16_channels", "17_message_threads", "18_message_mentions", "19_emoji_ownership", "20_direct_visibility", "21_user_blocks", "22_chat_archive", "23_chat_favorites", "24_manual_unread", "25_thread_follows", "26_thread_reads", "27_last_seen", "28_saved_messages", "29_pinned_messages", "30_notification_preferences", "31_invite_management", "32_account_activation", "33_server_roles", "34_bot_tokens", "35_incoming_webhooks", "36_outgoing_webhooks", "37_recovery_notices", "38_personal_recovery", "39_media_blobs", "40_temporary_dnd", "41_scheduled_dnd", "42_group_mentions", "43_admin_audit", "44_video_posters", "45_totp_login_core", "46_totp_management", "47_factor_session_epoch", "48_rich_message_content", "49_user_font_size", "50_message_attachments"}:
             raise RuntimeError("Сначала выполните python -m alembic upgrade head")
         if (
             ctx.get_current_revision() != REVISION

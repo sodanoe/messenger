@@ -73,7 +73,8 @@ export default function ChatWindow({
   const language = useLanguage();
   const currentChat = useAppStore(s => s.currentChat);
   const peerInactive = currentChat?.peer_active === false;
-  const writeDisabled = Boolean(currentChat?.archived || peerInactive);
+  const newsReadOnly = currentChat?.channel?.posting_policy === 'news' && currentChat.channel.can_post === false;
+  const writeDisabled = Boolean(currentChat?.archived || peerInactive || newsReadOnly);
   const chatVersion = useAppStore(s => s.chatVersion);
   const messages = useAppStore(s => s.messages);
   const me = useAppStore(s => s.me);
@@ -448,7 +449,7 @@ export default function ChatWindow({
       </div>}
       {jumpLoading === chatVersion && <div role="status" className={styles.jumpLoading}>{tr('Загружаю сообщение…')}</div>}
       {draft ? <div className={styles.placeholder}>{tr("Первое сообщение создаст диалог")}</div> : <MessageList query={q} matchId={matchId ?? (externalJump?.chatVersion === chatVersion ? externalJump.id : null)} jumpNonce={externalJump?.nonce} suppressRead={jumpLoading === chatVersion || Boolean(mobileOverlay)} key={`list-${chatVersion}`} senderAvatars={senderAvatars} compact={narrow} onOpenThread={openThread} />}
-      {writeDisabled ? <div role="status" className={styles.archivedNotice}>{tr(peerInactive ? 'Аккаунт деактивирован. Отправка недоступна.' : 'Чат архивирован. Доступно только чтение.')}</div> :
+      {writeDisabled ? <div role="status" className={styles.archivedNotice}>{tr(peerInactive ? 'Аккаунт деактивирован. Отправка недоступна.' : currentChat?.archived ? 'Чат архивирован. Доступно только чтение.' : 'Публикации доступны только авторам. Обсуждение — в ветках.')}</div> :
         <MessageInput key={`input-${chatVersion}`} mediaUpload={mediaUpload} searchOpen={searchOpen || Boolean(mobileOverlay)} />}
 
       {isDragging && !writeDisabled && (
