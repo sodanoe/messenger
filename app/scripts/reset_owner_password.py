@@ -12,7 +12,7 @@ from app.core.redis_client import close_redis, get_redis
 from app.models.user import User
 from app.services.auth_service import _hash_password
 from app.services.password_recovery_store import PasswordRecoveryStore
-from app.services.token_service import revoke_all
+from app.services.token_service import advance_account_session_epoch, revoke_all
 
 
 async def reset_owner(db, redis, password: str) -> None:
@@ -27,7 +27,7 @@ async def reset_owner(db, redis, password: str) -> None:
     if user is None or user.is_bot or not user.is_active:
         raise RuntimeError("Основной администратор не найден или отключён")
     user.password_hash = await asyncio.to_thread(_hash_password, password)
-    user.auth_epoch += 1
+    advance_account_session_epoch(user)
     user.recovery_used_at = datetime.now(timezone.utc)
     await PasswordRecoveryStore(redis).invalidate(user.id)
     await db.flush()

@@ -43,6 +43,7 @@ erDiagram
 | username | varchar(64) | UNIQUE, INDEX | Login |
 | password_hash_mfa | varchar(256) | NOT NULL | bcrypt, ORM password_hash |
 | auth_epoch | bigint | NOT NULL, >=0 | credential change generation |
+| factor_session_epoch | bigint | NOT NULL, >=0 | durable account-wide session revision (historical name; JWT factor_epoch) |
 | last_seen | timestamptz | NOT NULL, default now(), on update | Legacy profile update timestamp |
 | last_activity_at | timestamptz | nullable | Actual last presence, no fabricated history |
 | show_last_seen | boolean | NOT NULL, default true | Privacy preference |

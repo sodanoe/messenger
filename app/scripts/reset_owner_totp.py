@@ -16,7 +16,7 @@ from app.repositories.recovery_code_repo import RecoveryCodeRepository
 from app.services.auth_service import _hash_password
 from app.services.admin_audit import audit
 from app.services.password_recovery_store import PasswordRecoveryStore
-from app.services.token_service import revoke_all
+from app.services.token_service import advance_account_session_epoch, revoke_all
 
 
 class OwnerFactorRecoveryError(ValueError):
@@ -33,8 +33,7 @@ async def reset_owner_factor(db, redis, password: str) -> None:
     if credential is None:
         raise OwnerFactorRecoveryError("У основного администратора нет активной 2FA")
     user.password_hash = await asyncio.to_thread(_hash_password, password)
-    user.auth_epoch += 1
-    user.factor_session_epoch += 1
+    advance_account_session_epoch(user)
     await db.delete(credential)
     await db.execute(delete(TotpLoginTicket).where(TotpLoginTicket.user_id == user.id))
     await db.execute(delete(TotpPending).where(TotpPending.user_id == user.id))

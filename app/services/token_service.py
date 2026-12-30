@@ -44,6 +44,19 @@ async def active_egress_sessions(redis, pairs: tuple[tuple[int, str], ...]) -> s
     }
 
 
+def advance_account_session_epoch(user) -> None:
+    """Advance the durable all-session floor and invalidate login challenges.
+
+    Caller must hold the exclusive User row lock and commit this change in the
+    same transaction as the account-wide security operation. Keep the existing
+    signed factor_epoch name for wire compatibility. Redis still tracks
+    individual session validity; do not call this for one-session or
+    revoke-other-session operations that preserve the current credential.
+    """
+    user.auth_epoch += 1
+    user.factor_session_epoch += 1
+
+
 async def factor_epoch_active(user_id: int, factor_epoch: int) -> bool:
     """One indexed authoritative read, never cache a successful authorization."""
     from sqlalchemy import select

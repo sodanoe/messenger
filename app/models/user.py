@@ -23,10 +23,11 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    # Invalidates password-verified login challenges across durable auth changes.
-    # Durable revocation floor for MFA factor changes, independent of login challenge epoch.
+    # Durable floor for every account-wide session revocation. Keep the name
+    # (and signed factor_epoch claim) for existing schema/wire compatibility.
     factor_session_epoch: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
 
+    # Invalidates password-verified login challenges across durable auth changes.
     auth_epoch: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
 
     # Real connection activity, separate from the legacy profile-update last_seen.

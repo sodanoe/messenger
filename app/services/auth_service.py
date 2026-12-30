@@ -129,7 +129,7 @@ class AuthService:
 
     async def change_password(self, user_id: int, old: str, new: str, redis, *, sid: str, ip: str,
                               method: str | None = None, code: str | None = None, factor_epoch: int = 0) -> None:
-        from app.services.token_service import revoke_all, session_active
+        from app.services.token_service import advance_account_session_epoch, revoke_all, session_active
         from app.services.totp_management_service import require_fresh_factor
         from app.services.session_store import version_key
         from app.ws.pubsub import publish
@@ -149,7 +149,7 @@ class AuthService:
         generation = await redis.get(version_key(user_id)) or "1"
         mfa = await require_fresh_factor(self.db, redis, user, method, code, ip)
         user.password_hash = await asyncio.to_thread(_hash_password, new)
-        user.auth_epoch += 1
+        advance_account_session_epoch(user)
         await RecoveryCodeRepository(self.db).clear(user_id)
         await PasswordRecoveryStore(redis).invalidate(user_id)
         await self.db.flush()

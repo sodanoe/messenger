@@ -12,7 +12,7 @@ from app.services.media_policy import apply_overrides
 class AuditFailureTests(IsolatedAsyncioTestCase):
     async def test_revoke_sessions_checks_audit_before_invalidating(self):
         db = MagicMock(spec=AsyncSession)
-        db.scalar.return_value = User(id=2, username='member', is_admin=False, is_bot=False, auth_epoch=0)
+        db.scalar.return_value = User(id=2, username='member', is_admin=False, is_bot=False, auth_epoch=0, factor_session_epoch=0)
         db.flush.side_effect = RuntimeError('audit unavailable')
         with patch('app.services.admin_user_service.get_redis') as redis:
             with self.assertRaisesRegex(RuntimeError, 'audit unavailable'):

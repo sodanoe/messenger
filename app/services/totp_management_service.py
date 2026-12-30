@@ -22,7 +22,7 @@ from app.models.user import User
 from app.schemas.totp import TotpRecoveryChallenge, TotpSetup, TotpStatus
 from app.services.password_recovery_store import password_fingerprint
 from app.services.session_store import SessionStore, version_key
-from app.services.token_service import session_active
+from app.services.token_service import advance_account_session_epoch, session_active
 from app.services.totp_login_service import (
     INVALID, MAX_ATTEMPTS, UNAVAILABLE, TotpLoginService, match_step, now, role_of, ticket_digest,
 )
@@ -257,8 +257,7 @@ class TotpManagementService:
 
     async def _commit_change(self, user, row, generation, sid, event):
         uid = user.id
-        user.auth_epoch += 1
-        user.factor_session_epoch += 1
+        advance_account_session_epoch(user)
         await self.db.execute(delete(TotpLoginTicket).where(TotpLoginTicket.user_id == uid))
         await self.db.execute(delete(TotpPending).where(TotpPending.user_id == uid))
         self.db.add(TotpAudit(user_id=uid, action=event))

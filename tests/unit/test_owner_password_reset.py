@@ -9,7 +9,7 @@ from app.scripts.reset_owner_password import reset_owner
 
 class OwnerPasswordResetTests(IsolatedAsyncioTestCase):
     async def test_only_configured_human_owner_with_locked_row(self):
-        user = SimpleNamespace(id=42, is_bot=False, is_active=True, password_hash="old", auth_epoch=7)
+        user = SimpleNamespace(id=42, is_bot=False, is_active=True, password_hash="old", auth_epoch=7, factor_session_epoch=3)
         db = Mock(scalar=AsyncMock(return_value=user), flush=AsyncMock(), commit=AsyncMock())
         redis = Mock()
         with patch("app.scripts.reset_owner_password.PasswordRecoveryStore") as store, patch(
@@ -18,7 +18,7 @@ class OwnerPasswordResetTests(IsolatedAsyncioTestCase):
             store.return_value.invalidate = AsyncMock()
             await reset_owner(db, redis, "owner-new-pass")
             assert "FOR UPDATE" in str(db.scalar.await_args.args[0])
-            assert user.auth_epoch == 8
+            assert user.auth_epoch == 8 and user.factor_session_epoch == 4
             assert bcrypt.checkpw(b"owner-new-pass", user.password_hash.encode())
             store.return_value.invalidate.assert_awaited_once_with(42)
             revoke.assert_awaited_once_with(redis,42)

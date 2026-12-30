@@ -18,7 +18,7 @@ from app.repositories.recovery_code_repo import RecoveryCodeRepository
 from app.services.admin_audit import audit
 from app.services.auth_service import _hash_password, _verify_password
 from app.services.password_recovery_store import PasswordRecoveryStore, RECOVERY_TTL, recovery_digest, password_fingerprint
-from app.services.token_service import revoke_all, session_active
+from app.services.token_service import advance_account_session_epoch, revoke_all, session_active
 from app.services.totp_management_service import require_fresh_factor
 from app.ws.pubsub import publish
 
@@ -103,7 +103,7 @@ class PasswordRecoveryService:
         if not await repo.contains(target_id, recovery_digest(code), datetime.now(timezone.utc)):
             raise HTTPException(400, INVALID_CODE)
         target.password_hash = hashed
-        target.auth_epoch += 1
+        advance_account_session_epoch(target)
         target.recovery_used_at = datetime.now(timezone.utc)
         await repo.clear(target_id)
         await self.store.invalidate(target_id)
@@ -186,7 +186,7 @@ class PasswordRecoveryService:
                 raise HTTPException(400, INVALID_CODE)
             await RecoveryCodeRepository(self.db).clear(target_id)
             target.password_hash = hashed
-            target.auth_epoch += 1
+            advance_account_session_epoch(target)
             target.recovery_used_at = datetime.now(timezone.utc)
             await self.db.flush()
             # Inform any still-connected device that a code has been consumed

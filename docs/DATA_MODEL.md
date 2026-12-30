@@ -43,6 +43,7 @@ erDiagram
 | `username` | varchar(64) | UNIQUE, INDEX | Логин |
 | `password_hash_mfa` | varchar(256) | NOT NULL | bcrypt, ORM password_hash |
 | `auth_epoch` | bigint | NOT NULL, >=0 | поколение credential changes |
+| `factor_session_epoch` | bigint | NOT NULL, >=0 | постоянная версия всех сеансов аккаунта (историческое имя; JWT factor_epoch) |
 | `last_seen` | timestamptz | NOT NULL, default `now()`, on update | Устаревший timestamp обновления профиля |
 | `last_activity_at` | timestamptz | nullable | Реальное последнее присутствие, без выдуманной истории |
 | `show_last_seen` | boolean | NOT NULL, default true | Личная настройка показа последнего присутствия |
