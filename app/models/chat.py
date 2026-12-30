@@ -95,6 +95,8 @@ class ChatMember(Base):
     hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     favorite: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     notifications_muted: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # One optional category owned by this member, not the conversation.
+    category_id: Mapped[int | None] = mapped_column(nullable=True)
     # A rotating personal marker, never a backward-moving read position.
     manual_unread_token: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
 
@@ -110,7 +112,10 @@ class ChatMember(Base):
     )
     __table_args__ = (
         UniqueConstraint("chat_id", "user_id", name="uq_chat_member"),
+        ForeignKeyConstraint(["user_id", "category_id"], ["chat_categories.user_id", "chat_categories.id"],
+                             name="fk_chat_member_category_owner"),
         Index("ix_chat_members_user_id", "user_id"),
+        Index("ix_chat_members_category_owner", "user_id", "category_id"),
     )
 
     # ORM relationships

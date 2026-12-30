@@ -3,6 +3,7 @@ from app.models.admin_audit import AdminAudit
 from app.models.base import Base
 from app.models.bot_token import BotToken
 from app.models.channel import Channel
+from app.models.chat_category import ChatCategory, ChatCategoryLayout
 from app.models.chat import (
     Chat,
     ChatMember,
@@ -59,6 +60,8 @@ __all__ = [
     "VideoPoster",
     "Chat",
     "Channel",
+    "ChatCategory",
+    "ChatCategoryLayout",
     "ChatMember",
     "ChatMessage",
     "ChatMessageReaction",
