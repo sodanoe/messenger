@@ -24,7 +24,7 @@ Out of scope: deliberate compromise with root access, compromise of server envir
 
 - Stored using bcrypt (`bcrypt.hashpw`, `gensalt()`).
 - At least 12 Unicode characters and no more than 72 UTF-8 bytes (bcrypt limit). Passwords outside these limits are rejected with 422. The rule applies only to newly selected passwords; existing passwords continue to work without a forced reset. Whitespace is preserved and normalization is not applied.
-- Changing a password requires the old password and revokes all sessions (`revoke_all`).
+- Changing a password requires the old password and revokes all sessions (`revoke_all`). Before current-password verification or locking the account row, shared limits apply across workers: five requests per 15 minutes per account and 30 requests per minute per IP, including successful requests.
 - Recovery without SMTP is described below; email verification is not implemented.
 
 ### Account recovery without SMTP

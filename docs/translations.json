@@ -14,8 +14,8 @@
   {
     "ru": "docs/SECURITY.md",
     "en": "docs/en/SECURITY.md",
-    "ru_sha256": "dbf83c33ce19ef1d418037bb8f76c1ac94fd0af980e94367dcca8e5517abdc08",
-    "en_sha256": "bebf9f447c160b5d633fb86751ddea8262494813c1f18171b3efbb382c6b5e07"
+    "ru_sha256": "a460e878a3610b9e23a10649989b7fe15ef10ce33ebb450b0ae44c60bd7223a0",
+    "en_sha256": "622a8567febde38aed653328cdf8ce91d8214496cb2b6bcd4bbb90ecd263cc96"
   },
   {
     "ru": "docs/DEPLOYMENT.md",
@@ -50,8 +50,8 @@
   {
     "ru": "docs/API.md",
     "en": "docs/en/API.md",
-    "ru_sha256": "5674c55c93cb7338d0bff91a662323af5526f13f321026e0087e12d01e9d43d3",
-    "en_sha256": "0f1f1cdd45f4d172b5625ded1ceb7f6f378c072e917366d17ee27a92771a5095"
+    "ru_sha256": "d466c8b7a864b7320f23c16780a4fc146e1992f42d52845f25f984074db3dfb7",
+    "en_sha256": "95da542958519dc51aba4038be79cb823adbe47b663983e619d6bd4f4e9d1a25"
   },
   {
     "ru": "docs/ROADMAP.md",

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.password_policy import NewPasswordPolicyError, validate_new_password
-from app.core.rate_limit import rate_limit
+from app.core.rate_limit import limit_password_change, rate_limit
 from app.core.jwt import (
     JWTError,
     create_access_token,
@@ -138,6 +138,9 @@ class AuthService:
     async def change_password(self, user_id: int, old: str, new: str, redis, *, sid: str, ip: str,
                               method: str | None = None, code: str | None = None, factor_epoch: int = 0) -> None:
         require_new_password(new)
+        # Shared worker limits before expensive current-password verification
+        # and before taking the exclusive account row lock.
+        await limit_password_change(redis, user_id, ip)
         from app.services.token_service import advance_account_session_epoch, revoke_all, session_active
         from app.services.totp_management_service import require_fresh_factor
         from app.services.session_store import version_key

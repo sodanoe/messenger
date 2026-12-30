@@ -119,7 +119,7 @@ Empty body. Revokes refresh session, publishes internal revoke for WS, clears co
 }
 ```
 
-204; revokes all user sessions; 400 wrong current password, 422 length/encoding.
+204; revokes all user sessions; 400 wrong current password, 422 length/encoding, 429 with Retry-After for temporary rate limiting. Password changes share limits across workers: five requests per 15 minutes per account and 30 requests per minute per IP, including successful requests. An invalid new password is rejected before consuming the budget.
 
 ### Account recovery without SMTP (0.9.46–0.9.48)
 
