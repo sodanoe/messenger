@@ -323,3 +323,7 @@ See [TOTP_BACKEND](TOTP_BACKEND.md) for mandatory old-worker quiescence, migrati
 ### Updating to 1.3.4: albums and rich images
 
 Migrations 49–51 add account font size, ordered message attachments, and channel posting policy. The legacy single attachment is preserved without rewriting old rows. Stop writes and keep a verified complete backup before updating. Migration 50 cannot be downgraded through Alembic because doing so would lose extra image references. After a migration failure, fix forward or restore the verified matching backup in a separate project. Do not start older API workers against the new schema.
+
+### Updating to 1.3.5: categories and optional services
+
+Migrations 52–54 add personal categories and default-off background notification groundwork. Stop all writers and verify the matching backup before SQL. Retain the old build and volumes; do not run old API workers against the new schema. GIPHY and Web Push do not activate automatically: separate provider configuration and user consent are required, and physical-device verification remains separate.

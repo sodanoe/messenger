@@ -23,7 +23,7 @@ These are real Messenger 1.3.2 screens with a fictional forest crew, conversatio
 For a **fresh installation**, you’ll need Git, Docker Engine, Compose v2 with `up --wait`, Bash, curl, and OpenSSL. No host installation of Python, Node.js, or Nginx is required.
 
 ```bash
-git clone --branch v1.3.4 https://github.com/sodanoe/messenger.git
+git clone --branch v1.3.5 https://github.com/sodanoe/messenger.git
 cd messenger
 bash install.sh
 ```

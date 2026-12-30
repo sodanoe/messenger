@@ -31,12 +31,12 @@ The Compose help should list `--wait`. If Docker is unavailable, configure it fi
 In a terminal on the server:
 
 ```bash
-git clone --branch v1.3.4 https://github.com/sodanoe/messenger.git
+git clone --branch v1.3.5 https://github.com/sodanoe/messenger.git
 cd messenger
 bash install.sh
 ```
 
-The command uses the documented release v1.3.4. To install a different version, select its [release](https://github.com/sodanoe/messenger/releases) and use the matching Git commit and instructions. The first build downloads dependencies and may take several minutes.
+The command uses the documented release v1.3.5. To install a different version, select its [release](https://github.com/sodanoe/messenger/releases) and use the matching Git commit and instructions. The first build downloads dependencies and may take several minutes.
 
 The installer creates a separate Compose project named `messenger-selfhost`, a private `.env.selfhost` file (mode 600), independent random keys, the database, Redis, API and web client. **You choose the administrator password** when the terminal displays «Пароль локального администратора:» (local administrator password). Typed password characters are not displayed. Choose a long, unique password (between 8 Unicode characters and 72 UTF-8 bytes) and save it in your password manager. There is no preset default password; the installer does not print it or store its plaintext in the env file.
 
