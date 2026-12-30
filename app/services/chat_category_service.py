@@ -43,9 +43,15 @@ class ChatCategoryService:
         if active is None:
             raise HTTPException(403, "Account is inactive")
         layout = await self.db.get(ChatCategoryLayout, user_id, populate_existing=True)
-        if write and self._revision(self._base_revision(layout), await self._assigned_rows(user_id)) != expected_revision:
-            raise HTTPException(409, "Chat category revision conflict")
+        if write:
+            await self._check_revision(user_id, layout, expected_revision)
         return layout
+
+    async def _check_revision(self, user_id: int, layout: ChatCategoryLayout | None,
+                              expected_revision: UUID | None) -> None:
+        current = self._revision(self._base_revision(layout), await self._assigned_rows(user_id))
+        if current != expected_revision:
+            raise HTTPException(409, "Chat category revision conflict")
 
     async def _categories(self, user_id: int) -> list[ChatCategory]:
         return list(await self.db.scalars(select(ChatCategory).where(
@@ -151,6 +157,10 @@ class ChatCategoryService:
         ).with_for_update().execution_options(populate_existing=True))
         if member is None:
             raise HTTPException(404, "Chat not found")
+        # A different chat administrator can remove/rejoin a member without
+        # holding this account's layout lock. Recheck once the target member
+        # row is locked, before applying a move from a potentially stale UI.
+        await self._check_revision(user_id, layout, expected_revision)
         changed = member.category_id != category_id
         if changed:
             member.category_id = category_id
