@@ -13,6 +13,7 @@ import idna
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
 
 from app.schemas.common import ApiResponse
+from app.schemas.ids import MAX_ENTITY_ID
 
 
 RICH_FORMAT = "rich-v1"
@@ -26,6 +27,9 @@ MAX_RUNS = 1024
 MAX_MARKS = 5
 MAX_LINK_RUNS = 128
 MAX_MENTION_OCCURRENCES = 256
+MAX_IMAGE_REFS = 10
+MAX_IMAGE_ALT_CODEPOINTS = 256
+MAX_IMAGE_CAPTION_CODEPOINTS = 1024
 MAX_HREF_CODEPOINTS = 2048
 MAX_TITLE_CODEPOINTS = 256
 MAX_LANGUAGE_ASCII = 32
@@ -163,7 +167,7 @@ def validate_rich_href(value: str) -> str:
 
 class RichModel(BaseModel):
     # All request objects, including nested marks/items, reject unknown fields
-    # and coercion. No raw HTML, client IDs within content or fallback parser.
+    # and coercion. No raw HTML, URL-bearing image source, or fallback parser.
     model_config = ConfigDict(extra="forbid", strict=True, revalidate_instances="always")
 
 
@@ -246,10 +250,50 @@ class RichCodeBlock(RichModel):
         return value
 
 
+# Same INTEGER primary-key domain as EntityId, but coercion is forbidden.
+StrictEntityId = Annotated[int, Field(strict=True, ge=1, le=MAX_ENTITY_ID)]
+
+
+class RichImageBlock(RichModel):
+    """Only a reference to a message-owned media record, never a URL/source.
+
+    Authorization and image type verification belong to the send/edit writer.
+    Presentation metadata can never increase the decoded file dimensions.
+    """
+
+    type: Literal["image"]
+    attachment_id: StrictEntityId
+    size: Literal["s", "m", "l", "full"] = "m"
+    align: Literal["left", "center", "right"] = "center"
+    alt: StrictStr | None = Field(default=None, max_length=MAX_IMAGE_ALT_CODEPOINTS)
+    caption: StrictStr | None = Field(default=None, max_length=MAX_IMAGE_CAPTION_CODEPOINTS)
+
+    @field_validator("alt")
+    @classmethod
+    def safe_alt(cls, value: str | None) -> str | None:
+        return _scalar_text(value, body=False) if value is not None else None
+
+    @field_validator("caption")
+    @classmethod
+    def safe_caption(cls, value: str | None) -> str | None:
+        return _scalar_text(value, body=True) if value is not None else None
+
+
 RichBlock = Annotated[
-    RichParagraph | RichBulletList | RichOrderedList | RichCodeBlock,
+    RichParagraph | RichBulletList | RichOrderedList | RichCodeBlock | RichImageBlock,
     Field(discriminator="type"),
 ]
+
+
+def rich_image_attachment_ids(document: RichDocument) -> tuple[int, ...]:
+    """References in document order; the document validator rejects duplicates."""
+    return tuple(block.attachment_id for block in document.blocks if isinstance(block, RichImageBlock))
+
+
+def _image_projection(block: RichImageBlock) -> str:
+    # Language-neutral fallback; never expose storage path, URL or media ID.
+    return f"[Image] {block.caption}" if block.caption else "[Image]"
+
 
 
 def _canonical_runs(runs: list[RichRun]) -> list[RichRun]:
@@ -271,9 +315,12 @@ class RichDocument(RichModel):
     @model_validator(mode="after")
     def canonicalize(self) -> Self:
         raw_runs = raw_items = raw_links = 0
+        image_ids = rich_image_attachment_ids(self)
+        if len(image_ids) > MAX_IMAGE_REFS or len(set(image_ids)) != len(image_ids):
+            raise ValueError("Invalid image references")
         # Check aggregate counts BEFORE dropping empty runs or merging marks.
         for block in self.blocks:
-            if isinstance(block, RichCodeBlock):
+            if isinstance(block, (RichCodeBlock, RichImageBlock)):
                 continue
             if isinstance(block, RichParagraph):
                 blocks = [block.runs]
@@ -292,7 +339,7 @@ class RichDocument(RichModel):
         for block in self.blocks:
             if isinstance(block, RichParagraph):
                 normalized.append(block.model_copy(update={"runs": _canonical_runs(block.runs)}))
-            elif isinstance(block, RichCodeBlock):
+            elif isinstance(block, (RichCodeBlock, RichImageBlock)):
                 normalized.append(block)
             else:
                 normalized.append(block.model_copy(update={
@@ -317,7 +364,9 @@ def _projection_length(document: RichDocument) -> int:
     # Count before joining, not allocating a giant projection on invalid input.
     length = len(document.blocks) - 1
     for block in document.blocks:
-        if isinstance(block, RichCodeBlock):
+        if isinstance(block, RichImageBlock):
+            length += len(_image_projection(block))
+        elif isinstance(block, RichCodeBlock):
             length += len(block.text)
         elif isinstance(block, RichParagraph):
             length += sum(len(run.text) for run in block.runs)
@@ -328,10 +377,12 @@ def _projection_length(document: RichDocument) -> int:
 
 
 def plain_projection(document: RichDocument) -> str:
-    """Only literal visible text; LF between items/blocks, never Markdown."""
+    """Literal visible text and safe image placeholders, separated by LF."""
     blocks = []
     for block in document.blocks:
-        if isinstance(block, RichCodeBlock):
+        if isinstance(block, RichImageBlock):
+            blocks.append(_image_projection(block))
+        elif isinstance(block, RichCodeBlock):
             blocks.append(block.text)
         elif isinstance(block, RichParagraph):
             blocks.append(run_text(block.runs))
@@ -354,18 +405,24 @@ def decode_canonical_rich(data: bytes) -> RichDocument:
 
 
 # Write routes deliberately separate from legacy Markdown. No client projection.
-StrictEntityId = Annotated[int, Field(strict=True, ge=1, le=2**31 - 1)]
-
-
 class RichSendBase(RichModel):
     content_format: Literal["rich-v1"]
     rich_content: RichDocument
     client_id: UUID = Field(strict=False)
     media_id: StrictEntityId | None = None
+    media_ids: list[StrictEntityId] | None = Field(default=None, min_length=1, max_length=MAX_IMAGE_REFS)
 
     @model_validator(mode="after")
     def require_content_or_media(self) -> Self:
-        if not plain_projection(self.rich_content).strip() and self.media_id is None:
+        if self.media_ids is not None:
+            if self.media_id is not None or len(set(self.media_ids)) != len(self.media_ids):
+                raise ValueError("Invalid media IDs")
+        declared_ids = self.media_ids if self.media_ids is not None else (
+            [self.media_id] if self.media_id is not None else []
+        )
+        if not set(rich_image_attachment_ids(self.rich_content)).issubset(declared_ids):
+            raise ValueError("Image references require message attachments")
+        if not plain_projection(self.rich_content).strip() and not declared_ids:
             raise ValueError("Rich message requires visible text or attachment")
         return self
 

@@ -5,7 +5,9 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from app.schemas.rich import MAX_MENTION_OCCURRENCES, RichCodeBlock, RichDocument, RichParagraph, RichRun
+from app.schemas.rich import (
+    MAX_MENTION_OCCURRENCES, RichCodeBlock, RichDocument, RichImageBlock, RichParagraph, RichRun,
+)
 
 
 # Only the URL portion of Markdown's IGNORE grammar, not Markdown itself.
@@ -63,7 +65,7 @@ def _visual_continuation(char: str) -> bool:
 
 def _text_chunks(document: RichDocument):
     for block_index, block in enumerate(document.blocks):
-        if isinstance(block, RichCodeBlock):
+        if isinstance(block, (RichCodeBlock, RichImageBlock)):
             continue
         if isinstance(block, RichParagraph):
             yield block_index, None, block.runs
@@ -114,6 +116,9 @@ def rich_trigger_token(document: RichDocument) -> str:
     # Skip empty blocks, but the first visible token must belong to a
     # paragraph, not a list or code example whose projection lost markers.
     for block in document.blocks:
+        if isinstance(block, RichImageBlock):
+            # The image is visible content, but its metadata is not a trigger.
+            return ""
         if isinstance(block, RichCodeBlock):
             if block.text.strip():
                 return ""
