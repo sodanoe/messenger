@@ -101,9 +101,9 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
       setImage(selection instanceof NodeSelection&&selection.node.type===schema.nodes.image?selection.node.attrs:null);
       callbacks.current.onSelection?.();
     };
-    const applyImage=fn=>{
+    const applyImage=(fn,boundary=true)=>{
       if(adapter.disabled||view.composing)return false;
-      try{const trn=fn();if(!trn)return false;view.dispatch(closeHistory(trn));return true;}
+      try{const trn=fn();if(!trn)return false;view.dispatch(boundary?closeHistory(trn):trn);return true;}
       catch(error){callbacks.current.onLimit?.(error);return false;}
     };
     const allowedId=id=>Array.isArray(instance.current?.config.attachments)&&instance.current.config.attachments.some(item=>item?.id===id);
@@ -139,7 +139,7 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
         return result;
       },
       removeRichImage(id){return applyImage(()=>removeRichImage(view.state,id));},
-      editRichImage(id,changes){return applyImage(()=>updateRichImage(view.state,id,changes));},
+      editRichImage(id,changes){return applyImage(()=>updateRichImage(view.state,id,changes),false);},
       moveRichImage(id,direction){return applyImage(()=>moveRichImage(view.state,id,direction));},
       insertRichText(text){
         if(this.disabled||view.composing)return false;
@@ -230,7 +230,7 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
           event.preventDefault();event.stopPropagation();
           try{
             const internal=JSON.parse(event.clipboardData?.getData('application/x-messenger-rich-image')||'null');
-            if(internal&&allowedId(internal.attachment_id)&&applyImage(()=>insertRichImage(view.state,internal)))return true;
+            if(internal&&allowedId(internal.attachment_id)){applyImage(()=>insertRichImage(view.state,internal));return true;}
           }catch{/* External data remains plain text. */}
           const text=event.clipboardData?.getData('text/plain')||'';
           if(text)adapter.insertRichText(text);
@@ -257,7 +257,10 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
               event.clipboardData.setData('application/x-messenger-rich-image',JSON.stringify(chosen.node.attrs));
             }
             event.clipboardData.setData('text/plain',from<=1&&to>=view.state.doc.content.size-1?pmToRich(view.state.doc).content:view.state.doc.textBetween(from,to,'\n'));
-            event.preventDefault();view.dispatch(view.state.tr.deleteSelection());return true;
+            event.preventDefault();
+            if(chosen instanceof NodeSelection&&chosen.node.type===schema.nodes.image)adapter.removeRichImage(chosen.node.attrs.attachment_id);
+            else view.dispatch(closeHistory(view.state.tr.deleteSelection()));
+            return true;
           }
           return false;
         },
@@ -284,7 +287,7 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
     current.config={draft,placeholder,disabled,ariaProps,snapshot,attachments};
     if(draft?.rich_content){
       const target=schema.nodeFromJSON(richToPM(draft.rich_content));
-      if(!target.eq(view.state.doc)&&!view.composing)view.updateState(makeState(draft.rich_content));
+      if(!target.eq(view.state.doc)&&!view.composing){view.updateState(makeState(draft.rich_content));setImage(null);}
     }
     view.setProps({editable:()=>!current.config.disabled,attributes:attrs(current.config)});
     if(attachmentsChanged)for(const render of imageViews)render();
@@ -325,7 +328,7 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
         <option value="left">{tr('Слева')}</option><option value="center">{tr('По центру')}</option><option value="right">{tr('Справа')}</option>
       </select></label>
       <label>{tr('Описание')}<input maxLength={256} value={image.alt??''} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{alt:event.target.value})}/></label>
-      <label>{tr('Подпись')}<input maxLength={1024} value={image.caption??''} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{caption:event.target.value})}/></label>
+      <label>{tr('Подпись')}<textarea rows={2} maxLength={1024} value={image.caption??''} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{caption:event.target.value})}/></label>
       <button type="button" disabled={disabled} aria-label={tr('Выше')} onClick={()=>instance.current?.adapter.moveRichImage(image.attachment_id,-1)}>↑</button>
       <button type="button" disabled={disabled} aria-label={tr('Ниже')} onClick={()=>instance.current?.adapter.moveRichImage(image.attachment_id,1)}>↓</button>
       <button type="button" disabled={disabled} onClick={()=>instance.current?.adapter.removeRichImage(image.attachment_id)}>{tr('Убрать из текста')}</button>

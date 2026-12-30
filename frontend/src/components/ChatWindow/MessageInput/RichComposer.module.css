@@ -25,7 +25,7 @@
 .richComposer :global(figure[data-rich-image] figcaption) {font-size:.85em}
 .imageControls {display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-width:0;font-size:12px}
 .imageControls label {display:flex;align-items:center;gap:4px;max-width:100%}
-.imageControls input,.imageControls select,.imageControls button {font:inherit;color:var(--text);background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px;min-width:0;max-width:100%}
+.imageControls input,.imageControls textarea,.imageControls select,.imageControls button {font:inherit;color:var(--text);background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px;min-width:0;max-width:100%}
 .richComposer :global(figure[data-rich-image][data-size="s"]) {width:min(100%,100px)}
 .richComposer :global(figure[data-rich-image][data-size="m"]) {width:min(100%,180px)}
 .richComposer :global(figure[data-rich-image][data-size="l"]) {width:min(100%,280px)}

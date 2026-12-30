@@ -226,7 +226,7 @@ export function richImageAttachment(message,id){
   if(!Number.isInteger(id)||!Array.isArray(message?.attachments))return null;
   const item=message.attachments.find(item=>item?.id===id);
   return item&&typeof item.url==='string'&&/^\/media\/[A-Za-z0-9._/-]+$/.test(item.url)&&
-    !item.url.split('/').some(part=>part==='.'||part==='..')&&!item.url.endsWith('.bin')?item:null;
+    !item.url.split('/').some(part=>part==='.'||part==='..')&&/\.(?:jpg|jpeg|png|gif|webp|heic|heif)$/i.test(item.url)?item:null;
 }
 export function richReferencedAttachmentIds(message){
   const doc=richRenderable(message);
