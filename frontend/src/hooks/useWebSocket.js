@@ -17,6 +17,7 @@ export function useWebSocket() {
       onOpen() {
         useAppStore.getState().setOnlineContacts([]);
         sync.refresh();
+        if(typeof window!=='undefined'&&typeof window.dispatchEvent==='function')window.dispatchEvent(new Event('msng:chat-categories-updated'));
       },
       onMessage: msg => receive(msg, sync, notifyUser),
       onGap: sync.pause,

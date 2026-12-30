@@ -7,7 +7,7 @@ import { groupIcon } from '../../../../utils/chatPresentation';
 import { getAvatarColor } from '../../../../utils/avatarColor';
 import styles from './ChatListItem.module.css';
 
-export default function ChatListItem({ id, type, channel, archived, avatarUrl, name, isOnline, hasUnread, muted, inactive, isActive, mentionBadge, onClick, onActions, actionsOpen = false }) {
+export default function ChatListItem({ id, type, channel, archived, avatarUrl, name, isOnline, hasUnread, muted, inactive, isActive, mentionBadge, onClick, onActions, onDragCategory,onDragCategoryEnd, actionsOpen = false }) {
   const hasDraft = useAppStore(s => Boolean(s.drafts[id]));
   const gesture=useChatLongPress(onActions,onClick);
   return (
@@ -34,6 +34,7 @@ export default function ChatListItem({ id, type, channel, archived, avatarUrl, n
         </div>
       </div>
     </button>
+    {onDragCategory&&<button type="button" tabIndex={-1} aria-hidden="true" className={styles.dragHandle} draggable onDragStart={onDragCategory} onDragEnd={onDragCategoryEnd} title={tr("Перетащить в категорию")}>⠿</button>}
     <button type="button" className={styles.actionsButton} aria-haspopup="dialog"
       aria-expanded={actionsOpen} aria-label={tr("Действия чата: {}",name)} title={tr("Действия чата: {}",name)}
       onClick={onActions}>

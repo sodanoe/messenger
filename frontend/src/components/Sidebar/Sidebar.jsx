@@ -70,6 +70,8 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
   const previousScreen=useRef(screen);
   const profileScroll=useRef(new Map());
   const [filter, setFilter] = useState('all');
+  const [categoryManagerOpen,setCategoryManagerOpen]=useState(false);
+  const sessionVersion=useAppStore(s=>s.sessionVersion);
   const [menu,setMenu] = useState(null);
   const groupAction = useRef(null);
   const badges = useSidebarBadges(me?.id);
@@ -277,6 +279,7 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
       {key:'group',label:tr('Создать закрытую группу'),icon:'＋',run:newGroup},
       {key:'channel',label:tr('Создать канал'),icon:'#',run:()=>navigate('channel-create')},
       {key:'catalog',label:tr('Каталог каналов'),icon:'#',run:()=>navigate('channels')},
+      {key:'categories',label:tr('Категории чатов'),icon:'▤',run:()=>{setScreen('chats');setCategoryManagerOpen(true);}},
     ];
     return <ActionMenu key={menu.kind} title={tr(filtering?'Фильтр чатов':'Создать')} actions={actions}
       compact={menu.compact} position={menu.position} onClose={()=>setMenu(null)} restoreFocusOnAction/>;
@@ -330,7 +333,7 @@ export default function Sidebar({onOpenAdmin, onNavigateChat}) {
       {renderHeader()}
       <QuickNavigation screen={screen} onSelect={navigate} badges={badges}/>
       {screen==='chats' && <div className={styles.chatListContainer}>
-        <ChatList key={me?.id ?? 'guest'} chats={chats || []} filter={filter} mentions={badges.mentions} onCatalog={()=>navigate('channels')}/>
+        <ChatList key={sessionVersion+':'+(me?.id??'guest')} managing={categoryManagerOpen} onManage={()=>setCategoryManagerOpen(true)} onCloseManager={()=>setCategoryManagerOpen(false)} chats={chats || []} filter={filter} mentions={badges.mentions} onCatalog={()=>navigate('channels')}/>
       </div>}
       {screen==='threads' && <ThreadInbox key="threads" onClose={()=>navigate('chats')} onOpen={(item,signal)=>
         openChatFromDirectory(item.chat_id,signal,{message_id:item.last_message_id,thread_root_id:item.root_id})}/>}

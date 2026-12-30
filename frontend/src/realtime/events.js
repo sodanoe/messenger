@@ -13,6 +13,10 @@ export function receive(msg, sync, notifyUser) {
     sync.refresh();
     return;
   }
+  if (msg.type === 'chat_categories_updated') {
+    if (msg.user_id === myId && typeof window.dispatchEvent==='function') window.dispatchEvent(new Event('msng:chat-categories-updated'));
+    return;
+  }
   if (msg.type === 'totp_security_updated') {
     if (msg.user_id === myId) window.dispatchEvent(new Event('msng:totp-security-updated'));
     return;
@@ -175,6 +179,7 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Удаление группы (для всех участников) ────────────
   if (msg.type === 'chat_deleted') {
+    if(typeof window.dispatchEvent==='function')window.dispatchEvent(new Event('msng:chat-categories-updated'));
     store.refreshSavedInbox();
     store.refreshThreadInbox();
     store.refreshMentions();
@@ -191,6 +196,7 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Тебя удалили из группы ───────────────────────────
   if (msg.type === 'member_removed') {
+    if(typeof window.dispatchEvent==='function')window.dispatchEvent(new Event('msng:chat-categories-updated'));
     store.refreshSavedInbox();
     store.refreshThreadInbox();
     store.refreshMentions();
@@ -206,6 +212,7 @@ export function receive(msg, sync, notifyUser) {
 
   // ── Тебя добавили в группу ───────────────────────────
   if (msg.type === 'group_member_added') {
+    if(typeof window.dispatchEvent==='function')window.dispatchEvent(new Event('msng:chat-categories-updated'));
     const name = msg.chat_name || tr("Группа");
     toast.success(tr("Вас добавили в группу «{}»", name));
     // Обновляем список чатов чтобы новая группа появилась

@@ -986,7 +986,27 @@ const english = {
   "Пароль": "Password",
   "Код приглашения": "Invite code",
   "Предыдущее совпадение": "Previous match",
-  "Следующее совпадение": "Next match"
+  "Следующее совпадение": "Next match",
+  "Категории чатов": "Chat categories",
+  "Категории видны только вам. Удаление категории не удаляет чаты.": "Categories are private. Deleting a category does not delete chats.",
+  "Не удалось загрузить категории": "Could not load categories",
+  "Новая категория": "New category",
+  "Название категории": "Category name",
+  "Выше": "Move up",
+  "Ниже": "Move down",
+  "Поднять категорию {}": "Move category {} up",
+  "Опустить категорию {}": "Move category {} down",
+  "Переименовать категорию {}": "Rename category {}",
+  "Удалить категорию {}": "Delete category {}",
+  "Вернуть чаты в обычные разделы?": "Move chats back to their normal sections?",
+  "Не удалось сохранить категории. Повторите действие.": "Could not save categories. Please try again.",
+  "Категории изменились. Повторите действие.": "Categories changed. Please try again.",
+  "Переместить в категорию": "Move to category",
+  "Избранное и архив остаются в своих разделах.": "Favorites and archived chats stay in their sections.",
+  "Без категории": "No category",
+  "Управлять категориями": "Manage categories",
+  "Перетащить в категорию": "Drag to category",
+  "Ширина списка чатов": "Chat list width"
 };
 
 export const languageKey = 'msng_language';

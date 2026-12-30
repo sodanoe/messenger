@@ -151,3 +151,5 @@
   .row:has(.actionsButton:focus-visible) .item,
   .row:has(.actionsButton[aria-expanded=true]) .item { padding-right: 44px; }
 }
+
+.dragHandle{flex-shrink:0;width:20px;background:none;border:0;color:var(--text2);cursor:grab;opacity:.5;padding:0}.dragHandle:hover{opacity:1}.dragHandle:active{cursor:grabbing}@media(max-width:767px),(pointer:coarse){.dragHandle{display:none}}

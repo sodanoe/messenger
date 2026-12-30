@@ -20,3 +20,7 @@
   visibility: hidden;
   pointer-events: none;
 }
+
+.sidebarSplitter{width:8px;flex-shrink:0;margin-inline:-4px;position:relative;z-index:11;cursor:col-resize;touch-action:none;outline:none}
+.sidebarSplitter:hover,.sidebarSplitter:focus-visible{background:var(--accent);opacity:.7}
+@media (max-width:767px),(pointer:coarse){.sidebarSplitter{display:none}}
