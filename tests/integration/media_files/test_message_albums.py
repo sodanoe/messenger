@@ -159,7 +159,7 @@ def test_ten_photo_news_album_rich_layout_and_permissions(client, make_user):
             assert gallery["next_cursor"] is None
 
             # Member can write a thread comment despite restricted top-level posting.
-            thread = api.post(messages, headers=b, json={
+            api.post(messages, headers=b, json={
                 "media_id": peer_photo["id"], "thread_root_id": root["id"], "content": "Comment",
             }).raise_for_status().json()
             thread_path = path + f"/threads/{root['id']}/messages"
