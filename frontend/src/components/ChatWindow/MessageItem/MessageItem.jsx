@@ -1,6 +1,7 @@
 import { editRichMessage } from '../../../services/richMessages';
 import { isFormattedMessage,quoteContent,RICH_FORMAT,richRenderable } from '../../../utils/richContent';
 import RichMessageContent from './RichMessageContent';
+import MessageGiphyPreviews from '../../LocalGifPicker/GiphyMessagePreview';
 import { displayMentions } from '../../../services/mentions';
 import FileAttachment from '../../FileAttachment';
 import { tr, useLanguage } from '../../../i18n';
@@ -200,6 +201,7 @@ function MessageItem({ message, onJump, highlighted, query, selected, onOpenThre
       seg.type==='code'?<CodeBlock key={i} lang={seg.lang} code={seg.content} query={query} selected={selected}/>:
         <Fragment key={i}>{formatContent(seg.content)}</Fragment>,
     )}
+    <MessageGiphyPreviews message={message}/>
   </div>;
 
   return (

@@ -3,6 +3,7 @@ import { pendingRichDraft } from '../../../utils/composerInput';
 import { richMediaReferencesValid,newRichRequest,postRichMessage,editRichMessage,richWriteError } from '../../../services/richMessages';
 import { isFormattedMessage,blankRich,canonicalStringify,RICH_FORMAT } from '../../../utils/richContent';
 import RichMessageContent from '../MessageItem/RichMessageContent';
+import MessageGiphyPreviews from '../../LocalGifPicker/GiphyMessagePreview';
 import { displayMentions } from '../../../services/mentions';
 import { draftStorage } from '../../../utils/draftStorage';
 import FileAttachment from '../../FileAttachment';
@@ -118,6 +119,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
       {isFormattedMessage(message)?<RichMessageContent {...{message,customEmojis}} emojiClass={styles.emoji} mentionClass={styles.mention} onOpenImage={setLightboxUrl}/>:splitCodeBlocks(message.content).map((part, i) => part.type === 'code'
         ? <CodeBlock key={i} lang={part.lang} code={part.content} />
         : <Fragment key={i}>{formatContent(part.content)}</Fragment>)}
+      <MessageGiphyPreviews message={message}/>
     </div>}
     {!editing && compact && actions.length > 0 && <button type="button" className={styles.compactActions} aria-label={tr("Действия с сообщением")}
       aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={openActions}>⋯</button>}

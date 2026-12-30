@@ -3,16 +3,17 @@ import { tr, useLanguage } from '../../i18n';
 import { api } from '../../services/api';
 import useAppStore from '../../store/useAppStore';
 import { createGiphySearch, GIPHY_POLICY } from '../../utils/giphySearch';
+import { parseGiphyPermalink } from '../../utils/giphyPermalink';
 import attribution from '../../assets/giphy-powered-by.png';
 import styles from './GiphySearchPanel.module.css';
 
-export default function GiphySearchPanel({onClose}) {
+export default function GiphySearchPanel({onClose,onInsert}) {
   useLanguage();
   const account=useAppStore(s=>s.me?.id);
   const session=useAppStore(s=>s.sessionVersion);
-  return account?<AccountGiphySearch key={session+':'+account} {...{account,session,onClose}}/>:null;
+  return account?<AccountGiphySearch key={session+':'+account} {...{account,session,onClose,onInsert}}/>:null;
 }
-function AccountGiphySearch({session,account,onClose}) {
+function AccountGiphySearch({session,account,onClose,onInsert}) {
   const [available,setAvailable]=useState(null);
   const [error,setError]=useState(false);
   const [checking,setChecking]=useState(false);
@@ -105,7 +106,7 @@ function AccountGiphySearch({session,account,onClose}) {
           <button type="submit" disabled={busy||!query.trim()}>{tr('Найти')}</button>
         </form>
         {state.status==='searching'||checking?<p role="status">{tr('Загрузка…')}</p>:state.status==='empty'?<p>{tr('Нет GIF')}</p>:null}
-        <p className={styles.hint}>{tr('Только предпросмотр. Отправка GIPHY в чат пока не поддерживается.')}</p>
+        <p className={styles.hint}>{tr('Можно вставить ссылку на GIF. Она не отправляется автоматически.')}</p>
         <div className={styles.grid}>
           {state.items.map((item,index)=><div key={item.id+':'+index} className={styles.tile}>
             <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer">
@@ -114,6 +115,7 @@ function AccountGiphySearch({session,account,onClose}) {
               {item.credit&&<small>{item.credit}</small>}
             </a>
             <button type="button" onClick={()=>copyLink(item.sourceUrl)}>{tr('Копировать ссылку')}</button>
+            {onInsert&&parseGiphyPermalink(item.sourceUrl)&&<button type="button" onClick={()=>onInsert(item.sourceUrl)}>{tr('Вставить ссылку')}</button>}
           </div>)}
         </div>
         {copyStatus&&<p role="status">{copyStatus}</p>}

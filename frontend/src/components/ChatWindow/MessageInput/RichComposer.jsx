@@ -1,7 +1,7 @@
 import { useLayoutEffect,useRef,useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { usePrivateImage } from '../../../hooks/usePrivateImage';
-import { Schema } from 'prosemirror-model';
+import { Schema,Fragment } from 'prosemirror-model';
 import { EditorState,TextSelection,NodeSelection,Selection } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { baseKeymap,setBlockType,chainCommands } from 'prosemirror-commands';
@@ -15,6 +15,7 @@ import { insertRichImage,removeRichImage,updateRichImage,moveRichImage,imageClip
 import { richMarkState,toggleRichMark,selectionLink } from '../../../utils/richPMCommands';
 import { blankRich,normalizePastedText,safeRichHref,richDraft,richImageAttachment } from '../../../utils/richContent';
 import { tr } from '../../../i18n';
+import { parseGiphyPermalink } from '../../../utils/giphyPermalink';
 import styles from './RichComposer.module.css';
 
 const schema=createRichSchema(Schema);
@@ -145,6 +146,26 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
         if(this.disabled||view.composing)return false;
         view.dispatch(closeHistory(view.state.tr.insertText(normalizePastedText(text))));
         return true;
+      },
+      insertRichLink(url){
+        if(this.disabled||view.composing||!parseGiphyPermalink(url))return false;
+        const {selection}=view.state;
+        if(!(selection instanceof TextSelection)||!selection.$from.sameParent(selection.$to)||
+          selection.$from.parent.type!==schema.nodes.paragraph)return false;
+        const {from,to,$from,$to}=selection;
+        const before=$from.parent.textBetween(0,$from.parentOffset);
+        const after=$to.parent.textBetween($to.parentOffset,$to.parent.content.size);
+        const nodes=[];
+        if(before&&!/\s$/u.test(before))nodes.push(schema.text(' '));
+        nodes.push(schema.text(url,[schema.marks.link.create({href:url,title:null})]));
+        if(after&&!/^\s/u.test(after))nodes.push(schema.text(' '));
+        try {
+          let transaction=view.state.tr.replaceWith(from,to,Fragment.fromArray(nodes));
+          transaction=transaction.setSelection(TextSelection.create(transaction.doc,from+nodes.reduce((sum,node)=>sum+node.nodeSize,0))).setStoredMarks([]);
+          pmToRich(transaction.doc); // check canonical budget before committing
+          view.dispatch(closeHistory(transaction));
+          return true;
+        }catch(error){callbacks.current.onLimit?.(error);return false;}
       },
       insertRichMention(context,match,token){
         if(this.disabled||view.composing)return false;

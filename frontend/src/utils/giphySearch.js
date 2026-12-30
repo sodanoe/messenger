@@ -2,6 +2,7 @@
 // explicitly consented browser-public key and client fetch implementation
 // only after owner/rollout gates. Never send these queries via our backend.
 import { createOnlineGifSearch } from './onlineGifSearch.js';
+import { parseGiphyPermalink } from './giphyPermalink.js';
 
 const KEY=/^[A-Za-z0-9_-]{16,128}$/;
 const MAX_RESPONSE_BYTES=1024*1024;
@@ -40,6 +41,61 @@ async function boundedJSON(response) {
   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
 
+function safeMediaUrl(value) {
+  if(typeof value!=='string'||value.length>2048||value!==value.trim()||!value.startsWith('https://')||value.includes('\\'))return null;
+  for(const char of value){const n=char.codePointAt(0);if(n<32||n>=127&&n<=159||/\p{Cf}/u.test(char))return null;}
+  try {
+    const url=new URL(value);
+    return !url.username&&!url.password&&GIPHY_POLICY.previewOrigins.includes(url.origin)?value:null;
+  }catch{return null;}
+}
+function plainProviderText(value,fallback=null) {
+  if(typeof value!=='string'||!value.trim()||value.length>200)return fallback;
+  for(const char of value) {
+    const n=char.codePointAt(0);
+    if(n<32||n>=127&&n<=159||/\p{Cf}/u.test(char))return fallback;
+  }
+  return value;
+}
+async function requestGiphy(url,fetchImpl,signal) {
+  const requestController=new AbortController();
+  const forwardAbort=()=>requestController.abort();
+  if(signal.aborted)throw new Error('GIPHY request cancelled');
+  signal.addEventListener('abort',forwardAbort,{once:true});
+  const timer=setTimeout(()=>requestController.abort(),10000);
+  try {
+    const response=await fetchImpl(url.href,{
+      method:'GET',mode:'cors',credentials:'omit',cache:'no-store',
+      redirect:'error',referrerPolicy:'no-referrer',signal:requestController.signal,
+    });
+    const data=await boundedJSON(response);
+    if(signal.aborted)throw new Error('GIPHY request cancelled');
+    return data;
+  }finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort',forwardAbort);
+  }
+}
+
+// Intended only for the recipient's explicit consent/Show action. The caller
+// passes a fresh browser key and abort signal; no query or media cache exists.
+export async function fetchGiphyPreview({apiKey,permalink,fetchImpl,signal}) {
+  const link=parseGiphyPermalink(permalink);
+  if(!link||typeof apiKey!=='string'||!KEY.test(apiKey)||typeof fetchImpl!=='function'||!signal)
+    throw new Error('GIPHY configuration unavailable');
+  const url=new URL('https://api.giphy.com/v1/gifs/'+link.id);
+  url.search=new URLSearchParams({api_key:apiKey,rating:'g'}).toString();
+  const raw=await requestGiphy(url,fetchImpl,signal);
+  const item=raw?.data;
+  const source=parseGiphyPermalink(item?.url);
+  const media=safeMediaUrl(item?.images?.fixed_width?.webp||item?.images?.fixed_width?.url||
+    item?.images?.fixed_height_small?.webp||item?.images?.fixed_height_small?.url);
+  if(raw?.meta?.status!==200||!item||Array.isArray(item)||item.id!==link.id||item.type!=='gif'||item.rating!=='g'||source?.id!==link.id||!media)
+    throw new Error('GIPHY preview unavailable');
+  return Object.freeze({previewUrl:media,title:plainProviderText(item.title,'GIF'),
+    credit:plainProviderText(item.user?.username||item.username||item.user?.display_name||item.source_tld)});
+}
+
 export function createGiphySearch({apiKey,fetchImpl,onChange}) {
   if(typeof apiKey!=='string'||!KEY.test(apiKey)||typeof fetchImpl!=='function')
     throw new TypeError('GIPHY configuration unavailable');
@@ -50,17 +106,7 @@ export function createGiphySearch({apiKey,fetchImpl,onChange}) {
         throw new Error('GIPHY pagination unavailable');
       const url=new URL(API);
       url.search=new URLSearchParams({api_key:apiKey,q:query,limit:String(limit),offset:String(offset),rating:'g'}).toString();
-      const requestController=new AbortController();
-      const forwardAbort=()=>requestController.abort();
-      if(signal.aborted)throw new Error('GIPHY request cancelled');
-      signal.addEventListener('abort',forwardAbort,{once:true});
-      const timer=setTimeout(()=>requestController.abort(),10000);
-      try {
-        const response=await fetchImpl(url.href,{
-          method:'GET',mode:'cors',credentials:'omit',cache:'no-store',
-          redirect:'error',referrerPolicy:'no-referrer',signal:requestController.signal,
-        });
-        const raw=await boundedJSON(response);
+      const raw=await requestGiphy(url,fetchImpl,signal);
         const page=raw?.pagination;
         if(raw?.meta?.status!==200 || !Array.isArray(raw?.data)||raw.data.length>limit||
           !Number.isInteger(page?.count)||page.count!==raw.data.length||page.offset!==offset||
@@ -76,10 +122,6 @@ export function createGiphySearch({apiKey,fetchImpl,onChange}) {
         }));
         const next=offset+page.count;
         return {items,nextCursor:page.count>0&&next<page.total_count&&next<=4999?String(next):null};
-      } finally {
-        clearTimeout(timer);
-        signal.removeEventListener('abort',forwardAbort);
-      }
     },
   };
   return createOnlineGifSearch({adapter,policy:GIPHY_POLICY,onChange});

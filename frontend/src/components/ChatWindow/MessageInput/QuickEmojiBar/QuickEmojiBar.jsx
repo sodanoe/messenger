@@ -10,7 +10,7 @@ import { pickerCustomEmojis, pickerEmojiValue } from '../../../../utils/emojiPic
 import styles from './QuickEmojiBar.module.css';
 import toast from 'react-hot-toast';
 
-export default function QuickEmojiBar({ onSelect, onClose, position, onGif, gifDisabled = false }) {
+export default function QuickEmojiBar({ onSelect, onClose, position, onGif, onGiphyLink, gifDisabled = false }) {
   const language = useLanguage();
   const ref = useRef(null);
   const fileInputRef = useRef(null);
@@ -97,7 +97,7 @@ export default function QuickEmojiBar({ onSelect, onClose, position, onGif, gifD
       style={{ "--picker-top": position.top + "px", "--picker-left": position.left + "px" }}
     >
       <div className={styles.pickerHeader}><strong>{tr("Эмодзи")}</strong><button type="button" aria-label={tr("Закрыть эмодзи")} onClick={onClose}>✕</button></div>
-      {showGiphy ? <GiphySearchPanel onClose={()=>setShowGiphy(false)}/> : showGifs ? <LocalGifPicker accountId={accountId} disabled={gifDisabled} onPick={file => {
+      {showGiphy ? <GiphySearchPanel onClose={()=>setShowGiphy(false)} onInsert={onGiphyLink?url=>{if(!gifDisabled&&onGiphyLink(url)!==false)onClose();}:null}/> : showGifs ? <LocalGifPicker accountId={accountId} disabled={gifDisabled} onPick={file => {
         if (!gifDisabled && onGif) { onGif(file); onClose(); }
       }} onClose={()=>setShowGifs(false)} /> : !showManager ? (
         <>

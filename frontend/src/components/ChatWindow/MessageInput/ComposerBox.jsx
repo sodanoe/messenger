@@ -6,6 +6,7 @@ import { tr } from '../../../i18n';
 import { isTouchLayout, visibleViewport } from '../../../utils/viewport';
 import { growComposer } from '../../../utils/composerGeometry';
 import { applyComposerEdit, isComposerComposing, isComposerFocused } from '../../../utils/composerInput';
+import { parseGiphyPermalink } from '../../../utils/giphyPermalink';
 import { useRichComposerMode } from '../../../hooks/useRichComposerMode';
 import ComposerInput from './ComposerInput';
 import FormattingToolbar, { FormattingToggle } from '../FormattingToolbar/FormattingToolbar';
@@ -83,6 +84,25 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
     mention.close();
     growComposer(input);
   }
+  function insertGiphyLink(url) {
+    if(disabled||!parseGiphyPermalink(url))return false;
+    const input=inputRef.current;
+    if(!input||input.disabled||isComposerComposing(input))return false;
+    if(input.rich){
+      if(!input.insertRichLink?.(url))return false;
+      mention.close();
+      if(!isTouchLayout())input.focus();
+      return true;
+    }
+    const start=input.selectionStart,end=input.selectionEnd;
+    const before=input.value.slice(0,start),after=input.value.slice(end);
+    const link=(before&&!/\s$/u.test(before)?' ':'')+url+(after&&!/^\s/u.test(after)?' ':'');
+    const text=before+link+after;
+    if(!isTouchLayout())input.focus({preventScroll:true});
+    applyComposerEdit(input,text,start+link.length);
+    onChange(text);mention.close();growComposer(input);
+    return true;
+  }
   function changeFile(event) {
     const files = Array.from(event.target.files||[]);
     event.target.value = '';
@@ -156,7 +176,7 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
       </div>
     </form>
     {emojiPosition && <QuickEmojiBar key={scope} position={emojiPosition} onSelect={insertEmoji} onClose={()=>setEmojiPosition(null)}
-      gifDisabled={disabled || attachmentDisabled || uploading} onGif={file=>{
+      gifDisabled={disabled || attachmentDisabled || uploading} onGiphyLink={insertGiphyLink} onGif={file=>{
         if(!disabled && !attachmentDisabled && !uploading)onFile?.([file]);
       }}/>}
   </div>;
