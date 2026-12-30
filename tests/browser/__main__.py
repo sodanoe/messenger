@@ -10,7 +10,7 @@ from tests.support.isolated_browser_redis import require_disposable_redis_url
 ROOT = Path(__file__).parent
 PERFORMANCE = ("long_history", "performance")
 SMOKE = ("smoke",)
-RICH = ("rich_composer", "rich_history_short")
+RICH = ("rich_composer", "rich_history_short", "rich_album")
 REGRESSION = (
     "smoke", "interface", "attachments", "blocked_users", "channels",
     "chat_archive", "chat_favorites", "chat_polish", "history_scroll_media", "conversation_metadata", "contact_panel_close",

@@ -205,8 +205,8 @@ def run_case(browser,alice,a,bob,b,cid,root,errors,mobile,device=None):
         field.evaluate("""(el,encoded)=>{const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
           const data=new DataTransfer();data.items.add(new File([bytes],'visual-thread.png',{type:'image/png'}));
           el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));}""",base64.b64encode(photo.getvalue()).decode())
-        expect(thread.locator('form img[alt="preview"]')).to_be_visible()
-        expect(timeline.locator('form img[alt="preview"]')).to_have_count(0)
+        expect(thread.locator('form img[alt="visual-thread.png"]')).to_be_visible()
+        expect(timeline.locator('form img[alt="visual-thread.png"]')).to_have_count(0)
         thread.get_by_role('button',name='Отправить',exact=True).click()
         reply=panel.locator('[data-thread-message-id]').filter(has_text='code with 🐭').last
         expect(reply.locator('code')).to_have_text('code with 🐭')

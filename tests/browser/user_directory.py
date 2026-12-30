@@ -41,7 +41,7 @@ def main():
                 page.locator('input[type="file"]').set_input_files({
                     "name": "first.png", "mimeType": "image/png", "buffer": photo.getvalue(),
                 })
-                expect(page.locator('img[alt="preview"]')).to_be_visible()
+                expect(page.locator('img[alt="first.png"]')).to_be_visible()
                 expect(page.get_by_role("button", name="Отправить", exact=True)).to_be_enabled()
                 keys = []
                 pattern = "**/chats/direct/messages"
