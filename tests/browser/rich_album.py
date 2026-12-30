@@ -39,19 +39,34 @@ def select_middle(field, prefix):
     field.press("Control+a")
     field.press("Backspace")
     field.press_sequentially(prefix + "after")
-    # Native keyboard actions target the currently focused editor; locator
-    # presses can refocus the contenteditable on every action.
-    field.page.keyboard.press("Home")
-    for _ in prefix:
-        field.page.keyboard.press("ArrowRight")
-    field.page.wait_for_function(
-        """(prefix)=>{
+    expect(field.locator("p")).to_have_text([prefix + "after"])
+    # Set a native DOM Range at the exact text boundary (no EditorView/state
+    # access and no synthetic transaction). Home/ArrowRight are unreliable
+    # across platform line-wrap behavior. A real selectionchange lets
+    # ProseMirror's DOMObserver synchronize the selection before insertion.
+    result = field.evaluate(
+        """async (el, prefix)=>{
+          el.focus();
+          const p=el.querySelector('p');
+          const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);
+          let node, remaining=prefix.length;
+          while((node=walker.nextNode())){
+            if(remaining<=node.length)break;
+            remaining-=node.length;
+          }
+          if(!node)throw Error('Missing native caret boundary');
+          const range=document.createRange();
+          range.setStart(node,remaining);range.collapse(true);
           const selection=getSelection();
-          return selection?.isCollapsed&&selection.anchorNode?.nodeType===Node.TEXT_NODE&&
-            selection.anchorNode.textContent.slice(0,selection.anchorOffset)===prefix&&
-            selection.anchorNode.parentElement.closest('.ProseMirror');
-        }""", arg=prefix
+          selection.removeAllRanges();selection.addRange(range);
+          document.dispatchEvent(new Event('selectionchange'));
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const before=document.createRange();
+          before.setStart(p,0);before.setEnd(selection.anchorNode,selection.anchorOffset);
+          return {collapsed:selection.isCollapsed,before:before.toString(),inside:p.contains(selection.anchorNode)};
+        }""", prefix
     )
+    assert result == {"collapsed": True, "before": prefix, "inside": True}, result
 
 
 def layout(scope, figure, size, align, alt, caption):
