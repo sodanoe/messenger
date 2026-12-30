@@ -101,6 +101,9 @@ def main_album(page, peer):
     extra = photo(10)
     input_file.set_input_files(extra)
     names.append(extra["name"])
+    staged(composer, names)
+    composer.get_by_role("img", name=names[1], exact=True).locator("..").get_by_role("button", name="Фото раньше", exact=True).click()
+    names[0], names[1] = names[1], names[0]
     buttons = staged(composer, names)
     select_middle(field, "before")
     buttons.nth(1).click()

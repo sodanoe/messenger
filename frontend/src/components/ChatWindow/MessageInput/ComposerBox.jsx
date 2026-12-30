@@ -13,11 +13,15 @@ import MentionSuggestions from '../MentionSuggestions/MentionSuggestions';
 import QuickEmojiBar from './QuickEmojiBar/QuickEmojiBar';
 import styles from './MessageInput.module.css';
 
-function PendingPreview({item,disabled,rich,onInsert,onRemove}) {
+function PendingPreview({item,disabled,rich,onInsert,onRemove,onMove,canMoveLeft,canMoveRight}) {
   const image=usePrivateImage(isPendingImage(item)?item.url:null);
   return <div className={styles.mediaPreview}>
     {image?<img src={image} alt={item.original_name||tr('Фото')}/>:<div className={styles.filePreview}>📎 <span>{item.original_name||tr('Файл')}</span></div>}
     <button type="button" className={styles.removeMedia} onClick={onRemove} disabled={disabled} aria-label={tr('Удалить')}>✕</button>
+    {onMove&&<div className={styles.mediaOrder}>
+      <button type="button" disabled={disabled||!canMoveLeft} onClick={()=>onMove(-1)} aria-label={tr('Фото раньше')}>←</button>
+      <button type="button" disabled={disabled||!canMoveRight} onClick={()=>onMove(1)} aria-label={tr('Фото позже')}>→</button>
+    </div>}
     {rich&&isPendingImage(item)&&<button type="button" className={styles.insertMedia} disabled={disabled} onClick={onInsert}>{tr('В текст')}</button>}
   </div>;
 }
@@ -26,7 +30,7 @@ function PendingPreview({item,disabled,rich,onInsert,onRemove}) {
 // own drafts, upload state, retry keys, permissions and transport.
 export default function ComposerBox({ inputRef, mention, format, value, scope,
   placeholder, disabled = false, sendDisabled = false, attachmentDisabled = false,
-  pendingMedia, uploading, onRemoveMedia, onChange, onSend, onFile, onDropFile,
+  pendingMedia, uploading, onRemoveMedia, onMoveMedia, onChange, onSend, onFile, onDropFile,
   children, richOptions }) {
   const fileRef = useRef(null);
   const stagedAttachments = useMemo(()=>pendingMediaItems(pendingMedia),[pendingMedia]);
@@ -111,8 +115,10 @@ export default function ComposerBox({ inputRef, mention, format, value, scope,
     <form onSubmit={submit}>
       {children}
       {(pendingMedia||uploading)&&<div className={styles.mediaPreviewGroup}>
-        {stagedAttachments.map(item=><PendingPreview key={item.id} item={item}
+        {stagedAttachments.map((item,index)=><PendingPreview key={item.id} item={item}
           disabled={disabled||attachmentDisabled||uploading} rich={mode.rich}
+          onMove={stagedAttachments.length>1&&onMoveMedia?delta=>onMoveMedia(item.id,delta):null}
+          canMoveLeft={index>0} canMoveRight={index<stagedAttachments.length-1}
           onInsert={()=>inputRef.current?.insertRichImage?.(item.id)}
           onRemove={()=>{inputRef.current?.removeRichImage?.(item.id);onRemoveMedia(item.id);}}/>)}
         {uploading&&<span role="status">{tr('Загрузка…')}</span>}

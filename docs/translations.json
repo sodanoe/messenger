@@ -2,8 +2,8 @@
   {
     "ru": "README.ru.md",
     "en": "README.md",
-    "ru_sha256": "30132daf3a429e1721a87d70ce02c155e0184e4ee0b53968d2fcd5a22ec1cb17",
-    "en_sha256": "7f3d14496e331fbbe83e9e92c003d2228ba075272c255567387b9f5c158d722b"
+    "ru_sha256": "171a59d83dd90f1a329d6028e76df3da85b0f6eceab4f94a11ed517fb1a78872",
+    "en_sha256": "7d155cf9636a321e85ae71de2cfd051cda2fbf0782316932df7ca275db0916d5"
   },
   {
     "ru": "docs/ARCHITECTURE.md",
@@ -20,8 +20,8 @@
   {
     "ru": "docs/DEPLOYMENT.md",
     "en": "docs/en/DEPLOYMENT.md",
-    "ru_sha256": "f63615ccd632f7e4ca173744f741f321d563ef9916f55770a8d799cd9ab72c47",
-    "en_sha256": "0cee37d7abe042e776bb8fe2800078947bf02818044802f6129b3f183a4932ad"
+    "ru_sha256": "931a7950d209aaf75aad45839302152dcf2ae2aa5efc379710b687ea93380ded",
+    "en_sha256": "1bcdcee28011269b1e136e0cda53fd81b0da2f9f8386a1d6cc215176c52c0f02"
   },
   {
     "ru": "docs/OPERATIONS.md",
@@ -98,8 +98,8 @@
   {
     "ru": "docs/GETTING_STARTED.md",
     "en": "docs/en/GETTING_STARTED.md",
-    "ru_sha256": "eff6d879e921aeba0c4e6413501dab3b39f62f42382b1f0556b834e6e23c95d3",
-    "en_sha256": "2748534a7cd8a67c61de2816988b1a6f068b7ce170db39431063bab6fcbf99ae"
+    "ru_sha256": "61528de0e6a59c00b73b128e6ac46a57fd6a78434718d05dea4b04655879152c",
+    "en_sha256": "80741062e5ee2001866a9d3d672f41612e9f38bedf1225078d46e888dfb2d844"
   },
   {
     "ru": "docs/USER_GUIDE.md",

@@ -1,7 +1,7 @@
 import { tr } from '../i18n';
 import { useEffect } from 'react';
 import { uploadMediaBatch } from '../services/uploadMediaBatch';
-import { removeMediaItem } from '../utils/pendingMedia';
+import { removeMediaItem, moveMediaItem } from '../utils/pendingMedia';
 import useAppStore from '../store/useAppStore';
 import toast from 'react-hot-toast';
 
@@ -37,6 +37,11 @@ export function useMediaUpload() {
     state.setPendingMedia(removeMediaItem(state.pendingMedia,id));
   }
 
+  function reorderPending(id, delta) {
+    const state=useAppStore.getState();
+    if (!state.isUploading && !state.directDraftSends[state.currentChat?.id]) state.setPendingMedia(moveMediaItem(state.pendingMedia,id,delta));
+  }
+
   useEffect(() => {
     function onPaste(e) {
       if (!currentChat || currentChat.archived || currentChat.peer_active === false || newsReadOnly(currentChat)) return;
@@ -51,5 +56,5 @@ export function useMediaUpload() {
     return () => document.removeEventListener('paste', onPaste);
   }, [currentChat]);
 
-  return { pendingMedia, isUploading, handleFile, removePending };
+  return { pendingMedia, isUploading, handleFile, removePending, reorderPending };
 }

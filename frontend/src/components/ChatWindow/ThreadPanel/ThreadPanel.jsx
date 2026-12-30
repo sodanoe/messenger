@@ -13,7 +13,7 @@ import useAppStore from '../../../store/useAppStore';
 import MessageSenderAvatar from '../MessageSenderAvatar';
 import { differentMessageDay, messageMentionsViewer, startsSenderGroup } from '../../../utils/chatPresentation';
 import {uploadMediaBatch} from '../../../services/uploadMediaBatch';
-import {mediaReference,samePendingMedia,removeMediaItem} from '../../../utils/pendingMedia';
+import {mediaReference,samePendingMedia,removeMediaItem,moveMediaItem} from '../../../utils/pendingMedia';
 import { getThread, listThreads, setThreadFollow, markThreadRead } from '../../../services/threads';
 import { newRequest, postMessage } from '../../../services/sendMessage';
 import { deleteMessage, editMessageContent, copyMessageLink } from '../../../services/messages';
@@ -552,6 +552,7 @@ export default function ThreadPanel({ chatId, senderAvatars, initialRootId, init
         attachmentDisabled={uploading || busy} uploading={uploading}
         pendingMedia={draft.media}
         onRemoveMedia={id=>saveDraft({media:removeMediaItem(draft.media,id),retry:null})}
+        onMoveMedia={(id,delta)=>saveDraft({media:moveMediaItem(draft.media,id,delta),retry:null})}
         onChange={content=>saveDraft({content})} onSend={send} onFile={attach} onDropFile={attach}>
         {richDraft&&draft.content&&<p role="status">{tr('Форматированный черновик и Markdown-черновик сохранены отдельно.')}</p>}
         {activeRich&&!richEnabled&&<p role="status">{tr('Отправка форматированных сообщений пока недоступна на сервере.')}</p>}

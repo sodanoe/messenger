@@ -245,3 +245,7 @@
 .mediaPreviewGroup { display:flex; flex-wrap:wrap; gap:12px; max-height:172px; overflow:auto; padding:8px; align-items:center; }
 .mediaPreview img { width:80px; }
 .insertMedia { display:block; font-size:11px; margin:2px auto; }
+
+.mediaOrder { display:flex; justify-content:space-between; gap:4px; }
+.mediaOrder button { min-width:32px; min-height:28px; }
+.mediaOrder button:disabled { opacity:.4; }

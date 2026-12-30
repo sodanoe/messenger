@@ -32,7 +32,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
   const replyTo = useAppStore(s => s.replyTo);
   const customEmojis = useAppStore(s => s.customEmojis);
   const { saveDraft, dismissFailed, clearReplyTo, addMessage, updateChatLastMessage, setInputRef } = useAppStore.getState();
-  const { pendingMedia, isUploading, handleFile, removePending } =
+  const { pendingMedia, isUploading, handleFile, removePending, reorderPending } =
     mediaUpload;
   const chatId = currentChat.id;
   const richDraft=useAppStore(s=>pendingRichDraft(s.richDrafts[chatId]));
@@ -226,7 +226,7 @@ export default function MessageInput({ mediaUpload, searchOpen }) {
     <ComposerBox key={`${sessionVersion}:${chatId}`} scope="timeline" inputRef={inputRef} mention={mention} format={format}
       placeholder={tr("Сообщение…")} disabled={starting} sendDisabled={isUploading || starting || Boolean(activeRich&&!richEnabled)}
       richOptions={{draft:richDraft,enabled:richEnabled,legacyContent:legacyDraft,defer:starting||Boolean(failed&&failed.content_format!==RICH_FORMAT),onChange:persistRich,onSwitch:active=>persistRich(richDraft.rich_content,active),onDiscard:()=>persistRich(null)}}
-      pendingMedia={pendingMedia} uploading={isUploading} onRemoveMedia={removePending}
+      pendingMedia={pendingMedia} uploading={isUploading} onRemoveMedia={removePending} onMoveMedia={reorderPending}
       onChange={persist} onSend={sendMessage} onFile={handleFile}>
       {richDraft&&legacyDraft&&<p role="status">{tr('Форматированный черновик и Markdown-черновик сохранены отдельно.')}</p>}
       {activeRich&&!richEnabled&&<p role="status">{tr('Отправка форматированных сообщений пока недоступна на сервере.')}</p>}

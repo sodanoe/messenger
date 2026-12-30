@@ -11,3 +11,11 @@ export const sameMediaReference = (a,b) => JSON.stringify(a ?? null) === JSON.st
 export const samePendingMedia = (a,b) => sameMediaReference(mediaReference(a),mediaReference(b));
 export const removeMediaItem = (value,id) => id == null ? null : packPendingMedia(pendingMediaItems(value).filter(item=>item.id!==id));
 export const isPendingImage = item => item.image ?? Boolean(item.url && !item.url.endsWith('.bin'));
+export function moveMediaItem(value, id, delta) {
+  const items = [...pendingMediaItems(value)];
+  const from = items.findIndex(item => item.id === id);
+  const to = from + delta;
+  if (from < 0 || ![-1, 1].includes(delta) || to < 0 || to >= items.length) return value;
+  [items[from], items[to]] = [items[to], items[from]];
+  return packPendingMedia(items);
+}

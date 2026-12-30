@@ -10,7 +10,7 @@ export function listChannels(cursor = null, signal = undefined, search = "") {
 }
 
 export function createChannel({ name, slug, visibility, description, posting_policy = "open" }) {
-  return api('/channels/', 'POST', { name: name.trim(), slug: slug.trim(), visibility, posting_policy, description: description.trim() });
+  return api('/channels/', 'POST', { name: name.trim(), slug: slug.trim(), visibility, ...(posting_policy === "open" ? {} : { posting_policy }), description: description.trim() });
 }
 
 export function updateChannel(id, { name, description }) {

@@ -15,6 +15,8 @@ const english = {
   "Добавить GIF (до 5 МБ)": "Add GIF (up to 5 MB)",
   "Очистить сохранённые GIF на этом устройстве?": "Clear saved GIFs on this device?",
   "Очистить": "Clear",
+  "Фото раньше": "Move photo earlier",
+  "Фото позже": "Move photo later",
   "Удалить {}": "Remove {}",
   "Удалить повреждённый форматированный черновик?": "Delete the corrupted rich text draft?",
   "Форматированный текст не принят сервером. Черновик сохранён.": "The server rejected the rich text. Your draft is preserved.",
