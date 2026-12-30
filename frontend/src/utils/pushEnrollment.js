@@ -10,15 +10,31 @@ export function pushCanEnroll(status,env=globalThis){
 export function applicationKey(value,env=globalThis){
   return Uint8Array.from(env.atob(value.replace(/-/g,'+').replace(/_/g,'/')+'='),letter=>letter.charCodeAt(0));
 }
+export class PushEnrollmentError extends Error {
+  constructor(code){super(code);this.code=code;}
+}
+export function pushPermission(env=globalThis){
+  return typeof env.Notification==='function'?env.Notification.permission:'unsupported';
+}
+async function boundedWorkerReady(worker,timeoutMs){
+  let timer;
+  try{
+    return await Promise.race([
+      (async()=>{await worker.register('/sw.js',{updateViaCache:'none'});return await worker.ready;})(),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(new PushEnrollmentError('worker_timeout')),timeoutMs);}),
+    ]);
+  }finally{clearTimeout(timer);}
+}
 // Dependencies injected for deterministic offline tests. No automatic
 // subscription or permission prompts on mount, login, refresh or status GET.
-export async function enrollPush({status,env=globalThis,isCurrent,save}){
+export async function enrollPush({status,env=globalThis,isCurrent,save,readyTimeoutMs=10000}){
   if(!pushCanEnroll(status,env)||!isCurrent())return null;
-  let permission=env.Notification.permission;
+  let permission=pushPermission(env);
   if(permission==='default')permission=await env.Notification.requestPermission();
-  if(permission!=='granted'||!isCurrent())return null;
-  await env.navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});
-  const registration=await env.navigator.serviceWorker.ready;
+  if(!isCurrent())return null;
+  if(permission==='denied')throw new PushEnrollmentError('permission_denied');
+  if(permission!=='granted')throw new PushEnrollmentError('permission_cancelled');
+  const registration=await boundedWorkerReady(env.navigator.serviceWorker,readyTimeoutMs);
   if(!isCurrent())return null;
   let subscription=await registration.pushManager.getSubscription();
   let created=false;

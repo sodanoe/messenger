@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 
 const english = {
+  "Разрешение на уведомления запрещено браузером.": "Notification permission is blocked by the browser.",
+  "Разрешение не предоставлено. Можно попробовать снова.": "Permission was not granted. You can try again.",
+  "Не удалось запустить фоновый обработчик. Попробуйте позже.": "Background worker could not start. Try again later.",
+  "Устройство {}": "Device {}",
+
   "Фоновые уведомления": "Background notifications",
   "Подключить устройство": "Connect device",
   "Не настроены": "Not configured",

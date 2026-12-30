@@ -46,3 +46,18 @@ test('service worker only displays generic background alerts and ignores arbitra
   assert.equal(notices[0][1].body,'Новое сообщение');
   assert.equal(notices[0][1].data,undefined);
 });
+test('denied or dismissed browser permission is explicit and cannot stage a subscription',async()=>{
+  for(const [permission,expected] of [['denied','permission_denied'],['default','permission_cancelled']]){
+    const {env,calls}=mockEnv();
+    env.Notification.permission=permission;
+    env.Notification.requestPermission=async()=>{calls.push('permission');return 'default';};
+    await assert.rejects(enrollPush({status,env,isCurrent:()=>true,save:()=>{throw Error('unexpected save');}}),{code:expected});
+    assert.deepEqual(calls,permission==='denied'?[]:['permission']);
+  }
+});
+test('service worker activation timeout is bounded and does not subscribe or persist',async()=>{
+  const {env,calls}=mockEnv();
+  env.navigator.serviceWorker.ready=new Promise(()=>{});
+  await assert.rejects(enrollPush({status,env,isCurrent:()=>true,readyTimeoutMs:5,save:()=>{throw Error('unexpected save');}}),{code:'worker_timeout'});
+  assert.deepEqual(calls,['permission','register']);
+});
