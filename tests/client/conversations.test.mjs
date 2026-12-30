@@ -19,6 +19,8 @@ test('Channel service uses v1 membership and ownership routes without changing c
   ]);
   assert.deepEqual(JSON.parse(env.calls[1].opts.body), {name:'Team',slug:'team-chat',visibility:'private',description:'Desc'});
   assert.deepEqual(JSON.parse(env.calls[4].opts.body), {user_id:3});
+  await createChannel({name:'News',slug:'news',visibility:'public',description:'',posting_policy:'news'});
+  assert.equal(JSON.parse(env.calls[5].opts.body).posting_policy,'news');
 });
 
 test('Закрытие диалога меняет лишь его личную видимость и сохраняет черновик', async () => {

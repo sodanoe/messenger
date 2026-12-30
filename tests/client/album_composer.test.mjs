@@ -12,12 +12,16 @@ const deps={
 test('album batch preserves order, deduplication, and old single attachment shape',async()=>{
   const env=await setup();
   const {uploadMediaBatch}=await env.load('services/uploadMediaBatch.js');
-  const {mediaReference,removeMediaItem}=await env.load('utils/pendingMedia.js');
+  const {mediaReference,removeMediaItem,moveMediaItem}=await env.load('utils/pendingMedia.js');
   const one=await uploadMediaBatch([file(1)],null,()=>true,deps);
   assert.equal(one.id,1);
   const album=await uploadMediaBatch([file(3),file(2),file(1)],one,()=>true,deps);
   assert.deepEqual(plain(mediaReference(album)),[1,3,2]);
   assert.deepEqual(plain(mediaReference(removeMediaItem(album,3))),[1,2]);
+  assert.deepEqual(plain(mediaReference(moveMediaItem(album,3,-1))),[3,1,2]);
+  assert.equal(moveMediaItem(album,1,-1),album);
+  assert.equal(moveMediaItem(album,2,1),album);
+  assert.deepEqual(plain(mediaReference(album)),[1,3,2]);
 });
 test('album preflight cap, mixed kinds, failure and scope change preserve original staging',async()=>{
   const env=await setup();
