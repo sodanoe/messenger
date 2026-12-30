@@ -122,6 +122,7 @@ async def dispatch_for_message(db: AsyncSession, provider: PushProvider, message
                 PushSubscription.endpoint_digest == subscription.endpoint_digest,
                 PushSubscription.session_id == subscription.session_id,
                 PushSubscription.factor_epoch == subscription.factor_epoch,
+                PushSubscription.generation == subscription.generation,
             ))
         results[subscription.id] = result
     if DeliveryResult.REVOKE in results.values():

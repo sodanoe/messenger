@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     RICH_V1_WRITE_ENABLED: bool = False
     # Enrollment candidate only; actual provider delivery is not wired.
     WEB_PUSH_ENROLLMENT_ENABLED: bool = False
+    # Queue-only prototype; no provider worker can start from this flag.
+    WEB_PUSH_QUEUE_ENABLED: bool = False
     WEB_PUSH_PUBLIC_KEY: str = ""
     WEB_PUSH_PROVIDER_HOSTS: str = ""
 

@@ -17,7 +17,7 @@ from app.models import Base, User
 from app.models.rich_constraints import RICH_WRITE_FUNCTION, RICH_WRITE_TRIGGER
 from app.services.auth_service import _hash_password
 
-REVISION = "53_chat_categories"
+REVISION = "54_web_push_delivery_queue"
 
 
 def initialize(conn):

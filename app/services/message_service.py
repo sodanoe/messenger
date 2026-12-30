@@ -35,6 +35,7 @@ from app.services.contact_service import ContactService
 from app.services.file_cleanup import remove_files
 from app.services.message_renderer import MessageRenderer, decrypt_preview
 from app.services.outgoing_webhook_service import enqueue_outgoing
+from app.services.push_queue import enqueue_push_if_enabled
 from app.services.presence import online_ids
 from app.services.thread_service import auto_follow_thread, ensure_thread_anchor
 from app.ws.notifier import ChatNotifier
@@ -202,6 +203,7 @@ class MessageService:
                 else:
                     await enqueue_outgoing(self.db, chat_id, msg.id, content, trigger=rich_trigger_token(rich))
 
+        await enqueue_push_if_enabled(self.db, msg.id)
         await self.db.commit()
         if established and other_id is not None:
             await self.contact_service.refresh_pair(sender_id, other_id)

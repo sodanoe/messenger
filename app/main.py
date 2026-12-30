@@ -61,9 +61,11 @@ async def _media_cleanup_loop() -> None:
         try:
             from app.core.database import AsyncSessionLocal
             from app.services.push_enrollment import cleanup_expired_subscriptions
+            from app.services.push_queue import cleanup_push_queue
 
             async with AsyncSessionLocal() as db:
                 await cleanup_expired_subscriptions(db)
+                await cleanup_push_queue(db)
         except Exception:
             logger.exception("Push enrollment cleanup error")
         await asyncio.sleep(3600)

@@ -75,8 +75,10 @@ class PushEnrollmentService:
             if count >= MAX_DEVICES:
                 await self.db.rollback()
                 raise HTTPException(409, "Too many push subscriptions")
-            row = PushSubscription(id=uuid4(), user_id=user_id, endpoint_digest=digest, created_at=now)
+            row = PushSubscription(id=uuid4(), user_id=user_id, endpoint_digest=digest, created_at=now, generation=1)
             self.db.add(row)
+        else:
+            row.generation += 1
         row.session_id = session_id
         row.factor_epoch = factor_epoch
         row.expires_at = expiry
