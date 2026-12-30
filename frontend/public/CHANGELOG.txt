@@ -9,17 +9,17 @@ SHA конкретной сборки и номер выпуска доступ�
 ### Summary (RU)
 - Персональные категории чатов, перетаскивание и регулируемая ширина боковой панели.
 - Исправлено отображение длинного черновика и альбома на узком мобильном экране; новые пароли проверяются единой политикой.
-- Опциональная настройка GIPHY в админке и поиск после согласия пользователя (по умолчанию выключены); подготовлена отключённая основа Web Push.
+- Опциональная настройка GIPHY в админке, поиск и отправка публичной ссылки с просмотром по согласию получателя (по умолчанию выключены); подготовлена отключённая основа Web Push.
 
 ### Summary (EN)
 - Personal chat categories, drag-and-drop organization, and resizable sidebar width.
 - Better mobile composer layout for long drafts and albums; consistent policy for newly set passwords.
-- Optional administrator-configured GIPHY search with user consent (off by default); disabled Web Push groundwork.
+- Optional administrator-configured GIPHY search and sharing public links with recipient-consented previews (off by default); disabled Web Push groundwork.
 
 ### Changed
 - Миграции 52–54 добавляют отключённую инфраструктуру Web Push и личные категории; существующие чаты и история сохраняются.
 - Новые пароли: минимум 8 Unicode-символов, максимум 72 байта UTF-8. Существующие пароли продолжают работать, без принудительного сброса.
-- Настройки GIPHY требуют отдельного Web API key и согласия на прямое обращение к провайдеру; локальные GIF не смешиваются с результатами онлайн-поиска.
+- Настройки GIPHY требуют отдельного Web API key и согласия на прямое обращение к провайдеру; локальные GIF не смешиваются с результатами онлайн-поиска. GIF провайдера передаются публичной ссылкой, просмотр по нажатию; файлы и ответы провайдера не копируются в Messenger.
 - Реальная фоновая отправка Web Push ещё не активирована; физическая проверка iPhone/Android остаётся отдельной задачей.
 
 ## [1.3.4] — 2026-12-30
