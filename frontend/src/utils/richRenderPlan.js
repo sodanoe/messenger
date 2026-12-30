@@ -98,7 +98,7 @@ function planCanonical(doc,{occurrences,query,customEmojis}={}){
   const mapped=mapOccurrences(occurrences);
   const registry=emojiRegistry(customEmojis);
   return doc.blocks.map((block,bi)=>{
-    if(block.type==='code_block')return block;
+    if(['code_block','image'].includes(block.type))return block;
     if(block.type==='paragraph')return {type:block.type,segments:segmentRuns(block.runs,mapped.get(bi+':null'),query,registry)};
     return {type:block.type,...(block.type==='ordered_list'?{start:block.start}:{}),items:block.items.map((item,ii)=>
       segmentRuns(item.runs,mapped.get(bi+':'+ii),query,registry))};

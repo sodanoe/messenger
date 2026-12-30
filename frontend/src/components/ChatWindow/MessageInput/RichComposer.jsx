@@ -1,6 +1,6 @@
 import { useLayoutEffect,useRef,useState } from 'react';
 import { Schema } from 'prosemirror-model';
-import { EditorState,TextSelection } from 'prosemirror-state';
+import { EditorState,TextSelection,NodeSelection,Selection } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { baseKeymap,setBlockType,chainCommands } from 'prosemirror-commands';
 import { history,undo,redo,closeHistory } from 'prosemirror-history';
@@ -9,6 +9,7 @@ import { wrapInList,splitListItem,liftListItem } from 'prosemirror-schema-list';
 import { createRichSchema } from '../../../utils/richPMSchema';
 import { richInputPlugin } from '../../../utils/richInputPlugin';
 import { richToPM,pmToRich } from '../../../utils/richProseMirror';
+import { insertRichImage,removeRichImage,updateRichImage,moveRichImage } from '../../../utils/richPMImages';
 import { richMarkState,toggleRichMark,selectionLink } from '../../../utils/richPMCommands';
 import { blankRich,normalizePastedText,safeRichHref,richDraft } from '../../../utils/richContent';
 import { tr } from '../../../i18n';
@@ -18,6 +19,7 @@ const schema=createRichSchema(Schema);
 const actions={bold:'bold',italic:'italic',strike:'strike',code:'code',link:'link'};
 const clipboardFile=event=>Array.from(event.clipboardData?.items||[]).some(item=>item.kind==='file');
 function structured(state){
+  if(state.selection instanceof NodeSelection&&state.selection.node.type===schema.nodes.image)return true;
   const pos=state.selection.$from;
   for(let depth=pos.depth;depth>0;depth--)if(['list_item','code_block'].includes(pos.node(depth).type.name))return true;
   return false;
@@ -59,10 +61,11 @@ function activeBlock(state,type){
   return false;
 }
 function sameBookmark(view,dialog){return view.state.doc===dialog.doc;}
-export default function RichComposer({inputRef,draft,placeholder,disabled,ariaProps,snapshot,
+export default function RichComposer({inputRef,draft,placeholder,disabled,ariaProps,snapshot,attachments,
   onInput,onSelection,onKeyDown,onBlur,onLimit}){
   const host=useRef(null),instance=useRef(null),callbacks=useRef(null);
-  const initial=useRef({draft,placeholder,disabled,ariaProps,snapshot});
+  const initial=useRef({draft,placeholder,disabled,ariaProps,snapshot,attachments});
+  const [image,setImage]=useState(null);
   const [dialog,setDialog]=useState(null),[linkError,setLinkError]=useState('');
   useLayoutEffect(()=>{callbacks.current={onInput,onSelection,onKeyDown,onBlur,onLimit};});
   const openLink=selection=>{
@@ -81,7 +84,17 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
       'aria-placeholder':options.placeholder||'',
       'data-empty':String(doc.childCount===1&&doc.firstChild.type===schema.nodes.paragraph&&!doc.firstChild.content.size),
       'aria-disabled':String(options.disabled),spellcheck:'true','data-placeholder':options.placeholder||'',...options.ariaProps});
-    const notify=()=>{callbacks.current.onSelection?.();};
+    const notify=()=>{
+      const selection=view.state.selection;
+      setImage(selection instanceof NodeSelection&&selection.node.type===schema.nodes.image?selection.node.attrs:null);
+      callbacks.current.onSelection?.();
+    };
+    const applyImage=fn=>{
+      if(adapter.disabled||view.composing)return false;
+      try{const trn=fn();if(!trn)return false;view.dispatch(closeHistory(trn));return true;}
+      catch(error){callbacks.current.onLimit?.(error);return false;}
+    };
+    const allowedId=id=>Array.isArray(instance.current?.config.attachments)&&instance.current.config.attachments.some(item=>item?.id===id);
     function dispatchTransaction(transaction){
       const next=view.state.apply(transaction);
       let value;
@@ -105,8 +118,17 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
       replaceRich(doc){
         const next=makeState(doc);
         if(next.doc.eq(view.state.doc))return;
-        view.updateState(next.apply(next.tr.setSelection(TextSelection.atEnd(next.doc))));callbacks.current.onInput?.(doc);notify();
+        view.updateState(next.apply(next.tr.setSelection(Selection.atEnd(next.doc))));callbacks.current.onInput?.(doc);notify();
       },
+      insertRichImage(id){
+        if(!allowedId(id))return false;
+        const result=applyImage(()=>insertRichImage(view.state,{attachment_id:id}));
+        if(result)view.focus();
+        return result;
+      },
+      removeRichImage(id){return applyImage(()=>removeRichImage(view.state,id));},
+      editRichImage(id,changes){return applyImage(()=>updateRichImage(view.state,id,changes));},
+      moveRichImage(id,direction){return applyImage(()=>moveRichImage(view.state,id,direction));},
       insertRichText(text){
         if(this.disabled||view.composing)return false;
         view.dispatch(closeHistory(view.state.tr.insertText(normalizePastedText(text))));
@@ -173,6 +195,10 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
         paste(_view,event){
           if(clipboardFile(event)){event.preventDefault();return true;}
           event.preventDefault();event.stopPropagation();
+          try{
+            const internal=JSON.parse(event.clipboardData?.getData('application/x-messenger-rich-image')||'null');
+            if(internal&&allowedId(internal.attachment_id)&&applyImage(()=>insertRichImage(view.state,internal)))return true;
+          }catch{/* External data remains plain text. */}
           const text=event.clipboardData?.getData('text/plain')||'';
           if(text)adapter.insertRichText(text);
           return true;
@@ -181,6 +207,10 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
         copy(_view,event){
           if(!view.state.selection.empty&&event.clipboardData){
             const {from,to}=view.state.selection;
+            const chosen=view.state.selection;
+            if(chosen instanceof NodeSelection&&chosen.node.type===schema.nodes.image){
+              event.clipboardData.setData('application/x-messenger-rich-image',JSON.stringify(chosen.node.attrs));
+            }
             event.clipboardData.setData('text/plain',from<=1&&to>=view.state.doc.content.size-1?pmToRich(view.state.doc).content:view.state.doc.textBetween(from,to,'\n'));
             event.preventDefault();return true;
           }
@@ -189,6 +219,10 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
         cut(_view,event){
           if(!adapter.disabled&&!view.composing&&!view.state.selection.empty&&event.clipboardData){
             const {from,to}=view.state.selection;
+            const chosen=view.state.selection;
+            if(chosen instanceof NodeSelection&&chosen.node.type===schema.nodes.image){
+              event.clipboardData.setData('application/x-messenger-rich-image',JSON.stringify(chosen.node.attrs));
+            }
             event.clipboardData.setData('text/plain',from<=1&&to>=view.state.doc.content.size-1?pmToRich(view.state.doc).content:view.state.doc.textBetween(from,to,'\n'));
             event.preventDefault();view.dispatch(view.state.tr.deleteSelection());return true;
           }
@@ -201,7 +235,7 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
     instance.current={view,adapter,makeState,attrs,config};
     inputRef.current=adapter;
     if(config.snapshot?.focus){
-      view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
+      view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
       view.focus();
     }
     notify();
@@ -213,13 +247,13 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
     const current=instance.current;
     if(!current)return;
     const {view,makeState,attrs}=current;
-    current.config={draft,placeholder,disabled,ariaProps,snapshot};
+    current.config={draft,placeholder,disabled,ariaProps,snapshot,attachments};
     if(draft?.rich_content){
       const target=schema.nodeFromJSON(richToPM(draft.rich_content));
       if(!target.eq(view.state.doc)&&!view.composing)view.updateState(makeState(draft.rich_content));
     }
     view.setProps({editable:()=>!current.config.disabled,attributes:attrs(current.config)});
-  },[draft,placeholder,disabled,ariaProps,snapshot]);
+  },[draft,placeholder,disabled,ariaProps,snapshot,attachments]);
   function closeLink(){
     setDialog(null);setLinkError('');
     instance.current?.view.focus();
@@ -248,6 +282,19 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
   }
   return <>
     <div ref={host} className={styles.richComposer} data-rich-composer=""/>
+    {image&&<section className={styles.imageControls} aria-label={tr('Изображение')} onKeyDown={event=>event.stopPropagation()}>
+      <label>{tr('Размер')}<select value={image.size} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{size:event.target.value})}>
+        {['s','m','l','full'].map(size=><option key={size} value={size}>{size}</option>)}
+      </select></label>
+      <label>{tr('Выравнивание')}<select value={image.align} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{align:event.target.value})}>
+        <option value="left">{tr('Слева')}</option><option value="center">{tr('По центру')}</option><option value="right">{tr('Справа')}</option>
+      </select></label>
+      <label>{tr('Описание')}<input maxLength={256} value={image.alt??''} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{alt:event.target.value})}/></label>
+      <label>{tr('Подпись')}<input maxLength={1024} value={image.caption??''} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{caption:event.target.value})}/></label>
+      <button type="button" disabled={disabled} aria-label={tr('Выше')} onClick={()=>instance.current?.adapter.moveRichImage(image.attachment_id,-1)}>↑</button>
+      <button type="button" disabled={disabled} aria-label={tr('Ниже')} onClick={()=>instance.current?.adapter.moveRichImage(image.attachment_id,1)}>↓</button>
+      <button type="button" disabled={disabled} onClick={()=>instance.current?.adapter.removeRichImage(image.attachment_id)}>{tr('Убрать из текста')}</button>
+    </section>}
     {dialog&&<div className={styles.dialogBackdrop}>
       <section role="dialog" aria-modal="true" aria-label={tr('Ссылка')} className={styles.dialog}
         onKeyDown={event=>{

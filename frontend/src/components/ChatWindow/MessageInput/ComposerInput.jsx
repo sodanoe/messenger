@@ -6,7 +6,7 @@ import { growComposer } from '../../../utils/composerGeometry';
 // Keep one active editor and the same Markdown offsets regardless of mode.
 // The timeline is uncontrolled; the thread and inline edit are controlled.
 export default function ComposerInput({inputRef,mode,value,placeholder,disabled,
-  ariaProps,className,onInput,onKeyDown,onClick,onBlur,onRichInput,onRichSelection,onLimit}) {
+  ariaProps,className,attachments,onInput,onKeyDown,onClick,onBlur,onRichInput,onRichSelection,onLimit}) {
   useLayoutEffect(()=>{
     if(mode.visual || mode.rich || !mode.snapshot || !inputRef.current)return;
     const input=inputRef.current;
@@ -16,7 +16,7 @@ export default function ComposerInput({inputRef,mode,value,placeholder,disabled,
   },[mode.visual,mode.rich,mode.snapshot,inputRef]);
   if(mode.rich){
     const RichComposer=mode.RichComponent;
-    if(RichComposer&&mode.richDraft?.format==='rich-v1')return <RichComposer {...{inputRef,placeholder,disabled,ariaProps,snapshot:mode.snapshot}}
+    if(RichComposer&&mode.richDraft?.format==='rich-v1')return <RichComposer {...{inputRef,placeholder,disabled,ariaProps,attachments,snapshot:mode.snapshot}}
       draft={mode.richDraft} onInput={onRichInput} onSelection={onRichSelection} onKeyDown={onKeyDown} onBlur={onBlur} onLimit={onLimit}/>;
     return <div role="status">{mode.loading?tr('Загрузка…'):tr('Форматированный черновик недоступен.')}
       {mode.richError&&mode.richDraft?.format==='rich-v1'&&<button type="button" onClick={mode.reload}>{tr('Обновить')}</button>}

@@ -15,6 +15,7 @@ export function richToPM(input) {
   const {doc}=canonicalizeRich(input);
   return {type:'doc',content:doc.blocks.map(block=>{
     if(block.type==='paragraph')return paragraph(block.runs);
+    if(block.type==='image'){const {type,...attrs}=block;return {type,attrs:{alt:null,caption:null,...attrs}};}
     if(block.type==='code_block')return {type:'code_block',attrs:{language:block.language??null},content:block.text?[{type:'text',text:block.text}]:[]};
     return {type:block.type,...(block.type==='ordered_list'?{attrs:{start:block.start}}:{}),
       content:block.items.map(item=>({type:'list_item',content:[paragraph(item.runs)]}))};
@@ -51,6 +52,11 @@ export function pmToRich(pm){
   if(pm.type!=='doc')fail();
   const blocks=content(pm).map(block=>{
     if(block.type==='paragraph')return {type:'paragraph',runs:wireRuns(block)};
+    if(block.type==='image'){
+      exactKeys(block,['type','attrs']);
+      exactKeys(block.attrs,['attachment_id','size','align','alt','caption']);
+      return {type:'image',...block.attrs};
+    }
     if(block.type==='code_block'){
       exactKeys(block,['type','attrs','content']);
       if(block.attrs!=null)exactKeys(block.attrs,['language']);

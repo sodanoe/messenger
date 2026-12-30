@@ -5,3 +5,15 @@
 .link {color:color-mix(in srgb,var(--accent) 42%,var(--text));text-decoration:underline;overflow-wrap:anywhere}
 .link:focus-visible {outline:2px solid currentColor;outline-offset:1px}
 .inlineCode {font-family:var(--mono,monospace);font-size:.94em;background:var(--bg3);border-radius:3px;padding:0 .2em;overflow-wrap:anywhere}
+
+.photo {margin:.5em 0;max-inline-size:100%;min-inline-size:0;display:block}
+.photo[data-size="s"] {inline-size:min(100%,160px)}
+.photo[data-size="m"] {inline-size:min(100%,320px)}
+.photo[data-size="l"] {inline-size:min(100%,560px)}
+.photo[data-size="full"] {inline-size:100%}
+.photo[data-align="center"] {margin-inline:auto}
+.photo[data-align="right"] {margin-inline-start:auto}
+.photo[data-align="left"] {margin-inline-end:auto}
+.photoImage {display:block;max-inline-size:100%;inline-size:100%;block-size:auto;border-radius:6px;cursor:zoom-in}
+.photoPlaceholder {display:grid;place-items:center;min-block-size:64px;background:var(--bg3);border-radius:6px}
+.photo figcaption {white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9em;color:var(--text2);margin-top:.25em}

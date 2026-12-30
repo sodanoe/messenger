@@ -25,6 +25,15 @@ export function createRichSchema(Schema) {
           return language===null||/^[a-z0-9_+-]{1,32}$/.test(language)?{language}:false;
         }}],
         toDOM:node=>['pre',node.attrs.language?{'data-rich-language':node.attrs.language}:{},['code',0]]},
+      // A detached, inert atom; external HTML is never allowed to create one.
+      image:{group:'block',atom:true,selectable:true,isolating:true,attrs:{
+        attachment_id:{validate:value=>{if(!Number.isInteger(value)||value<1||value>2147483647)throw new RangeError('Invalid attachment ID');}},
+        size:{default:'m',validate:value=>{if(!['s','m','l','full'].includes(value))throw new RangeError('Invalid image size');}},
+        align:{default:'center',validate:value=>{if(!['left','center','right'].includes(value))throw new RangeError('Invalid image alignment');}},
+        alt:{default:null},caption:{default:null},
+      },leafText:node=>'[Image]'+(node.attrs.caption?' '+node.attrs.caption:''),
+        toDOM:node=>['figure',{'data-rich-image':String(node.attrs.attachment_id),'data-size':node.attrs.size,'data-align':node.attrs.align,
+          contenteditable:'false'},['span','📷 #'+node.attrs.attachment_id],...(node.attrs.caption!==null?[['figcaption',node.attrs.caption]]:[])]},
       text:{group:'inline'},
     },
     // Schema order equals wire canonical mark order. Code can combine with

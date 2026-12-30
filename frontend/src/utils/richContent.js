@@ -146,14 +146,24 @@ export function canonicalStringify(value) {
 function runsText(runs){return runs.map(run=>run.text).join('');}
 function projectCanonical(doc){
   return doc.blocks.map(block=>block.type==='paragraph'?runsText(block.runs)
-    :block.type==='code_block'?block.text:block.items.map(item=>runsText(item.runs)).join('\n')).join('\n');
+    :block.type==='code_block'?block.text:block.type==='image'?'[Image]'+(block.caption?' '+block.caption:''):block.items.map(item=>runsText(item.runs)).join('\n')).join('\n');
 }
 export function canonicalizeRich(input) {
   keys(input,['blocks']);
   if(!Array.isArray(input.blocks)||!input.blocks.length||input.blocks.length>RICH_LIMITS.blocks)fail();
-  const budget={runs:0,links:0,items:0,text:0};
+  const budget={runs:0,links:0,items:0,text:0},images=new Set();
   const blocks=input.blocks.map(block=>{
     if(!object(block))fail();
+    if(block.type==='image'){
+      keys(block,['type','attachment_id'],['size','align','alt','caption']);
+      const {attachment_id, size='m', align='center'}=block;
+      if(!Number.isInteger(attachment_id)||attachment_id<1||attachment_id>2147483647||
+        images.has(attachment_id)||images.size>=10||!['s','m','l','full'].includes(size)||!['left','center','right'].includes(align))fail();
+      images.add(attachment_id);
+      const alt=block.alt==null?undefined:string(block.alt,256);
+      const caption=block.caption==null?undefined:string(block.caption,1024,true);
+      return {type:'image',attachment_id,size,align,...(alt===undefined?{}:{alt}),...(caption===undefined?{}:{caption})};
+    }
     if(block.type==='paragraph'){
       keys(block,['type','runs']);
       return {type:'paragraph',runs:normalizeRuns(block.runs,budget)};
@@ -209,3 +219,20 @@ export function quoteContent(message) {
   return message?.content_format!=null?richQuote(message):{content:(message?.content||'').slice(0,120)};
 }
 export function isFormattedMessage(message){return message?.content_format!=null&&message.content_format!=='markdown-v1';}
+
+/** Only IDs resolved from this message's authorized server-side attachment list.
+ * An invalid rich document must leave ordinary attachment display untouched. */
+export function richImageAttachment(message,id){
+  if(!Number.isInteger(id)||!Array.isArray(message?.attachments))return null;
+  const item=message.attachments.find(item=>item?.id===id);
+  return item&&typeof item.url==='string'&&/^\/media\/[A-Za-z0-9._/-]+$/.test(item.url)&&
+    !item.url.split('/').some(part=>part==='.'||part==='..')&&!item.url.endsWith('.bin')?item:null;
+}
+export function richReferencedAttachmentIds(message){
+  const doc=richRenderable(message);
+  return new Set((doc?.blocks||[]).filter(block=>block.type==='image'&&richImageAttachment(message,block.attachment_id)).map(block=>block.attachment_id));
+}
+/** All requested image IDs; caller validates them against staged media before sending. */
+export function richImageAttachmentIds(doc){
+  return new Set(canonicalizeRich(doc).doc.blocks.filter(block=>block.type==='image').map(block=>block.attachment_id));
+}

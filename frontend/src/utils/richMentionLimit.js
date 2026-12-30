@@ -5,7 +5,7 @@ const urlPattern=/(?:(?<![\p{L}\p{N}_])[a-z][a-z0-9+.-]{0,30}:\/\/|(?<![\p{L}\p{
 function visualContinuation(char){return Boolean(char&&/[\p{Cf}\p{M}]/u.test(char));}
 function chunks(document){
   return document.blocks.flatMap(block=>block.type==='paragraph'?[block.runs]:
-    block.type==='code_block'?[]:block.items.map(item=>item.runs));
+    ['code_block','image'].includes(block.type)?[]:block.items.map(item=>item.runs));
 }
 export function eligibleRichMentionCount(document,max=256){
   let count=0;

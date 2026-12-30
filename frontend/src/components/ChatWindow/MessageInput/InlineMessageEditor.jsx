@@ -94,7 +94,7 @@ export default function InlineMessageEditor({chatId,message,onSave,onCancel}) {
     <FormattingToolbar format={format} mode={mode}/>
     <div className={styles.inputRow}>
       <MentionSuggestions composer={mention}/>
-      <ComposerInput mode={mode} inputRef={inputRef} value={value} ariaProps={mention.inputProps}
+      <ComposerInput mode={mode} inputRef={inputRef} value={value} attachments={message.attachments} ariaProps={mention.inputProps}
         placeholder={tr('Редактировать сообщение')} disabled={busy}
         onInput={(text,caret)=>{setValue(text);setError('');mention.update(text,caret);}}
         onRichInput={doc=>{setRichValue(richDraft(doc));setError('');mention.updateRich();}}
