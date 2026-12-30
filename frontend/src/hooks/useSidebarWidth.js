@@ -53,7 +53,7 @@ export function useSidebarWidth(workspace,account,session,rightOpen){
     onPointerUp:event=>stop(event,true),
     onPointerCancel:event=>stop(event,false),
     onLostPointerCapture:event=>stop(event,false),
-    onDoubleClick:()=>commit(SIDEBAR_DEFAULT),
+    onDoubleClick:()=>{if(enabled)commit(SIDEBAR_DEFAULT);},
     onKeyDown:event=>{
       if(event.key==='Escape'&&gesture.current){gesture.current=null;setDrag(null);event.preventDefault();return;}
       const next={ArrowLeft:width-8,ArrowRight:width+8,Home:min,End:max,Enter:SIDEBAR_DEFAULT}[event.key];

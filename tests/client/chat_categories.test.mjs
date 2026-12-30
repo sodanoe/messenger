@@ -73,3 +73,26 @@ test('sidebar desired width and custom collapse stay device/account local, bound
   assert.equal(readSidebarWidth(1,bad),320);
   assert.doesNotThrow(()=>writeSidebarWidth(1,400,bad));
 });
+
+test('sidebar double-click reset writes only when resizing is enabled',async()=>{
+  for(const [description,windowWidth,account,rightOpen,expectedEnabled] of [
+    ['mobile',360,1,false,false],
+    ['no room with right panel',768,1,true,false],
+    ['guest',1280,null,false,false],
+    ['desktop',1280,1,false,true],
+  ]){
+    const changes=[];
+    const env=await setup(undefined,{
+      windowWidth,
+      reactApi:{useState(initial){return [typeof initial==='function'?initial():initial,value=>changes.push(value)];}},
+    });
+    writeSidebarWidth(1,475,{setItem:(key,value)=>env.storage.set(key,value)});
+    const {useSidebarWidth}=await env.load('hooks/useSidebarWidth.js');
+    const width=useSidebarWidth({current:null},account,1,rightOpen);
+    assert.equal(width.enabled,expectedEnabled,description);
+    width.props.onDoubleClick();
+    assert.equal(env.storage.get('messenger:sidebar-width:1'),expectedEnabled?'320':'475',description);
+    assert.equal(changes.length,expectedEnabled?1:0,description);
+    assert.equal(env.storage.has('messenger:sidebar-width:null'),false,description);
+  }
+});

@@ -24,7 +24,7 @@ export function mockToken(sub, sid, exp = 1) {
   return 'mock.' + Buffer.from(JSON.stringify({ sub, sid, exp })).toString('base64url') + '.test';
 }
 
-export async function setup(respond, {cryptoApi = crypto,navigatorApi = undefined} = {}) {
+export async function setup(respond, {cryptoApi = crypto,navigatorApi = undefined, windowWidth = 1280, reactApi = {}} = {}) {
   const root = resolve('frontend/src');
   const storage = new Map();
   const calls = [];
@@ -53,7 +53,7 @@ export async function setup(respond, {cryptoApi = crypto,navigatorApi = undefine
     console, Blob, FormData, File, Response, Headers, AbortController, URLSearchParams, URL, TextEncoder,
     setTimeout, clearTimeout, setInterval, clearInterval,
     WebSocket: MockSocket,
-    window: { location: { origin: 'https://messenger.test' }, addEventListener() {}, removeEventListener() {} },
+    window: { innerWidth:windowWidth, location: { origin: 'https://messenger.test' }, addEventListener() {}, removeEventListener() {} },
     document: { hidden: false, addEventListener() {}, removeEventListener() {} },
     localStorage: {
       getItem: key => storage.get(key) ?? null,
@@ -76,6 +76,7 @@ export async function setup(respond, {cryptoApi = crypto,navigatorApi = undefine
     ['react', {
       useRef: current => ({ current }),
       useEffect: fn => effects.push(fn),
+      ...reactApi,
     }],
     ['react-hot-toast', { default: Object.assign(() => {}, { error: message => toasts.push({type:'error',message}), success: message => toasts.push({type:'success',message}) }) }],
     [resolve(root, 'hooks/useNotifications.js'), {
