@@ -1,5 +1,5 @@
 # MSG-79 / global 80: access bearer in browser memory
-Status: compatibility/design gate only. No runtime or deployment change in this step.
+Status: compatibility/design gate; only explicit no-store fetch policy added. No session-state or deployment change in this step.
 Baseline: `4157140407b37b93e3bdf1e71e80f1651074e93c`.
 
 ## Objective and current contracts
@@ -38,7 +38,7 @@ Persist at most a non-secret browser session marker: random opaque generation pl
 
 ## Rollout plan and measurement
 
-1. **This step:** audit and baseline VM tests only; no runtime behavior change. Record present contracts, gaps, test migration requirements and measurements.
+1. **This step:** audit and baseline VM tests; only explicit no-store fetch policy for existing refresh/logout requests, no session-state behavior change. Record present contracts, gaps, test migration requirements and measurements.
 2. Build an isolated prototype with explicit startup state and non-secret marker, storage API error handling, guarded coordination/lifecycle transitions and the client test matrix below. No production deployment. Keep server authorization, cookie settings, factor checks, and endpoint response shape.
 3. In a disposable local stack, validate ordinary registered test accounts only. Browser fixture APIs should return fixtures within the test harness; production application must not expose an access-token test/debug bridge. Existing tests that read old localStorage values need normal UI/fixture assertions rather than a new application credential accessor. Update docs/frontend README in same release.
 4. Exercise a fresh browser, valid warmed legacy session before/after app update, multi-tab with locks available/unavailable, Safari/iOS, blocked storage/cookies, suspended/resumed page and service-worker update. If mixed app versions or missing cookie support break session continuity, stop the rollout; do not claim no forced logout.

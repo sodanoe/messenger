@@ -24,6 +24,11 @@ test('Обычный защищённый запрос один раз повт�
   env.get().setToken(mockToken('1', 'a'));
   assert.equal((await api('/users/me')).id, 1);
   assert.deepEqual(env.calls.map(c => c.url), ['/users/me', '/auth/refresh', '/users/me']);
+  const refresh = env.calls[1].opts;
+  assert.equal(refresh.method, 'POST');
+  assert.equal(refresh.credentials, 'include');
+  assert.equal(refresh.cache, 'no-store');
+  assert.equal(new Headers(refresh.headers).has('authorization'), false);
 });
 
 test('Завершившийся после выхода refresh не восстанавливает токен', async () => {
@@ -50,6 +55,7 @@ test('Явный выход вызывает POST /auth/logout с cookie', async
   assert.equal(env.calls[0].url, '/auth/logout');
   assert.equal(env.calls[0].opts.method, 'POST');
   assert.equal(env.calls[0].opts.credentials, 'include');
+  assert.equal(env.calls[0].opts.cache, 'no-store');
 });
 
 test('Refresh чужой сессии не повторяет POST под другим аккаунтом', async () => {

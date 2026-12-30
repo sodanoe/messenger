@@ -21,6 +21,7 @@ async function refresh(version) {
     signal: AbortSignal.timeout(15000),
     method: 'POST',
     credentials: 'include',
+    cache: 'no-store',
   });
   checkSession(version);
   if (!response.ok) {
@@ -51,6 +52,7 @@ export async function logoutSession() {
   pendingLogout = fetch(API_BASE() + '/auth/logout', {
     method: 'POST',
     credentials: 'include',
+    cache: 'no-store',
     headers: token ? { Authorization: "Bearer " + token } : {},
     signal: AbortSignal.timeout(10000),
   }).finally(() => { pendingLogout = null; });
