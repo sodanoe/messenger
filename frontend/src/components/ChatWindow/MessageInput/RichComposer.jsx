@@ -328,17 +328,17 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
     }
     view.dispatch(closeHistory(trn));closeLink();
   }
-  return <>
+  return <div className={styles.richComposerShell}>
     <div ref={host} className={styles.richComposer} data-rich-composer=""/>
     {image&&<section className={styles.imageControls} aria-label={tr('Изображение')} onKeyDown={event=>event.stopPropagation()}>
-      <label>{tr('Размер')}<select value={image.size} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{size:event.target.value})}>
+      <label>{tr('Размер')}<select aria-label={tr('Размер')} value={image.size} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{size:event.target.value})}>
         {['s','m','l','full'].map(size=><option key={size} value={size}>{size}</option>)}
       </select></label>
-      <label>{tr('Выравнивание')}<select value={image.align} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{align:event.target.value})}>
+      <label>{tr('Выравнивание')}<select aria-label={tr('Выравнивание')} value={image.align} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{align:event.target.value})}>
         <option value="left">{tr('Слева')}</option><option value="center">{tr('По центру')}</option><option value="right">{tr('Справа')}</option>
       </select></label>
-      <label>{tr('Описание')}<input maxLength={256} value={image.alt??''} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{alt:event.target.value})}/></label>
-      <label>{tr('Подпись')}<textarea rows={2} maxLength={1024} value={image.caption??''} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{caption:event.target.value})}/></label>
+      <label>{tr('Описание')}<input aria-label={tr('Описание')} maxLength={256} value={image.alt??''} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{alt:event.target.value})}/></label>
+      <label>{tr('Подпись')}<textarea aria-label={tr('Подпись')} rows={2} maxLength={1024} value={image.caption??''} disabled={disabled} onChange={event=>instance.current?.adapter.editRichImage(image.attachment_id,{caption:event.target.value})}/></label>
       <button type="button" disabled={disabled} aria-label={tr('Выше')} onClick={()=>instance.current?.adapter.moveRichImage(image.attachment_id,-1)}>↑</button>
       <button type="button" disabled={disabled} aria-label={tr('Ниже')} onClick={()=>instance.current?.adapter.moveRichImage(image.attachment_id,1)}>↓</button>
       <button type="button" disabled={disabled} onClick={()=>instance.current?.adapter.removeRichImage(image.attachment_id)}>{tr('Убрать из текста')}</button>
@@ -368,5 +368,5 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
         </div>
       </section>
     </div>}
-  </>;
+  </div>;
 }

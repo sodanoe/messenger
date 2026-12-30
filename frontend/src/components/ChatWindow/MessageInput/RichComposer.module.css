@@ -34,3 +34,11 @@
 .richComposer :global(figure[data-rich-image][data-align="right"]) {margin-inline-start:auto}
 .richComposer :global(figure[data-rich-image][data-align="left"]) {margin-inline-end:auto}
 .richComposer :global(figure[data-rich-image] img) {display:block;width:100%;height:auto;max-height:160px;object-fit:contain;pointer-events:none}
+
+/* Keep controls below the editable text, rather than consuming its width as
+ * a second 100%-wide flex child of the shared composer input row. */
+.richComposerShell {display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;max-width:100%}
+.richComposerShell .richComposer {flex:0 1 auto;width:100%}
+.imageControls {align-items:flex-start}
+.imageControls label {min-width:0;flex-wrap:wrap}
+.imageControls input,.imageControls textarea {width:min(180px,100%)}
