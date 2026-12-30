@@ -2,8 +2,8 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "49_message_attachments"
-down_revision = "48_rich_message_content"
+revision = "50_message_attachments"
+down_revision = "49_user_font_size"
 branch_labels = None
 depends_on = None
 
