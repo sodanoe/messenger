@@ -14,8 +14,8 @@
   {
     "ru": "docs/SECURITY.md",
     "en": "docs/en/SECURITY.md",
-    "ru_sha256": "01afb68a6a0816112f2c44bb6b28d1934241fb6c5bc100a2b7b073da6db3b441",
-    "en_sha256": "5f9b6c620b2ce330c2c6ecfdcdfb2de60708c26b1cb2e821a941cb0f426803d0"
+    "ru_sha256": "dbf83c33ce19ef1d418037bb8f76c1ac94fd0af980e94367dcca8e5517abdc08",
+    "en_sha256": "bebf9f447c160b5d633fb86751ddea8262494813c1f18171b3efbb382c6b5e07"
   },
   {
     "ru": "docs/DEPLOYMENT.md",
@@ -32,14 +32,14 @@
   {
     "ru": "docs/DATA_MODEL.md",
     "en": "docs/en/DATA_MODEL.md",
-    "ru_sha256": "7cb8525df7875eed5c4bebaf765d3f9ad201eecbc1bec99248425d1f0d68816b",
-    "en_sha256": "fdef4005910e193980ac522121588e43b1482e0ddbb197f4a73c9611f7f2800b"
+    "ru_sha256": "058f1de8d809abdfa43597eb1da80e11d4ab32b438578194960ef040c72223c7",
+    "en_sha256": "15826be042e746c1069ae969d6121d4c4a54f0dcdfb1d37fd274267a7b4a2401"
   },
   {
     "ru": "docs/DEVELOPMENT.md",
     "en": "docs/en/DEVELOPMENT.md",
-    "ru_sha256": "bfcdea4eb5fe0c5cbf8d57427815e19b3b2063dbdf6edc3b644e3765646b7856",
-    "en_sha256": "4c722c68581cbc9e94f722586814c8a66effe7f9a0e58f30c616d7efe98390a7"
+    "ru_sha256": "09a9f962c9bfb7d5acc48f78b8f858fa9e2d283fa71b8d41e45a659cbcaa41a6",
+    "en_sha256": "41117baad59017965dee24cff492ea082e3be631b863ca00bcdcd8e2f852cca8"
   },
   {
     "ru": "docs/TESTING.md",
@@ -50,8 +50,8 @@
   {
     "ru": "docs/API.md",
     "en": "docs/en/API.md",
-    "ru_sha256": "f84134e99a95c125e36d71fbba6aaeffeaee2e7df42268f0bb77edcc52b9ad5d",
-    "en_sha256": "d12355156d8085e386667ebb5a09cee3ef9ddf68bf24e400edafc8a124314ff9"
+    "ru_sha256": "5674c55c93cb7338d0bff91a662323af5526f13f321026e0087e12d01e9d43d3",
+    "en_sha256": "0f1f1cdd45f4d172b5625ded1ceb7f6f378c072e917366d17ee27a92771a5095"
   },
   {
     "ru": "docs/ROADMAP.md",
@@ -92,14 +92,14 @@
   {
     "ru": "docs/TOTP_BACKEND.md",
     "en": "docs/en/TOTP_BACKEND.md",
-    "ru_sha256": "14c0556ca4f0c2ed5bb56c963614b95654a99ccadc0c71980dd0a2628e86d22b",
-    "en_sha256": "9b480e3c181e291e1e4f6c14a6e98e6af5e65b254b6a4f9dded1619389eec60f"
+    "ru_sha256": "251c52df4984ad9abcfbd05261c46730193d19976b147a7ff68dbebc52fd718d",
+    "en_sha256": "c66ceace3e12b5617411697c0f8828e176537c74f6700cc323778aa92b7ac339"
   },
   {
     "ru": "docs/GETTING_STARTED.md",
     "en": "docs/en/GETTING_STARTED.md",
-    "ru_sha256": "61528de0e6a59c00b73b128e6ac46a57fd6a78434718d05dea4b04655879152c",
-    "en_sha256": "80741062e5ee2001866a9d3d672f41612e9f38bedf1225078d46e888dfb2d844"
+    "ru_sha256": "af993ea820d264af33404dac9b01d80270176d496c6235876cdef22fcd1aec67",
+    "en_sha256": "ee7f54c929d4fe4dca3ad9fad2adb33f5ac50f4b0727991c22ba65a0aeb51d2b"
   },
   {
     "ru": "docs/USER_GUIDE.md",
