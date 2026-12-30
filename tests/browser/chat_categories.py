@@ -23,8 +23,25 @@ def category(page, title):
 
 def move_to(page, chat_id, title):
     row = page.locator(f'[data-chat-row="{chat_id}"]')
-    row.hover()
-    row.get_by_role("button", name="Действия чата:", exact=False).click()
+    if page.evaluate("matchMedia('(max-width:767px)').matches"):
+        # The compact list intentionally hides its pointer action button;
+        # use its real touch long-press gesture, not a forced click.
+        touch = page.context.new_cdp_session(page)
+        touch.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+        try:
+            row.scroll_into_view_if_needed()
+            box = row.locator("button").first.bounding_box()
+            point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+            touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+            page.wait_for_timeout(650)
+            expect(page.get_by_role("dialog", name="Действия чата:", exact=False)).to_be_visible()
+            touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        finally:
+            touch.send("Emulation.setTouchEmulationEnabled", {"enabled": False})
+            touch.detach()
+    else:
+        row.hover()
+        row.get_by_role("button", name="Действия чата:", exact=False).click()
     page.get_by_role("button", name="Переместить в категорию", exact=True).click()
     page.get_by_role("dialog", name="Переместить в категорию").get_by_role(
         "button", name=title, exact=True
