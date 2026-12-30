@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.common import ApiResponse, IsoDateTime
+from app.schemas.password import NewPassword
 
 
 class PasswordRecoveryIssueRequest(BaseModel):
@@ -21,7 +22,7 @@ class PasswordRecoveryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=1, max_length=64)
     code: str = Field(min_length=54, max_length=54, pattern=r"^msng_(reset|saved)_[A-Za-z0-9_-]{43}$")
-    new_password: str = Field(min_length=6, max_length=72)
+    new_password: NewPassword = Field(repr=False)
 
 
 class PersonalRecoveryPassword(BaseModel):

@@ -9,6 +9,7 @@ import { login, register } from '../../services/auth';
 import useAppStore from '../../store/useAppStore';
 import { useNotificationPermission } from '../../hooks/useNotifications';
 import styles from './LoginPage.module.css';
+import { newPasswordError, NEW_PASSWORD_POLICY } from '../../utils/passwordPolicy';
 
 export default function LoginPage() {
   const [tab, setTab] = useState('login');
@@ -80,6 +81,8 @@ export default function LoginPage() {
 
   async function doRegister() {
     if (!rUser || !rPass || !rInvite) return setError(tr("Заполни все поля"));
+    const policyError = newPasswordError(rPass);
+    if (policyError) return setError(tr(policyError));
     if(request.current)return;
     const c=new AbortController();c.attempt=captureLoginAttempt();
     if(!loginAttemptCurrent(c.attempt)){setError(tr('Сессия изменилась'));return;}
@@ -94,7 +97,7 @@ export default function LoginPage() {
       else {await cancelLoginResult(r);if(current(c))setError(tr('Неожиданный ответ сервера. Начните вход заново.'));}
       });
     } catch (e) {
-      if(current(c))setError(e.message);
+      if(current(c))setError(tr(e.message));
     } finally {
       if(request.current===c){request.current=null;if(live.current)setLoading(false);}
     }
@@ -177,6 +180,7 @@ export default function LoginPage() {
               placeholder="••••••••"
               autoComplete="new-password"
             />
+            <p className={styles.recoveryHint}>{tr(NEW_PASSWORD_POLICY)}</p>
           </div>
           <div className={styles.field}>
             <label>{tr("Код приглашения")}</label>

@@ -38,7 +38,7 @@ bash install.sh
 
 The command uses the documented release v1.3.4. To install a different version, select its [release](https://github.com/sodanoe/messenger/releases) and use the matching Git commit and instructions. The first build downloads dependencies and may take several minutes.
 
-The installer creates a separate Compose project named `messenger-selfhost`, a private `.env.selfhost` file (mode 600), independent random keys, the database, Redis, API and web client. **You choose the administrator password** when the terminal displays «Пароль локального администратора:» (local administrator password). Typed password characters are not displayed. Choose a long, unique password (between 6 characters and 72 UTF-8 bytes) and save it in your password manager. There is no preset default password; the installer does not print it or store its plaintext in the env file.
+The installer creates a separate Compose project named `messenger-selfhost`, a private `.env.selfhost` file (mode 600), independent random keys, the database, Redis, API and web client. **You choose the administrator password** when the terminal displays «Пароль локального администратора:» (local administrator password). Typed password characters are not displayed. Choose a long, unique password (between 12 Unicode characters and 72 UTF-8 bytes) and save it in your password manager. There is no preset default password; the installer does not print it or store its plaintext in the env file.
 
 Wait for `Messenger готов: http://127.0.0.1:8080` (Messenger is ready). Re-running the same version preserves the existing administrator's password and keys. For a new release, use the update procedure instead of the ordinary installer.
 

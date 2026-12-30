@@ -28,7 +28,7 @@ def test_overflow_ids_and_query_bounds(client, make_user):
             response=client.request(method,path,headers=headers,json=body)
             assert response.status_code==422,(method,path,response.status_code)
         assert client.patch("/users/me",headers=headers,json={"username":"bad\u202e name","status":""}).status_code==422
-        assert client.post("/auth/register",json={"username":" \t ","password":"validpass","invite_code":"INVALID"}).status_code==422
+        assert client.post("/auth/register",json={"username":" \t ","password":"valid-pass-123","invite_code":"INVALID"}).status_code==422
     finally:
         client.delete(f"/chats/{chat}",headers=headers).raise_for_status()
 

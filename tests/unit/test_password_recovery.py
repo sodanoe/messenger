@@ -17,7 +17,7 @@ class PasswordRecoveryUnavailableTests(IsolatedAsyncioTestCase):
             await service.issue(1,"sid",2,"test-password")
         self.assertEqual(issue.exception.status_code,503)
         with self.assertRaises(HTTPException) as redeem:
-            await service.reset("someone","msng_reset_"+"a"*43,"newpassword","127.0.0.1")
+            await service.reset("someone","msng_reset_"+"a"*43,"newpassword123","127.0.0.1")
         self.assertEqual(redeem.exception.status_code,503)
         db.scalar.assert_not_awaited()
         db.scalars.assert_not_awaited()

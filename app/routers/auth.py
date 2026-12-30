@@ -17,6 +17,7 @@ from app.models.user import User
 from app.repositories.user_repo import UserRepository
 from app.schemas.common import InviteResponse, TokenResponse, WsTicketResponse
 from app.schemas.identity import normalize_username
+from app.schemas.password import NewPassword
 from app.schemas.sessions import SessionListResponse
 from app.services.session_store import SessionStore
 from app.services.auth_service import AuthService
@@ -44,7 +45,7 @@ COOKIE_OPTS = dict(
 
 class RegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=64)
-    password: str = Field(min_length=6, max_length=128)
+    password: NewPassword = Field(repr=False)
     invite_code: str = Field(min_length=1, max_length=128)
 
     @field_validator("username")
@@ -233,7 +234,7 @@ async def logout(
 
 class PasswordChange(BaseModel):
     old_password: str
-    new_password: str = Field(min_length=6, max_length=72)
+    new_password: NewPassword = Field(repr=False)
     mfa_method: Literal["totp", "backup"] | None = None
     mfa_code: str | None = Field(default=None, max_length=128, repr=False)
 

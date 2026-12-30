@@ -23,7 +23,7 @@ Out of scope: deliberate compromise with root access, compromise of server envir
 ### Passwords
 
 - Stored using bcrypt (`bcrypt.hashpw`, `gensalt()`).
-- At least six characters and no more than 72 UTF-8 bytes (bcrypt limit). Longer passwords are rejected with 422.
+- At least 12 Unicode characters and no more than 72 UTF-8 bytes (bcrypt limit). Passwords outside these limits are rejected with 422. The rule applies only to newly selected passwords; existing passwords continue to work without a forced reset. Whitespace is preserved and normalization is not applied.
 - Changing a password requires the old password and revokes all sessions (`revoke_all`).
 - Recovery without SMTP is described below; email verification is not implemented.
 
@@ -139,7 +139,7 @@ Rich-v1 uses separate canonical AES-256-GCM envelope (HKDF domain `messenger/ric
 ## 7. Input validation
 
 - Pydantic schemas validate field length and format.
-- `username`: 3–64 characters; password: at least six characters, up to 72 bytes.
+- `username`: 3–64 characters; password: at least 12 Unicode characters, up to 72 bytes.
 - Message: up to 32,768 characters; emoji: up to 32.
 - Group name: up to 128 characters.
 - Entity IDs and cursors constrained to PostgreSQL INTEGER; delivery versions to BIGINT. New names are normalized and reject control/format characters. Neither v1 nor legacy validation errors return raw input.

@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.password_policy import NewPasswordPolicyError, validate_new_password
 from app.core.rate_limit import rate_limit
 from app.core.jwt import (
     JWTError,
@@ -28,10 +29,16 @@ from app.repositories.user_repo import UserRepository
 from app.repositories.recovery_code_repo import RecoveryCodeRepository
 
 
+def require_new_password(plain: str) -> None:
+    try:
+        validate_new_password(plain)
+    except NewPasswordPolicyError as error:
+        raise HTTPException(422, str(error)) from None
+
+
 def _hash_password(plain: str) -> str:
-    if len(plain.encode()) > 72:
-        raise HTTPException(422, "Пароль длиннее 72 байт")
-    return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
+    require_new_password(plain)
+    return bcrypt.hashpw(plain.encode("utf-8"), bcrypt.gensalt()).decode()
 
 
 # Constant public dummy bcrypt hash (not a credential): nonexistent accounts
@@ -73,6 +80,7 @@ class AuthService:
     async def register(
         self, username: str, password: str, invite_code: str, redis, user_agent: str | None = None
     ) -> tuple[str, str]:
+        require_new_password(password)
         invite = await self.invites.get_unused(invite_code)
         if not invite:
             raise HTTPException(
@@ -129,6 +137,7 @@ class AuthService:
 
     async def change_password(self, user_id: int, old: str, new: str, redis, *, sid: str, ip: str,
                               method: str | None = None, code: str | None = None, factor_epoch: int = 0) -> None:
+        require_new_password(new)
         from app.services.token_service import advance_account_session_epoch, revoke_all, session_active
         from app.services.totp_management_service import require_fresh_factor
         from app.services.session_store import version_key

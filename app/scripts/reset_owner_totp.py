@@ -8,6 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.engine import make_url
 
 from app.core.config import settings
+from app.core.password_policy import validate_new_password, NewPasswordPolicyError
 from app.core.database import AsyncSessionLocal, engine
 from app.core.redis_client import close_redis, get_redis
 from app.models.totp import TotpAudit, TotpCredential, TotpLoginTicket, TotpPending
@@ -24,8 +25,10 @@ class OwnerFactorRecoveryError(ValueError):
 
 
 async def reset_owner_factor(db, redis, password: str) -> None:
-    if len(password) < 6 or len(password.encode()) > 72:
-        raise OwnerFactorRecoveryError("Пароль от 6 символов до 72 байт")
+    try:
+        validate_new_password(password)
+    except NewPasswordPolicyError as error:
+        raise OwnerFactorRecoveryError(str(error)) from None
     user = await db.scalar(select(User).where(User.username == settings.ADMIN_USERNAME).with_for_update().execution_options(populate_existing=True))
     if user is None or user.username != settings.ADMIN_USERNAME or user.is_bot or not user.is_active:
         raise OwnerFactorRecoveryError("Основной администратор не найден или отключён")

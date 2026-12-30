@@ -16,7 +16,7 @@ from app.core.server_roles import is_primary_admin, is_server_admin
 from app.models.user import User
 from app.repositories.recovery_code_repo import RecoveryCodeRepository
 from app.services.admin_audit import audit
-from app.services.auth_service import _hash_password, _verify_password
+from app.services.auth_service import _hash_password, _verify_password, require_new_password
 from app.services.password_recovery_store import PasswordRecoveryStore, RECOVERY_TTL, recovery_digest, password_fingerprint
 from app.services.token_service import advance_account_session_epoch, revoke_all, session_active
 from app.services.totp_management_service import require_fresh_factor
@@ -92,6 +92,7 @@ class PasswordRecoveryService:
             raise HTTPException(503, UNAVAILABLE) from None
 
     async def reset_personal(self, target_id: int, username: str, code: str, new_password: str) -> None:
+        require_new_password(new_password)
         target = (await self.lock_users(target_id)).get(target_id)
         repo = RecoveryCodeRepository(self.db)
         if (not eligible_personal(target) or target.username != username
@@ -156,6 +157,7 @@ class PasswordRecoveryService:
         return {"code": code, "expires_in": RECOVERY_TTL}
 
     async def reset(self, username: str, code: str, new_password: str, ip: str) -> None:
+        require_new_password(new_password)
         try:
             username_digest = hashlib.sha256(username.encode()).hexdigest()[:32]
             await rate_limit(self.redis, f"password-reset:redeem:ip:{ip}", 30, seconds=60)

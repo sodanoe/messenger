@@ -11,6 +11,7 @@ from sqlalchemy import inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.password_policy import validate_new_password
 from app.core.database import engine
 from app.models import Base, User
 from app.models.rich_constraints import RICH_WRITE_FUNCTION, RICH_WRITE_TRIGGER
@@ -60,8 +61,7 @@ async def bootstrap():
             password = os.getenv("ADMIN_PASSWORD") or getpass(
                 "Пароль локального администратора: "
             )
-            if len(password) < 6 or len(password.encode()) > 72:
-                raise ValueError("Пароль от 6 символов до 72 байт")
+            validate_new_password(password)
             db.add(
                 User(
                     username=settings.ADMIN_USERNAME,

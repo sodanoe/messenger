@@ -7,6 +7,7 @@ import sys
 from sqlalchemy import select
 
 from app.core.config import settings
+from app.core.password_policy import validate_new_password
 from app.core.database import AsyncSessionLocal, engine
 from app.core.redis_client import close_redis, get_redis
 from app.models.user import User
@@ -16,8 +17,7 @@ from app.services.token_service import advance_account_session_epoch, revoke_all
 
 
 async def reset_owner(db, redis, password: str) -> None:
-    if len(password) < 6 or len(password.encode()) > 72:
-        raise ValueError("Пароль от 6 символов до 72 байт")
+    validate_new_password(password)
     # Local operator has access to the configured stack. Never select an
     # arbitrary user or expose this operation through HTTP.
     user = await db.scalar(

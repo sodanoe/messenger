@@ -59,7 +59,7 @@ def test_password_change_invalidates_other_sessions(client, make_user):
     assert (
         client.post(
             "/auth/change-password",
-            json={"old_password": "bad", "new_password": "NewPass99"},
+            json={"old_password": "bad", "new_password": "NewPass-test99"},
             headers=auth(user),
         ).status_code
         == 400
@@ -67,7 +67,7 @@ def test_password_change_invalidates_other_sessions(client, make_user):
     assert (
         client.post(
             "/auth/change-password",
-            json={"old_password": user["password"], "new_password": "NewPass99"},
+            json={"old_password": user["password"], "new_password": "NewPass-test99"},
             headers=auth(user),
         ).status_code
         == 204
@@ -86,7 +86,7 @@ def test_password_change_invalidates_other_sessions(client, make_user):
         == 401
     )
     user["token"] = client.post(
-        "/auth/login", json={"username": user["username"], "password": "NewPass99"}
+        "/auth/login", json={"username": user["username"], "password": "NewPass-test99"}
     ).json()["access_token"]
 
 

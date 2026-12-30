@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { tr } from '../../i18n';
 import { resetPassword } from '../../services/auth';
 import styles from './LoginPage.module.css';
+import { newPasswordError, NEW_PASSWORD_POLICY } from '../../utils/passwordPolicy';
 
 const errors = {
   'Invalid or expired recovery code': 'Неверный или истёкший код восстановления',
@@ -21,9 +22,8 @@ export default function ForgotPasswordForm({onCancel,onRecovered}) {
     event.preventDefault();
     if (loading) return;
     if (!username || !code.trim() || !password) return setError(tr("Заполни все поля"));
-    if (password.length < 6 || new TextEncoder().encode(password).length > 72) {
-      return setError(tr("Пароль от 6 символов до 72 байт"));
-    }
+    const policyError = newPasswordError(password);
+    if (policyError) return setError(tr(policyError));
     if (password !== confirmPassword) return setError(tr("Пароли не совпадают"));
     setError('');
     setLoading(true);
@@ -50,12 +50,13 @@ export default function ForgotPasswordForm({onCancel,onRecovered}) {
     </div>
     <div className={styles.field}>
       <label htmlFor="reset-password">{tr("Новый пароль")}</label>
-      <input id="reset-password" type="password" value={password} autoComplete="new-password" minLength={6} maxLength={72}
+      <input id="reset-password" type="password" value={password} autoComplete="new-password"
         onChange={event=>setPassword(event.target.value)} required disabled={loading}/>
+      <p className={styles.recoveryHint}>{tr(NEW_PASSWORD_POLICY)}</p>
     </div>
     <div className={styles.field}>
       <label htmlFor="reset-confirm">{tr("Повторите пароль")}</label>
-      <input id="reset-confirm" type="password" value={confirmPassword} autoComplete="new-password" maxLength={72}
+      <input id="reset-confirm" type="password" value={confirmPassword} autoComplete="new-password"
         onChange={event=>setConfirmPassword(event.target.value)} required disabled={loading}/>
     </div>
     {error && <p role="alert" className={styles.error}>{error}</p>}

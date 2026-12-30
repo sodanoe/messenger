@@ -1,3 +1,4 @@
+import { NEW_PASSWORD_POLICY } from '../../utils/passwordPolicy';
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { tr } from '../../i18n';
 import useAppStore from '../../store/useAppStore';
@@ -98,6 +99,7 @@ export default function PasswordChangePanel(){
       shown={shown[1]} onToggle={()=>setShown(v=>v.map((item,i)=>i===1?!item:item))} autocomplete="new-password" busy={busy}/>
     <PasswordField label={tr('Повторите новый пароль')} value={confirmation} onChange={setConfirmation}
       shown={shown[2]} onToggle={()=>setShown(v=>v.map((item,i)=>i===2?!item:item))} autocomplete="new-password" busy={busy}/>
+    <p className={styles.fieldHint}>{tr(NEW_PASSWORD_POLICY)}</p>
     <p className={styles.fieldHint}>{tr('После смены пароля нужно войти заново на всех устройствах.')}</p>
     <StepUpField factor={factor} busy={busy}/>
     {error&&<p role="alert" className={styles.passwordError}>{error}</p>}
