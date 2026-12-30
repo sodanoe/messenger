@@ -39,9 +39,19 @@ def select_middle(field, prefix):
     field.press("Control+a")
     field.press("Backspace")
     field.press_sequentially(prefix + "after")
-    field.press("Home")
+    # Native keyboard actions target the currently focused editor; locator
+    # presses can refocus the contenteditable on every action.
+    field.page.keyboard.press("Home")
     for _ in prefix:
-        field.press("ArrowRight")
+        field.page.keyboard.press("ArrowRight")
+    field.page.wait_for_function(
+        """(prefix)=>{
+          const selection=getSelection();
+          return selection?.isCollapsed&&selection.anchorNode?.nodeType===Node.TEXT_NODE&&
+            selection.anchorNode.textContent.slice(0,selection.anchorOffset)===prefix&&
+            selection.anchorNode.parentElement.closest('.ProseMirror');
+        }""", arg=prefix
+    )
 
 
 def layout(scope, figure, size, align, alt, caption):

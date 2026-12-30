@@ -22,7 +22,7 @@ function PendingPreview({item,disabled,rich,onInsert,onRemove,onMove,canMoveLeft
       <button type="button" disabled={disabled||!canMoveLeft} onClick={()=>onMove(-1)} aria-label={tr('Фото раньше')}>←</button>
       <button type="button" disabled={disabled||!canMoveRight} onClick={()=>onMove(1)} aria-label={tr('Фото позже')}>→</button>
     </div>}
-    {rich&&isPendingImage(item)&&<button type="button" className={styles.insertMedia} disabled={disabled} onClick={onInsert}>{tr('В текст')}</button>}
+    {rich&&isPendingImage(item)&&<button type="button" className={styles.insertMedia} disabled={disabled} onPointerDown={event=>event.preventDefault()} onClick={onInsert}>{tr('В текст')}</button>}
   </div>;
 }
 
