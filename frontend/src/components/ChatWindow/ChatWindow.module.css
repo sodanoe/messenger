@@ -1,4 +1,5 @@
 .area {
+  --chat-header-height: 56px;
   position: relative;
   flex: 1;
   display: flex;
@@ -299,7 +300,7 @@
 .fullSearchResults { max-height: 42%; display: flex; flex-direction: column; min-height: 0; overflow: hidden; flex-shrink: 0; border-bottom: 1px solid var(--border); }
 
 :global(:root) .area { background: var(--bg); }
-:global(:root) .header { height: 56px; }
+:global(:root) .header { height: var(--chat-header-height); }
 
 .archivedNotice { padding: 14px; text-align: center; color: var(--text2); background: var(--bg2); border-top: 1px solid var(--border); font-size: 13px; flex-shrink: 0; }
 

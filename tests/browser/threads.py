@@ -24,6 +24,13 @@ def exercise(browser, alice, bob, a, b, bid):
             expect(page.locator('section[aria-label="Треды"]').get_by_text('Root in main timeline', exact=True)).to_be_visible()
         panel_a = first.locator('section[aria-label="Треды"]')
         panel_b = second.locator('section[aria-label="Треды"]')
+        # Desktop header remains interactive while the thread stays open.
+        header_actions = first.locator('[data-chat-actions="ready"] button')
+        for action in header_actions.all():
+            if action.is_visible() and action.is_enabled():
+                action.click(trial=True)
+        assert panel_a.bounding_box()["y"] >= header_actions.first.bounding_box()["y"] + header_actions.first.bounding_box()["height"]
+
         panel_a.get_by_label('Ответ в треде').fill('Thread draft')
         panel_a.get_by_label('Закрыть треды').click()
         first.locator(f'[data-msg-id="{root}"]').hover()
@@ -51,6 +58,21 @@ def exercise(browser, alice, bob, a, b, bid):
         panel_b.get_by_role('button',name='Отправить',exact=True).click()
         expect(panel_a.get_by_text('Thread reply with image', exact=True)).to_be_visible()
         expect(panel_a.locator('article').filter(has_text='Thread reply with image').get_by_role('img')).to_be_visible()
+        photo_preview = panel_a.locator('article').filter(has_text='Thread reply with image').locator('img[alt="Фото"]')
+        expect(photo_preview).to_be_visible()
+        photo_preview.click()
+        viewer = first.get_by_role('dialog', name='Фото', exact=True)
+        expect(viewer).to_be_visible()
+        assert viewer.locator('img').get_attribute('src') == photo_preview.get_attribute('src')
+        assert viewer.bounding_box()['width'] == first.viewport_size['width']
+        first.keyboard.press('Escape')
+        expect(viewer).to_have_count(0)
+        expect(panel_a).to_be_visible()
+        expect(photo_preview).to_be_focused()
+        photo_preview.press('Enter')
+        viewer.get_by_role('button', name='Закрыть', exact=True).click()
+        expect(viewer).to_have_count(0)
+
         expect(first.locator('[data-message-scroll]').get_by_text('Thread reply with image',exact=True)).to_have_count(0)
         # Root deletion removes the original from the timeline, but not replies or discovery.
         call(path+f'/messages/{root}',a,'DELETE')

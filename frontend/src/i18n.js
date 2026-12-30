@@ -733,6 +733,8 @@ const english = {
   "Владение передано": "Ownership transferred",
   "Передать владение": "Transfer ownership",
   "Передать владение каналом пользователю {}?": "Transfer channel ownership to {}?",
+  "Удалить канал": "Delete channel",
+  "Удалить группу": "Delete group",
   "Удалить канал необратимо?": "Permanently delete the channel?",
   "Покинуть канал": "Leave channel",
   "Покинуть канал?": "Leave the channel?",

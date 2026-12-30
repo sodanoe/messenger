@@ -1,0 +1,35 @@
+.lightbox {
+  position: fixed;
+  inset: var(--app-top, 0px) 0 auto;
+  height: var(--app-height, 100dvh);
+  background: rgba(0, 0, 0, .88);
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+  overscroll-behavior: contain;
+}
+.lightbox img {
+  max-width: 92vw;
+  max-height: calc(var(--app-height, 100dvh) * .92);
+  border-radius: var(--radius-control);
+  object-fit: contain;
+  cursor: default;
+}
+.close {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 1;
+  background: rgba(255,255,255,.15);
+  border: none;
+  color: #fff;
+  font-size: 20px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.close:hover { background: rgba(255,255,255,.25); }
+.close:focus-visible { outline: 2px solid #fff; }

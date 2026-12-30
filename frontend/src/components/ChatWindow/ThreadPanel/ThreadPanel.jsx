@@ -19,6 +19,7 @@ import { newRequest, postMessage } from '../../../services/sendMessage';
 import { deleteMessage, editMessageContent, copyMessageLink } from '../../../services/messages';
 import { groupReactions, reactionPickerPosition, toggleReaction } from '../../../services/reactions';
 import AlbumPhotos from '../MessageItem/AlbumPhotos';
+import PhotoLightbox from '../../PhotoLightbox';
 import HistoryLoadEdge from '../../HistoryLoadEdge';
 import { useAutoHistoryEdge } from '../../../hooks/useAutoHistoryEdge';
 import { boundedScrollTop,historyAnchorTarget,historyWasClamped,visibleHistoryAnchor } from '../../../utils/visibleHistoryAnchor';
@@ -48,8 +49,8 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
   const chatId = useAppStore(s => s.currentChat?.id);
   const me = useAppStore(s => s.me);
   const customEmojis = useAppStore(s => s.customEmojis);
-  const [lightboxUrl,setLightboxUrl]=useState(null);
   const [picker, setPicker] = useState(null);
+  const [lightboxUrl, setLightboxUrl] = useState(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState({top:0,left:0});
   const [actionNonce, setActionNonce] = useState(0);
@@ -136,7 +137,7 @@ function ThreadMessage({ message, root = false, onDelete, onEdit, onReact, sende
       </>}
     </footer>}
     {actionsOpen && actions.length > 0 && <ActionMenu compact={compact} position={menuPosition} title={tr("Действия с сообщением")} actions={actions} onClose={() => setActionsOpen(false)} />}
-    {lightboxUrl&&<div role="dialog" aria-modal="true" style={{position:"fixed",inset:0,zIndex:10000,background:"#000d",display:"grid",placeItems:"center"}} onClick={()=>setLightboxUrl(null)}><button type="button" aria-label={tr("Закрыть")} style={{position:"absolute",top:20,right:20}} onClick={()=>setLightboxUrl(null)}>✕</button><img src={lightboxUrl} alt={tr("Фото")} style={{maxWidth:"95vw",maxHeight:"95vh"}} onClick={event=>event.stopPropagation()}/></div>}
+    {lightboxUrl && <PhotoLightbox src={lightboxUrl} onClose={() => setLightboxUrl(null)} />}
     {picker && !archived && <ReactionPicker position={picker} onReact={handleReact} onClose={() => setPicker(null)} />}
   </article>;
 }

@@ -22,7 +22,11 @@ export default function DecodedMessagePhoto({src,alt,className,placeholderClassN
     {ready&&blurClassName&&<div className={blurClassName} style={{backgroundImage:'url('+src+')'}}/>}
     {src&&<img key={src+':'+attempt} src={src} alt={ready?alt:''} aria-hidden={!ready||undefined}
       className={[imageClassName,!ready&&styles.pending].filter(Boolean).join(' ')}
-      loading={lazy?'lazy':undefined} onClick={ready&&onOpen?()=>onOpen(src):undefined}
+      loading={lazy?'lazy':undefined} tabIndex={ready&&onOpen?0:undefined}
+      onClick={ready&&onOpen?event=>{event.stopPropagation();event.currentTarget.focus();onOpen(src);}:undefined}
+      onKeyDown={ready&&onOpen?event=>{
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();onOpen(src);}
+      }:undefined}
       onLoad={event=>setResult({src,attempt,status:event.currentTarget.naturalWidth>0&&event.currentTarget.naturalHeight>0?'ready':'failed'})}
       onError={()=>setResult({src,attempt,status:'failed'})}/>}
   </div>;

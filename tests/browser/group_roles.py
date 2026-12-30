@@ -29,6 +29,15 @@ def main():
                     page.locator("aside").get_by_text("Group admin QA", exact=True).first.click()
                 one, two = open_members(first), open_members(second)
                 expect(two.get_by_role("button", name="Покинуть группу", exact=True)).to_be_visible()
+                owner_delete = one.get_by_role("button", name="Удалить группу", exact=True)
+                expect(owner_delete).to_be_visible()
+                expect(two.get_by_role("button", name="Удалить группу", exact=True)).to_have_count(0)
+                assert owner_delete.bounding_box()["y"] < one.get_by_text("Участники (", exact=False).bounding_box()["y"]
+                confirmations = []
+                first.once("dialog", lambda dialog: (confirmations.append(dialog.message), dialog.dismiss()))
+                owner_delete.click()
+                assert confirmations == ["Удалить группу необратимо?"]
+                expect(one).to_be_visible()
                 expect(two.get_by_label(f"Назначить администратором {alice}")).to_have_count(0)
                 first.once("dialog", lambda dialog: dialog.accept())
                 one.get_by_label(f"Назначить администратором {bob}").click()

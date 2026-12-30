@@ -245,6 +245,20 @@ export default function GroupInfoModal({ onClose }) {
             <button type="button" className={styles.removeBtn} onClick={deletePhoto} title={tr("Удалить фото группы")}>✕</button>
           )}
         </div>
+        <div className={styles.footerActions}>
+          {isAdmin && legacyGroup && adminCount === 1 && <p className={styles.adminHint}>{tr("Назначьте другого администратора, чтобы покинуть группу.")}</p>}
+          {canLeave && <button className={styles.leaveBtn} onClick={doLeave}>
+            {tr(currentChat?.channel ? "Покинуть канал" : "Покинуть группу")}
+          </button>}
+          {isAdmin && <button type="button" className={styles.archiveBtn} disabled={archiveBusy} onClick={doArchive}>
+            {tr(archived ? 'Восстановить из архива' : 'Архивировать чат')}
+          </button>}
+          {isAdmin && !archived && (
+            <button type="button" className={styles.deleteBtn} onClick={doDelete}>
+              {tr(currentChat?.channel ? "Удалить канал" : "Удалить группу")}
+            </button>
+          )}
+        </div>
         <div className={styles.sectionTitle}>
           {tr("Участники (")}{safeMembers.length})
         </div>
@@ -283,21 +297,6 @@ export default function GroupInfoModal({ onClose }) {
         </div>
 
         {isAdmin && !archived && <MemberInvitePanel memberIds={memberIds} onInvite={doInvite} />}
-
-        <div className={styles.footerActions}>
-          {isAdmin && legacyGroup && adminCount === 1 && <p className={styles.adminHint}>{tr("Назначьте другого администратора, чтобы покинуть группу.")}</p>}
-          {canLeave && <button className={styles.leaveBtn} onClick={doLeave}>
-            {tr(currentChat?.channel ? "Покинуть канал" : "Покинуть группу")}
-          </button>}
-          {isAdmin && <button type="button" className={styles.archiveBtn} disabled={archiveBusy} onClick={doArchive}>
-            {tr(archived ? 'Восстановить из архива' : 'Архивировать чат')}
-          </button>}
-          {isAdmin && !archived && (
-            <button className={styles.deleteBtn} onClick={doDelete}>
-              {tr("🗑 Удалить")}
-            </button>
-          )}
-        </div>
       </div>
     </div>
   );

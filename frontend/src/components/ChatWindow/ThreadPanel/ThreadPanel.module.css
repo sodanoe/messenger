@@ -11,7 +11,7 @@
 .content { white-space: pre-wrap; line-height: 1.4; }
 .emoji { width: 20px; height: 20px; object-fit: contain; vertical-align: middle; }
 .quote { border-left: 2px solid var(--accent); padding-left: 6px; color: var(--text2); margin: 6px 0; font-size: var(--font-caption); }
-.image { display: block; max-width: 100%; max-height: 240px; border-radius:var(--radius-control); margin: 6px 0; object-fit: contain; }
+.image { cursor: zoom-in; display: block; max-width: 100%; max-height: 240px; border-radius:var(--radius-control); margin: 6px 0; object-fit: contain; }
 .placeholder { height: 80px; background: var(--bg3); border-radius:var(--radius-control); display: grid; place-items: center; }
 .messageActions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .messageActions button, .more, .error button { background: var(--bg); color: var(--text2); border: 1px solid var(--border); border-radius:var(--radius-control); padding: 4px 8px; cursor: pointer; font-size: var(--font-caption); }
@@ -36,6 +36,10 @@
 :global(:root) .message[data-sender-group-start="false"] { padding-top: 3px; padding-bottom: 3px; margin: 2px 0; }
 :global(:root) .message[data-sender-group-start="false"] header { position: absolute; top: 3px; left: 3px; margin: 0; }
 :global(:root) .message[data-sender-group-start="false"] time { font-size: 10px; white-space: nowrap; }
+
+@media (min-width: 768px) {
+  .panel { top: var(--chat-header-height, 56px); }
+}
 
 @media (max-width: 767px) {
   .header { padding-top: env(safe-area-inset-top); }

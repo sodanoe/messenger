@@ -57,6 +57,13 @@ def exercise(browser, owner, peer, owner_token, peer_token, channels):
     chat_action(first, "Профиль группы").click()
     first.get_by_text("Участники", exact=True).click()
     expect(first.get_by_text("Приватный канал", exact=False).last).to_be_visible()
+    owner_delete = first.get_by_role("button", name="Удалить канал", exact=True)
+    expect(owner_delete).to_be_visible()
+    assert owner_delete.bounding_box()["y"] < first.get_by_text("Участники (", exact=False).bounding_box()["y"]
+    confirmations = []
+    first.once("dialog", lambda dialog: (confirmations.append(dialog.message), dialog.dismiss()))
+    owner_delete.click()
+    assert confirmations == ["Удалить канал необратимо?"]
     # Owner can find and invite a colleague without any contact or DM.
     assert call("/contacts", owner_token, "GET") == []
     first.get_by_role("searchbox", name="Найти сотрудника...").fill(peer)
@@ -66,6 +73,7 @@ def exercise(browser, owner, peer, owner_token, peer_token, channels):
     first.once("dialog", lambda dialog: dialog.accept())
     first.get_by_title("Передать владение", exact=True).click()
     expect(first.get_by_role("button", name="Покинуть канал", exact=True)).to_be_visible()
+    expect(first.get_by_role("button", name="Удалить канал", exact=True)).to_have_count(0)
     channels[-1] = (private["id"], peer_token)
     first.once("dialog", lambda dialog: dialog.accept())
     first.get_by_role("button", name="Покинуть канал", exact=True).click()
