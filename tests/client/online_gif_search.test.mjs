@@ -168,3 +168,25 @@ test('provider errors and invalid configuration fail without leaking text',async
   assert.throws(()=>createOnlineGifSearch({adapter:{search(){}},policy:{...policy,previewOrigins:['https://preview.example.invalid/path']}}));
   assert.throws(()=>createOnlineGifSearch({adapter:{search(){}},policy:{...policy,sourceOrigins:['http://source.example.invalid']}}));
 });
+
+test('fixture search has no implicit browser networking or persistence',async()=>{
+  const keys=['fetch','localStorage','sessionStorage','indexedDB'];
+  const original=keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]);
+  try {
+    for(const key of keys)Object.defineProperty(globalThis,key,{
+      configurable:true,
+      get(){throw new Error('unexpected global access: '+key);},
+    });
+    const {session,calls}=fixture();
+    session.acceptDisclosure();
+    const pending=session.submit('transient only');
+    calls[0].resolve({items:[result()],nextCursor:null});
+    assert.equal(await pending,true);
+    session.close();
+    assert.equal(session.snapshot().items.length,0);
+  } finally {
+    for(const [key,descriptor] of original) {
+      if(descriptor)Object.defineProperty(globalThis,key,descriptor); else delete globalThis[key];
+    }
+  }
+});
