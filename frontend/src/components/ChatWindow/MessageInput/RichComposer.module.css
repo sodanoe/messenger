@@ -33,3 +33,4 @@
 .richComposer :global(figure[data-rich-image][data-align="center"]) {margin-inline:auto}
 .richComposer :global(figure[data-rich-image][data-align="right"]) {margin-inline-start:auto}
 .richComposer :global(figure[data-rich-image][data-align="left"]) {margin-inline-end:auto}
+.richComposer :global(figure[data-rich-image] img) {display:block;width:100%;height:auto;max-height:160px;object-fit:contain;pointer-events:none}

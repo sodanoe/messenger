@@ -1,4 +1,6 @@
 import { useLayoutEffect,useRef,useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { usePrivateImage } from '../../../hooks/usePrivateImage';
 import { Schema } from 'prosemirror-model';
 import { EditorState,TextSelection,NodeSelection,Selection } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
@@ -11,7 +13,7 @@ import { richInputPlugin } from '../../../utils/richInputPlugin';
 import { richToPM,pmToRich } from '../../../utils/richProseMirror';
 import { insertRichImage,removeRichImage,updateRichImage,moveRichImage } from '../../../utils/richPMImages';
 import { richMarkState,toggleRichMark,selectionLink } from '../../../utils/richPMCommands';
-import { blankRich,normalizePastedText,safeRichHref,richDraft } from '../../../utils/richContent';
+import { blankRich,normalizePastedText,safeRichHref,richDraft,richImageAttachment } from '../../../utils/richContent';
 import { tr } from '../../../i18n';
 import styles from './RichComposer.module.css';
 
@@ -60,6 +62,15 @@ function activeBlock(state,type){
   for(let depth=pos.depth;depth>0;depth--)if(pos.node(depth).type===type)return true;
   return false;
 }
+function ImagePreview({attrs,attachments}){
+  const attachment=richImageAttachment({attachments},attrs.attachment_id);
+  const src=usePrivateImage(attachment?.url);
+  return <>
+    {src?<img src={src} alt={attrs.alt??attachment?.original_name??tr('Фото')} draggable={false}/>:
+      <span>📷 {attachment?.original_name||'#'+attrs.attachment_id}</span>}
+    {attrs.caption!==null&&<figcaption>{attrs.caption}</figcaption>}
+  </>;
+}
 function sameBookmark(view,dialog){return view.state.doc===dialog.doc;}
 export default function RichComposer({inputRef,draft,placeholder,disabled,ariaProps,snapshot,attachments,
   onInput,onSelection,onKeyDown,onBlur,onLimit}){
@@ -75,6 +86,7 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
   useLayoutEffect(()=>{
     const config=initial.current;
     let view;
+    const imageViews=new Set();
     const makeState=wire=>EditorState.create({
       schema,doc:schema.nodeFromJSON(richToPM(wire)),
       plugins:[history(),richInputPlugin(),keymap({'Mod-z':undo,'Mod-Shift-z':redo,'Ctrl-y':redo,
@@ -177,6 +189,27 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
     };
     view=new EditorView(host.current,{
       state:makeState(config.draft?.rich_content||blankRich()),dispatchTransaction,
+      nodeViews:{
+        image(node){
+          const dom=document.createElement('figure');
+          dom.contentEditable='false';
+          const root=createRoot(dom);
+          let current=node;
+          const render=()=>{
+            const attrs=current.attrs;
+            dom.dataset.richImage=String(attrs.attachment_id);
+            dom.dataset.size=attrs.size;dom.dataset.align=attrs.align;
+            root.render(<ImagePreview attrs={attrs} attachments={instance.current?.config.attachments??config.attachments}/>);
+          };
+          imageViews.add(render);render();
+          return {dom,update(next){
+            if(next.type!==current.type)return false;
+            current=next;render();return true;
+          },selectNode(){dom.classList.add('ProseMirror-selectednode');},
+          deselectNode(){dom.classList.remove('ProseMirror-selectednode');},ignoreMutation(){return true;},
+          destroy(){imageViews.delete(render);queueMicrotask(()=>root.unmount());}};
+        },
+      },
       editable:()=>!instance.current?.config.disabled,attributes:attrs(config),
       handleKeyDown(_view,event){
         if(event.isComposing||event.keyCode===229||view.composing)return false;
@@ -232,7 +265,7 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
         blur(){callbacks.current.onBlur?.();return false;},
       },
     });
-    instance.current={view,adapter,makeState,attrs,config};
+    instance.current={view,adapter,makeState,attrs,config,imageViews};
     inputRef.current=adapter;
     if(config.snapshot?.focus){
       view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
@@ -246,13 +279,15 @@ export default function RichComposer({inputRef,draft,placeholder,disabled,ariaPr
   useLayoutEffect(()=>{
     const current=instance.current;
     if(!current)return;
-    const {view,makeState,attrs}=current;
+    const {view,makeState,attrs,imageViews}=current;
+    const attachmentsChanged=current.config.attachments!==attachments;
     current.config={draft,placeholder,disabled,ariaProps,snapshot,attachments};
     if(draft?.rich_content){
       const target=schema.nodeFromJSON(richToPM(draft.rich_content));
       if(!target.eq(view.state.doc)&&!view.composing)view.updateState(makeState(draft.rich_content));
     }
     view.setProps({editable:()=>!current.config.disabled,attributes:attrs(current.config)});
+    if(attachmentsChanged)for(const render of imageViews)render();
   },[draft,placeholder,disabled,ariaProps,snapshot,attachments]);
   function closeLink(){
     setDialog(null);setLinkError('');
