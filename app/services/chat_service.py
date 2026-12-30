@@ -177,6 +177,8 @@ class ChatService:
                 chat_info["channel"] = {
                     "slug": row.Channel.slug, "visibility": row.Channel.visibility,
                     "description": row.Channel.description,
+                    "posting_policy": row.Channel.posting_policy,
+                    "can_post": row.Channel.posting_policy == "open" or row.Channel.owner_id == current_user_id or row.channel_author,
                 }
 
             if chat.type == ChatType.direct:

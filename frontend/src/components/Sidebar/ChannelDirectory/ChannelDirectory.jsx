@@ -4,7 +4,7 @@ import { createChannel, joinChannel, listChannels, validChannelSlug } from '../.
 import toast from 'react-hot-toast';
 import styles from './ChannelDirectory.module.css';
 
-const initialForm = { name: '', slug: '', visibility: 'public', description: '' };
+const initialForm = { name: '', slug: '', visibility: 'public', posting_policy: 'open', description: '' };
 
 export default function ChannelDirectory({ onClose, onOpen, initialCreate = false }) {
   useLanguage();
@@ -126,6 +126,13 @@ export default function ChannelDirectory({ onClose, onOpen, initialCreate = fals
             </select>
           </label>
           <p className={styles.hint}>{form.visibility === 'public' ? tr('Любой пользователь организации может вступить.') : tr('Видят только приглашённые участники.')}</p>
+          <label>{tr('Публикации')}
+            <select value={form.posting_policy} onChange={e => setForm({ ...form, posting_policy: e.target.value })}>
+              <option value="open">{tr('Все участники')}</option>
+              <option value="news">{tr('Только владелец и авторы')}</option>
+            </select>
+          </label>
+          {form.posting_policy === 'news' && <p className={styles.hint}>{tr('Все участники могут отвечать в ветках и ставить реакции.')}</p>}
           <label>{tr('Описание (необязательно)')}
             <textarea maxLength={512} rows={2} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
           </label>
@@ -143,7 +150,7 @@ export default function ChannelDirectory({ onClose, onOpen, initialCreate = fals
             <span className={styles.icon} aria-hidden="true">{channel.visibility === 'private' ? '🔒' : '#'}</span>
             <div className={styles.info}>
               <strong>{channel.name}</strong>
-              <span className={styles.slug}>#{channel.slug} · {tr(channel.visibility === 'private' ? 'Приватный' : 'Публичный')}{channel.archived && ' · ' + tr('В архиве')}</span>
+              <span className={styles.slug}>#{channel.slug} · {tr(channel.visibility === 'private' ? 'Приватный' : 'Публичный')}{channel.posting_policy === 'news' && ' · ' + tr('Новостной')}{channel.archived && ' · ' + tr('В архиве')}</span>
               {channel.description && <span className={styles.description}>{channel.description}</span>}
             </div>
             <button type="button" className={styles.rowAction} disabled={busy || (channel.archived && !channel.role)}

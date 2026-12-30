@@ -299,6 +299,7 @@ class OkResponse(ApiResponse):
 
 
 class MemberResponse(ApiResponse):
+    channel_author: bool = Field(default=False, exclude_if=lambda value: not value)
     is_bot: bool = False
     id: int
     avatar_url: str | None

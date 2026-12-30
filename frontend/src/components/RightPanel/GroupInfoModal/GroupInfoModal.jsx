@@ -13,6 +13,7 @@ import {
 } from '../../../services/groups';
 import { checkUploadPolicy, api, IMAGE_ACCEPT } from '../../../services/api';
 import { leaveChannel, transferChannelOwnership, updateChannel } from '../../../services/channels';
+import ChannelPostingSettings from './ChannelPostingSettings';
 import MemberInvitePanel from './MemberInvitePanel';
 import ConversationMetadataForm from './ConversationMetadataForm';
 import { Avatar } from '../../PrivateImage';
@@ -228,7 +229,11 @@ export default function GroupInfoModal({ onClose }) {
         {currentChat?.channel && <div className={styles.channelMeta}>
           {groupKind(currentChat.channel,true)}
           {currentChat.channel.description && <p>{currentChat.channel.description}</p>}
+          {currentChat.channel.posting_policy === "news" && <p>{tr("Новостной канал")}</p>}
         </div>}
+        {currentChat?.channel && isAdmin && !archived && <ChannelPostingSettings
+          key={JSON.stringify([groupId, currentChat.channel.posting_policy, members.map(m => [m.id, Boolean(m.channel_author), m.role, m.is_active])])}
+          chat={currentChat} members={members} refresh={async () => { await loadMembers(); await refreshChats(); }} />}
         {archived && <p className={styles.adminHint}>{tr("Чат архивирован. Доступно только чтение.")}</p>}
         {isAdmin && !archived && (editing
           ? <ConversationMetadataForm key={groupId} chat={currentChat} onSave={saveMetadata} onCancel={() => setEditing(false)}/>

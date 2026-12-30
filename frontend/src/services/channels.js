@@ -9,8 +9,8 @@ export function listChannels(cursor = null, signal = undefined, search = "") {
   return api(`/channels/?${query}`, 'GET', null, true, signal);
 }
 
-export function createChannel({ name, slug, visibility, description }) {
-  return api('/channels/', 'POST', { name: name.trim(), slug: slug.trim(), visibility, description: description.trim() });
+export function createChannel({ name, slug, visibility, description, posting_policy = "open" }) {
+  return api('/channels/', 'POST', { name: name.trim(), slug: slug.trim(), visibility, posting_policy, description: description.trim() });
 }
 
 export function updateChannel(id, { name, description }) {
@@ -27,4 +27,8 @@ export function leaveChannel(id) {
 
 export function transferChannelOwnership(id, userId) {
   return api(`/channels/${id}/ownership`, 'PATCH', { user_id: userId });
+}
+
+export function updateChannelPosting(id, posting_policy, author_ids) {
+  return api(`/channels/${id}`, 'PATCH', { posting_policy, author_ids });
 }

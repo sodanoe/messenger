@@ -37,6 +37,7 @@ class MemberService:
                     "avatar_url": avatars.get(m.user_id),
                     "username": m.username,
                     "role": m.role,
+                    **({"channel_author": True} if m.channel_author else {}),
                     "is_active": m.is_active,
                     **({"is_bot": True} if m.is_bot else {}),
                 }

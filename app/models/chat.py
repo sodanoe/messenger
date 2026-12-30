@@ -87,6 +87,8 @@ class Chat(Base):
 class ChatMember(Base):
     __tablename__ = "chat_members"
 
+    # An explicit channel author grant belongs to this membership, not the user.
+    channel_author: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     # A position, not a reference: deleting the message must not roll it back.
     last_read_message_id: Mapped[int | None] = mapped_column(nullable=True)
     # Personal sidebar visibility, not membership or history access.

@@ -17,9 +17,11 @@ class Channel(Base):
     )
     slug: Mapped[str] = mapped_column(String(64), nullable=False)
     visibility: Mapped[str] = mapped_column(String(7), nullable=False)
+    posting_policy: Mapped[str] = mapped_column(String(4), nullable=False, default="open", server_default="open")
     description: Mapped[str] = mapped_column(String(512), nullable=False, default="")
 
     __table_args__ = (
+        CheckConstraint("posting_policy IN ('open', 'news')", name="ck_channels_posting_policy"),
         CheckConstraint("visibility IN ('public', 'private')", name="ck_channels_visibility"),
         CheckConstraint("slug ~ '^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$'", name="ck_channels_slug"),
         # Private slugs deliberately needn't be unique. A public creation
