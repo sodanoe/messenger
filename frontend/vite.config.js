@@ -78,7 +78,7 @@ function publicTextAssets(bundledModules = []) {
   }
   return new Map([
     ['LICENSE.txt', license],
-    ['THIRD_PARTY_NOTICES.txt', buildThirdPartyNotices(fileURLToPath(new URL('.', import.meta.url)), bundledModules)],
+    ['THIRD_PARTY_NOTICES.txt', buildThirdPartyNotices(fileURLToPath(new URL('.', import.meta.url)), bundledModules) + '\n\n' + readFileSync(new URL('./licenses/giphy-attribution.txt', import.meta.url), 'utf8')],
     // A cached older JS bundle must not link to a newer release's raw notes.
     [`assets/changelog-${releaseNotes.source_sha256}.txt`, readFileSync(publicChangelog)],
   ]);

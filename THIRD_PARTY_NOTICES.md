@@ -52,6 +52,8 @@ These are declarations from wheel metadata for the exact versions in [requiremen
 
 ## Other distributed components
 
+- GIPHY attribution mark: unchanged official asset distributed solely for the required provider attribution under [GIPHY API Terms](https://support.giphy.com/hc/en-us/articles/360028134111-GIPHY-API-Terms-of-Service) and [brand guidelines](https://support.giphy.com/hc/en-us/articles/360022283772-GIPHY-Brand-Guidelines), not the project MIT license. See [asset source/hash](frontend/licenses/giphy-attribution.txt).
+
 - Swagger UI and Redoc: build-time pinned upstream packages; their license/notice files and any supplied JS license companion files are retained alongside self-hosted documentation assets.
 - The backend image and frontend images are built on separately licensed upstream Alpine/Python/Node/Nginx images. PostgreSQL and Redis are independent services distributed under their own image/package terms; MIT for Messenger does not change those terms.
 - The silent test videos in [tests/fixtures](tests/fixtures) are synthetic local patterns, not third-party recordings.
