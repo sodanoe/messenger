@@ -23,7 +23,7 @@ Messenger — веб-мессенджер для рабочих команд и 
 Для **новой установки** нужны Git, Docker Engine, Compose v2 с поддержкой `up --wait`, Bash, curl и OpenSSL. Устанавливать Python, Node.js и Nginx на хост не нужно.
 
 ```bash
-git clone --branch v1.3.3 https://github.com/sodanoe/messenger.git
+git clone --branch v1.3.4 https://github.com/sodanoe/messenger.git
 cd messenger
 bash install.sh
 ```
